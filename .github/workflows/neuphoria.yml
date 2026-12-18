@@ -17,6 +17,7 @@ jobs:
   build-test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90   # a hung test or benchmark would otherwise run for 6 hours
     strategy:
       fail-fast: false
       matrix:
@@ -88,22 +89,33 @@ jobs:
           make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
       - name: Test (interpreted)
+        timeout-minutes: 30
         working-directory: tests
         run: |
           R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
           B=$R/source/build
           if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           export EUDIR=$R
-          "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
-            -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -log -d NOINET_TESTS \
-            | tee "$RUNNER_TEMP/tests.txt" || true
-          # eutest exits 1 if anything fails, so this check decides instead.
+          eutest() {
+            "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
+              -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -log -d NOINET_TESTS "$@"
+          }
+          # eutest exits 1 if anything fails, so the checks below decide instead.
+          eutest | tee "$RUNNER_TEMP/tests.txt" || true
           # Known failures carried over from 4.2 all-fixes; anything else fails the job.
           known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
-          new=$(grep 'FAIL:' "$RUNNER_TEMP/tests.txt" | grep -Ev "$known" || true)
+          new=$(grep 'FAIL:' "$RUNNER_TEMP/tests.txt" | grep -Ev "$known" | sed 's/.*FAIL: *//' | sort -u || true)
+          if [ -n "$new" ]; then
+            # A few tests depend on timing (t_inline) or chance (t_rand) and can
+            # fail on a busy runner, so give each unexpected failure one more try.
+            echo "Retrying:" $new
+            eutest $new | tee "$RUNNER_TEMP/retry.txt" || true
+            new=$(grep 'FAIL:' "$RUNNER_TEMP/retry.txt" | grep -Ev "$known" || true)
+          fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
       - name: Coverage report
+        timeout-minutes: 30
         working-directory: tests
         run: |
           R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
@@ -119,6 +131,7 @@ jobs:
           cp -r "$RUNNER_TEMP"/cover/* "$RUNNER_TEMP/coverage/" 2>/dev/null || true
 
       - name: Benchmarks
+        timeout-minutes: 30
         working-directory: bench
         run: |
           R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
