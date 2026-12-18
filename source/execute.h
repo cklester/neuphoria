@@ -10,6 +10,7 @@
 #define ix86 86 
 #define ix86_64 8664
 #include <stdint.h>
+#include <math.h>
 
 #include "global.h"
 
@@ -79,6 +80,18 @@ typedef unsigned int uint128_t __attribute__((mode(TI)));
                           ? (uintptr_t)x : \
                             (uintptr_t)NewDouble((eudouble)(uintptr_t)x)))
 
+/* Result of and_bits/or_bits/xor_bits/not_bits. On 64-bit the 64 result bits
+   are read as a signed number, so not_bits(0) is -1 and stays an integer:
+   read as unsigned, many results would need 64 bits of mantissa, which a
+   double does not have. On 32-bit the unsigned value fits a double exactly. */
+#if INTPTR_MAX == INT32_MAX
+#define MAKE_BITS(x) MAKE_UINT(x)
+#else
+#define MAKE_BITS(x) ((object)(((intptr_t)(x) >= MININT && (intptr_t)(x) <= MAXINT) \
+                          ? (intptr_t)(x) : \
+                            (intptr_t)NewDouble((eudouble)(intptr_t)(x))))
+#endif
+
 /* these are obsolete */
 #define INT_VAL(x)        ((intptr_t)(x))
 #define MAKE_INT(x)       ((object)(x))
@@ -97,6 +110,10 @@ typedef unsigned int uint128_t __attribute__((mode(TI)));
 
 #define MININT_DBL ((eudouble)MININT)
 #define MAXINT_DBL ((eudouble)MAXINT)
+/* Exclusive upper bound for converting a double to an integer. With double
+   atoms, (eudouble)MAXINT rounds up to 2^62, which is not an integer, so
+   "d <= MAXINT_DBL" would accept it. */
+#define MAXINT_DBL_PLUS1 ((eudouble)MAXINT + (eudouble)1)
 #define INT23      (object)0x003FFFFFL
 #define INT16      (object)0x00007FFFL
 #define INT15      (object)0x00003FFFL
@@ -298,16 +315,43 @@ struct char_cell {
 
 #define EUFLOOR floor
 #define EUPOW   pow
+#define EUFMOD  fmod
 #else
 
+#ifdef EUDOUBLE_IS_LONG
 #define MAX_LONGLONG_DBL ((eudouble)(unsigned long long) 0xFFFFFFFFFFFFFFFFLL)
+#define EUFLOOR floorl
+#define EUPOW   powl
+#define EUFMOD  fmodl
+#else
+/* the largest double below 2^64 */
+#define MAX_LONGLONG_DBL ((eudouble)(unsigned long long) 0xFFFFFFFFFFFFF800LL)
+#define EUFLOOR floor
+#define EUPOW   pow
+#define EUFMOD  fmod
+#endif
 #define MAX_BITWISE_DBL MAX_LONGLONG_DBL
 #define MIN_BITWISE_DBL MIN_LONGLONG_DBL
 
-#define EUFLOOR floorl
-#define EUPOW   powl
-
 #endif
+
+/* The low 64 bits of the integer part of d, in two's complement (so -1
+   gives all ones). Converting a negative or out-of-range floating-point
+   value straight to an unsigned type is undefined behavior in C: with x87
+   long double it happened to wrap, but with double it gives 0 on x86-64. */
+static inline uint64_t eu_dbl_to_u64(eudouble d)
+{
+	const eudouble two64 = (eudouble)18446744073709551616.0;
+	if (d < 0) {
+		if (d >= (eudouble)-9223372036854775808.0)
+			return (uint64_t)(int64_t)d;
+		d = EUFMOD(d, two64) + two64;
+	}
+	if (d >= two64)
+		d = EUFMOD(d, two64);
+	return (uint64_t)d;
+}
+#define eu_dbl_to_uptr(d) ((uintptr_t)eu_dbl_to_u64(d))
 
 /* .dll argument & return value types */
 #define C_TYPE      0x0F000000

@@ -470,7 +470,7 @@ void task_schedule(object task, object sparams)
 		}
 		else {
 			d = DBL_PTR(sparams)->dbl;
-			if (d <= 0.0 || d > MAXINT_DBL) {
+			if (d <= 0.0 || d >= MAXINT_DBL_PLUS1) {
 				repeats = -1;
 			}
 			else {

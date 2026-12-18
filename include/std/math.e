@@ -1628,9 +1628,12 @@ end function
 -- 
 -- If you intend to manipulate full 32-bit values, you should declare your variables as atom, rather than integer. Euphoria's integer type is limited to 31-bits. 
 -- 
--- Results are treated as unsigned numbers. They will never be negative. 
--- 
--- A simple equality holds for an atom ##a##: ##a + not_bits(a) + 1 = power(2,32)##.
+-- On 32-bit Euphoria, results are treated as unsigned numbers. They will never be negative,
+-- and a simple equality holds for an atom ##a##: ##a + not_bits(a) + 1 = power(2,32)##.
+--
+-- On 64-bit Euphoria, the 64 result bits are treated as a signed number, so that every result
+-- is exact (atoms are doubles, which cannot hold every 64-bit unsigned value). The same
+-- applies to [[:and_bits]], [[:or_bits]] and [[:xor_bits]]. Here ##not_bits(a) = -a - 1##.
 --
 -- Example 1:
 -- <eucode>

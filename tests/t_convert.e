@@ -51,7 +51,8 @@ test_equal("float80_to_atom #3", MINF, float80_to_atom({0,0,0,0,0,0,0,128,255,25
 
 ifdef BITS64 then
 	-- these tests only really make sense for 64-bits:
-	test_equal("atom_to_float80 #1", {236,81,184,30,133,235,209,157,6,64}, atom_to_float80( 157.82 ) )
+	-- atoms are doubles, so the 11 bits below the double mantissa are zero
+	test_equal("atom_to_float80 #1", {0,80,184,30,133,235,209,157,6,64}, atom_to_float80( 157.82 ) )
 	test_equal("atom_to_float80 #2", {0,0,0,0,0,0,0,128,255,127}, atom_to_float80( PINF ) )
 	test_equal("atom_to_float80 #3", {0,0,0,0,0,0,0,128,255,255}, atom_to_float80( MINF ) )
 end ifdef

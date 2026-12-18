@@ -256,7 +256,14 @@ export constant
 -- of the translator.  So, depending on that round off error, we will use a much 
 -- smaller maximum integer, so the code will always work.  Note BITS64 and friends
 -- do not help you here.
-export constant max_int64 = (0x4000_0000_0000_0000 = 0x3fff_ffff_ffff_ffff) * power(2,51) + (0x4000_0000_0000_0000 != 0x3fff_ffff_ffff_ffff) * power(2,62) - 1
+-- (This used to be derived from whether 0x4000_0000_0000_0000 and
+-- 0x3fff_ffff_ffff_ffff compare equal, which only worked while 64-bit atoms
+-- were 80-bit long doubles: as doubles they are equal.)
+ifdef BITS64 then
+	export constant max_int64 = 0x3FFF_FFFF_FFFF_FFFF
+elsedef
+	export constant max_int64 = power(2,51) - 1
+end ifdef
 
 ifdef BITS64 then
 	export constant
@@ -302,8 +309,14 @@ export function is_integer( object o )
 		return 0
 	end if
 	
+	-- Compare exactly: a double next to TMAXINT can round to it (2^62 and
+	-- 2^62-1 are the same double), so a host integer is compared as an
+	-- integer, and a double against TMAXINT + 1, which is a power of two.
+	if integer( o ) then
+		return o <= TMAXINT and o >= TMININT
+	end if
 	if o = floor( o ) then
-		if o <= TMAXINT and o >= TMININT then
+		if o < TMAXINT + 1 and o >= TMININT then
 			return 1
 		end if
 	end if

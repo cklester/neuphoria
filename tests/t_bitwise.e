@@ -36,14 +36,15 @@ a1 = not_bits( a1 )
 if sizeof( C_POINTER ) = 4 then
 	test_equal( "not bits assign operand 1", 0xFFEFCF8F, a1 )
 else
-	test_equal( "not bits assign operand 1", 0xFFFFFFFF_FFEFCF8F, a1 )
+	-- 64-bit results are signed, so they stay exact in a double: not_bits(x) = -x - 1
+	test_equal( "not bits assign operand 1", -0x00103070 - 1, a1 )
 end if
 
 a1 = not_bits( 0xFFEFCF8F )
 if sizeof( C_POINTER ) = 4 then
 	test_equal( "not bits assign operand 2", 0x00103070, a1 )
 else
-	test_equal( "not bits assign operand 2", 0xFFFFFFFF_00103070, a1 )
+	test_equal( "not bits assign operand 2", 0x00103070 - power(2, 32), a1 )
 end if
 
 test_report()

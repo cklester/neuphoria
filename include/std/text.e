@@ -1411,7 +1411,8 @@ end function
 
 ifdef BITS64 then
     constant MAX_BITS =  64
-    constant MAX_DIGS =  18
+    -- atoms are IEEE doubles on every platform: 15 significant digits round-trip
+    constant MAX_DIGS =  15
     constant MAX_INT  =  0x3FFF_FFFF_FFFF_FFFF
     constant MIN_INT  = -0x4000_0000_0000_0000
 elsedef

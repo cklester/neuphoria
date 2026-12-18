@@ -445,13 +445,6 @@ void debug_dbl(double num)
 	buff[dbg_dbl_len - 1] = 0; // ensure NULL
 	debug_msg(buff);
 }
-#ifdef EARM
-double maxplus1 = ((double)UINTPTR_MAX) + 1;
-uintptr_t doubletouintptrdiscardhighbits(double d)
-{
-	return d-(maxplus1*floor(d/maxplus1));
-}
-#endif
 
 #ifdef ERUNTIME
 int color_trace = 1;
@@ -1291,8 +1284,8 @@ object Repeat(object item, object repcount)
 
 	if (count < 0)
 		RTFatal("repetition count must not be less than 0");
-	if (count > MAXINT_DBL)
-		RTFatal("repetition count must not be more than %ld", MAXINT_DBL);
+	if (count >= MAXINT_DBL_PLUS1)
+		RTFatal("repetition count must not be more than %lld", (long long)MAXINT);
 
 
 	s1 = NewS1(count);
@@ -1657,7 +1650,7 @@ object DoubleToInt(object d)
 	eudouble temp_dbl;
 	temp_dbl = DBL_PTR(d)->dbl;
 	if (EUFLOOR(temp_dbl) == temp_dbl &&
-		temp_dbl <= MAXINT_DBL &&
+		temp_dbl < MAXINT_DBL_PLUS1 &&
 		temp_dbl >= MININT_DBL) {
 			/* return it in integer repn */
 			return (object)temp_dbl;
@@ -1754,82 +1747,62 @@ object Dremainder(d_ptr a, d_ptr b)
 {
 	if (b->dbl == 0.0)
 		RTFatal("can't get remainder of a number divided by 0");
-#if INTPTR_MAX == INT64_MAX
-    return (object)NewDouble(fmodl(a->dbl, b->dbl));
-#else
-	return (object)NewDouble(fmod(a->dbl, b->dbl));
-#endif
+	return (object)NewDouble(EUFMOD(a->dbl, b->dbl));
 }
 
 object and_bits(uintptr_t a, uintptr_t b)
 /* integer a AND b */
 {
 	a = a & b;
-	return MAKE_UINT(a);
+	return MAKE_BITS(a);
 }
 
 object Dand_bits(d_ptr a, d_ptr b)
 /* double a AND b */
 {
-#ifdef EARM
-	return and_bits(doubletouintptrdiscardhighbits(a->dbl), doubletouintptrdiscardhighbits(b->dbl));
-#else
-	return and_bits( (uintptr_t)(a->dbl), (uintptr_t)(b->dbl));
-#endif
+	return and_bits(eu_dbl_to_uptr(a->dbl), eu_dbl_to_uptr(b->dbl));
 }
 
 object or_bits(uintptr_t a, uintptr_t b)
 /* integer a OR b */
 {
 	a = a | b;
-	return MAKE_UINT(a);
+	return MAKE_BITS(a);
 }
 
 
 object Dor_bits(d_ptr a, d_ptr b)
 /* double a OR b */
 {
-#ifdef EARM
-	return or_bits(doubletouintptrdiscardhighbits(a->dbl), doubletouintptrdiscardhighbits(b->dbl));
-#else
-	return or_bits( (uintptr_t)(a->dbl), (uintptr_t)(b->dbl));
-#endif
+	return or_bits(eu_dbl_to_uptr(a->dbl), eu_dbl_to_uptr(b->dbl));
 }
 
 object xor_bits(uintptr_t a, uintptr_t b)
 /* integer a XOR b */
 {
 	a = a ^ b;
-	return MAKE_UINT(a);
+	return MAKE_BITS(a);
 }
 
 
 object Dxor_bits(d_ptr a, d_ptr b)
 /* double a XOR b */
 {
-#ifdef EARM
-	return xor_bits(doubletouintptrdiscardhighbits(a->dbl), doubletouintptrdiscardhighbits(b->dbl));
-#else
-	return xor_bits((uintptr_t)(a->dbl), (uintptr_t)(b->dbl));
-#endif
+	return xor_bits(eu_dbl_to_uptr(a->dbl), eu_dbl_to_uptr(b->dbl));
 }
 
 object not_bits(uintptr_t a)
 /* integer bitwise NOT of a */
 {
 	a = ~a;
-	return MAKE_UINT(a);
+	return MAKE_BITS(a);
 }
 
 
 object Dnot_bits(d_ptr a)
 /* double bitwise NOT of a */
 {
-#ifdef EARM
-	return not_bits(doubletouintptrdiscardhighbits(a->dbl));
-#else
-	return not_bits((uintptr_t)(a->dbl));
-#endif
+	return not_bits(eu_dbl_to_uptr(a->dbl));
 }
 
 #if defined(__FreeBSD__) && INTPTR_MAX != INT32_MAX
@@ -2358,6 +2331,29 @@ object binary_op_a(int fn, object a, object b)
 }
 
 
+/* Applies fn to two integers. The common operations are done here rather
+   than through optable, so that the element loops in binary_op() have no
+   indirect call; the switch is loop-invariant and the compiler can hoist it. */
+static inline object int_op(int fn, object (*int_fn)(), object a, object b)
+{
+	object c;
+
+	switch (fn) {
+		case PLUS:      c = a + b; break;
+		case MINUS:     c = a - b; break;
+		case LESS:      return a <  b;
+		case GREATEREQ: return a >= b;
+		case EQUALS:    return a == b;
+		case NOTEQ:     return a != b;
+		case LESSEQ:    return a <= b;
+		case GREATER:   return a >  b;
+		default:        return (*int_fn)(a, b);
+	}
+	if (c + HIGH_BITS < 0)
+		return MAKE_INT(c);
+	return (object)NewDouble((eudouble)c);
+}
+
 object binary_op(int fn, object a, object b)
 /* Recursively calculates fn of a and b. */
 /* Caller must handle INT:INT case */
@@ -2400,7 +2396,7 @@ object binary_op(int fn, object a, object b)
 			while (TRUE) {
 				x = *(++bp);
 				if (IS_ATOM_INT(x)) {
-					*(++cp) = (*int_fn)(INT_VAL(a), INT_VAL(x));
+					*(++cp) = int_op(fn, int_fn, INT_VAL(a), INT_VAL(x));
 				}
 				else {
 					if (x == NOVALUE)
@@ -2427,7 +2423,7 @@ object binary_op(int fn, object a, object b)
 			while (TRUE) {
 				x = *(++ap);
 				if (IS_ATOM_INT(x)) {
-					*(++cp) = (*int_fn)(INT_VAL(x), INT_VAL(b));
+					*(++cp) = int_op(fn, int_fn, INT_VAL(x), INT_VAL(b));
 				}
 				else {
 					if (x == NOVALUE)
@@ -2459,7 +2455,7 @@ object binary_op(int fn, object a, object b)
 		while (TRUE) {
 			x = *(++ap);
 			if (IS_ATOM_INT(x) && IS_ATOM_INT(*bp)) {
-				*(++cp) = (*int_fn)(INT_VAL(x), INT_VAL(*bp++));
+				*(++cp) = int_op(fn, int_fn, INT_VAL(x), INT_VAL(*bp++));
 			}
 			else {
 				if (x == NOVALUE)
@@ -4092,7 +4088,7 @@ static void rPrint(object a)
 #if INTPTR_MAX == INT32_MAX
 			snprintf(sbuff, NUM_SIZE, "%.10g", DBL_PTR(a)->dbl);
 #else
-			snprintf(sbuff, NUM_SIZE, "%.10Lg", DBL_PTR(a)->dbl);
+			snprintf(sbuff, NUM_SIZE, "%.10" EUDOUBLE_FMT_L "g", DBL_PTR(a)->dbl);
 #endif
 			sbuff[NUM_SIZE-1] = 0; // ensure NULL
 			screen_output(print_file, sbuff);
@@ -4355,16 +4351,22 @@ object_ptr v_elem;
 			dval = INT_VAL(*v_elem);
 		else {
 			gval = DBL_PTR(*v_elem)->dbl;
-			if (gval > INTPTR_MAX || gval < INTPTR_MIN) {
+			/* (eudouble)INTPTR_MAX rounds up to 2^63, so test with >= */
+			if (gval >= -(eudouble)INTPTR_MIN || gval < (eudouble)INTPTR_MIN) {
 				/* can't convert to long integer */
 				if (c == 'd') {
-					/* use .0f instead */
-					cstring[flen-1] = '.';
+					/* use .0f instead: drop the l or ll length modifier */
+					while (cstring[flen-1] == 'l')
+						flen--;
+					cstring[flen++] = '.';
 					cstring[flen++] = '0';
+#ifdef EUDOUBLE_IS_LONG
+					cstring[flen++] = 'L';
+#endif
 					c = 'f';
 				}
 				else if (gval >= 0.0 &&
-						 gval <= UINTPTR_MAX ) {
+						 gval < -2.0 * (eudouble)INTPTR_MIN) { /* below 2^64 */
 					/* need conversion to unsigned */
 					uval = gval;
 					dval = (object)uval;
@@ -4398,7 +4400,7 @@ object_ptr v_elem;
 		screen_output(f, sbuff);
 	}
 	else if (c == 'e' || c == 'f' || c == 'g') {
-#if INTPTR_MAX == INT64_MAX
+#ifdef EUDOUBLE_IS_LONG
 		cstring[flen++] = 'L';
 #endif
 		cstring[flen++] = c;

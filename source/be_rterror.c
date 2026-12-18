@@ -566,7 +566,7 @@ void DisplayVar(symtab_ptr s_ptr, int user_requested)
 		}
 		else{ 
 #if INTPTR_MAX == INT64_MAX
-			snprintf(val_string,  DV_len, "%.10Lg", DBL_PTR(val)->dbl);
+			snprintf(val_string,  DV_len, "%.10" EUDOUBLE_FMT_L "g", DBL_PTR(val)->dbl);
 #else
 			snprintf(val_string,  DV_len, "%.10g", DBL_PTR(val)->dbl);
 #endif
@@ -1614,7 +1614,7 @@ void BadSubscript(object subs, int length)
 		snprintf(subs_buff, BadSubscript_bufflen, "%d", (int)subs);
 	else
 #if INTPTR_MAX == INT64_MAX
-		snprintf(subs_buff, BadSubscript_bufflen, "%.10Lg", DBL_PTR(subs)->dbl);
+		snprintf(subs_buff, BadSubscript_bufflen, "%.10" EUDOUBLE_FMT_L "g", DBL_PTR(subs)->dbl);
 #else
 		snprintf(subs_buff, BadSubscript_bufflen, "%.10g", DBL_PTR(subs)->dbl);
 #endif
@@ -1643,7 +1643,7 @@ void RangeReading(object subs, int len)
 		snprintf(subs_buff, RangeReading_buflen, "%d", (int)subs);
 	else
 #if INTPTR_MAX == INT64_MAX
-		snprintf(subs_buff, RangeReading_buflen, "%.10Lg", DBL_PTR(subs)->dbl);
+		snprintf(subs_buff, RangeReading_buflen, "%.10" EUDOUBLE_FMT_L "g", DBL_PTR(subs)->dbl);
 #else
 		snprintf(subs_buff, RangeReading_buflen, "%.10g", DBL_PTR(subs)->dbl);
 #endif

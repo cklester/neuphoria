@@ -1139,7 +1139,7 @@ procedure seg_poke8(integer source, boolean dbl)
 -- poke an 8-byte value into poke8_addr
 	-- WATCOM etc.
 	if dbl then
-		c_stmt("*poke8_addr = (uint64_t)DBL_PTR(@)->dbl;\n", source)
+		c_stmt("*poke8_addr = eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
 	else
 		c_stmt("*poke8_addr = (uint64_t)@;\n", source)
 	end if
@@ -1150,7 +1150,7 @@ procedure seg_pokeptr(integer source, boolean dbl)
 -- poke an 8-byte value into poke8_addr
 	-- WATCOM etc.
 	if dbl then
-		c_stmt("*pokeptr_addr = (uintptr_t)DBL_PTR(@)->dbl;\n", source)
+		c_stmt("*pokeptr_addr = eu_dbl_to_uptr(DBL_PTR(@)->dbl);\n", source)
 	else
 		c_stmt("*pokeptr_addr = (uintptr_t)@;\n", source)
 	end if
@@ -1337,7 +1337,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 	if op = PLUS or op = PLUS_I then
 		intres = left_val[MIN] + right_val[MIN]
 
-		if intres >= MININT and intres <= MAXINT then
+		if integer(intres) then -- exact: an overflowed result is a double
 			result[MIN] = intres
 		else
 			result[MIN] = NOVALUE
@@ -1345,7 +1345,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 
 		intres = left_val[MAX] + right_val[MAX]
 
-		if intres >= MININT and intres <= MAXINT then
+		if integer(intres) then -- exact: an overflowed result is a double
 			result[MAX] = intres
 		else
 			result[MIN] = NOVALUE
@@ -1360,7 +1360,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 
 		intres = left_val[MIN] - right_val[MAX]
 
-		if intres >= MININT and intres <= MAXINT then
+		if integer(intres) then -- exact: an overflowed result is a double
 			result[MIN] = intres
 		else
 			result[MIN] = NOVALUE
@@ -1368,7 +1368,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 
 		intres = left_val[MAX] - right_val[MIN]
 
-		if intres >= MININT and intres <= MAXINT then
+		if integer(intres) then -- exact: an overflowed result is a double
 			result[MAX] = intres
 		else
 			result[MIN] = NOVALUE
@@ -1386,10 +1386,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 		d3 = left_val[MAX] * right_val[MIN]
 		d4 = left_val[MAX] * right_val[MAX]
 
-		if d1 <= MAXINT_DBL and d1 >= MININT_DBL and
-		   d2 <= MAXINT_DBL and d2 >= MININT_DBL and
-		   d3 <= MAXINT_DBL and d3 >= MININT_DBL and
-		   d4 <= MAXINT_DBL and d4 >= MININT_DBL then
+		if integer(d1) and integer(d2) and integer(d3) and integer(d4) then
 
 			p1 = d1
 			p2 = d2
@@ -1472,7 +1469,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 				intres = floor(left_val[MIN] / right_val[MIN])
 --          end if
 
-			if intres >= MININT and intres <= MAXINT then
+			if integer(intres) then -- exact: an overflowed result is a double
 				c_stmt("@ = ", target)
 				c_print_int_scln(intres)
 				result[MIN] = intres
@@ -3392,7 +3389,7 @@ procedure opPLUS1()
 		np = pc + 4 + 2 * (Code[pc+4] = INTEGER_CHECK)
 		if TypeIs(Code[pc+1], TYPE_INTEGER) and
 			target_val[MIN] = target_val[MAX] and
-			target_val[MAX]+1 <= MAXINT then
+			integer(target_val[MAX]+1) then
 			-- constant fold
 			c_stmt("@ = ", Code[pc+3])
 			c_printf("%d;\n", target_val[MIN]+1)
@@ -4177,7 +4174,7 @@ end procedure
 
 procedure opAND_BITS()
 	gencode = "@ = binary_op(AND_BITS, @, @);\n"
-	intcode = "{uintptr_t tu;\n tu = (uintptr_t)@2 & (uintptr_t)@3;\n @1 = MAKE_UINT(tu);\n}\n"
+	intcode = "{uintptr_t tu;\n tu = (uintptr_t)@2 & (uintptr_t)@3;\n @1 = MAKE_BITS(tu);\n}\n"
 	dblfn="Dand_bits"
 	pc = binary_op(pc, FALSE, target_val, intcode, intcode2,
 				   intcode_extra, gencode, dblfn, atom_type)
@@ -4185,7 +4182,7 @@ end procedure
 
 procedure opOR_BITS()
 	gencode = "@ = binary_op(OR_BITS, @, @);\n"
-	intcode = "{uintptr_t tu;\n tu = (uintptr_t)@2 | (uintptr_t)@3;\n @1 = MAKE_UINT(tu);\n}\n"
+	intcode = "{uintptr_t tu;\n tu = (uintptr_t)@2 | (uintptr_t)@3;\n @1 = MAKE_BITS(tu);\n}\n"
 	dblfn="Dor_bits"
 	pc = binary_op(pc, FALSE, target_val, intcode, intcode2,
 				   intcode_extra, gencode, dblfn, atom_type)
@@ -4193,7 +4190,7 @@ end procedure
 
 procedure opXOR_BITS()
 	gencode = "@ = binary_op(XOR_BITS, @, @);\n"
-	intcode = "{uintptr_t tu;\n tu = (uintptr_t)@2 ^ (uintptr_t)@3;\n @1 = MAKE_UINT(tu);\n}\n"
+	intcode = "{uintptr_t tu;\n tu = (uintptr_t)@2 ^ (uintptr_t)@3;\n @1 = MAKE_BITS(tu);\n}\n"
 	dblfn="Dxor_bits"
 	pc = binary_op(pc, FALSE, target_val, intcode, intcode2,
 				   intcode_extra, gencode, dblfn, atom_type)

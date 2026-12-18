@@ -1950,22 +1950,29 @@ export function Scanner()
 			else
 				d = i
 				if i >= TMAXINT/32 then
-					is_int = FALSE
+					-- Keep the exact integer for as long as it fits: atoms are
+					-- doubles, which hold 53 bits, so a 62-bit literal such as
+					-- #3FFF_FFFF_FFFF_FFFF must not be built in d.
+					integer hexdig
 					while TRUE do
 						ch = getch()  -- eventually END_OF_FILE_CHAR or new-line
-						if char_class[ch] = DIGIT then
-							if ch != '_' then
-								d = (d * 16) + ch - '0'
-							end if
+						if ch = '_' then
+							continue
+						elsif char_class[ch] = DIGIT then
+							hexdig = ch - '0'
 						elsif ch >= 'A' and ch <= 'F' then
-							d = (d * 16) + ch - ('A'- 10)
+							hexdig = ch - ('A'- 10)
 						elsif ch >= 'a' and ch <= 'f' then
-							d = (d * 16) + ch - ('a'-10)
-						elsif ch = '_' then
-							-- ignore spacing character
+							hexdig = ch - ('a'-10)
 						else
 							exit
 						end if
+						if is_int and i <= floor((TMAXINT - hexdig) / 16) then
+							i = i * 16 + hexdig
+						else
+							is_int = FALSE
+						end if
+						d = (d * 16) + hexdig
 					end while
 				end if
 
@@ -1977,11 +1984,8 @@ export function Scanner()
 				if is_int and is_integer(i) then
 					return {ATOM, NewIntSym(i)}
 				else
-					if d <= TMAXINT_DBL then            -- d is always >= 0
-						return {ATOM, NewIntSym(d)}
-					else
-						return {ATOM, NewDoubleSym(d)}
-					end if
+					-- is_int is FALSE only once the value is past TMAXINT
+					return {ATOM, NewDoubleSym(d)}
 				end if
 			end if
 

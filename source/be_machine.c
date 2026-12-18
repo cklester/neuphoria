@@ -274,7 +274,7 @@ uint64_t get_uint64( object x ){
 	}
 
 	if (IS_ATOM(x)){
-		return (uint64_t)(DBL_PTR(x)->dbl);
+		return eu_dbl_to_u64(DBL_PTR(x)->dbl);
 	}
 	RTFatal("an integer was expected, not a sequence");
 }

@@ -181,7 +181,14 @@ public function int_to_bits(atom x, integer nbits = 32)
 		return {}
 	end if
 	bits = repeat(0, nbits)
-	if nbits <= 32 then
+	integer max_fast = 32
+	ifdef BITS64 then
+		-- and_bits works on 64 bits here; the slower method below cannot
+		-- handle negative x past 53 bits, since x + power(2, 64) would
+		-- round away the low bits
+		max_fast = 64
+	end ifdef
+	if nbits <= max_fast then
 		-- faster method
 		mask = 1
 		for i = 1 to nbits do

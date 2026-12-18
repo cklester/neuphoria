@@ -68,7 +68,11 @@ typedef int int128_t __attribute__((mode(TI)));
 #define TOO_BIG_INT  (intptr_t) INT64_C( 0x4000000000000000 )
 #define HIGH_BITS    (intptr_t) INT64_C( 0xC000000000000000 )
 
+#ifdef EUDOUBLE_LONG
 #define EUFLOOR floorl
+#else
+#define EUFLOOR floor
+#endif
 
 #endif
 
@@ -110,6 +114,7 @@ typedef int int128_t __attribute__((mode(TI)));
 
 #define MININT_DBL ((eudouble)MININT)
 #define MAXINT_DBL ((eudouble)MAXINT)
+#define MAXINT_DBL_PLUS1 ((eudouble)MAXINT + (eudouble)1)
 #define INT23      (object)0x003FFFFFL
 #define INT16      (object)0x00007FFFL
 #define INT15      (object)0x00003FFFL
@@ -124,12 +129,42 @@ typedef int int128_t __attribute__((mode(TI)));
 #undef MAKE_UINT
 #define MAKE_UINT(x)	((object)((uintptr_t)x <= (uintptr_t)MAXINT  ? (uintptr_t)x : NewDouble((eudouble)(uintptr_t)x)))
 
-#define LOW_MEMORY_MAX ((unsigned)0x0010FFEF)
+/* Result of and_bits/or_bits/xor_bits/not_bits. On 64-bit the 64 result bits
+   are read as a signed number, so not_bits(0) is -1 and stays an integer:
+   read as unsigned, many results would need 64 bits of mantissa, which a
+   double does not have. On 32-bit the unsigned value fits a double exactly. */
 #if INTPTR_MAX == INT32_MAX
-typedef double eudouble;
+#define MAKE_BITS(x) MAKE_UINT(x)
 #else
-typedef long double eudouble;
+#define MAKE_BITS(x) ((object)(((intptr_t)(x) >= MININT && (intptr_t)(x) <= MAXINT) \
+                          ? (intptr_t)(x) : \
+                            (intptr_t)NewDouble((eudouble)(intptr_t)(x))))
 #endif
+
+#define LOW_MEMORY_MAX ((unsigned)0x0010FFEF)
+/* must match the runtime library: see source/object.h */
+#if INTPTR_MAX != INT32_MAX && defined(EUDOUBLE_LONG)
+typedef long double eudouble;
+#else
+typedef double eudouble;
+#endif
+
+#include <math.h>
+/* The low 64 bits of the integer part of d, in two's complement; must match
+   source/execute.h. */
+static inline uint64_t eu_dbl_to_u64(eudouble d)
+{
+	const eudouble two64 = (eudouble)18446744073709551616.0;
+	if (d < 0) {
+		if (d >= (eudouble)-9223372036854775808.0)
+			return (uint64_t)(int64_t)d;
+		d = fmod(d, two64) + two64;
+	}
+	if (d >= two64)
+		d = fmod(d, two64);
+	return (uint64_t)d;
+}
+#define eu_dbl_to_uptr(d) ((uintptr_t)eu_dbl_to_u64(d))
 
 typedef intptr_t object;
 typedef object *object_ptr;
@@ -162,8 +197,15 @@ struct s1 {                        /* a sequence header block */
 	cleanup_ptr cleanup;           /* custom clean up when sequence is deallocated */
 	int postfill;                 /* number of post-fill objects */
 #else
+#if defined(EUDOUBLE_LONG)
 	cleanup_ptr cleanup;           /* custom clean up when sequence is deallocated */
 	intptr_t ref;                      /* reference count */
+#else
+	/* ref must be at the same offset as in struct d, because RefDS() and
+	   DeRefDS() work on either kind of object */
+	intptr_t ref;                      /* reference count */
+	cleanup_ptr cleanup;           /* custom clean up when sequence is deallocated */
+#endif
 	intptr_t length;                   /* number of elements */
 	intptr_t postfill;                 /* number of post-fill objects */
 #endif
