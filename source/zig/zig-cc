@@ -1,0 +1,17 @@
+#!/bin/sh
+# C compiler wrapper for building Euphorick with zig cc:
+#   ./configure --cc zig-cc --rc zig-rc ...  (with this folder on PATH)
+#
+# ZIG_TARGET selects a cross target, e.g. aarch64-linux-gnu; the default is
+# the host. ZIGCC_EXTRA adds flags after the build's own (e.g. -O0 -g).
+#
+# The C that the 4.x translator generates still relies on implicit function
+# declarations and implicit int, which clang rejects by default; those are
+# downgraded to warnings until the translator emits prototypes.
+# -fno-fast-math comes last on purpose: the makefiles pass -ffast-math, under
+# which clang assumes there are no infinities or NaNs, and Euphoria uses both.
+exec zig cc ${ZIG_TARGET:+-target $ZIG_TARGET} \
+	-Wno-error=implicit-function-declaration -Wno-error=implicit-int \
+	-Wno-error=int-conversion -Wno-error=incompatible-pointer-types \
+	-Wno-error=return-type \
+	"$@" -fno-fast-math $ZIGCC_EXTRA

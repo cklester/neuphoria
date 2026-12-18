@@ -1,0 +1,135 @@
+name: Euphorick
+
+# Native builds with zig cc on each OS, then the test suite and the benchmarks
+# on the machine that built them.
+
+on:
+  push:
+    branches: [master, 'euphorick-*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  ZIG_VERSION: 0.17.1
+  BOOTSTRAP_URL: https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            plat: LINUX
+            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
+            exe: ''
+          - name: windows-x64
+            os: windows-latest
+            plat: WINDOWS
+            bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
+            exe: .exe
+          - name: macos-x64
+            os: macos-13
+            plat: OSX
+            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
+            exe: ''
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version string uses git describe
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Install make (Windows)
+        if: runner.os == 'Windows'
+        run: choco install make --no-progress
+
+      - name: Install the 4.1.0 bootstrap
+        run: |
+          mkdir -p "$RUNNER_TEMP/eu410"
+          cd "$RUNNER_TEMP/eu410"
+          curl -sSfLO "$BOOTSTRAP_URL/${{ matrix.bootstrap }}"
+          case "${{ matrix.bootstrap }}" in
+            *.zip) unzip -q "${{ matrix.bootstrap }}" ;;
+            *)     tar -xzf "${{ matrix.bootstrap }}" ;;
+          esac
+          bin=$(dirname "$(find "$PWD" -name "eui${{ matrix.exe }}" -path '*bin*' | head -1)")
+          [ "$RUNNER_OS" = Windows ] && bin=$(cygpath -m "$bin")
+          echo "EU410_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Configure
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH"
+          root=$PWD/..
+          [ "$RUNNER_OS" = Windows ] && root=$(cygpath -m "$root")
+          ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
+            --plat ${{ matrix.plat }} --arch x86_64 --build "$root/source/build"
+
+      - name: Build
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH"
+          make -j4 HOSTCC=zig-cc interpreter translator library
+
+      - name: Test (interpreted)
+        working-directory: tests
+        run: |
+          B=$PWD/../source/build
+          R=$PWD/..
+          if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
+          export EUDIR=$R
+          "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
+            -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -log -d NOINET_TESTS \
+            | tee "$RUNNER_TEMP/tests.txt"
+          # Known failures carried over from 4.2 all-fixes; anything else fails the job.
+          known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
+          new=$(grep 'FAIL:' "$RUNNER_TEMP/tests.txt" | grep -Ev "$known" || true)
+          if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
+
+      - name: Coverage report
+        working-directory: tests
+        run: |
+          B=$PWD/../source/build
+          R=$PWD/..
+          if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
+          export EUDIR=$R
+          "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
+            -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -d NOINET_TESTS \
+            -coverage-db "$RUNNER_TEMP/cover.edb" -coverage "$R/include" \
+            -coverage-pp "$B/eui${{ matrix.exe }} $R/bin/eucoverage.ex" \
+            -coverage-erase > /dev/null || true
+          mkdir -p "$RUNNER_TEMP/coverage"
+          cp -r "$RUNNER_TEMP"/cover/* "$RUNNER_TEMP/coverage/" 2>/dev/null || true
+
+      - name: Benchmarks
+        working-directory: bench
+        run: |
+          B=$PWD/../source/build
+          R=$PWD/..
+          if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
+          export EUDIR=$R
+          export PATH="$PWD/../source/zig:$PATH"
+          "$B/eui${{ matrix.exe }}" -batch -i "$R/include" run.ex \
+            -eui "$B/eui${{ matrix.exe }}" -euc "$B/euc${{ matrix.exe }}" \
+            -runs 3 -label "ci ${{ matrix.name }}" -out "$RUNNER_TEMP/bench.csv"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: euphorick-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/tests.txt
+            ${{ runner.temp }}/bench.csv
+            ${{ runner.temp }}/coverage/
+            source/build/eui${{ matrix.exe }}
+            source/build/euc${{ matrix.exe }}
+            source/build/eu.a
