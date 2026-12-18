@@ -55,40 +55,20 @@ extern int trace_lines;
 void debug_msg(char *msg);
 
 void UserCleanup(int status)
-#if defined(__unix) || defined(EMINGW)
 __attribute__ ((noreturn))
-#else
-#pragma aux UserCleanup aborts;
-#endif
 ;
 
 void RTFatal(char *, ...)
-#if defined(__unix) || defined(EMINGW)
 __attribute__ ((noreturn))
-#else
-#pragma aux RTFatal aborts;
-#endif
 ;
 void RTInternal(char *msg, ...)
-#if defined(__unix) || defined(EMINGW)
 __attribute__ ((noreturn))
-#else
-#pragma aux RTInternal aborts;
-#endif
 ;
 void RTFatal_va(char *msg, va_list ap)
-#if defined(__unix) || defined(EMINGW)
 __attribute__ ((noreturn))
-#else
-#pragma aux RTFatal_va aborts;
-#endif
 ;
 void Cleanup()
-#if defined(__unix) || defined(EMINGW)
 __attribute__ ((noreturn))
-#else
-#pragma aux Cleanup aborts;
-#endif
 ;
 
 

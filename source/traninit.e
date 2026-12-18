@@ -4,16 +4,8 @@
 --****
 -- == traninit.e: Initialize the translator
 --
--- This module sets one of wat_path, or dj_path or none at all
--- to indicate gcc.  Using the command line options or environment variables
--- as hints it checks for command line sanity and sets the said environment
--- variables.
---
--- If the user selects the compiler at the command line and it cannot
--- find its environment variable the translator will exit with an error.
--- If the user doesn't select it then it will try all of the environment
--- variables and use the selected platform to determine which compiler must
--- be used.
+-- This module reads the translator command line and selects the C compiler:
+-- zig cc by default, or the system gcc with -gcc.
 
 -- If you are translating to another platform, we expect you to take the
 -- C files and compile natively rather than using a cross compiler
@@ -79,8 +71,8 @@ sequence trans_opt_def = {
 	{ "o",                0, GetMsgText(SET_THE_OUTPUT_FILENAME,0), { HAS_PARAMETER, "filename" } },
 	{ "build-dir",        0, GetMsgText(GENERATECOMPILE_ALL_FILES_IN_DIR,0), { HAS_PARAMETER, "dir" } },
 	{ "rc-file",          0, GetMsgText(LINK_RESOURCE_FILE_INTO_RESULTING_EXECUTABLE,0), { HAS_PARAMETER, "filename" } },
-	{ "wat",              0, GetMsgText(SET_THE_COMPILER_TO_WATCOM,0), { } },
 	{ "gcc",              0, GetMsgText(SET_THE_COMPILER_TO_GCC,0), { } },
+	{ "zig",              0, "Set the compiler to zig cc", { } },
 	{ "com",              0, GetMsgText(SET_THE_COMPILER_DIRECTORY,0), { HAS_PARAMETER, "dir" } },
 	{ "cflags", 	      0, GetMsgText(FLAGS_TO_PASS_TO_COMPILER_OVERRIDES_INTERNAL_COMPILER_FLAGS,0), { HAS_PARAMETER, "flags" } },
 	{ "lflags", 	      0, GetMsgText(FLAGS_TO_PASS_TO_LINKER_OVERRIDES_INTERNAL_LINKER_FLAGS,0), { HAS_PARAMETER, "flags" } },
@@ -157,11 +149,12 @@ end ifdef
 			case "extra-lflags" then
 				extra_lflags = val
 
-			case "wat" then
-				compiler_type = COMPILER_WATCOM
-
 			case "gcc" then
 				compiler_type = COMPILER_GCC
+
+			case "zig" then
+				compiler_type = COMPILER_GCC
+				use_zig = 1
 
 			case "com" then
 				compiler_dir = val
@@ -374,52 +367,10 @@ procedure InitBackEnd(integer c)
 	transoptions()
 	
 	if compiler_type = COMPILER_UNKNOWN then
-		if TWINDOWS then
-			compiler_type = COMPILER_WATCOM
-		elsif TUNIX then
-			compiler_type = COMPILER_GCC
-		end if
+		-- zig cc is the default C compiler; -gcc selects the system gcc
+		compiler_type = COMPILER_GCC
+		use_zig = 1
 	end if
-
-	switch compiler_type do
-	  	case COMPILER_GCC then
-			-- Nothing special we have to do for gcc
-			break -- to avoid empty block warning
-
-		case COMPILER_WATCOM then
-			wat_path = getenv("WATCOM")
-
-			if atom(wat_path) then
-				if build_system_type = BUILD_DIRECT then
-					-- We know the building process will fail when the translator starts
-					-- calling the compiler.  So, the process fails here.
-					CompileErr(WATCOM_ENVIRONMENT_VARIABLE_IS_NOT_SET)
-				else
-					-- In this case, the user has to call something to compile after the
-					-- translation.  The user may set up the environment after the translation or
-					-- the environment may be on another machine on the network.
-					Warning(159, translator_warning_flag)
-				end if
-			elsif find(' ', wat_path) then
-				Warning( 214, translator_warning_flag)
-			elsif atom(getenv("INCLUDE")) then
-				Warning( 215, translator_warning_flag )
-			elsif not file_exists(wat_path & SLASH & "binnt" & SLASH & "wcc386.exe") then
-				if build_system_type = BUILD_DIRECT then
-					CompileErr( THERE_IS_NO_WATCOM_INSTALATION_UNDER_SPECIFIED_WATOM_PATH_1, {wat_path})
-				else
-					Warning( 352, translator_warning_flag, {wat_path})
-				end if
-			elsif match(upper(wat_path & "\\H;" & wat_path & "\\H\\NT"),
-				upper(getenv("INCLUDE"))) != 1
-			then
-				Warning( 216, translator_warning_flag, {wat_path,getenv("INCLUDE")} )
-			end if
-
-		case else
-			CompileErr(UNKNOWN_COMPILER)
-
-	end switch
 end procedure
 mode:set_init_backend( routine_id("InitBackEnd") )
 

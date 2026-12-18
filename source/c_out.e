@@ -139,17 +139,9 @@ export procedure c_printf8(atom value)
 							buff = prepend(buff, '-')
 						end if
 					elsedef
-						if sequence(wat_path) then
-							buff = CREATE_NAN2
-							if not neg then
-								buff = prepend(buff, '-')
-							end if
-						
-						else 
-							buff = CREATE_NAN1
-							if neg then
-								buff = prepend(buff, '-')
-							end if
+						buff = CREATE_NAN1
+						if neg then
+							buff = prepend(buff, '-')
 						end if
 						exit
 					end ifdef

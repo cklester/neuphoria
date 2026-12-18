@@ -118,8 +118,7 @@ export integer build_system_type = BUILD_DIRECT
 
 export enum
 	COMPILER_UNKNOWN = 0,
-	COMPILER_GCC,
-	COMPILER_WATCOM
+	COMPILER_GCC
 
 --**
 -- Compiler type flag for this invocation
@@ -129,6 +128,14 @@ export integer compiler_type = COMPILER_UNKNOWN
 --**
 -- Prefix for the compiler and other related binaries.
 export sequence compiler_prefix = ""
+
+--**
+-- When true, compile and link with "zig cc", a gcc-compatible driver.
+export integer use_zig = 0
+
+-- Translated C still relies on pre-C99 features that clang rejects by default.
+constant ZIG_CFLAGS = " -Wno-error=implicit-function-declaration -Wno-error=implicit-int" &
+	" -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=return-type"
 
 --**
 -- Compiler directory (only used for a few compilers)
@@ -259,7 +266,7 @@ constant space_pattern = regex:new(" ")
 -- any spaces.  In Windows this means to use the short-name.   
 -- In UNIX, this should return the same path, but with spaces
 -- preceeded with backslashes.
--- This is a necessary work-around for WATCOM C but any command line
+-- This is a work-around for any command line
 -- but it could also be needed for any compiler and environment
 -- that is using spaces and build_commandline() will not work 
 -- in place of this.
@@ -309,8 +316,6 @@ export function adjust_for_command_line_passing(sequence long_path)
 	integer slash
 	if compiler_type = COMPILER_GCC then
 		slash = '/'
-	elsif compiler_type = COMPILER_WATCOM then
-		slash = '\\'
 	else
 		slash = SLASH
 	end if
@@ -441,11 +446,7 @@ function setup_build()
 	user_library = adjust_for_build_file(user_library)
 	
 	if TWINDOWS then
-		if compiler_type = COMPILER_WATCOM then
-			c_flags &= " /dEWINDOWS"
-		else
-			c_flags &= " -DEWINDOWS"
-		end if
+		c_flags &= " -DEWINDOWS"
 		
 		if dll_option then
 			exe_ext = ".dll"
@@ -475,8 +476,13 @@ function setup_build()
 	
 	switch compiler_type do
 		case COMPILER_GCC then
-			c_exe = compiler_prefix & "gcc"
-			l_exe = compiler_prefix & "gcc"
+			if use_zig then
+				c_exe = "zig cc"
+				l_exe = "zig cc"
+			else
+				c_exe = compiler_prefix & "gcc"
+				l_exe = compiler_prefix & "gcc"
+			end if
 			obj_ext = "o"
 
 			sequence m_flag = ""
@@ -504,8 +510,15 @@ function setup_build()
 				c_flags &= " -fPIC"
 			end if
 
-			c_flags &= sprintf(" -c -w -fsigned-char -O2 %s -I%s -ffast-math",
-					{ m_flag, adjust_for_build_file(get_eucompiledir()) })
+			if use_zig then
+				-- no -ffast-math: clang then assumes no infinities or NaNs,
+				-- which Euphoria's inf/nan handling depends on
+				c_flags &= sprintf(" -c -w -fsigned-char -O2 %s -I%s%s",
+						{ m_flag, adjust_for_build_file(get_eucompiledir()), ZIG_CFLAGS })
+			else
+				c_flags &= sprintf(" -c -w -fsigned-char -O2 %s -I%s -ffast-math",
+						{ m_flag, adjust_for_build_file(get_eucompiledir()) })
+			end if
 			
 			if TWINDOWS and mno_cygwin then
 				-- we must use this compile flag here to ensure that we load the MINGW include
@@ -545,38 +558,6 @@ function setup_build()
 			-- input/output
 			rc_comp = compiler_prefix & "windres -DSRCDIR=\"" & adjust_for_build_file(current_dir()) & "\" [1] -O coff -o [2]"
 			
-		case COMPILER_WATCOM then
-			c_exe = compiler_prefix & "wcc386"
-			l_exe = compiler_prefix & "wlink"
-			obj_ext = "obj"
-
-			if debug_option then
-				c_flags = " /d3"
-				l_flags_begin &= " DEBUG ALL "
-			end if
-
-			l_flags &= sprintf(" OPTION STACK=%d ", { total_stack_size })
-			l_flags &= sprintf(" COMMIT STACK=%d ", { total_stack_size })
-			l_flags &= " OPTION QUIET OPTION ELIMINATE OPTION CASEEXACT"
-
-			if dll_option then
-				c_flags &= " /bd /bt=nt /mf /w0 /zq /j /zp4 /fp5 /fpi87 /5r /otimra /s /I" & adjust_for_build_file(compile_dir) 
-				l_flags &= " SYSTEM NT_DLL initinstance terminstance"
-			else
-				c_flags &= " /bt=nt /mf /w0 /zq /j /zp4 /fp5 /fpi87 /5r /otimra /s /I" & adjust_for_build_file(compile_dir)
-				if con_option then
-					-- SYSTEM NT *MUST* come first, otherwise memory dump
-					l_flags = " SYSTEM NT" & l_flags
-				else
-					l_flags = " SYSTEM NT_WIN RUNTIME WINDOWS=4.0" & l_flags
-				end if
-			end if
-
-			l_flags &= sprintf(" FILE %s", { (user_library) })
-			
-			
-			-- resource file, executable file
-			rc_comp = compiler_prefix &"wrc -DSRCDIR=\"" & adjust_for_build_file(current_dir()) & "\" -q -fo=[2] -ad [1] [3]"
 		case else
 			CompileErr(COMPILER_IS_UNKNOWN)
 	end switch
@@ -614,58 +595,7 @@ procedure ensure_exename(sequence ext)
 	end if
 end procedure
 
---**
--- Write a objlink.lnk file for Watcom
-
-procedure write_objlink_file()
-	sequence settings = setup_build()
-	integer fh = open(output_dir & file0 & ".lnk", "wb")
-
-	ensure_exename(settings[SETUP_EXE_EXT])
-
-	if length(settings[SETUP_LFLAGS_BEGIN]) > 0 then
-		puts(fh, settings[SETUP_LFLAGS_BEGIN] & HOSTNL)
-	end if
-
-	for i = 1 to length(generated_files) do
-		if match(".o", generated_files[i]) then
-			if compiler_type = COMPILER_WATCOM then
-				puts(fh, "FILE ")
-			end if
-
-			puts(fh, generated_files[i] & HOSTNL)
-		end if
-	end for
-
-	if compiler_type = COMPILER_WATCOM then
-		printf(fh, "NAME '%s'" & HOSTNL, { exe_name[D_ALTNAME] })
-	end if
-
-	puts(fh, trim(settings[SETUP_LFLAGS] & HOSTNL))
-
-	if compiler_type = COMPILER_WATCOM and dll_option then
-		puts(fh, HOSTNL)
-
-		object s = SymTab[TopLevelSub][S_NEXT]
-		while s do
-			if eu:find(SymTab[s][S_TOKEN], RTN_TOKS) then
-				if is_exported( s ) then
-					printf(fh, "EXPORT %s='__%d%s@%d'" & HOSTNL,
-						   {SymTab[s][S_NAME], SymTab[s][S_FILE_NO],
-							SymTab[s][S_NAME], SymTab[s][S_NUM_ARGS] * 4})
-				end if
-			end if
-			s = SymTab[s][S_NEXT]
-		end while
-	end if
-
-	close(fh)
-
-	generated_files = append(generated_files, file0 & ".lnk")
-end procedure
-
-
-constant CONTCHAR = iif(compiler_type = COMPILER_WATCOM, '&', '\\')
+constant CONTCHAR = '\\'
 procedure write_makefile_srcobj_list(integer fh)
 	printf(fh, "%s_SOURCES =", { upper(file0) })
 	for i = 1 to length(generated_files) do
@@ -735,68 +665,30 @@ procedure write_makefile_full()
 	printf(fh, "CFLAGS = %s" & HOSTNL, { settings[SETUP_CFLAGS] })
 	printf(fh, "LINKER = %s" & HOSTNL, { settings[SETUP_LEXE] })
 	
-	if compiler_type = COMPILER_GCC then
-		printf(fh, "LFLAGS = %s" & HOSTNL, { settings[SETUP_LFLAGS] })
-	else
-		write_objlink_file()
-	end if
+	printf(fh, "LFLAGS = %s" & HOSTNL, { settings[SETUP_LFLAGS] })
 
 	write_makefile_srcobj_list(fh)
 	puts(fh, HOSTNL)
-	
-	if compiler_type = COMPILER_WATCOM then
-		printf(fh, "\"%s\" : $(%s_OBJECTS) %s" & HOSTNL, { 
-			exe_name[D_ALTNAME], upper(file0), user_library
-		})
-		printf(fh, "\t$(LINKER) @%s.lnk" & HOSTNL, { file0 })
-		if length(rc_file[D_ALTNAME]) and length(settings[SETUP_RC_COMPILER]) then
-			writef(fh, "\t" & settings[SETUP_RC_COMPILER], { rc_file[D_ALTNAME], res_file[D_ALTNAME], exe_name[D_ALTNAME] })
-		end if
-		puts(fh, HOSTNL)
-		printf(fh, "%s-clean : .SYMBOLIC" & HOSTNL, { file0 })
-		if length(res_file[D_ALTNAME]) then
-			printf(fh, "\tdel \"%s\"" & HOSTNL, { res_file[D_ALTNAME] })
-		end if
-		for i = 1 to length(generated_files) do
-			if match(".o", generated_files[i]) then
-				printf(fh, "\tdel \"%s\"" & HOSTNL, { generated_files[i] })
-			end if
-		end for
-		puts(fh, HOSTNL)
-		printf(fh, "%s-clean-all : .SYMBOLIC" & HOSTNL, { file0 })
-		printf(fh, "\tdel \"%s\"" & HOSTNL, { exe_name[D_ALTNAME] })
-		if length(res_file[D_ALTNAME]) then
-			printf(fh, "\tdel \"%s\"" & HOSTNL, { res_file[D_ALTNAME] })
-		end if
-		for i = 1 to length(generated_files) do
-			printf(fh, "\tdel \"%s\"" & HOSTNL, { generated_files[i] })
-		end for
-		puts(fh, HOSTNL)
-		puts(fh, ".c.obj : .autodepend" & HOSTNL)
-		puts(fh, "\t$(CC) $(CFLAGS) $<" & HOSTNL)
-		puts(fh, HOSTNL)
 
-	else
-		printf(fh, "RUNTIME_LIBRARY=%s\n", { settings[SETUP_RUNTIME_LIBRARY] } )
-		printf(fh, "%s: $(%s_OBJECTS) $(RUNTIME_LIBRARY) %s " & HOSTNL, { adjust_for_build_file(exe_name[D_ALTNAME]), upper(file0), rc_file[D_ALTNAME] })
-		if length(rc_file[D_ALTNAME]) then
-			writef(fh, "\t" & settings[SETUP_RC_COMPILER] & HOSTNL, { rc_file[D_ALTNAME], res_file[D_ALTNAME] })
-		end if
-		printf(fh, "\t$(LINKER) -o %s $(%s_OBJECTS) %s $(LFLAGS)" & HOSTNL, {
-			exe_name[D_ALTNAME], upper(file0), iif(length(res_file[D_ALTNAME]), res_file[D_ALTNAME], "") })
-		puts(fh, HOSTNL)
-		printf(fh, ".PHONY: %s-clean %s-clean-all" & HOSTNL, { file0, file0 })
-		puts(fh, HOSTNL)
-		printf(fh, "%s-clean:" & HOSTNL, { file0 })
-		printf(fh, "\trm -rf $(%s_OBJECTS) %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME] })
-		puts(fh, HOSTNL)
-		printf(fh, "%s-clean-all: %s-clean" & HOSTNL, { file0, file0 })
-		printf(fh, "\trm -rf $(%s_SOURCES) %s %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME], exe_name[D_ALTNAME] })
-		puts(fh, HOSTNL)
-		puts(fh, "%.o: %.c" & HOSTNL)
-		puts(fh, "\t$(CC) $(CFLAGS) $*.c -o $*.o" & HOSTNL)
-		puts(fh, HOSTNL)
+	printf(fh, "RUNTIME_LIBRARY=%s\n", { settings[SETUP_RUNTIME_LIBRARY] } )
+	printf(fh, "%s: $(%s_OBJECTS) $(RUNTIME_LIBRARY) %s " & HOSTNL, { adjust_for_build_file(exe_name[D_ALTNAME]), upper(file0), rc_file[D_ALTNAME] })
+	if length(rc_file[D_ALTNAME]) then
+		writef(fh, "\t" & settings[SETUP_RC_COMPILER] & HOSTNL, { rc_file[D_ALTNAME], res_file[D_ALTNAME] })
 	end if
+	printf(fh, "\t$(LINKER) -o %s $(%s_OBJECTS) %s $(LFLAGS)" & HOSTNL, {
+		exe_name[D_ALTNAME], upper(file0), iif(length(res_file[D_ALTNAME]), res_file[D_ALTNAME], "") })
+	puts(fh, HOSTNL)
+	printf(fh, ".PHONY: %s-clean %s-clean-all" & HOSTNL, { file0, file0 })
+	puts(fh, HOSTNL)
+	printf(fh, "%s-clean:" & HOSTNL, { file0 })
+	printf(fh, "\trm -rf $(%s_OBJECTS) %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME] })
+	puts(fh, HOSTNL)
+	printf(fh, "%s-clean-all: %s-clean" & HOSTNL, { file0, file0 })
+	printf(fh, "\trm -rf $(%s_SOURCES) %s %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME], exe_name[D_ALTNAME] })
+	puts(fh, HOSTNL)
+	puts(fh, "%.o: %.c" & HOSTNL)
+	puts(fh, "\t$(CC) $(CFLAGS) $*.c -o $*.o" & HOSTNL)
+	puts(fh, HOSTNL)
 
 	close(fh)
 end procedure
@@ -825,20 +717,8 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 
 	ensure_exename(settings[SETUP_EXE_EXT])
 
-	if not link_only then
-		switch compiler_type do
-			case COMPILER_GCC then
-				if not silent then
-					ShowMsg(1, COMPILING_WITH_1, {"GCC"})
-				end if
-
-			case COMPILER_WATCOM then
-				write_objlink_file()
-
-				if not silent then
-					ShowMsg(1, COMPILING_WITH_1, {"Watcom"})
-				end if
-		end switch
+	if not link_only and not silent then
+		ShowMsg(1, COMPILING_WITH_1, {iif(use_zig, "zig cc", "GCC")})
 	end if
 
 	if sequence(output_dir) and length(output_dir) > 0 then
@@ -852,6 +732,10 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 			if generated_files[i][$] = 'c' then
 				cmd = sprintf("%s %s %s", { settings[SETUP_CEXE], settings[SETUP_CFLAGS],
 					generated_files[i] })
+				if use_zig then
+					-- zig cc names Windows objects .obj; the link step expects .o
+					cmd &= " -o " & filebase(generated_files[i]) & ".o"
+				end if
 
 				link_files = append(link_files, generated_files[i])
 
@@ -909,9 +793,6 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 	end if
 
 	switch compiler_type do
-		case COMPILER_WATCOM then
-			cmd = sprintf("%s @%s.lnk", { settings[SETUP_LEXE], file0 })
-
 		case COMPILER_GCC then
 			cmd = sprintf("%s -o %s %s %s %s", { 
 				settings[SETUP_LEXE],
@@ -944,18 +825,6 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 		goto "build_direct_cleanup"
 	end if
 	
-	-- For Watcom the rc file links in after the fact	
-	if length(rc_file[D_ALTNAME]) and length(settings[SETUP_RC_COMPILER]) and compiler_type = COMPILER_WATCOM then
-		cmd = text:format(settings[SETUP_RC_COMPILER], { rc_file[D_ALTNAME], res_file[D_ALTNAME], exe_name[D_ALTNAME] })
-		status = system_exec(cmd, 0)
-		if status != 0 then
-			ShowMsg(2, UNABLE_TO_LINK_RESOURCE_FILE_1_INTO_EXECUTABLE_2, { rc_file[D_NAME], exe_name[D_NAME] })
-			ShowMsg(2, STATUS_1_COMMAND_2_A, { status, cmd })
-			
-			goto "build_direct_cleanup"
-		end if
-	end if
-
 label "build_direct_cleanup"
 	if keep = 0 then
 		for i = 1 to length(generated_files) do
@@ -994,12 +863,7 @@ export procedure write_buildfile()
 			write_makefile_full()
 			
 			if not silent then
-				sequence make_command
-				if compiler_type = COMPILER_WATCOM then
-					make_command = "wmake /f "
-				else
-					make_command = "make -f "
-				end if
+				sequence make_command = "make -f "
 
 				ShowMsg(1, MSG_1C_FILES_WERE_CREATED, { cfile_count + 2 })
 					

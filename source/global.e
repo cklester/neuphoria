@@ -27,11 +27,6 @@ export constant
 export constant
 	EXTRA_CHECK = mode:get_extra_check()
 
--- specific C compiler used (one may be TRUE)
-export constant
-	EWATCOM  = TRUE
-	-- (assume GNU C for Unix variants)
-
 export constant EGPM = 0     -- GPM mouse support on Linux
 
 export integer con -- Windows console option for BIND
@@ -528,7 +523,7 @@ export integer OpInline             -- inline max size (0 = off)
 export integer OpIndirectInclude
 
 -- COMPILE only
-export object dj_path = 0, wat_path = 0
+export object dj_path = 0
 export integer cfile_count = 0, cfile_size = 0
 export integer Initializing = FALSE
 

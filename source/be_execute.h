@@ -33,16 +33,7 @@ extern int il_file;       /* we are processing a separate .il file */
 extern intptr_t *tpc;
 
 #ifndef INT_CODES
-#if defined(__unix) || defined(EMINGW) || defined(EWATCOM)
 extern intptr_t **jumptab; // initialized in do_exec() 
-#else
-#ifdef EWATCOM
-/* Jump table location is determined by another program. */
-// extern int ** jumptab;
-#else
-#error Not supported use INT_CODES?
-#endif
-#endif // not GNU-C
 #endif //not INT_CODES
 
 void do_exec(intptr_t *start_pc);

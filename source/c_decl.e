@@ -1201,24 +1201,15 @@ end function
 procedure Write_def_file(integer def_file)
 	symtab_index s
 
-	if atom(wat_path) then
-		puts(def_file, "EXPORTS\n")
-	end if
+	puts(def_file, "EXPORTS\n")
 
 	s = SymTab[TopLevelSub][S_NEXT]
 	while s do
 		if find(SymTab[s][S_TOKEN], RTN_TOKS) then
 			if is_exported( s ) then
-				if sequence(wat_path) then
-					printf(def_file, "EXPORT %s='__%d%s@%d'\n",
-						   {SymTab[s][S_NAME], SymTab[s][S_FILE_NO],
-							SymTab[s][S_NAME], SymTab[s][S_NUM_ARGS] * 4})
-				else
-					-- Lcc
-					printf(def_file, "_%d%s@%d\n",
-						   {SymTab[s][S_FILE_NO], SymTab[s][S_NAME],
-							SymTab[s][S_NUM_ARGS] * 4})
-				end if
+				printf(def_file, "_%d%s@%d\n",
+					   {SymTab[s][S_FILE_NO], SymTab[s][S_NAME],
+						SymTab[s][S_NUM_ARGS] * 4})
 			end if
 		end if
 		s = SymTab[s][S_NEXT]
@@ -1335,11 +1326,7 @@ export procedure add_file(sequence filename, sequence eu_filename = "")
 	
 	sequence obj_fname = filename, src_fname = filename & ".c"
 
-	if compiler_type = COMPILER_WATCOM then
-		obj_fname &= ".obj"
-	else
-		obj_fname &= ".o"
-	end if
+	obj_fname &= ".o"
 	
 	generated_files = append(generated_files, src_fname)
 	generated_files = append(generated_files, obj_fname)

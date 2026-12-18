@@ -7464,12 +7464,6 @@ procedure BackEnd(atom ignore)
 
 	m_stmtln("#ifdef _WIN32")
 		c_puts("HANDLE default_heap;\n")
-		if sequence(wat_path) then
-			c_puts("/* this is in the header */\n")
-			c_puts("/*__declspec(dllimport) unsigned __stdcall GetProcessHeap(void)*/;\n")
-		else
-			c_puts("//\'test me!\' is this in the header?: unsigned __stdcall GetProcessHeap(void);\n")
-		end if
     m_stmtln("#endif")
 
 	c_puts("uintptr_t *peekptr_addr;\n")
@@ -7534,10 +7528,6 @@ procedure BackEnd(atom ignore)
 
 	m_stmtln("#ifdef _WIN32")
 		if dll_option then
-			if sequence(wat_path) then
-				c_stmt0("\nint __stdcall _CRT_INIT (int, int, void *);\n")
-				c_stmt0("\n")
-			end if
 			c_stmt0("\nint EuInit()\n")  -- __declspec(dllexport) __stdcall
 		else
 			c_stmt0("\nint __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR szCmdLine, int iCmdShow)\n")
@@ -7615,11 +7605,7 @@ procedure BackEnd(atom ignore)
 	-- fail safe mechanism in case
 	-- Complete Edition library gets out by mistake
 	m_stmtln("#ifdef _WIN32")
-		if atom(wat_path) then
-			c_stmt0("eu_startup(_00, _01, _02, (object)CLOCKS_PER_SEC, (object)CLOCKS_PER_SEC);\n")
-		else
-			c_stmt0("eu_startup(_00, _01, _02, (object)CLOCKS_PER_SEC, (object)CLK_TCK);\n")
-		end if
+		c_stmt0("eu_startup(_00, _01, _02, (object)CLOCKS_PER_SEC, (object)CLOCKS_PER_SEC);\n")
 	m_stmtln("#else")
 		c_puts("#ifdef CLK_TCK\n")
 		c_stmt0("eu_startup(_00, _01, _02, (object)CLOCKS_PER_SEC, (object)CLK_TCK);\n")

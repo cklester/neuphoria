@@ -38,11 +38,7 @@ void BadSubscript(object subs, int length);
 void NoValue(symtab_ptr s);
 
 void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
-#if defined(__unix) || defined(EMINGW)
- __attribute__ ((noreturn))
-#else
-#pragma aux CleanUpError_va aborts;
-#endif
+__attribute__ ((noreturn))
 ;
 
 #endif

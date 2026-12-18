@@ -169,10 +169,6 @@ while [ "$1" != "" ]; do
 		PLAT=$VAL
 		;;
 
-	--watcom )
-		 XLTTARGETCC=wat
-		;;
-
 	--cc-prefix*)
 		VAL=`echo $1 | cut -d = -f 2`
 		if [ "$VAL" = "$1" ]; then
@@ -410,8 +406,6 @@ while [ "$1" != "" ]; do
 		echo "                       Values can be: WINDOWS, OSX, LINUX,"
 		echo "                       FREEBSD, OPENBSD or NETBSD."
 		echo "   --build-quickly     The targets will be built with no C optimization."
-		echo "   --watcom            The translator will create C code"
-		echo "                       for the Watcom compiler."
 		echo "   --cc-prefix         Prefix to use with the compiler and"
 		echo "                       other build binaries.  This is"
 		echo "                       generally used from cross compilers,"
@@ -624,7 +618,8 @@ if [ "x$ARCH" != "x$HOST_ARCH" ]; then
 	echo "-arch" $ARCH >> $BUILDDIR/eu.cfg
 fi
 	
-echo "-$XLTTARGETCC " >> $BUILDDIR/eu.cfg
+# The built translator defaults to zig cc; the bootstrap translator gets
+# -$XLTTARGETCC on its command line (see Makefile.gnu), so it is not written here.
 echo "-con " >> $BUILDDIR/eu.cfg
 echo "-com" $CYPTRUNKDIR >> $BUILDDIR/eu.cfg
 if [ $MIN_VER -gt 0 ]; then
