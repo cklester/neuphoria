@@ -217,9 +217,9 @@ static int MySetEnv(const char *name, const char *value, const int overwrite) {
 /* Converts any atom to an integer object if the atom's value can be expressed as such, otherwise return unchanged. */
 object ATOM_TO_ATOM_INT( object X ) {
 	if ( IS_ATOM( X ) && !IS_ATOM_INT( X ) ) { 
-		double TMP_dbl = DBL_PTR( X )->dbl;
-		int TMP_x = (object)TMP_dbl;
-		if( (TMP_x + HIGH_BITS < 0) && (TMP_dbl == (double)TMP_x) ){
+		eudouble TMP_dbl = DBL_PTR( X )->dbl;
+		if( TMP_dbl >= MININT_DBL && TMP_dbl < MAXINT_DBL_PLUS1 &&
+		    TMP_dbl == (eudouble)(object)TMP_dbl ){
 			X = MAKE_INT((object)TMP_dbl);
 		}
 	}

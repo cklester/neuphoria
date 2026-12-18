@@ -2469,11 +2469,15 @@ object binary_op(int fn, object a, object b)
 
 /* When hashing, we treat doubles differently from integers.  But if a 
  * double can be represented as an integer, we want to use that.
+ * The range check comes first: a whole number outside MININT..MAXINT is not
+ * a Euphoria integer, and casting a double beyond the range of object is
+ * undefined behavior, which clang may fold into "is it a whole number".
  */
 #define IS_DOUBLE_AN_INTEGER( X ) \
 if( !IS_ATOM_INT( X ) && IS_ATOM( X ) ){ \
-	double TMP_dbl = DBL_PTR( X )->dbl; \
-	if( TMP_dbl == (eudouble)(object)TMP_dbl ){\
+	eudouble TMP_dbl = DBL_PTR( X )->dbl; \
+	if( TMP_dbl >= MININT_DBL && TMP_dbl < MAXINT_DBL_PLUS1 && \
+	    TMP_dbl == (eudouble)(object)TMP_dbl ){\
 		X = (object)TMP_dbl;\
 	}\
 }\
@@ -2861,8 +2865,11 @@ unsigned int calc_fletcher32(object a)
 		lB +=  lA;
 	}
 	else if (IS_ATOM_DBL(a)) {
-		double a_dbl = (DBL_PTR(a)->dbl);
-		if( a_dbl == (double)(object)a_dbl ){
+		eudouble a_dbl = (DBL_PTR(a)->dbl);
+		/* Only cast values that fit in an object: casting anything larger
+		   is undefined behavior. */
+		if( a_dbl >= -9223372036854775808.0 && a_dbl < 9223372036854775808.0 &&
+		    a_dbl == (eudouble)(object)a_dbl ){
 			a = (object) a_dbl;
 			lA +=  a;
 			lB +=  lA;

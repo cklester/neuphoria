@@ -1204,6 +1204,10 @@ function my_sscanf(sequence yytext)
 	atom dec
 	fenv:fexcept_t ex
 	integer real_overflow = 0
+	-- Set when a literal with non-zero digits evaluates to zero. The hardware
+	-- FE_UNDERFLOW flag is not used for this: IEEE arithmetic also raises it
+	-- for subnormal results such as 1e-310, which are valid atoms.
+	integer real_underflow = 0
 
 	-- No upper bound or other error checking yet.
 	if length(yytext) < 2 then
@@ -1213,26 +1217,22 @@ function my_sscanf(sequence yytext)
 	fenv:clear(FE_ALL_EXCEPT)
 	atom e_location = find( 'e', lower(yytext) )
 	if e_location then
-		ifdef BITS32 then
-			mantissa = scientific_to_atom( yytext, DOUBLE )
-		elsifdef BITS64 then
-			mantissa = scientific_to_atom( yytext, EXTENDED )
-		elsedef
-			InternalErr( ERROR_IN_PARSING_SCIENTIFIC_NOTATION, "Scanning scientific notation in my_sscanf" )
-		end ifdef
+		-- Atoms are IEEE doubles, so convert straight to a double rather
+		-- than through an 80-bit value, which would round twice.
+		mantissa = scientific_to_atom( yytext, DOUBLE )
 		sequence exp_part = value(yytext[e_location+1..$])
 		sequence man_part = value(yytext[1..e_location-1])
 		if mantissa = PINF or mantissa = -PINF then
 		    if exp_part[2] < -4000 then
-		        fenv:raise(FE_UNDERFLOW)
+		        real_underflow = 1
 		    else
 		        fenv:raise(FE_OVERFLOW)
 		    end if
 		elsif mantissa = 0 then
-    		if man_part[1] = GET_SUCCESS  and man_part[2] != 0 and exp_part[2] < -4000 then
+    		if man_part[1] = GET_SUCCESS and man_part[2] != 0 then
 				-- non zero digit but we got a zero value from the function.
-				fenv:raise(FE_UNDERFLOW)
-			end if		
+				real_underflow = 1
+			end if
 		end if
 		goto "floating_point_check"
 	end if
@@ -1301,7 +1301,7 @@ function my_sscanf(sequence yytext)
 		if frac = 0 and not_zero then
 			-- the literal represents a non-zero number that 
 			-- is too small to be representable as an atom.
-			fenv:raise(fenv:FE_UNDERFLOW)
+			real_underflow = 1
 		end if
 	end if
 	
@@ -1313,7 +1313,7 @@ function my_sscanf(sequence yytext)
 	-- we may have overflowed calculating the fraction part...
 	-- so, it is better we check whether it is underflowed  
 	-- before we check whether it has overflowed.
-	if fenv:test(fenv:FE_UNDERFLOW) then
+	if real_underflow then
 		CompileErr(NUMBER_IS_TOO_SMALL)
 	elsif fenv:test(fenv:FE_OVERFLOW) or real_overflow then -- ex = {FE_OVERFLOW}
 		CompileErr(NUMBER_IS_TOO_BIG)
