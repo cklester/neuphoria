@@ -103,14 +103,15 @@ jobs:
           # eutest exits 1 if anything fails, so the checks below decide instead.
           eutest | tee "$RUNNER_TEMP/tests.txt" || true
           # Known failures carried over from 4.2 all-fixes; anything else fails the job.
+          # grep -a: the log has terminal escape codes, which macOS grep calls binary.
           known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
-          new=$(grep 'FAIL:' "$RUNNER_TEMP/tests.txt" | grep -Ev "$known" | sed 's/.*FAIL: *//' | sort -u || true)
+          new=$(grep -a 'FAIL:' "$RUNNER_TEMP/tests.txt" | grep -Ev "$known" | sed 's/.*FAIL: *//' | sort -u || true)
           if [ -n "$new" ]; then
             # A few tests depend on timing (t_inline) or chance (t_rand) and can
             # fail on a busy runner, so give each unexpected failure one more try.
             echo "Retrying:" $new
             eutest $new | tee "$RUNNER_TEMP/retry.txt" || true
-            new=$(grep 'FAIL:' "$RUNNER_TEMP/retry.txt" | grep -Ev "$known" || true)
+            new=$(grep -a 'FAIL:' "$RUNNER_TEMP/retry.txt" | grep -Ev "$known" || true)
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
