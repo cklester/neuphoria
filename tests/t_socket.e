@@ -32,10 +32,12 @@ end ifdef
 test_equal("get_option #1", SOCK_STREAM, get_option(socket, SOL_SOCKET, SO_TYPE))
 test_equal("get_option #2", 0, get_option(socket, SOL_SOCKET+5/5-1, SO_REUSEADDR))
 test_equal("set_option #1", 1, set_option(socket, SOL_SOCKET, SO_REUSEADDR, 1))
-test_equal("get_option #3", 1, get_option(socket, SOL_SOCKET+0.0, SO_REUSEADDR))
+-- An enabled boolean option is only promised to be non-zero: macOS returns
+-- the option flag itself (SO_REUSEADDR = 4, SO_KEEPALIVE = 8).
+test_true("get_option #3", get_option(socket, SOL_SOCKET+0.0, SO_REUSEADDR) != 0)
 test_equal("get_option #4", 0, get_option(socket, SOL_SOCKET+0.0, SO_KEEPALIVE))
 test_equal("set_option #2", 1, set_option(socket, SOL_SOCKET, SO_KEEPALIVE*3.1/3.1, 1))
-test_equal("get_option #5", 1, get_option(socket, SOL_SOCKET, SO_KEEPALIVE*3.1/3.1))
+test_true("get_option #5", get_option(socket, SOL_SOCKET, SO_KEEPALIVE*3.1/3.1) != 0)
 
 --
 -- testing both client and server in this case as the sever

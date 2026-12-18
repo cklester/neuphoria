@@ -57,7 +57,7 @@ warning("Useless code")
 
 -- {cmdline} is an anachronism
 
-ifdef not LINUX then
+ifdef WINDOWS then  -- profile_time is only supported on Windows
 -- {mixed_profile} 
 with profile_time
 with profile

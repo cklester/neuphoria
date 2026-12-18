@@ -86,8 +86,8 @@ ifdef EUI then
 			cwf = remove(cwf, ti)
 		end if
         
-        ifdef LINUX then
-            -- impossible on Linux because with profile_time is an error            
+        ifdef not WINDOWS then
+            -- impossible outside Windows because with profile_time is an error
             integer xpi = eu:find("mixed_profile", cwf)
             if xpi then
                 cwf = remove(cwf, xpi)
