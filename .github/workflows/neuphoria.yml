@@ -5,7 +5,7 @@ name: Neuphoria
 
 on:
   push:
-    branches: [main, 'neuphoria-*', 'euphorick-*']
+    branches: [main, 'neuphoria-*']
   pull_request:
   workflow_dispatch:
 

@@ -1,6 +1,6 @@
 # Neuphoria
 
-[![Neuphoria CI](https://github.com/cklester/euphorick/actions/workflows/neuphoria.yml/badge.svg)](https://github.com/cklester/euphorick/actions/workflows/neuphoria.yml)
+[![Neuphoria CI](https://github.com/cklester/neuphoria/actions/workflows/neuphoria.yml/badge.svg)](https://github.com/cklester/neuphoria/actions/workflows/neuphoria.yml)
 
 **Neuphoria** is a modernized fork of the [Euphoria](https://openeuphoria.org/)
 programming language. It keeps what makes Euphoria good, and updates the parts
