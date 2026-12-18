@@ -1,0 +1,7 @@
+raw.tmp
+commit.tmp
+build-*/
+*.exe
+bench_io.tmp
+bench_results.csv
+*.pdb

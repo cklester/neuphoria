@@ -1,0 +1,21 @@
+date,commit,platform,label,name,mode,iterations,runs,median_seconds,check
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,c_calls,interpreted,35,5,0.9630,45000150000
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,c_calls,translated,35,5,0.5340,45000150000
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,calls_fib,interpreted,50,5,0.9260,511418
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,calls_fib,translated,50,5,0.2010,511418
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,file_io,interpreted,5,5,1.0970,6188895
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,file_io,translated,5,5,1.0800,6188895
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,fp_nbody,interpreted,400000,5,1.0280,-0.169092712
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,fp_nbody,translated,400000,5,0.7350,-0.169092712
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,int_math,interpreted,120,5,0.9240,665273
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,int_math,translated,120,5,0.6660,665273
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,int_sieve,interpreted,1400,5,0.9830,8009
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,int_sieve,translated,1400,5,0.5090,8009
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,map_ops,interpreted,10,5,0.7220,11250150000
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,map_ops,translated,10,5,0.2630,11250150000
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,seq_slice,interpreted,28000,5,1.0080,239821
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,seq_slice,translated,28000,5,0.6320,239821
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,str_build,interpreted,1000,5,0.9010,28894
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,str_build,translated,1000,5,0.6390,28894
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,tasks,interpreted,4,5,1.0460,400100
+2026-12-17 22:54,dd4548fb-dirty,windows-x64,baseline: all-fixes + build fixes; zig cc 0.17.1 -O3; no fast-math,tasks,translated,4,5,0.3710,400100
