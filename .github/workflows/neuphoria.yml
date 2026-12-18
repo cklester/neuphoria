@@ -73,12 +73,19 @@ jobs:
           [ "$RUNNER_OS" = Windows ] && root=$(cygpath -m "$root")
           ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
             --plat ${{ matrix.plat }} --arch x86_64 --build "$root/source/build"
+          # configure records the current directory in MSYS form (/d/a/...),
+          # which Windows make cannot open: rewrite it as D:/a/...
+          if [ "$RUNNER_OS" = Windows ]; then
+            msys=$(cd .. && pwd)
+            win=$(cygpath -m "$msys")
+            sed -i "s#$msys#$win#g" Makefile config.gnu
+          fi
 
       - name: Build
         working-directory: source
         run: |
           export PATH="$PWD/zig:$PATH"
-          make -j4 HOSTCC=zig-cc interpreter translator library
+          make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
       - name: Test (interpreted)
         working-directory: tests
