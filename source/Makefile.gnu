@@ -536,7 +536,7 @@ ifeq "$(OBJDIR)" "libobj"
 $(BUILDDIR)/$(EECUA) : $(EU_LIB_OBJECTS) | $(BUILDDIR)
 	$(AR) -rc $(BUILDDIR)/$(EECUA) $(EU_LIB_OBJECTS)
 else
-$(BUILDDIR)/$(EECUA) : $(wildcard $(TRUNKDIR)/source/*.[ch]) $(wildcard $(TRUNKDIR)/source/pcre/*.[ch]) | $(BUILDDIR)
+$(BUILDDIR)/$(EECUA) : $(wildcard $(TRUNKDIR)/source/*.[ch]) $(wildcard $(TRUNKDIR)/source/pcre/*.[ch]) | $(BUILDDIR) $(BUILDDIR)/include/be_ver.h
 	$(MAKE) $(BUILDDIR)/$(EECUA) OBJDIR=libobj ERUNTIME=1 CONFIG=$(CONFIG) EDEBUG= EPROFILE=$(EPROFILE)
 endif
 
@@ -545,7 +545,7 @@ ifeq "$(OBJDIR)" "libobjdbg"
 $(BUILDDIR)/$(EECUDBGA) : $(EU_LIB_OBJECTS) | $(BUILDDIR)
 	$(AR) -rc $(BUILDDIR)/$(EECUDBGA) $(EU_LIB_OBJECTS)
 else
-$(BUILDDIR)/$(EECUDBGA) : $(wildcard $(TRUNKDIR)/source/*.[ch]) $(wildcard $(TRUNKDIR)/source/pcre/*.[ch]) | $(BUILDDIR)
+$(BUILDDIR)/$(EECUDBGA) : $(wildcard $(TRUNKDIR)/source/*.[ch]) $(wildcard $(TRUNKDIR)/source/pcre/*.[ch]) | $(BUILDDIR) $(BUILDDIR)/include/be_ver.h
 	$(MAKE) $(BUILDDIR)/$(EECUDBGA) OBJDIR=libobjdbg ERUNTIME=1 CONFIG=$(CONFIG) EDEBUG=1 EPROFILE=$(EPROFILE)
 endif
 

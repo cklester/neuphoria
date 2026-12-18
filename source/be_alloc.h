@@ -169,7 +169,7 @@ extern char *EMalloc(uintptr_t size);
 extern char *ERealloc(char *orig, uintptr_t newsize);
 
 #ifdef EBSD
-char *malloc_options;
+extern char *malloc_options;  /* defined in be_alloc.c */
 #endif
 
 extern long pagesize;  // needed for Linux only, not FreeBSD
