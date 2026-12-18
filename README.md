@@ -73,6 +73,12 @@ This produces `eui` (the interpreter), `euc` (the translator) and the runtime
 library in `source/build`. On Windows, give `configure` paths like `C:/...`,
 not `/c/...`.
 
+Add `ELTO=1` to the `make` command for a link-time-optimized `eui`, `euc` and
+`eub`. It is off by default because the results are mixed. In the benchmark suite,
+string, map and call-heavy code runs 3–6% faster, but floating-point and
+sequence arithmetic run 6–12% slower. Profile-guided optimization is not
+available yet, because zig cc does not include LLVM's profiling runtime.
+
 ### Tests and benchmarks
 
 ```sh
@@ -102,8 +108,8 @@ the known list carried over from Euphoria 4.2.
 
 ## Roadmap
 
-1. **Foundations:** zig cc builds, native CI, benchmarks and coverage. Mostly
-   done; profile-guided and link-time optimization are next.
+1. **Foundations:** zig cc builds, native CI, benchmarks, coverage, and
+   optional link-time optimization. Profile-guided optimization is still to come.
 2. **Runtime internals:** data-oriented layouts for sequences, symbols and the
    interpreter's hot paths.
 3. **A modern C interface:** libffi for calling C, replacing the hand-written
