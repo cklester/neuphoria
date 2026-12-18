@@ -17,7 +17,7 @@ jobs:
   build-test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90   # a hung test or benchmark would otherwise run for 6 hours
+    timeout-minutes: 180  # a hung test or benchmark would otherwise run for 6 hours
     strategy:
       fail-fast: false
       matrix:
@@ -138,6 +138,39 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
+      - name: Test (translated)
+        timeout-minutes: 75
+        working-directory: tests
+        run: |
+          R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
+          B=$R/source/build
+          if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
+          export EUDIR=$R
+          export PATH="$PWD/../source/zig:$PATH"
+          # euc reads source/build/eu.cfg, which names the built eu.a, and
+          # compiles with zig cc. eutest runs each test interpreted, then
+          # translates it and runs the result.
+          eutest() {
+            "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
+              -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -ec "$B/euc${{ matrix.exe }}" \
+              -log -d NOINET_TESTS "$@"
+          }
+          eutest | tee "$RUNNER_TEMP/tests-translated.txt" || true
+          # Interpreted known failures (as above), then translated-only ones.
+          known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
+          fails() {
+            grep -a 'FAIL:' "$1" | grep -Ev "$known" | sed -E 's/.*FAIL: *//' | sort -u || true
+          }
+          # "translated t_x-translated.exe" and "translating t_x.e" -> t_x.e
+          names() { sed -E 's/^translat(ed|ing) //; s/-translated(\.exe)?$//; s/\.e$//; s/$/.e/' | sort -u; }
+          new=$(fails "$RUNNER_TEMP/tests-translated.txt")
+          if [ -n "$new" ]; then
+            echo "Retrying:"; echo "$new"
+            eutest $(echo "$new" | names) | tee "$RUNNER_TEMP/retry-translated.txt" || true
+            new=$(fails "$RUNNER_TEMP/retry-translated.txt")
+          fi
+          if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
+
       - name: Coverage report
         timeout-minutes: 30
         working-directory: tests
@@ -173,6 +206,7 @@ jobs:
           name: neuphoria-${{ matrix.name }}
           path: |
             ${{ runner.temp }}/tests.txt
+            ${{ runner.temp }}/tests-translated.txt
             ${{ runner.temp }}/bench.csv
             ${{ runner.temp }}/coverage/
             source/build/eui${{ matrix.exe }}
