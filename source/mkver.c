@@ -45,18 +45,25 @@ int get_version_info(char *cache_filename,
 	 * Get the node id
 	 */
 
-    fgets(buf, BUF_SIZE, ver_fh);
+    /* The cache may be empty or half-written (another mkver running in a
+       parallel build truncates it), so reject anything short. */
+    if (fgets(buf, BUF_SIZE, ver_fh) == NULL || strlen(buf) < 2) {
+        fclose(ver_fh);
+        return 0;
+    }
 
     /* trim the newline */
-    if (strlen(buf) > 0)
-        buf[strlen(buf)-1] = 0;
+    buf[strcspn(buf, "\r\n")] = 0;
     strncpy(node, buf, node_size);
 
 	/*
 	 * Get the revision date
 	 */
 
-    fgets(buf, BUF_SIZE, ver_fh);
+    if (fgets(buf, BUF_SIZE, ver_fh) == NULL) {
+        fclose(ver_fh);
+        return 0;
+    }
 
 	/* convert seconds since epoch to a date/time format */
 	seconds = (time_t) atol(buf);
@@ -69,9 +76,7 @@ int get_version_info(char *cache_filename,
 	 * Get the revision number
 	 */
 
-	fgets(buf, BUF_SIZE, ver_fh);
-
-	*revision = atoi(buf);
+	*revision = (fgets(buf, BUF_SIZE, ver_fh) == NULL) ? -1 : atoi(buf);
 
 	fclose(ver_fh);
 
@@ -139,7 +144,7 @@ int main(int argc, char **argv)
 #endif
     ;
     snprintf(tmp, MAX_PATH,
-			 "\"%s\" show --format=%s%%H%%n%%at%%n-1%%n%s > %s",
+			 "\"%s\" log -1 --format=%s%%H%%n%%at%%n-1%%n%s > %s",
 			 hg_executable, clq, clq, cache_filename);
 
     if ((system_return_value = system(tmp)) != 0)
@@ -162,8 +167,10 @@ int main(int argc, char **argv)
 
     if (get_version_info(cache_filename, new_ver, BUF_SIZE, new_date, BUF_SIZE, &new_rev) == 0)
     {
-	  fprintf(stderr, "Could not open cache file %s\n",
+	  fprintf(stderr, "Could not read cache file %s\n",
 			  cache_filename);
+	  if (has_be_ver(output_filename) == 0)
+	    put_version(output_filename, "unknown", "unknown", 0);
 	  exit(0);
     }
 
