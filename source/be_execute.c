@@ -1587,7 +1587,7 @@ void analyze_switch()
 	object check_map;
 #ifndef NDEBUG	
 	char debug_buffer[500];
-	size_t debug_space;
+	size_t debug_space = sizeof(debug_buffer);
 	size_t debug_used;
 	char*debug_string=debug_buffer;
 	size_t initial_top_ref;
@@ -1652,12 +1652,14 @@ void analyze_switch()
 				all_ints = 0;
 			}
 		}
+#ifndef NDEBUG
 		if (!IS_ATOM_INT( top )) {
 		  initial_top_ref = DBL_PTR( top )->ref;
 		  debug_used = snprintf(debug_string, debug_space, "initial ref count of top is %ld\n", DBL_PTR(top)->ref);
 		  debug_string += debug_used;
 		  debug_space -= debug_used;				    		  
 		}
+#endif
 		Ref( top );
 		new_values->base[i] = top;
 		
