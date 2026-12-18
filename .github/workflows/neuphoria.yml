@@ -90,13 +90,14 @@ jobs:
       - name: Test (interpreted)
         working-directory: tests
         run: |
-          B=$PWD/../source/build
-          R=$PWD/..
+          R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
+          B=$R/source/build
           if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           export EUDIR=$R
           "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
             -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -log -d NOINET_TESTS \
-            | tee "$RUNNER_TEMP/tests.txt"
+            | tee "$RUNNER_TEMP/tests.txt" || true
+          # eutest exits 1 if anything fails, so this check decides instead.
           # Known failures carried over from 4.2 all-fixes; anything else fails the job.
           known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
           new=$(grep 'FAIL:' "$RUNNER_TEMP/tests.txt" | grep -Ev "$known" || true)
@@ -105,8 +106,8 @@ jobs:
       - name: Coverage report
         working-directory: tests
         run: |
-          B=$PWD/../source/build
-          R=$PWD/..
+          R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
+          B=$R/source/build
           if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           export EUDIR=$R
           "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
@@ -120,8 +121,8 @@ jobs:
       - name: Benchmarks
         working-directory: bench
         run: |
-          B=$PWD/../source/build
-          R=$PWD/..
+          R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
+          B=$R/source/build
           if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           export EUDIR=$R
           export PATH="$PWD/../source/zig:$PATH"
