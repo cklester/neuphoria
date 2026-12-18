@@ -41,9 +41,18 @@
 /*********************/
 #ifndef _WIN32
 
+// Held by whichever task is running; each task waits on its own condition
+// variable (tcb[].impl.translated.wake) until it is the current task.
 pthread_mutex_t task_mutex;
-pthread_cond_t  task_condition;
 pthread_t       task_thread;
+
+static pthread_cond_t *new_wake( void ){
+	pthread_cond_t *wake = (pthread_cond_t *)malloc( sizeof(pthread_cond_t) );
+	if( wake == NULL || pthread_cond_init( wake, NULL ) != 0 ){
+		RTFatal("Couldn't create a condition variable for a task");
+	}
+	return wake;
+}
 #endif
 
 /**********************/
@@ -103,7 +112,9 @@ void InitTask()
 #else
 	tcb[0].impl.translated.task = pthread_self();
 	pthread_mutex_init( &task_mutex, NULL );
-	pthread_cond_init(  &task_condition, NULL );
+	tcb[0].impl.translated.wake = new_wake();
+	// The running task always holds task_mutex; task 0 is running now.
+	pthread_mutex_lock( &task_mutex );
 	task_thread = 0;
 #endif
 #else
@@ -882,6 +893,9 @@ object ctask_create(object r_id, object args)
 	
 	// interpreter sets these things when the task executes for the first time
 	new_entry->impl.translated.task = (TASK_HANDLE) NULL;
+	// impl.translated.wake is left alone: init_task() replaces it before the
+	// new task first runs, and the old one belongs to the old thread, which
+	// frees it when cancelled (or still needs it, if this is the current task).
 
 	id = next_task_id;
 	
@@ -998,45 +1012,88 @@ static void init_task( intptr_t tx ){
 #else
 
 /**
- * Only allows the current thread to continue if it belongs to the current task.
+ * Runs when a waiting task thread is cancelled. pthread_cond_wait() re-acquires
+ * the mutex before acting on a cancellation, so release it, or the dead thread
+ * keeps task_mutex and every other task waits for it forever. The thread's
+ * condition variable is no longer reachable from tcb[] (its entry has been
+ * recycled), so it can be freed too.
  */
-void wait_for_task( int task ){
-	pthread_mutex_lock( &task_mutex );
-	while( current_task != task ){
-		pthread_cond_wait( &task_condition, &task_mutex );
-	}
+static void task_cancelled( void *wake ){
+	pthread_mutex_unlock( &task_mutex );
+	pthread_cond_destroy( (pthread_cond_t *)wake );
+	free( wake );
 }
+
+/**
+ * Only allows the current thread to continue if it is the thread of the
+ * current task. Returns with task_mutex held.
+ *
+ * @wake is this thread's own condition variable. The caller must take it
+ * while the thread still owns its tcb entry, not read it here: by the time
+ * this thread gets the mutex, a finished task's entry may already belong to a
+ * new task, and reading tcb[task] then would let this thread run as that task.
+ * A tcb entry that has moved on to a new task has a new condition variable,
+ * so a stale thread never passes the check below and waits to be cancelled.
+ */
+static void wait_for_task( int task, pthread_cond_t *wake ){
+	pthread_mutex_lock( &task_mutex );
+	pthread_cleanup_push( task_cancelled, wake );
+	while( current_task != task || tcb[task].impl.translated.wake != wake ){
+		pthread_cond_wait( wake, &task_mutex );
+	}
+	pthread_cleanup_pop( 0 );
+}
+
+struct task_start {
+	intptr_t task;
+	pthread_cond_t *wake;
+};
 
 /**
  * This is where a new thread/task starts.  It waits for its turn before
  * calling the task's procedure.
  */
-void *start_task( void *task ){
-	wait_for_task( (intptr_t) task );
-	call_task( tcb[(intptr_t)task].rid, tcb[(intptr_t)task].args );
-	return task;
+static void *start_task( void *arg ){
+	struct task_start start = *(struct task_start *)arg;
+	free( arg );
+	wait_for_task( start.task, start.wake );
+	call_task( tcb[start.task].rid, tcb[start.task].args );
+	return NULL;
 }
 
 /**
  * Creates the thread where the new task will run.
  */
-
-
 static void init_task( intptr_t tx ){
-	pthread_create( &tcb[tx].impl.translated.task, NULL, &start_task, (void*)tx );
-	// TODO error handling
+	struct task_start *start = (struct task_start *)malloc( sizeof(struct task_start) );
+	if( start == NULL ){
+		RTFatal("Couldn't create a thread for task %d", (int)tx);
+	}
+	start->task = tx;
+	start->wake = new_wake();
+	tcb[tx].impl.translated.wake = start->wake;
+	if( pthread_create( &tcb[tx].impl.translated.task, NULL, &start_task, start ) != 0 ){
+		RTFatal("Couldn't create a thread for task %d", (int)tx);
+	}
+	// Nothing joins task threads: they are cancelled when their task is
+	// recycled, so detach them to let the system reclaim them.
+	pthread_detach( tcb[tx].impl.translated.task );
 }
 
 /**
- * Changes the value of the current_task to @task, then signals the waiting 
- * threads to see if they should be running, after which it calls wait_for_task().
+ * Makes @task the current task and wakes only that task's thread, then waits
+ * for this thread's own turn. Waking every task thread on each switch made a
+ * switch cost O(number of tasks).
  */
 static void run_current_task( int task ){
 	int this_task = current_task;
+	// Take this thread's condition variable while we hold the mutex and still
+	// own this_task's entry (see wait_for_task).
+	pthread_cond_t *mine = (pthread_cond_t *)tcb[this_task].impl.translated.wake;
 	current_task = task;
-	pthread_cond_broadcast( &task_condition );
+	pthread_cond_signal( (pthread_cond_t *)tcb[task].impl.translated.wake );
 	pthread_mutex_unlock( &task_mutex );
-	wait_for_task( this_task );
+	wait_for_task( this_task, mine );
 }
 #endif
 

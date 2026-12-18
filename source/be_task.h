@@ -43,7 +43,7 @@ struct interpreted_task{
 
 struct translated_task{
 	TASK_HANDLE task;
-	
+	void *wake;  // pthreads: this task's own pthread_cond_t, so a switch wakes one thread
 };
 
 // Task Control Block - sync with euphoria\include\euphoria.h
