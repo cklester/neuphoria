@@ -538,9 +538,9 @@ function setup_build()
 			end if
 
 			if TLINUX then
-				l_flags &= " -ldl -lm -lpthread"
+				l_flags &= " -ldl -lm"
 			elsif TBSD then
-				l_flags &= " -lm -lpthread"
+				l_flags &= " -lm"
 			elsif TOSX then
 				l_flags &= " -lresolv"
 			elsif TWINDOWS then

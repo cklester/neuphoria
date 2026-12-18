@@ -438,10 +438,8 @@ extern double clock_period;
 
 #else
 
-#include <pthread.h>
-
-// PThread handle:
-#define TASK_HANDLE pthread_t
+// Address of the task's context (struct task_context in be_task.c):
+#define TASK_HANDLE void *
 
 #endif
 
@@ -456,7 +454,6 @@ struct interpreted_task{
 
 struct translated_task{
 	TASK_HANDLE task;
-	void *wake;  // pthreads: this task's own pthread_cond_t, so a switch wakes one thread
 };
 
 // Task Control Block - sync with euphoria\include\euphoria.h

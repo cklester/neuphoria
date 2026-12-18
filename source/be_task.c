@@ -9,6 +9,13 @@
 /******************/
 /* Included files */
 /******************/
+#if defined(__APPLE__) && !defined(_XOPEN_SOURCE)
+// macOS declares the (deprecated) ucontext routines only under _XOPEN_SOURCE;
+// _DARWIN_C_SOURCE keeps everything else visible. This must come before any
+// system header.
+#define _XOPEN_SOURCE 600
+#define _DARWIN_C_SOURCE
+#endif
 #include <stdint.h>
 #if defined(_WIN32) && INTPTR_MAX == INT64_MAX
 // MSVCRT doesn't handle long double output correctly
@@ -21,6 +28,10 @@
 
 #ifdef _WIN32
 #include <windows.h> /* for Sleep(), Fibers */
+#else
+#include <ucontext.h> /* translated tasks switch stacks in-process */
+#include <sys/mman.h>
+#include <unistd.h>
 #endif
 
 #include "global.h"
@@ -40,18 +51,91 @@
 /* Local definitions */
 /*********************/
 #ifndef _WIN32
+/*
+ * Translated tasks on Unix: each task runs on its own stack in this one
+ * thread, and a task switch is a swapcontext(), much like the fibers used on
+ * Windows. tcb[].impl.translated.task points to the task's task_context.
+ */
+#if defined(__clang__) || defined(__GNUC__)
+// macOS marks the ucontext routines deprecated, but they still work.
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
 
-// Held by whichever task is running; each task waits on its own condition
-// variable (tcb[].impl.translated.wake) until it is the current task.
-pthread_mutex_t task_mutex;
-pthread_t       task_thread;
+// Usable stack for each task, not counting the guard page below it. The
+// memory is mapped lazily, so only the pages a task touches cost anything.
+#if INTPTR_MAX == INT64_MAX
+#define TASK_STACK_SIZE (1024 * 1024)
+#else
+#define TASK_STACK_SIZE (256 * 1024)
+#endif
 
-static pthread_cond_t *new_wake( void ){
-	pthread_cond_t *wake = (pthread_cond_t *)malloc( sizeof(pthread_cond_t) );
-	if( wake == NULL || pthread_cond_init( wake, NULL ) != 0 ){
-		RTFatal("Couldn't create a condition variable for a task");
+// Contexts (with their stacks) of recycled tasks, kept for new tasks.
+#define TASK_SPARE_MAX 16
+
+#if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
+#define MAP_ANONYMOUS MAP_ANON
+#endif
+
+struct task_context {
+	ucontext_t uc;
+	char *map;          // guard page, then the stack; NULL for task 0
+	size_t map_size;
+	size_t guard_size;
+	int tx;             // tcb entry this context was started for
+};
+
+// The context executing right now. Normally that is tcb[current_task]'s, but
+// a running task whose own tcb entry has been recycled keeps running on its
+// old context until it switches away.
+static struct task_context *running_ctx;
+// A context released while it was still running, freed once it is not.
+static struct task_context *zombie_ctx;
+static struct task_context *spare_ctx[TASK_SPARE_MAX];
+static int spare_count;
+
+static struct task_context *new_task_context( void ){
+	struct task_context *ctx;
+	size_t page;
+
+	if( spare_count > 0 ){
+		return spare_ctx[--spare_count];
 	}
-	return wake;
+	ctx = (struct task_context *)malloc( sizeof(struct task_context) );
+	if( ctx == NULL ){
+		RTFatal("Couldn't allocate a task");
+	}
+	page = (size_t)sysconf( _SC_PAGESIZE );
+	ctx->guard_size = page;
+	ctx->map_size = page + ((TASK_STACK_SIZE + page - 1) / page) * page;
+	ctx->map = (char *)mmap( NULL, ctx->map_size, PROT_READ | PROT_WRITE,
+				MAP_PRIVATE | MAP_ANONYMOUS, -1, 0 );
+	if( ctx->map == (char *)MAP_FAILED ){
+		free( ctx );
+		RTFatal("Couldn't allocate a stack for a task");
+	}
+	// The stack grows down: a task that overflows it hits this page and
+	// faults, instead of overwriting other memory.
+	mprotect( ctx->map, page, PROT_NONE );
+	return ctx;
+}
+
+static void free_task_context( struct task_context *ctx ){
+	if( ctx->map != NULL && spare_count < TASK_SPARE_MAX ){
+		spare_ctx[spare_count++] = ctx;
+		return;
+	}
+	if( ctx->map != NULL ){
+		munmap( ctx->map, ctx->map_size );
+	}
+	free( ctx );
+}
+
+// Frees a context released while it was running, once something else runs.
+static void reap_zombie( void ){
+	if( zombie_ctx != NULL && zombie_ctx != running_ctx ){
+		free_task_context( zombie_ctx );
+		zombie_ctx = NULL;
+	}
 }
 #endif
 
@@ -110,12 +194,17 @@ void InitTask()
 #ifdef _WIN32
 	tcb[0].impl.translated.task = ConvertThreadToFiber( 0 );
 #else
-	tcb[0].impl.translated.task = pthread_self();
-	pthread_mutex_init( &task_mutex, NULL );
-	tcb[0].impl.translated.wake = new_wake();
-	// The running task always holds task_mutex; task 0 is running now.
-	pthread_mutex_lock( &task_mutex );
-	task_thread = 0;
+	// Task 0 runs on the program's own stack; swapcontext() fills in its
+	// context when it first switches to another task.
+	running_ctx = (struct task_context *)malloc( sizeof(struct task_context) );
+	if( running_ctx == NULL ){
+		RTFatal("Couldn't allocate a task");
+	}
+	running_ctx->map = NULL;
+	running_ctx->map_size = 0;
+	running_ctx->guard_size = 0;
+	running_ctx->tx = 0;
+	tcb[0].impl.translated.task = running_ctx;
 #endif
 #else
 	// I don't think this is correct (unless we're assuming this for the front end to use).
@@ -181,9 +270,13 @@ void terminate_task(int task)
 		ts_first = task_delete(ts_first, task);
 	}
 	tcb[task].status = ST_DEAD; // its tcb entry will be recycled later
+#ifdef _WIN32
 	if( tcb[task].mode == TRANSLATED_TASK ){
 		tcb[task].impl.translated.task = (TASK_HANDLE) 0;
 	}
+#endif
+	// Elsewhere a dead task keeps its context, so that recycling its tcb
+	// entry frees the stack.
 }
 
 double Wait(double t)
@@ -800,15 +893,21 @@ void release_task( TASK_HANDLE task ){
 	#ifdef _WIN32
 	DeleteFiber( task );
 	#else
-	pthread_cancel( task );
+	free_task_context( (struct task_context *)task );
 	#endif
 }
 
 void release_task_later( TASK_HANDLE task ){
+	#ifdef _WIN32
 	if( stale_task != 0 ){
 		release_task( stale_task );
 	}
 	stale_task = task;
+	#else
+	// task is running right now; it keeps its stack until it switches away.
+	reap_zombie();
+	zombie_ctx = (struct task_context *)task;
+	#endif
 }
 
 object ctask_create(object r_id, object args)
@@ -893,9 +992,6 @@ object ctask_create(object r_id, object args)
 	
 	// interpreter sets these things when the task executes for the first time
 	new_entry->impl.translated.task = (TASK_HANDLE) NULL;
-	// impl.translated.wake is left alone: init_task() replaces it before the
-	// new task first runs, and the old one belongs to the old thread, which
-	// frees it when cancelled (or still needs it, if this is the current task).
 
 	id = next_task_id;
 	
@@ -1012,88 +1108,49 @@ static void init_task( intptr_t tx ){
 #else
 
 /**
- * Runs when a waiting task thread is cancelled. pthread_cond_wait() re-acquires
- * the mutex before acting on a cancellation, so release it, or the dead thread
- * keeps task_mutex and every other task waits for it forever. The thread's
- * condition variable is no longer reachable from tcb[] (its entry has been
- * recycled), so it can be freed too.
+ * Where a new task's context starts: runs the task's procedure. call_task()
+ * ends by switching to another task for good, so this never returns.
  */
-static void task_cancelled( void *wake ){
-	pthread_mutex_unlock( &task_mutex );
-	pthread_cond_destroy( (pthread_cond_t *)wake );
-	free( wake );
+static void exec_task( void ){
+	int tx = running_ctx->tx;
+
+	reap_zombie();
+	call_task( tcb[tx].rid, tcb[tx].args );
+	RTFatal("A finished task was resumed");
 }
 
 /**
- * Only allows the current thread to continue if it is the thread of the
- * current task. Returns with task_mutex held.
- *
- * @wake is this thread's own condition variable. The caller must take it
- * while the thread still owns its tcb entry, not read it here: by the time
- * this thread gets the mutex, a finished task's entry may already belong to a
- * new task, and reading tcb[task] then would let this thread run as that task.
- * A tcb entry that has moved on to a new task has a new condition variable,
- * so a stale thread never passes the check below and waits to be cancelled.
- */
-static void wait_for_task( int task, pthread_cond_t *wake ){
-	pthread_mutex_lock( &task_mutex );
-	pthread_cleanup_push( task_cancelled, wake );
-	while( current_task != task || tcb[task].impl.translated.wake != wake ){
-		pthread_cond_wait( wake, &task_mutex );
-	}
-	pthread_cleanup_pop( 0 );
-}
-
-struct task_start {
-	intptr_t task;
-	pthread_cond_t *wake;
-};
-
-/**
- * This is where a new thread/task starts.  It waits for its turn before
- * calling the task's procedure.
- */
-static void *start_task( void *arg ){
-	struct task_start start = *(struct task_start *)arg;
-	free( arg );
-	wait_for_task( start.task, start.wake );
-	call_task( tcb[start.task].rid, tcb[start.task].args );
-	return NULL;
-}
-
-/**
- * Creates the thread where the new task will run.
+ * Gives task @tx a fresh context on its own stack.
  */
 static void init_task( intptr_t tx ){
-	struct task_start *start = (struct task_start *)malloc( sizeof(struct task_start) );
-	if( start == NULL ){
-		RTFatal("Couldn't create a thread for task %d", (int)tx);
+	struct task_context *ctx = new_task_context();
+
+	ctx->tx = (int)tx;
+	if( getcontext( &ctx->uc ) != 0 ){
+		RTFatal("Couldn't create task %d", (int)tx);
 	}
-	start->task = tx;
-	start->wake = new_wake();
-	tcb[tx].impl.translated.wake = start->wake;
-	if( pthread_create( &tcb[tx].impl.translated.task, NULL, &start_task, start ) != 0 ){
-		RTFatal("Couldn't create a thread for task %d", (int)tx);
-	}
-	// Nothing joins task threads: they are cancelled when their task is
-	// recycled, so detach them to let the system reclaim them.
-	pthread_detach( tcb[tx].impl.translated.task );
+	ctx->uc.uc_stack.ss_sp = ctx->map + ctx->guard_size;
+	ctx->uc.uc_stack.ss_size = ctx->map_size - ctx->guard_size;
+	ctx->uc.uc_stack.ss_flags = 0;
+	ctx->uc.uc_link = NULL;
+	makecontext( &ctx->uc, exec_task, 0 );
+	tcb[tx].impl.translated.task = ctx;
 }
 
 /**
- * Makes @task the current task and wakes only that task's thread, then waits
- * for this thread's own turn. Waking every task thread on each switch made a
- * switch cost O(number of tasks).
+ * Makes @task the current task and switches to its stack. Returns when some
+ * task switches back to this one.
  */
 static void run_current_task( int task ){
-	int this_task = current_task;
-	// Take this thread's condition variable while we hold the mutex and still
-	// own this_task's entry (see wait_for_task).
-	pthread_cond_t *mine = (pthread_cond_t *)tcb[this_task].impl.translated.wake;
+	struct task_context *from = running_ctx;
+	struct task_context *to = (struct task_context *)tcb[task].impl.translated.task;
+
 	current_task = task;
-	pthread_cond_signal( (pthread_cond_t *)tcb[task].impl.translated.wake );
-	pthread_mutex_unlock( &task_mutex );
-	wait_for_task( this_task, mine );
+	running_ctx = to;
+	if( swapcontext( &from->uc, &to->uc ) != 0 ){
+		RTFatal("Couldn't switch to task %d", task);
+	}
+	reap_zombie();
 }
 #endif
 
