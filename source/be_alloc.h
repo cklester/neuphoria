@@ -6,10 +6,6 @@
 #ifndef BE_ALLOC_H_
 #define BE_ALLOC_H_ 1
 
-#if defined(__unix)
-#include <features.h>
-#endif
-
 #include <limits.h>
 #include "execute.h"
 #include "symtab.h"
@@ -148,6 +144,7 @@ typedef struct block_list * block_list_ptr;
 	#ifdef EBSD
 		#define block_size(p) 1    // length is not stored with the block
 	#else
+		#include <malloc.h>  /* malloc_usable_size: without it C assumes an int result */
 		#define block_size(p) (malloc_usable_size(p))
 	#endif
 

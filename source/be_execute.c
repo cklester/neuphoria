@@ -850,7 +850,9 @@ void InitExecute()
 // detect matherr support
 #if defined(DOMAIN) && defined(SING) && defined(OVERFLOW) && defined(UNDERFLOW) && defined(TLOSS) && defined(PLOSS)
 	// enable our matherr function
-#if !defined(EMINGW)
+#if defined(__GLIBC__)
+	/* _LIB_VERSION only ever existed in glibc; macOS defines DOMAIN and
+	   friends without it. */
 	_LIB_VERSION = _SVID_;
 #endif
 	

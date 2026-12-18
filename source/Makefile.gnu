@@ -97,7 +97,9 @@ ifeq "$(EBSD)" "1"
   SEDFLAG=-Ei
   ifeq "$(EOSX)" "1"
     LDLFLAG=-lresolv
-    EBSDFLAG=-DEBSD -DEBSD62 -DEOSX
+    # The runtime tests __unix for "not Windows"; clang on macOS does not
+    # define it (Apple's old gcc did).
+    EBSDFLAG=-DEBSD -DEBSD62 -DEOSX -D__unix=1
   endif
   ifeq "$(EOPENBSD)" "1"
     EBSDFLAG=-DEBSD -DEBSD62 -DEOPENBSD
