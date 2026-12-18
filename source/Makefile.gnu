@@ -97,9 +97,7 @@ ifeq "$(EBSD)" "1"
   SEDFLAG=-Ei
   ifeq "$(EOSX)" "1"
     LDLFLAG=-lresolv
-    # The runtime tests __unix for "not Windows"; clang on macOS does not
-    # define it (Apple's old gcc did).
-    EBSDFLAG=-DEBSD -DEBSD62 -DEOSX -D__unix=1
+    EBSDFLAG=-DEBSD -DEBSD62 -DEOSX
   endif
   ifeq "$(EOPENBSD)" "1"
     EBSDFLAG=-DEBSD -DEBSD62 -DEOPENBSD
@@ -169,6 +167,12 @@ else
 	EOSFLAGS=
 	EOSFLAGSCONSOLE=
 	EOSPCREFLAGS=
+	ifeq "$(EOSX)" "1"
+		# The runtime and PCRE test __unix for "not Windows". Apple's old gcc
+		# defined it; clang on macOS does not.
+		EOSFLAGS=-D__unix=1
+		EOSPCREFLAGS=-D__unix=1
+	endif
 	EECUA=eu.a
 	EECUDBGA=eudbg.a
 	EECUSOA=euso.a
