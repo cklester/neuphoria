@@ -32,7 +32,7 @@ jobs:
             bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
             exe: .exe
           - name: macos-x64
-            os: macos-13
+            os: macos-15-intel   # the 4.1.0 bootstrap is x64-only
             plat: OSX
             bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
@@ -58,7 +58,7 @@ jobs:
           cd "$RUNNER_TEMP/eu410"
           curl -sSfLO "$BOOTSTRAP_URL/${{ matrix.bootstrap }}"
           case "${{ matrix.bootstrap }}" in
-            *.zip) unzip -q "${{ matrix.bootstrap }}" ;;
+            *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
             *)     tar -xzf "${{ matrix.bootstrap }}" ;;
           esac
           bin=$(dirname "$(find "$PWD" -name "eui${{ matrix.exe }}" -path '*bin*' | head -1)")
