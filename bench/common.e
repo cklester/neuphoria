@@ -1,4 +1,4 @@
--- Shared helpers for the Euphorick benchmark suite.
+-- Shared helpers for the Neuphoria benchmark suite.
 --
 -- Each benchmark times its own work with time() after a warm-up, so
 -- process startup and compilation are not counted, then calls report().

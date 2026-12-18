@@ -1,4 +1,4 @@
--- Benchmark driver for the Euphorick benchmark suite.
+-- Benchmark driver for the Neuphoria benchmark suite.
 --
 -- Usage:
 --   eui run.ex [-eui PATH] [-euc PATH [-euc-opts S]] [-runs N] [-only NAME] [-label TEXT] [-out FILE]

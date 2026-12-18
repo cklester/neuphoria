@@ -1,11 +1,11 @@
-name: Euphorick
+name: Neuphoria
 
 # Native builds with zig cc on each OS, then the test suite and the benchmarks
 # on the machine that built them.
 
 on:
   push:
-    branches: [main, master, 'euphorick-*']
+    branches: [main, 'neuphoria-*', 'euphorick-*']
   pull_request:
   workflow_dispatch:
 
@@ -125,7 +125,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: euphorick-${{ matrix.name }}
+          name: neuphoria-${{ matrix.name }}
           path: |
             ${{ runner.temp }}/tests.txt
             ${{ runner.temp }}/bench.csv

@@ -1,5 +1,5 @@
 #!/bin/sh
-# C compiler wrapper for building Euphorick with zig cc:
+# C compiler wrapper for building Neuphoria with zig cc:
 #   ./configure --cc zig-cc --rc zig-rc ...  (with this folder on PATH)
 #
 # ZIG_TARGET selects a cross target, e.g. aarch64-linux-gnu; the default is

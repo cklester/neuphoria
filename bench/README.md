@@ -1,6 +1,6 @@
-# Euphorick benchmark suite
+# Neuphoria benchmark suite
 
-Ten small programs that time the paths Euphorick plans to change, plus a driver
+Ten small programs that time the paths Neuphoria plans to change, plus a driver
 that records median times per commit.
 
 | Benchmark | Measures |

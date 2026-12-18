@@ -1,136 +1,119 @@
-# Euphoria Programming Language
+# Neuphoria
 
-**Euphoria** is a powerful but easy-to-learn and easy-to-use programming language. It has a simple syntax and structure with consistent rules, and is also easy to read. You can quickly, and with little effort, develop applications big and small for Windows and UNIX variants (Linux, FreeBSD, and OS X).
+[![Neuphoria CI](https://github.com/cklester/euphorick/actions/workflows/neuphoria.yml/badge.svg)](https://github.com/cklester/euphorick/actions/workflows/neuphoria.yml)
 
-Euphoria was first released as _shareware_ way back in 1993. Nowadays, it is being developed as an open source project that is community driven and maintained by the [OpenEuphoria Group](http://openeuphoria.org/). Its use of simple English words rather than punctuation and symbols enables you to quickly read the source code and understand it.
+**Neuphoria** is a modernized fork of the [Euphoria](https://openeuphoria.org/)
+programming language. It keeps what makes Euphoria good, and updates the parts
+that have aged:
 
-Euphoria is a general-purpose programming language with a large standard library making it usable for a variety of tasks.  Please read some sample code for yourself. The language has evolved into a sophisticated tool that can be used to develop web and console applications and supports a variety of native-only and cross-platform GUI toolkits.
+- **The same language.** Simple, readable syntax; atoms, sequences and objects;
+  fast interpretation; the Euphoria-to-C translator; and direct calls into C and
+  C++ libraries.
+- **Existing code keeps working.** For now, programs written for Euphoria 4.x
+  should run unchanged. Where Neuphoria deliberately differs, it is listed under
+  [Differences from Euphoria 4.2](#differences-from-euphoria-42).
+- **One compiler for every platform.** Neuphoria builds with
+  [zig cc](https://ziglang.org/) on Windows, Linux and macOS. Watcom and MSVC
+  are no longer supported.
+- **Faster internals.** The runtime is moving towards a data-oriented design,
+  and every change is measured with the benchmark suite in [`bench/`](bench/).
 
-Euphoria is one of the fastest interpreted languages around. For even more speed and easy distribution, Euphoria also includes an integrated Euphoria-to-C translator. Euphoria provides subscript checking, uninitialized variable checking, garbage collection, and numerous other run-time checks, and is still _extremely_ fast.
+Neuphoria is based on OpenEuphoria 4.2 (the `all-fixes` line) and is in early
+development. Expect breaking changes before a first release.
 
-## Language Overview
-
-* Routines are declared as either a `function` _(returns a value)_ or a `procedure` _(does not return a value)_.
-* Constants are declared with `constant` _(for any object type)_ or `enum` _(for integer enumerations only)_.
-* Variables are declared as either an `atom` _(any numeric value)_ or a `sequence` _(a dynamic array of atoms or sequences)_.
-* Variables can be declared as an `object` to hold any value dynamically. Use the `integer` type for simple counting.
-* Sequence element numbers start at `1`, _because counting should be easy_.
-* Strings are stored simply as sequences of atoms of character values.
-
-## Sample Code
-
-### Hello World
-
-```euphoria
-include std/io.e
-
-procedure main()
-    
-    puts( STDOUT, "Hello, world!\n" )
-    
-end procedure
-
-main()
-```
-
-#### Output
-
-    Hello, world!
-
-### Fibonacci Numbers
-
-```euphoria
-procedure main()
-    
-    integer f0 = 0
-    integer f1 = 1
-    
-    -- ? prints to console
-    ? f0
-    ? f1
-    
-    while f1 < 100 do
-        
-        integer f = f0 + f1
-        ? f
-        
-        f0 = f1
-        f1 = f
-        
-    end while
-    
-end procedure
-
-main()
-```
-
-#### Output
-
-    0
-    1
-    1
-    2
-    3
-    5
-    8
-    13
-    21
-    34
-    55
-    89
-    144
-
-### Atoms and integers
-
-```euphoria
-include std/io.e
-include std/math.e
-
-procedure main()
-    
-    atom twopi = PI * 2
-    atom halfpi = PI / 2
-    integer myage = 42
-    
-    printf( STDOUT, "twopi = %0.10\n", {twopi} )
-    printf( STDOUT, "halfpi = %g\n", {halfpi} )
-    printf( STDOUT, "myage is %d\n", {myage} )
-    
-end procedure
-
-main()
-```
-
-#### Output
-
-    twopi = 6.2831853072
-    halfpi = 1.5708
-    myage is 42
-
-### Strings and sequences
+## A taste of the language
 
 ```euphoria
 include std/io.e
 
-procedure main()
-    
-    sequence numbers = {1,2,3,4,5}
-    sequence timestwo = numbers * 2
-    sequence myname = "Fred"
-    
-    print( STDOUT, numbers )
-    print( STDOUT, timestwo )
-    print( STDOUT, myname )
-    printf( STDOUT, "my name is %s\n", {myname} )
-    
-end procedure
+sequence primes = {}
+for n = 2 to 50 do
+    integer is_prime = 1
+    for i = 1 to length(primes) do
+        if remainder(n, primes[i]) = 0 then
+            is_prime = 0
+            exit
+        end if
+    end for
+    if is_prime then
+        primes &= n
+    end if
+end for
 
-main()
+printf(STDOUT, "%d primes:\n", length(primes))
+? primes
 ```
 
-#### Output
+The Euphoria language reference applies to Neuphoria:
+<https://openeuphoria.org/docs/>.
 
-    {1,2,3,4,5}
-    {2,4,6,8,10}
-    {70,114,101,100} -- same as {'F','r','e','d'} or "Fred"
-    my name is Fred
+## Building
+
+You need:
+
+- [Zig](https://ziglang.org/download/) 0.17 or later, on your `PATH`.
+- GNU make. On Windows, `choco install make` or the one from MSYS2/Git for
+  Windows works.
+- Euphoria 4.1.0 to bootstrap the build:
+  [download it](https://github.com/OpenEuphoria/euphoria/releases/tag/4.1.0)
+  and note its `bin` folder.
+
+Then, from a bash shell (Git Bash on Windows):
+
+```sh
+cd source
+export PATH="$PWD/zig:$PATH"        # the zig-cc, zig-ar and zig-rc wrappers
+./configure --eubin /path/to/euphoria-4.1.0/bin \
+            --cc zig-cc --rc zig-rc --arch x86_64 \
+            --build "$PWD/build"
+make -j4 HOSTCC=zig-cc interpreter translator library
+```
+
+This produces `eui` (the interpreter), `euc` (the translator) and the runtime
+library in `source/build`. On Windows, give `configure` paths like `C:/...`,
+not `/c/...`.
+
+### Tests and benchmarks
+
+```sh
+cd tests
+../source/build/eui -i ../include ../source/eutest.ex -i ../include \
+    -exe ../source/build/eui -log
+```
+
+The benchmark suite is described in [`bench/README.md`](bench/README.md).
+
+CI builds Neuphoria natively on Linux, Windows and macOS, runs the tests, makes a
+coverage report and runs the benchmarks. It fails only on test failures outside
+the known list carried over from Euphoria 4.2.
+
+## Differences from Euphoria 4.2
+
+- **Atoms are 64-bit doubles** on 64-bit builds, instead of 80-bit long
+  doubles. Floating-point code is much faster (the n-body benchmark runs 40–50%
+  faster), and results match other languages. Building with `-DEUDOUBLE_LONG`
+  brings back long doubles.
+- **Bitwise results are signed on 64-bit.** `and_bits`, `or_bits`, `xor_bits` and
+  `not_bits` return signed 64-bit values, so `not_bits(0)` is `-1`. Their old
+  unsigned results could not be held exactly in a double. 32-bit builds are
+  unchanged.
+- **zig cc is the translator's default C compiler.** Watcom and MSVC support has
+  been removed.
+
+## Roadmap
+
+1. **Foundations:** zig cc builds, native CI, benchmarks and coverage. Mostly
+   done; profile-guided and link-time optimization are next.
+2. **Runtime internals:** data-oriented layouts for sequences, symbols and the
+   interpreter's hot paths.
+3. **A modern C interface:** libffi for calling C, replacing the hand-written
+   assembly.
+4. **A new translator:** C99 output and a cleaner code generator.
+5. **Libraries:** database interfaces and other modern essentials.
+
+## Credits and licence
+
+Neuphoria is built on the work of Robert Craig and Rapid Deployment Software,
+who created Euphoria in 1993, and of the OpenEuphoria Group, who have developed it
+since 2007. Like Euphoria, it is released under the MIT licence: see
+[LICENSE](LICENSE).
