@@ -6,6 +6,19 @@
 #include "symtab.h"
 #include <stdint.h>
 
+#if defined(__APPLE__) && defined(__aarch64__)
+#include <pthread.h>
+/* On Apple Silicon, MAP_JIT memory (what allocate_protect() gives for
+   PAGE_READ_WRITE_EXECUTE) is either writable or executable for a thread,
+   never both. Euphoria code runs in write mode, so that it can poke such
+   memory; calls into machine code run in execute mode. */
+#define JIT_EXEC_MODE()  pthread_jit_write_protect_np(1)
+#define JIT_WRITE_MODE() pthread_jit_write_protect_np(0)
+#else
+#define JIT_EXEC_MODE()
+#define JIT_WRITE_MODE()
+#endif
+
 #ifndef ERUNTIME
 object start_backend(object x);
 extern int in_backend;

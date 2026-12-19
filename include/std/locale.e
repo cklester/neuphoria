@@ -420,9 +420,18 @@ elsifdef LINUX then
 	end ifdef
 	
 elsifdef OSX then
+	constant lib = dll:open_dll("libc.dylib")
+	ifdef ARM64 then
+		-- strfmon is variadic, and Apple's ARM64 convention passes variadic
+		-- arguments on the stack. c_func puts a double there only once the
+		-- integer and floating-point argument registers are all taken, so
+		-- the amount follows five dummy integers and eight dummy doubles.
+		constant f_strfmon = dll:define_c_func(lib, "strfmon",
+			{P, I, P, I, I, I, I, I} & repeat(dll:C_DOUBLE, 9), I)
+	elsedef
+		constant f_strfmon = dll:define_c_func(lib, "strfmon", {P, I, P, dll:C_DOUBLE}, I)
+	end ifdef
 	constant
-		lib = dll:open_dll("libc.dylib"),
-		f_strfmon = dll:define_c_func(lib, "strfmon", {P, I, P, dll:C_DOUBLE}, I),
 		f_strfnum = -1,
 		f_setlocale = dll:define_c_func(lib, "setlocale", {I, P}, P),
 		f_strftime = dll:define_c_func(lib, "strftime", {P, I, P, P}, I),
@@ -580,6 +589,8 @@ public function money(object amount)
 			ifdef ARM then
 				sequence f = atom_to_float64( amount )
 				c_func(f_strfmon, {pResult, 4 * 160, pTmp, 0,bytes_to_int( f[1..4] ),  bytes_to_int( f[5..8] ) })
+			elsifdef OSX and ARM64 then
+				c_func(f_strfmon, {pResult, 4 * 160, pTmp, 0, 0, 0, 0, 0} & repeat(0, 8) & amount)
 			elsedef
 				c_func(f_strfmon, {pResult, 4 * 160, pTmp, amount})
 			end ifdef
@@ -631,6 +642,8 @@ public function number(object num)
 			ifdef ARM then
 				sequence f = atom_to_float64( num )
 				c_func(f_strfmon, {pResult, 4 * 160, pTmp, 0,  bytes_to_int( f[1..4] ), bytes_to_int( f[5..8] ) })
+			elsifdef OSX and ARM64 then
+				c_func(f_strfmon, {pResult, 4 * 160, pTmp, 0, 0, 0, 0, 0} & repeat(0, 8) & num)
 			elsedef
 				c_func(f_strfmon, {pResult, 4 * 160, pTmp, num})
 			end ifdef

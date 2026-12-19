@@ -191,8 +191,14 @@ export constant
         export constant MAP_ANONYMOUS = 32
     end ifdef
     
-    ifdef LINUX or FREEBSD then
+    ifdef LINUX or FREEBSD or OSX then
 		export constant MAP_FAILED = power(256,ADDRESS_LENGTH)-1
+    end ifdef
+
+    ifdef OSX and ARM64 then
+		-- Apple Silicon maps memory writable and executable at once only with
+		-- MAP_JIT; the C side switches each thread between the two.
+		constant MAP_JIT = #800
     end ifdef
 end ifdef
 
@@ -2199,6 +2205,12 @@ public function allocate_protect( object data, memconst:valid_wordsize wordsize 
 		size = length(data) * wordsize
 		first_protection = PAGE_READ_WRITE
 	end if
+	ifdef OSX and ARM64 then
+		-- MAP_JIT memory is mapped writable and executable from the start
+		if true_protection = PAGE_READ_WRITE_EXECUTE then
+			first_protection = true_protection
+		end if
+	end ifdef
 
 	iaddr = local_allocate_protected_memory( size + memory:BORDER_SPACE * 2, first_protection )
 	if iaddr = 0 then
@@ -2268,9 +2280,15 @@ function local_allocate_protected_memory( integer s, integer first_protection )
 			return machine_func(M_ALLOC, PAGE_SIZE)
 		end if
 	elsifdef UNIX then
-		atom ptr = c_func( MMAP, { 0, s, first_protection, or_bits( MAP_ANONYMOUS, MAP_PRIVATE ), -1, 0 })
+		atom flags = or_bits( MAP_ANONYMOUS, MAP_PRIVATE )
+		ifdef OSX and ARM64 then
+			if first_protection = PAGE_READ_WRITE_EXECUTE then
+				flags = or_bits( flags, MAP_JIT )
+			end if
+		end ifdef
+		atom ptr = c_func( MMAP, { 0, s, first_protection, flags, -1, 0 })
 		-- please check the value for MAP_FAILED for other OSes above and here:
-		ifdef LINUX or FREEBSD then
+		ifdef LINUX or FREEBSD or OSX then
 			if ptr = MAP_FAILED then
 				return 0
 			end if

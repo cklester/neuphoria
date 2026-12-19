@@ -1339,11 +1339,14 @@ object call_c(int func, object proc_ad, object arg_list)
 			else if (IS_ATOM(next_arg) 
 				&& DBL_PTR(next_arg)->dbl >= MIN_BITWISE_DBL
 				&& DBL_PTR(next_arg)->dbl <= MAX_BITWISE_DBL ){
-				// allow signed -> unsigned cast, but makes sure we don't overflow
-				arg = (uint64_t)(uintptr_t)DBL_PTR(next_arg)->dbl; //correct
-				// if it's a -ve f.p. number, Watcom converts it to long and
-				// then to unsigned long. This is exactly what we want.
-				// Works with the others too. 
+				// allow signed -> unsigned cast, but makes sure we don't overflow:
+				// a negative number goes through the signed type, so -1 gives
+				// all bits set (converting it straight to unsigned is undefined
+				// in C, and gives 0 on ARM64)
+				if (DBL_PTR(next_arg)->dbl < 0)
+					arg = (uintptr_t)(intptr_t)DBL_PTR(next_arg)->dbl;
+				else
+					arg = (uintptr_t)DBL_PTR(next_arg)->dbl;
 				PUSH_INT_ARG
 			}else{
 				RTFatal("argument out of range.");
@@ -1465,10 +1468,12 @@ object call_c(int func, object proc_ad, object arg_list)
 		is_float = (return_type == C_FLOAT);
 		/* I think you can safely change this such that there are no more conditions.  *
 		 * You'll need to rename those 64bit functions. */
-		#define call_routine(type) \
+		#define call_routine(type) { \
+			JIT_EXEC_MODE(); \
 			if ( is_double )    double_result = dcall_x86_64( long_proc_address, (double*)dbl_op, arg_op SIGNATURE_PARAM);\
 			else if( is_float ) float_result = fcall_x86_64( long_proc_address, (double*)dbl_op, arg_op SIGNATURE_PARAM);\
-			else                int_result = icall_x86_64( long_proc_address, (double*)dbl_op, arg_op, int_args SIGNATURE_PARAM )
+			else                int_result = icall_x86_64( long_proc_address, (double*)dbl_op, arg_op, int_args SIGNATURE_PARAM ); \
+			JIT_WRITE_MODE(); }
 	#endif
 	if (return_type == C_DOUBLE) {
 		call_routine(double);

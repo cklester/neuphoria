@@ -471,7 +471,7 @@ static object do_peek4(object a, int b )
 		peek4_addr = (uint32_t *)a;
 	}
 	else if (IS_ATOM(a)) {
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 		double d = DBL_PTR(a)->dbl;
 		peek4_addr = (uint32_t*)(uintptr_t)d;
 #else
@@ -563,7 +563,7 @@ static void do_poke2(object a, object top)
 		temp_dbl = DBL_PTR(top)->dbl;
 		if (temp_dbl < MIN_BITWISE_DBL || temp_dbl > MAX_BITWISE_DBL)
 			RTFatal(POKE_LIMIT(2));
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 			a = trunc( temp_dbl );
 			*poke2_addr = (uint16_t) a;
 #else
@@ -588,7 +588,7 @@ static void do_poke2(object a, object top)
 		
 				if (temp_dbl < MIN_BITWISE_DBL || temp_dbl > MAX_BITWISE_DBL)
 					RTFatal( POKE_LIMIT(2) );
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 				a = trunc( DBL_PTR(top)->dbl );
 				*poke2_addr = (uint16_t) a;
 #else
@@ -672,7 +672,7 @@ static void do_poke4(object a, object top)
 	eudouble temp_dbl;
 	s1_ptr s1;
 	object_ptr obj_ptr;
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 	int32_t tmp_int;
 #endif
 
@@ -681,7 +681,7 @@ static void do_poke4(object a, object top)
 		poke4_addr = (uint32_t *)INT_VAL(a);
 	}
 	else if (IS_ATOM(a)) {
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 		temp_dbl = DBL_PTR(a)->dbl;
 		poke4_addr = (uint32_t *)(uintptr_t)temp_dbl;
 #else
@@ -699,7 +699,7 @@ static void do_poke4(object a, object top)
 		temp_dbl = DBL_PTR(top)->dbl;
 		if (temp_dbl < MIN_BITWISE_DBL || temp_dbl > MAX_BITWISE_DBL)
 			RTFatal(POKE_LIMIT(4));
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 		if( temp_dbl < 0.0 ){
 			tmp_int = (int32_t) temp_dbl;
 		}
@@ -727,7 +727,7 @@ static void do_poke4(object a, object top)
 				temp_dbl = DBL_PTR(top)->dbl;
 				if (temp_dbl < MIN_BITWISE_DBL || temp_dbl > MAX_BITWISE_DBL)
 					RTFatal(POKE_LIMIT(4));
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 				if( temp_dbl < 0.0 ){
 					tmp_int = (int32_t) temp_dbl;
 				}
@@ -4630,7 +4630,7 @@ void do_exec(intptr_t *start_pc)
 					poke_addr = (char *)INT_VAL(a);
 				}
 				else if (IS_ATOM(a)) {
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 					double d = DBL_PTR(a)->dbl;
 					poke_addr = (char*) (uintptr_t) d;
 #else
@@ -4778,7 +4778,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else if (IS_ATOM(b)) {
 					/* no check for overflow here.. hmm*/
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 					b = trunc( DBL_PTR(b)->dbl );
 					*poke_addr = (uint8_t) b;
 #else
@@ -4797,7 +4797,7 @@ void do_exec(intptr_t *start_pc)
 						else if (IS_ATOM(b)) {
 							if (b == NOVALUE)
 								break;
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 							b = trunc( DBL_PTR(b)->dbl );
 							*poke_addr = (uint8_t) b;
 #else
@@ -4844,7 +4844,7 @@ void do_exec(intptr_t *start_pc)
 					sub_addr = (void(*)())INT_VAL(a);
 				}
 				else if (IS_ATOM(a)) {
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 					tuint = (uintptr_t)(DBL_PTR(a)->dbl);
 					sub_addr = (void(*)())tuint;
 #else
@@ -4856,7 +4856,9 @@ void do_exec(intptr_t *start_pc)
 				}
 				if (current_screen != MAIN_SCREEN)
 					MainScreen();
+				JIT_EXEC_MODE();
 				(*sub_addr)();
+				JIT_WRITE_MODE();
 				pc += 2;
 				/* thread(); */
 				BREAK;

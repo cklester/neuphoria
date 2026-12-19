@@ -3386,6 +3386,17 @@ static void CheckSlice(object a, int startval, int endval, int length)
 }
 #endif
 
+static int slice_index(eudouble d)
+/* A slice index given as a double. One too big for an int becomes the most
+   negative int, as x86 conversion does in hardware (ARM saturates instead),
+   so it is caught as a bad index with the same message on every platform;
+   the value in that message is not the one the program used. */
+{
+	if (!(d > (eudouble)INT32_MIN - 1 && d < (eudouble)INT32_MAX + 1))
+		return INT32_MIN;
+	return (int)d;
+}
+
 void RHS_Slice( object a, object start, object end)
 /* Construct slice a[start..end] */
 {
@@ -3400,7 +3411,7 @@ void RHS_Slice( object a, object start, object end)
 	if (IS_ATOM_INT(start))
 		startval = INT_VAL(start);
 	else if (IS_ATOM_DBL(start)) {
-		startval = (int)(DBL_PTR(start)->dbl);
+		startval = slice_index(DBL_PTR(start)->dbl);
 	}
 	else
 		RTFatal("slice lower index is not an atom");
@@ -3408,18 +3419,7 @@ void RHS_Slice( object a, object start, object end)
 	if (IS_ATOM_INT(end))
 		endval = INT_VAL(end);
 	else if (IS_ATOM_DBL(end)) {
-#ifdef __arm__
-		// Get consistent error messages..ARM FP casting is different than x86
-		if( DBL_PTR(end)->dbl > MAXINT_DBL ){
-			endval = INT32_MIN;
-		}
-		else
-#endif
-		endval = (int)(DBL_PTR(end)->dbl);
-		 /* f.p.: if the double is too big for
-			a long WATCOM produces the most negative number. This
-			will be caught as a bad subscript, although the value in the
-			diagnostic will be wrong */
+		endval = slice_index(DBL_PTR(end)->dbl);
 	}
 	else
 		RTFatal("slice upper index is not an atom");
@@ -3497,7 +3497,7 @@ void AssignSlice(object start, object end, object val)
 	if (IS_ATOM_INT(start))
 		startval = INT_VAL(start);
 	else if (IS_ATOM_DBL(start)) {
-		startval = (int)(DBL_PTR(start)->dbl);
+		startval = slice_index(DBL_PTR(start)->dbl);
 	}
 	else
 		RTFatal("slice lower index is not an atom");
@@ -3505,7 +3505,7 @@ void AssignSlice(object start, object end, object val)
 	if (IS_ATOM_INT(end))
 		endval = INT_VAL(end);
 	else if (IS_ATOM_DBL(end)) {
-		endval = (int)(DBL_PTR(end)->dbl); /* see above comments on f.p. */
+		endval = slice_index(DBL_PTR(end)->dbl);
 	}
 	else
 		RTFatal("slice upper index is not an atom");
@@ -5319,6 +5319,7 @@ uintptr_t general_call_back(
 	
 	if (gameover)
 		return (uintptr_t)0; // ignore messages after we decide to shutdown
+	JIT_WRITE_MODE(); // back in Euphoria code until the call-back returns
 
 #ifdef ERUNTIME
 // translator call-back
@@ -5496,10 +5497,13 @@ uintptr_t general_call_back(
 	// Don't do get_pos_int() for crash handler
 	if (crash_call_back) {
 		crash_call_back = FALSE;
+		JIT_EXEC_MODE();
 		return (object)(call_back_sym.obj);
 	}
 	else {
-		return (object)get_pos_int("call-back", call_back_sym.obj);
+		uintptr_t result = (uintptr_t)get_pos_int("call-back", call_back_sym.obj);
+		JIT_EXEC_MODE();
+		return result;
 	}
 }
 

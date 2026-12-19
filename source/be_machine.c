@@ -22,6 +22,7 @@
 #endif
 #include <stdio.h>
 #include <math.h>
+#include <float.h>
 
 #include <be_ver.h>
 
@@ -1853,28 +1854,60 @@ object tick_rate(object x)
 }
 
 
-#ifdef EARM
-void arm_float80_to_float64( unsigned char *a, unsigned char *b ){
-	int64_t exp_a, exp_b, sign;
-	int64_t mantissa_a, mantissa_b;
+#if LDBL_MANT_DIG != 64
+/* long double is not the x87 80-bit format here (ARM, ARM64, ...), so the
+   10-byte little-endian extended format is converted by hand:
+   bytes 0-7 the 64-bit significand with an explicit integer bit,
+   bytes 8-9 the sign and a 15-bit exponent biased by 16383. */
+static double float80_to_double(const unsigned char *a)
+{
+	uint64_t mant = 0;
+	int i, exp, sign;
+	double d;
 
-	sign  = 0x80 == (a[9] & 0x80);
-	exp_a = (a[8] | ((a[9] & 0x7f) << 8 )) - 0x3fff; // IEEE854_LONG_DOUBLE_BIAS
-	// chop off most significant bit
-	mantissa_a = 0x7fffffffffffffffLL & *((int64_t*)a);
-	if( exp_a == 0x4000 && mantissa_a == 0 ){
-		if( sign ){
-			*((double*)b) = -INFINITY;
-		}
-		else{
-			*((double*)b) = INFINITY;
-		}
-		return;
+	for (i = 7; i >= 0; i--)
+		mant = (mant << 8) | a[i];
+	exp  = a[8] | ((a[9] & 0x7f) << 8);
+	sign = a[9] & 0x80;
+	if (exp == 0x7fff)
+		d = (mant << 1) == 0 ? INFINITY : NAN;
+	else if (mant == 0)
+		d = 0.0;
+	else
+		/* the int-to-double conversion rounds to nearest */
+		d = ldexp((double)mant, exp - 16383 - 63);
+	return sign ? -d : d;
+}
+
+static void double_to_float80(double d, unsigned char *a)
+{
+	uint64_t mant;
+	int i, exp, e;
+	int sign = signbit(d) != 0;
+
+	if (isnan(d)) {
+		exp = 0x7fff;
+		mant = 0xC000000000000000ULL;
 	}
-	exp_b = (exp_a + 0x3ff ); // IEEE754_DOUBLE_BIAS
-	mantissa_b = (mantissa_a >> (11));
-	
-	*((int64_t*)b) = (mantissa_b & 0x7fffffffffffffLL) | (exp_b << 52)  | (sign << 63);
+	else if (isinf(d)) {
+		exp = 0x7fff;
+		mant = 0x8000000000000000ULL;
+	}
+	else if (d == 0.0) {
+		exp = 0;
+		mant = 0;
+	}
+	else {
+		/* |d| = m * 2^e with 0.5 <= m < 1; every double, subnormals
+		   included, is a normal number in the extended format */
+		double m = frexp(fabs(d), &e);
+		mant = (uint64_t)ldexp(m, 64);
+		exp = e - 1 + 16383;
+	}
+	for (i = 0; i < 8; i++)
+		a[i] = (unsigned char)(mant >> (8 * i));
+	a[8] = (unsigned char)exp;
+	a[9] = (unsigned char)((exp >> 8) | (sign ? 0x80 : 0));
 }
 #endif
 
@@ -1907,8 +1940,8 @@ static object float_to_atom(object x, int flen)
 		d = (eudouble)convert.fdouble;
 	}
 	else{
-		#if defined( EARM )
-			arm_float80_to_float64( (unsigned char*) &convert.fbuff, (unsigned char*)&d );
+		#if LDBL_MANT_DIG != 64
+			d = float80_to_double( (unsigned char*) convert.fbuff );
 		#else
 			d = (eudouble)convert.ldouble;
 		#endif
@@ -1937,6 +1970,16 @@ static object fpsequence(unsigned char *fp, int len)
 static object atom_to_float80(object x)
 /* convert an atom to a sequence of 10 bytes IEEE format */
 {
+#if LDBL_MANT_DIG != 64
+	unsigned char f80[10];
+	if (IS_ATOM_INT(x))
+		double_to_float80((double)INT_VAL(x), f80);
+	else if (IS_ATOM(x))
+		double_to_float80((double)DBL_PTR(x)->dbl, f80);
+	else
+		return fpsequence(f80, 0);
+	return fpsequence(f80, 10);
+#else
 	long double d;
 	int len;
 	len = 10;
@@ -1950,6 +1993,7 @@ static object atom_to_float80(object x)
 	else
 		len = 0;
 	return fpsequence((uchar *)&d, len);
+#endif
 }
 
 
@@ -2353,6 +2397,62 @@ void set_page_to_read_write_execute(page_ptr page_addr) {
 }
 /* addressable version of CALLBACK_POINTER constant for use with memcmp */
 const uintptr_t callback_pointer_magic = (uintptr_t) CALLBACK_POINTER;
+
+#if defined(__aarch64__)
+/* On ARM64 a call-back cannot be a patched copy of a compiled template: the
+   code loads 64-bit constants piece by piece and calls PC-relative, and
+   macOS refuses memory that is writable and executable at once. Instead
+   each call-back gets one of a fixed set of compiled stubs, which passes
+   its slot's routine on to general_call_back(). */
+#define CALLBACK_STUBS 1000
+#ifdef ERUNTIME
+#define CB_ROUTINE(r) ((intptr_t)(r))
+#else
+#define CB_ROUTINE(r) ((symtab_ptr)(r))
+#endif
+static uintptr_t callback_stub_routine[CALLBACK_STUBS];
+static int callback_stubs_used = 0;
+
+/* Stub names run from 1000 to 1999 so that the digits are never read as
+   octal; the slot is the name less 1000. */
+#define CB_STUB(n) \
+	static uintptr_t cb_stub_##n(uintptr_t a1, uintptr_t a2, uintptr_t a3, \
+		uintptr_t a4, uintptr_t a5, uintptr_t a6, uintptr_t a7, uintptr_t a8, \
+		uintptr_t a9) { \
+		return general_call_back(CB_ROUTINE(callback_stub_routine[n - 1000]), \
+			a1, a2, a3, a4, a5, a6, a7, a8, a9); \
+	}
+#define CB_ADDR(n) (void *)&cb_stub_##n,
+#define CB_10(f, p) f(p##0) f(p##1) f(p##2) f(p##3) f(p##4) \
+	f(p##5) f(p##6) f(p##7) f(p##8) f(p##9)
+#define CB_100(f, p) CB_10(f, p##0) CB_10(f, p##1) CB_10(f, p##2) \
+	CB_10(f, p##3) CB_10(f, p##4) CB_10(f, p##5) CB_10(f, p##6) \
+	CB_10(f, p##7) CB_10(f, p##8) CB_10(f, p##9)
+#define CB_1000(f) CB_100(f, 10) CB_100(f, 11) CB_100(f, 12) CB_100(f, 13) \
+	CB_100(f, 14) CB_100(f, 15) CB_100(f, 16) CB_100(f, 17) CB_100(f, 18) \
+	CB_100(f, 19)
+
+CB_1000(CB_STUB)
+static void *callback_stub[CALLBACK_STUBS] = { CB_1000(CB_ADDR) };
+
+static object stub_call_back(uintptr_t routine)
+/* the address of a stub that calls back the given routine (a symtab_ptr,
+   or a routine id in translated code); one stub per routine */
+{
+	int i;
+	uintptr_t addr;
+	for (i = 0; i < callback_stubs_used; i++)
+		if (callback_stub_routine[i] == routine)
+			break;
+	if (i == callback_stubs_used) {
+		if (callback_stubs_used == CALLBACK_STUBS)
+			RTFatal("too many call-backs (the limit is %d)", CALLBACK_STUBS);
+		callback_stub_routine[callback_stubs_used++] = routine;
+	}
+	addr = (uintptr_t)callback_stub[i];
+	return MAKE_UINT(addr); /* MAKE_UINT evaluates its argument twice */
+}
+#endif
 object CallBack(object x)
 /* return either a call-back address for routine id x
    x can be the routine id for stdcall, or {'+', routine_id} for cdecl
@@ -2423,6 +2523,16 @@ object CallBack(object x)
 	if (routine->token == PROC)
 		RTFatal("call-back routine must be a function or type");
 	num_args = routine->u.subp.num_args;
+#endif
+
+#if defined(__aarch64__)
+	if (num_args > 9)
+		RTFatal("routine has too many parameters for call-back");
+#ifdef ERUNTIME
+	return stub_call_back((uintptr_t)routine_id);
+#else
+	return stub_call_back((uintptr_t)routine);
+#endif
 #endif
 
 	/* Get the address of the template to be modified. */
