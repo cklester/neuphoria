@@ -149,8 +149,11 @@ jobs:
           export PATH="$PWD/../source/zig:$PATH"
           # euc reads source/build/eu.cfg, which names the built eu.a, and
           # compiles with zig cc. eutest runs each test interpreted, then
-          # translates it and runs the result.
+          # translates it and runs the result. eutest first reads any old
+          # unittest.log and aborts on what it cannot parse (an "inf" that
+          # t_convert logs on arm64), so start each run without one.
           eutest() {
+            rm -f unittest.log unittest.dat
             "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
               -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -ec "$B/euc${{ matrix.exe }}" \
               -log -d NOINET_TESTS "$@"
