@@ -46,10 +46,6 @@ jobs:
             arch: ARM64          # configure would read uname's "arm64" as 32-bit ARM
             bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
-            # Translated t_machine dies with status 1 here; it passes interpreted
-            # since the ARM64 interpreter fixes (1f182880), which the translator's
-            # generated C probably lacks (run 50438806741).
-            known_extra_translated: 'FAIL: translated t_machine-translated'
     defaults:
       run:
         shell: bash
