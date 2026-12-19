@@ -155,10 +155,16 @@ jobs:
               -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -ec "$B/euc${{ matrix.exe }}" \
               -log -d NOINET_TESTS "$@"
           }
+          # As above, a run that dies before its summary is a failure.
+          finished() {
+            grep -aEq "^Files \(run: $2\)" "$1" || { echo "eutest stopped before its summary"; return 1; }
+          }
           eutest | tee "$RUNNER_TEMP/tests-translated.txt" || true
+          finished "$RUNNER_TEMP/tests-translated.txt" '[0-9]{3,}' || exit 1
           # The interpreted known failures (as above): no test fails only when
           # translated. t_c_* tests expect a crash, so eutest does not translate them.
           known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
+          [ -n "${{ matrix.known_extra }}" ] && known="$known|${{ matrix.known_extra }}"
           fails() {
             grep -a 'FAIL:' "$1" | grep -Ev "$known" | sed -E 's/.*FAIL: *//' | sort -u || true
           }
@@ -167,7 +173,11 @@ jobs:
           new=$(fails "$RUNNER_TEMP/tests-translated.txt")
           if [ -n "$new" ]; then
             echo "Retrying:"; echo "$new"
-            eutest $(echo "$new" | names) | tee "$RUNNER_TEMP/retry-translated.txt" || true
+            files=$(echo "$new" | names)
+            eutest $files | tee "$RUNNER_TEMP/retry-translated.txt" || true
+            # Each file runs interpreted and, unless it expects a crash, translated.
+            k=$(echo $files | wc -w | tr -d ' ')
+            finished "$RUNNER_TEMP/retry-translated.txt" "($(seq -s '|' $k $((2 * k))))" || exit 1
             new=$(fails "$RUNNER_TEMP/retry-translated.txt")
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
