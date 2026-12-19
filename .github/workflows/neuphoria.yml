@@ -139,7 +139,7 @@ jobs:
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
       - name: Test (translated)
-        timeout-minutes: 75
+        timeout-minutes: 90   # translating with zig cc takes ~50 min on Windows
         working-directory: tests
         run: |
           R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
@@ -156,7 +156,8 @@ jobs:
               -log -d NOINET_TESTS "$@"
           }
           eutest | tee "$RUNNER_TEMP/tests-translated.txt" || true
-          # Interpreted known failures (as above), then translated-only ones.
+          # The interpreted known failures (as above): no test fails only when
+          # translated. t_c_* tests expect a crash, so eutest does not translate them.
           known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
           fails() {
             grep -a 'FAIL:' "$1" | grep -Ev "$known" | sed -E 's/.*FAIL: *//' | sort -u || true
@@ -207,6 +208,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tests.txt
             ${{ runner.temp }}/tests-translated.txt
+            ${{ runner.temp }}/retry*.txt
             ${{ runner.temp }}/bench.csv
             ${{ runner.temp }}/coverage/
             source/build/eui${{ matrix.exe }}
