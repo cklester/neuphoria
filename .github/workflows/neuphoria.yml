@@ -46,10 +46,6 @@ jobs:
             arch: ARM64          # configure would read uname's "arm64" as 32-bit ARM
             bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
-            # The interpreter on arm64 fails these; they pass on macos-x64 and
-            # failed the same way before the ucontext tasks (run 50413817411).
-            # t_convert: no 80-bit long double on Apple arm64.
-            known_extra: 'FAIL: (t_c_slice_past_end_double|t_callc|t_convert|t_de_dep|t_de_math|t_de_memory|t_de_safe|t_de_unsafe|t_dep|t_get|t_ifdef|t_legacy_callback|t_literals|t_locale|t_machine|t_machine_info|t_memory|t_safe|t_serialize|t_unsafe)\.e'
     defaults:
       run:
         shell: bash
