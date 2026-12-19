@@ -88,6 +88,12 @@ ifdef ARM then
 		0x00,0x08,0xBD,0xE8, -- 5C1
 		0x1E,0xFF,0x2F,0xE1, -- 5C5
 		$ }
+elsifdef ARM64 then
+	multiply_code = {
+		#01, #00, #62, #1E,  -- scvtf d1, w0
+		#00, #08, #61, #1E,  -- fmul  d0, d0, d1
+		#C0, #03, #5F, #D6   -- ret
+	}
 elsifdef BITS32 then
 	-- machine code taken from callmach.ex
 	multiply_code = {
