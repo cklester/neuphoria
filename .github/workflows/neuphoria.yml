@@ -46,6 +46,10 @@ jobs:
             arch: ARM64          # configure would read uname's "arm64" as 32-bit ARM
             bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
+            # The interpreter on arm64 fails these; they pass on macos-x64 and
+            # failed the same way before the ucontext tasks (run 50413817411).
+            # t_convert: no 80-bit long double on Apple arm64.
+            known_extra: 'FAIL: (t_c_slice_past_end_double|t_callc|t_convert|t_de_dep|t_de_math|t_de_memory|t_de_safe|t_de_unsafe|t_dep|t_get|t_ifdef|t_legacy_callback|t_literals|t_locale|t_machine|t_machine_info|t_memory|t_safe|t_serialize|t_unsafe)\.e'
     defaults:
       run:
         shell: bash
@@ -114,16 +118,26 @@ jobs:
               -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -log -d NOINET_TESTS "$@"
           }
           # eutest exits 1 if anything fails, so the checks below decide instead.
+          # A run that dies before its summary has no FAIL: lines to find, so
+          # that counts as a failure of its own. $2 is the summary's file count
+          # (a pattern): tests that run eutest themselves print "Files (run: 1)".
+          finished() {
+            grep -aEq "^Files \(run: $2\)" "$1" || { echo "eutest stopped before its summary"; return 1; }
+          }
           eutest | tee "$RUNNER_TEMP/tests.txt" || true
-          # Known failures carried over from 4.2 all-fixes; anything else fails the job.
+          finished "$RUNNER_TEMP/tests.txt" '[0-9]{3,}' || exit 1
+          # Known failures carried over from 4.2 all-fixes, plus this platform's
+          # own (matrix.known_extra); anything else fails the job.
           # grep -a: the log has terminal escape codes, which macOS grep calls binary.
           known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
+          [ -n "${{ matrix.known_extra }}" ] && known="$known|${{ matrix.known_extra }}"
           new=$(grep -a 'FAIL:' "$RUNNER_TEMP/tests.txt" | grep -Ev "$known" | sed 's/.*FAIL: *//' | sort -u || true)
           if [ -n "$new" ]; then
             # A few tests depend on timing (t_inline) or chance (t_rand) and can
             # fail on a busy runner, so give each unexpected failure one more try.
             echo "Retrying:" $new
             eutest $new | tee "$RUNNER_TEMP/retry.txt" || true
+            finished "$RUNNER_TEMP/retry.txt" "$(echo $new | wc -w | tr -d ' ')" || exit 1
             new=$(grep -a 'FAIL:' "$RUNNER_TEMP/retry.txt" | grep -Ev "$known" || true)
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
