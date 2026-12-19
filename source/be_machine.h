@@ -19,6 +19,8 @@
 #define JIT_WRITE_MODE()
 #endif
 
+void call_machine_code(uintptr_t addr);
+
 #ifndef ERUNTIME
 object start_backend(object x);
 extern int in_backend;

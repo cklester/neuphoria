@@ -4843,6 +4843,7 @@ void eu_startup(struct routine_list *rl, struct ns_list *nl, unsigned char **ip,
 	clk_tck = clk;
 	xstdin = (void *)stdin;
 	eustart_time = current_time();
+	JIT_WRITE_MODE(); // Euphoria code may poke MAP_JIT memory; call() switches
 	InitInOut();
 	InitGraphics();
 	InitEMalloc();

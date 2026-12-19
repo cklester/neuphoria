@@ -839,6 +839,7 @@ void InitStack(int size, int toplevel)
 
 void InitExecute()
 {
+	JIT_WRITE_MODE(); // Euphoria code may poke MAP_JIT memory; call() switches
 #ifndef EDEBUG
 	// signal(SIGFPE, FPE_Handler)  // generate inf and nan instead
 	signal(SIGINT, INT_Handler);

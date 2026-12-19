@@ -306,6 +306,7 @@ struct replace_block {
 typedef struct replace_block *replace_ptr;
 
 object call_c(int,object,object);
+void call_machine_code(uintptr_t);
 object Command_Line();
 void show_console();
 object Dpower();

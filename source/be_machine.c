@@ -325,6 +325,15 @@ void noecho(int wait)
 }
 #endif
 
+void call_machine_code(uintptr_t addr)
+/* call() from translated code: run machine code at addr, in execute mode
+   for MAP_JIT memory on Apple Silicon */
+{
+	JIT_EXEC_MODE();
+	(*(void(*)())addr)();
+	JIT_WRITE_MODE();
+}
+
 void InitGraphics()
 /* initialize for graphics */
 {

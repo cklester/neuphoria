@@ -6014,7 +6014,7 @@ procedure opCALL()
 	c_stmt("_0 = (object)@;\n", Code[pc+1])
 	c_stmt0("else\n")
 	c_stmt("_0 = (object)(uintptr_t)(DBL_PTR(@)->dbl);\n", Code[pc+1])
-	c_stmt0("(*(void(*)())_0)();\n")
+	c_stmt0("call_machine_code((uintptr_t)_0);\n")
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
 	pc += 2
 end procedure

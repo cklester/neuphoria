@@ -35,6 +35,28 @@ ptr = allocate_protect( {1,2,3}, 4, PAGE_EXECUTE )
 test_true( "allocate_protect wordsize 4", ptr )
 free_code( ptr, 12 )
 
+-- call() into machine code that just returns
+sequence ret_code = {}
+ifdef ARM64 then
+	ret_code = {#C0, #03, #5F, #D6} -- ret
+elsifdef X86_64 or X86 then
+	ret_code = {#C3} -- ret
+end ifdef
+if length( ret_code ) then
+	ptr = allocate_protect( ret_code, 1, PAGE_EXECUTE )
+	call( ptr )
+	test_pass( "call() PAGE_EXECUTE" )
+	free_code( ptr, length( ret_code ) )
+
+	-- writable and executable memory (MAP_JIT on Apple Silicon)
+	ptr = allocate_protect( ret_code, 1, PAGE_READ_WRITE_EXECUTE )
+	call( ptr )
+	poke( ptr, ret_code )
+	call( ptr )
+	test_pass( "call() PAGE_READ_WRITE_EXECUTE, poke, call()" )
+	free_code( ptr, length( ret_code ) )
+end if
+
 ptr = allocate( 32 )
 atom big = 0x4000_0000
 poke4( ptr, big )
