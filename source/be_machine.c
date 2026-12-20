@@ -2183,6 +2183,7 @@ object DefineC(object x)
 	object arg_size, return_size;
 	object_ptr arg;
 	int convention, t, raw_addr;
+	intptr_t fixed_args;
 
 	// x will be a sequence if called from define_c_func/define_c_proc
 	x = (object)SEQ_PTR(x);
@@ -2283,7 +2284,35 @@ object DefineC(object x)
 	arg_size = *(((s1_ptr)x)->base+3);
 	if (IS_ATOM(arg_size))
 		RTFatal("argument size list must be a sequence");
-	RefDS(arg_size);
+
+	/* C_VARARGS in the list marks where a variadic routine's variable
+	   arguments start. Record how many fixed arguments come before it,
+	   and keep a copy of the list without the marker. */
+	fixed_args = -1;
+	arg = SEQ_PTR(arg_size)->base+1;
+	while (*arg != NOVALUE) {
+		if (IS_ATOM_INT(*arg) && *arg == C_VARARGS) {
+			if (fixed_args != -1)
+				RTFatal("C_VARARGS may appear only once in an argument list");
+			fixed_args = arg - (SEQ_PTR(arg_size)->base+1);
+		}
+		arg++;
+	}
+	if (fixed_args == -1) {
+		RefDS(arg_size);
+	}
+	else {
+		s1_ptr old_list = SEQ_PTR(arg_size);
+		s1_ptr new_list = NewS1(old_list->length - 1);
+		object_ptr dest = new_list->base+1;
+		for (arg = old_list->base+1; *arg != NOVALUE; arg++) {
+			if (IS_ATOM_INT(*arg) && *arg == C_VARARGS)
+				continue;
+			Ref(*arg);
+			*dest++ = *arg;
+		}
+		arg_size = MAKE_SEQ(new_list);
+	}
 
 	arg = SEQ_PTR(arg_size)->base+1;
 	while (*arg != NOVALUE) {
@@ -2325,6 +2354,7 @@ object DefineC(object x)
 	c_routine[c_routine_next].arg_size = SEQ_PTR(arg_size);
 	c_routine[c_routine_next].return_size = t;
 	c_routine[c_routine_next].convention = convention;
+	c_routine[c_routine_next].fixed_args = fixed_args;
 	return c_routine_next++;
 }
 

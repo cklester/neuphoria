@@ -235,6 +235,7 @@ struct arg_info {
 	s1_ptr arg_size;      // s1_ptr of sequence of argument sizes
 	object return_size;   // atom or sequence for return value size
 	int convention;       // calling convention
+	intptr_t fixed_args;  // arguments before C_VARARGS, or -1 if not variadic
 };
 
 #define NOT_INCLUDED     0x0
@@ -372,6 +373,7 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define C_POINTER   0x03000001
 #define C_LONGLONG  0x03000002
 #define C_ULONGLONG 0x03000010
+#define C_VARARGS   0x04000000 // marks where variadic arguments start
 	
 #define C_STDCALL 0
 #define C_CDECL 1

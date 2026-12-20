@@ -56,6 +56,9 @@ public constant
 	C_LONGLONG  = #03000002,
 	--** unsigned longlong 64-bits
 	C_ULONGLONG  = #03000010,
+	--** not a type: marks where a variadic C function's variable arguments
+	-- start, in the argument list given to [[:define_c_func]] or [[:define_c_proc]]
+	C_VARARGS = #04000000,
 	$
 ifdef BITS32 then
 public constant
@@ -348,7 +351,20 @@ end function
 -- result. You can only pass a pointer to a structure and get a pointer to a structure as a 
 -- result. However, you can pass a 64 bit integer as two ##C_LONG## instead. On calling the routine, pass low doubleword first, then high doubleword.
 --
--- If you are not interested in using the value returned by the C function, you should 
+-- If the C function is variadic (it is declared with ##...##, like ##printf##), put
+-- ##C_VARARGS## in ##argtypes## where the variable arguments start, followed by the
+-- types of the arguments you will pass there. ##C_VARARGS## is a marker, not an
+-- argument, so ##c_func## takes one argument fewer than ##argtypes## has entries.
+-- Some calling conventions pass variable arguments differently from fixed ones
+-- (64-bit ARM on //macOS// passes them all on the stack), and a ##C_FLOAT## passed
+-- there is promoted to a double, as C does.
+-- <eucode>
+-- -- int snprintf(char *s, size_t n, const char *format, ...)
+-- snprintf = define_c_func(libc, "snprintf",
+--                          {C_POINTER, C_SIZE_T, C_POINTER, C_VARARGS, C_DOUBLE}, C_INT)
+-- </eucode>
+--
+-- If you are not interested in using the value returned by the C function, you should
 -- instead define it with [[:define_c_proc]] and call it with [[:c_proc]].
 -- 
 -- If you use euiw to call a cdecl C routine that returns a floating-point value, it might not 

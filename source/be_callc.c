@@ -1158,6 +1158,7 @@ object call_c(int func, object proc_ad, object arg_list)
 	intptr_t proc_index;
 	intptr_t long_proc_address;
 	uintptr_t return_type;
+	intptr_t fixed_args;
 	char NameBuff[100];
 
 #	ifndef push
@@ -1228,6 +1229,7 @@ object call_c(int func, object proc_ad, object arg_list)
 	next_size_ptr = type_stack_init(arg_size_ptr);
 	
 	return_type = c_routine[proc_index].return_size; // will be INT
+	fixed_args = c_routine[proc_index].fixed_args;
 
 	#if INTPTR_MAX == INT32_MAX && !defined(push) && __ARM_PCS_VFP != 1
 		arg_len = arg_list_ptr->length;
@@ -1277,8 +1279,44 @@ object call_c(int func, object proc_ad, object arg_list)
 			// Do we need to verify the sign or can we assume > 0? JAG
 			// Do we need to check bounds? JAG
 			size = (uintptr_t)DBL_PTR(next_size)->dbl;
-		else 
+		else
 			RTFatal("This C routine was defined using an invalid argument type");
+
+		if (fixed_args >= 0 && i > fixed_args) {
+			/* a variadic argument: C promotes a float to a double here */
+			if (size == C_FLOAT)
+				size = C_DOUBLE;
+#if defined(__APPLE__) && defined(__aarch64__)
+			/* Apple's arm64 convention passes every variadic argument on the
+			   stack, each in its own 8-byte slot, even while argument
+			   registers are free. The call below passes arg_op[8] onward on
+			   the stack, so mark the registers used and start there. */
+			if (i == fixed_args + 1) {
+				if (arg_stack < 8)
+					arg_stack = 8;
+				if (arg_stack + (arg_list_ptr->length - fixed_args) > 17)
+					RTFatal("c_proc/c_func: too many arguments for a variadic C routine");
+				arg_i = MAX_INT_PARAM_REGISTERS;
+				xmm_i = MAX_FP_PARAM_REGISTERS;
+				int_args += 6; /* make the call pass the stack arguments */
+			}
+#elif defined(_WIN32) && INTPTR_MAX == INT64_MAX
+			/* A variadic routine on Windows x64 reads its arguments from the
+			   integer registers (and the stack), so a double goes there as
+			   its bits rather than in a floating-point register. */
+			if (size == C_DOUBLE) {
+				if (IS_ATOM_INT(next_arg))
+					dbl_arg.dbl = (double)next_arg;
+				else if (IS_ATOM(next_arg))
+					dbl_arg.dbl = DBL_PTR(next_arg)->dbl;
+				else
+					RTFatal("arguments to C routines must be atoms");
+				arg = dbl_arg.int64;
+				PUSH_INT_ARG
+				continue;
+			}
+#endif
+		}
 
 		if (size == C_DOUBLE || size == C_FLOAT) {
 			/* push 8-byte double or 4-byte float */
