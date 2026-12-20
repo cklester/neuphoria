@@ -1,7 +1,7 @@
 -- Bindings for lib818.h, made by bin/eubind.ex. Do not edit: run eubind
 -- again instead.
 
-include std/dll.e
+public include std/dll.e
 include std/error.e
 
 constant lib_ = open_dll({"./lib818.dll"})

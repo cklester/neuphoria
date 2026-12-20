@@ -29,6 +29,8 @@
 --                once for other names to try.
 --   -ns NAME     start the file with "namespace NAME"
 --   -prefix P    bind only names that start with P (more than once: any)
+--   -skip NAME   do not bind NAME (more than once for more). NULL, TRUE,
+--                FALSE and PI are left out anyway: Euphoria has them.
 --   -I DIR, -D NAME[=VALUE], -target TRIPLE
 --                passed to zig translate-c
 --   -zig PATH    the zig to run (default: zig)
@@ -71,8 +73,9 @@ constant EU_RESERVED = {
 	"peek_longu"
 }
 
--- names the C headers define that Euphoria code gets from elsewhere
-constant SKIP_NAMES = {"NULL", "true", "false", "bool", "TRUE", "FALSE"}
+-- names the C headers define that Euphoria code gets from elsewhere: std/dll.e
+-- has NULL, std/types.e TRUE and FALSE, std/math.e PI
+sequence skip_names = {"NULL", "true", "false", "bool", "TRUE", "FALSE", "PI"}
 
 constant PRIMITIVES = {
 	{"c_int", "C_INT"}, {"c_uint", "C_UINT"}, {"c_short", "C_SHORT"},
@@ -115,7 +118,7 @@ procedure fail(sequence msg)
 end procedure
 
 procedure usage()
-	puts(2, "usage: eui eubind.ex [-o out.e] [-lib name] [-ns name] [-prefix p]\n" &
+	puts(2, "usage: eui eubind.ex [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
 		"       [-I dir] [-D name] [-target triple] [-zig path] [-from file] [-all]\n" &
 		"       header.h\n")
 	abort(1)
@@ -126,7 +129,7 @@ procedure parse_args()
 	integer i = 3
 	while i <= length(cmd) do
 		sequence a = cmd[i]
-		if find(a, {"-o", "-lib", "-ns", "-prefix", "-I", "-D", "-target",
+		if find(a, {"-o", "-lib", "-ns", "-prefix", "-skip", "-I", "-D", "-target",
 				"-zig", "-from"}) then
 			if i = length(cmd) then
 				usage()
@@ -138,6 +141,7 @@ procedure parse_args()
 				case "-lib" then libs = append(libs, v)
 				case "-ns" then ns = v
 				case "-prefix" then prefixes = append(prefixes, v)
+				case "-skip" then skip_names = append(skip_names, v)
 				case "-I" then zig_args = append(zig_args, "-I" & v)
 				case "-D" then zig_args = append(zig_args, "-D" & v)
 				case "-target" then zig_args &= {"-target", v}
@@ -522,7 +526,7 @@ procedure parse_zig(sequence lines)
 end procedure
 
 function wanted(sequence name)
-	if find(name, SKIP_NAMES) or begins("__", name) then
+	if find(name, skip_names) or begins("__", name) then
 		return 0
 	end if
 	if length(prefixes) then
@@ -1143,7 +1147,8 @@ procedure write_bindings()
 		emit("namespace " & ns)
 	end if
 	emit("")
-	emit("include std/dll.e")
+	-- public: callers need the C_ types (vartypes) and peek_c() too
+	emit("public include std/dll.e")
 	emit("include std/error.e")
 	emit("")
 
