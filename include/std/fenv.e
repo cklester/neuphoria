@@ -1,12 +1,27 @@
 include std/dll.e
+include std/machine.e
 include std/utils.e
 
 -- true if running wine
 constant wine = not equal(getenv("WINELOADERNOEXEC"),-1)
-constant libm = iff(wine, 0, open_dll({"libm.so", "mscrv120.dll"}))
+-- Where the C99 fenv functions live. On Linux libm.so is only a symlink from
+-- the -dev package, so try the runtime name libm.so.6 first; Windows has them
+-- in the Universal CRT (ucrtbase.dll, Windows 10 and later).
+ifdef WINDOWS then
+	constant libm_names = {"ucrtbase.dll", "msvcr120.dll"}
+elsifdef OSX then
+	constant libm_names = {"libm.dylib", "libc.dylib"}
+elsedef
+	constant libm_names = {"libm.so.6", "libm.so", "libm.so.5"}
+end ifdef
+constant libm = iff(wine, 0, open_dll(libm_names))
 constant feclearexcept = iff(wine, -1, define_c_func(libm, "feclearexcept", {C_INT}, C_INT))
 constant feraiseexcept = iff(wine, -1, define_c_func(libm, "feraiseexcept", {C_INT}, C_INT))
 constant fetestexcept = iff(wine, -1, define_c_func(libm, "fetestexcept", {C_INT}, C_INT))
+-- ucrtbase.dll does not export feraiseexcept (Microsoft ships it only in the
+-- static CRT), so set the flags with fesetexceptflag there instead.
+constant fesetexceptflag = iff(wine or feraiseexcept != -1, -1,
+	define_c_func(libm, "fesetexceptflag", {C_POINTER, C_INT}, C_INT))
 
 public type fexcept_t(object s)
     if atom(s) then
@@ -14,7 +29,7 @@ public type fexcept_t(object s)
     end if
     for i = 1 to length(s) do
     	integer ef = s[i]
-    	if find(ef, "uozev") = 0 then
+    	if find(ef, "uozei") = 0 then
     		return 0
     	end if
     end for
@@ -28,22 +43,32 @@ public constant FE_INEXACT = 'e',
 	 FE_INVALID   = 'i',
 	 FE_ALL_EXCEPT = "eiouz"
 
-ifdef ARM or ARM64 then
-        type enum c_fe by *2
-                C_FE_INVALID = 1,
-                C_FE_DIVBYZERO = 2,
-                C_FE_OVERFLOW = 4,
-                C_FE_UNDERFLOW = 8,
-                C_FE_INEXACT= 16
-        end type
+-- The C library's FE_* bit values, which differ by platform.
+ifdef WINDOWS then
+	-- Microsoft's fenv.h (the x87 status-word order), on x64 and ARM64 alike
+	constant
+		C_FE_INEXACT   = 1,
+		C_FE_UNDERFLOW = 2,
+		C_FE_OVERFLOW  = 4,
+		C_FE_DIVBYZERO = 8,
+		C_FE_INVALID   = 16,
+		C_FE_MAX       = 16
+elsifdef ARM or ARM64 then
+	constant
+		C_FE_INVALID   = 1,
+		C_FE_DIVBYZERO = 2,
+		C_FE_OVERFLOW  = 4,
+		C_FE_UNDERFLOW = 8,
+		C_FE_INEXACT   = 16,
+		C_FE_MAX       = 16
 elsedef
-        type enum c_fe by *2
-                C_FE_INVALID,
-                C_FE_DIVBYZERO = 4,
-                C_FE_OVERFLOW,
-                C_FE_UNDERFLOW,
-                C_FE_INEXACT
-        end type
+	constant
+		C_FE_INVALID   = 1,
+		C_FE_DIVBYZERO = 4,
+		C_FE_OVERFLOW  = 8,
+		C_FE_UNDERFLOW = 16,
+		C_FE_INEXACT   = 32,
+		C_FE_MAX       = 32
 end ifdef
 
 sequence conv_table = repeat(0, 'z')
@@ -53,7 +78,7 @@ conv_table[FE_OVERFLOW] = C_FE_OVERFLOW
 conv_table[FE_UNDERFLOW] = C_FE_UNDERFLOW
 conv_table[FE_INVALID] = C_FE_INVALID
 
-sequence rev = repeat(0, C_FE_INEXACT)
+sequence rev = repeat(0, C_FE_MAX)
 rev[C_FE_INEXACT]   = FE_INEXACT
 rev[C_FE_DIVBYZERO] = FE_DIVBYZERO
 rev[C_FE_OVERFLOW]  = FE_OVERFLOW
@@ -76,7 +101,7 @@ end function
 function c_to_e(integer ce)
 	sequence ee = {}
 	integer i = 1
-	while i <= C_FE_INEXACT do
+	while i <= C_FE_MAX do
 		if and_bits(ce, i) = i then
 			ee = append(ee, rev[i])
 		end if
@@ -108,10 +133,21 @@ public function raise(object e_p)
 	else
 		ee = e_p
 	end if
-	if feraiseexcept = -1 then
-		return -1
+	if feraiseexcept != -1 then
+		return c_func(feraiseexcept, {e_to_c(ee)})
+	elsif fesetexceptflag != -1 then
+		-- fesetexceptflag reads the flags from memory: an fexcept_t, a 32-bit
+		-- unsigned long that ucrt fills (in fegetexceptflag) with the x87
+		-- flags in the low bits and the SSE flags shifted up 24 bits. Atoms
+		-- are computed in SSE registers, so both copies must be set.
+		integer ce = e_to_c(ee)
+		atom flags = allocate(4)
+		poke4(flags, ce + ce * #1000000)
+		integer r = c_func(fesetexceptflag, {flags, ce})
+		free(flags)
+		return r
 	end if
-	return c_func(feraiseexcept, {e_to_c(ee)})
+	return -1
 end function
 
 

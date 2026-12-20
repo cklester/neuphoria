@@ -143,10 +143,12 @@ jobs:
           }
           eutest | tee "$RUNNER_TEMP/tests.txt" || true
           finished "$RUNNER_TEMP/tests.txt" '[0-9]{3,}' || exit 1
-          # Known failures carried over from 4.2 all-fixes, plus this platform's
-          # own (matrix.known_extra); anything else fails the job.
+          # No test is expected to fail, except on a platform that lists its own
+          # (matrix.known_extra). The names below are not failures: t_eutest.e runs
+          # eutest on fixtures in tests/eutest/ that must fail, and their FAIL lines
+          # land in this log too. Anything else fails the job.
           # grep -a: the log has terminal escape codes, which macOS grep calls binary.
-          known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
+          known='t_c_bad_err_file|t_c_no_err_file|t_got_different_string|t_test_false'
           [ -n "${{ matrix.known_extra }}" ] && known="$known|${{ matrix.known_extra }}"
           new=$(grep -a 'FAIL:' "$RUNNER_TEMP/tests.txt" | grep -Ev "$known" | sed 's/.*FAIL: *//' | sort -u || true)
           if [ -n "$new" ]; then
@@ -189,10 +191,10 @@ jobs:
           }
           eutest | tee "$RUNNER_TEMP/tests-translated.txt" || true
           finished "$RUNNER_TEMP/tests-translated.txt" 100 99999 || exit 1
-          # The interpreted known failures (as above), plus this platform's
+          # The interpreted list (as above), plus this platform's
           # translated ones (matrix.known_extra_translated). t_c_* tests expect
           # a crash, so eutest does not translate them.
-          known='t_c_bad_err_file|t_c_integer_destroys|t_c_no_err_file|t_c_overflow_|t_c_underflow_|t_c_singularity|t_got_different_string|t_test_false'
+          known='t_c_bad_err_file|t_c_no_err_file|t_got_different_string|t_test_false'
           [ -n "${{ matrix.known_extra }}" ] && known="$known|${{ matrix.known_extra }}"
           [ -n "${{ matrix.known_extra_translated }}" ] && known="$known|${{ matrix.known_extra_translated }}"
           fails() {
