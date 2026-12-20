@@ -48,8 +48,6 @@ public constant
 	C_LONG    = #01000008,
 	--** unsigned long 32-bits except on 64-bit //Unix//, where it is 64-bits
 	C_ULONG   = #02000008,
-	--** size_t unsigned long 32-bits except on 64-bit //Unix//, where it is 64-bits
-	C_SIZE_T  = C_ULONG,
 	--** any valid pointer
 	C_POINTER = #03000001,
 	--** longlong 64-bits
@@ -63,11 +61,51 @@ public constant
 ifdef BITS32 then
 public constant
 	--** signed integer sizeof pointer
-	C_LONG_PTR = C_LONG
+	C_LONG_PTR = C_LONG,
+	--** size_t: the size of a pointer
+	C_SIZE_T  = C_ULONG,
+	--** ptrdiff_t, ssize_t, intptr_t: a signed integer the size of a pointer
+	C_SSIZE_T = C_LONG,
+	--** uintptr_t: an unsigned integer the size of a pointer
+	C_UINTPTR = C_ULONG
 elsedef
 public constant
-	C_LONG_PTR = C_LONGLONG
+	C_LONG_PTR = C_LONGLONG,
+	-- C_POINTER is an unsigned 64-bit integer here; unlike C_ULONGLONG, every
+	-- interpreter accepts it, the bootstrap that builds Neuphoria included
+	C_SIZE_T  = C_POINTER,
+	C_SSIZE_T = C_LONGLONG,
+	C_UINTPTR = C_POINTER
 end ifdef
+public constant
+	--** intptr_t: a signed integer the size of a pointer
+	C_INTPTR = C_SSIZE_T,
+	--** int8_t
+	C_INT8   = C_CHAR,
+	--** uint8_t
+	C_UINT8  = C_UCHAR,
+	--** int16_t
+	C_INT16  = C_SHORT,
+	--** uint16_t
+	C_UINT16 = C_USHORT,
+	--** int32_t
+	C_INT32  = C_INT,
+	--** uint32_t
+	C_UINT32 = C_UINT,
+	--** int64_t
+	C_INT64  = C_LONGLONG,
+	--** uint64_t
+	C_UINT64 = C_ULONGLONG,
+	--** C99 ##bool## (##_Bool##), one byte. (##C_BOOL## is the 32-bit
+	-- //Windows// ##BOOL##.) Needs Neuphoria's libffi FFI (64-bit targets).
+	C_BOOL8  = #05000001,
+	--** ##char *## for text. An argument may be a sequence, which is passed
+	-- as a temporary null-terminated copy for the length of the call, or an
+	-- address. A result is returned as a sequence (or 0 for ##NULL##); use
+	-- ##C_POINTER## instead when the caller must free the string. Needs
+	-- Neuphoria's libffi FFI (64-bit targets).
+	C_STRING = #05000002,
+	$
 public constant
 	--** dword 32-bits
 	C_DWORD   = C_UINT,
@@ -530,17 +568,42 @@ constant M_CALL_BACK = 52
 --
 -- Parameters:
 --   # ##id## : an object, either the id returned by [[:routine_id]] (for the function or procedure), or a pair ##{'+', id}##.
+--   # ##arg_types## : optional, a sequence of the C types of the routine's
+--     arguments, one per parameter. Without it, every argument is a
+--     pointer-size integer (the classic call-back).
+--   # ##return_type## : optional, the C type the routine returns, used with
+--     ##arg_types##. The default is ##C_POINTER##; ##0## means the C side
+--     expects ##void##, and then ##id## may be a procedure.
 --
 -- Returns:
 --   An **atom**, the address of the machine code of the routine. It can be
 --   used by //Windows//, an external C routine in a //Windows// ##.dll##,  or //Unix//
---   shared library (##.so##), as a 32-bit "call-back" address for calling your
+--   shared library (##.so##), as a "call-back" address for calling your
 --   Euphoria routine.
 --
 -- Errors:
 --   The length of ##name## should not exceed 1_024 characters.
 --
 -- Comments:
+--   **Typed call-backs** (Neuphoria's libffi FFI, on 64-bit targets): with
+--   ##arg_types##, the C caller may pass any C type, ##C_FLOAT##,
+--   ##C_DOUBLE## and structs made by [[:define_c_struct]] included, and any
+--   number of arguments. Each argument reaches your routine as an atom, or a
+--   sequence for a struct. The same routine and types always give the same
+--   address. A call-back must be called on the thread that runs your
+--   program; a call from another thread stops the program with a message.
+--
+-- <eucode>
+-- -- void (*cursor_pos)(GLFWwindow *window, double x, double y)
+-- procedure on_cursor(atom window, atom x, atom y)
+--     printf(1, "%g, %g\n", {x, y})
+-- end procedure
+-- atom cb = call_back(routine_id("on_cursor"), {C_POINTER, C_DOUBLE, C_DOUBLE}, 0)
+-- </eucode>
+--
+--   With the libffi FFI, the classic form also takes any number of
+--   arguments, and the convention (##{'+', id}##) makes no difference.
+--
 --   By default, your routine will work with the stdcall convention. On
 --   //Windows// you can specify its id as ##{'+', id}##, in which case it will
 --   work with the cdecl calling convention instead. On //Unix//
@@ -574,9 +637,281 @@ constant M_CALL_BACK = 52
 -- See Also:
 --     [[:routine_id]]
 
-public function call_back(object id)
-		return machine_func(M_CALL_BACK, id)
+public function call_back(object id, object arg_types = 0, atom return_type = C_POINTER)
+	if sequence(arg_types) then
+		return machine_func(M_CALL_BACK_TYPED, {id, arg_types, return_type})
+	end if
+	return machine_func(M_CALL_BACK, id)
 end function
+
+--****
+-- === C Structs and Typed Memory
+--
+-- Neuphoria's libffi FFI (on 64-bit targets) passes C structs by value. A
+-- struct type made by [[:define_c_struct]] can be an argument or return type
+-- of [[:define_c_func]], [[:define_c_proc]] and [[:call_back]], a member of
+-- another struct, and the type given to [[:sizeof]], [[:peek_c]] and
+-- [[:poke_c]]. A struct value is a sequence of its members' values; an
+-- array member's value is a sequence too.
+--
+-- Example 1:
+-- <eucode>
+-- -- typedef struct { float x, y; } Vector2;
+-- -- typedef struct { unsigned char r, g, b, a; } Color;
+-- -- void DrawCircleV(Vector2 center, float radius, Color color);
+-- constant Vector2 = define_c_struct({{"x", C_FLOAT}, {"y", C_FLOAT}})
+-- constant Color = define_c_struct({C_UCHAR, C_UCHAR, C_UCHAR, C_UCHAR})
+-- constant DrawCircleV = define_c_proc(raylib, "DrawCircleV",
+--                                      {Vector2, C_FLOAT, Color})
+-- c_proc(DrawCircleV, {{400, 300}, 50, {255, 0, 0, 255}})
+-- </eucode>
+
+constant M_CALL_BACK_TYPED = 107,
+		 M_DEFINE_C_STRUCT = 108,
+		 M_C_TYPE_INFO     = 109,
+		 M_PEEK_C          = 110,
+		 M_POKE_C          = 111,
+		 C_STRUCT_BASE     = #0A000000
+
+-- member names and types of each struct type, by struct index
+sequence struct_member_names = {}
+sequence struct_member_types = {}
+sequence struct_member_counts = {}
+
+--**
+-- defines a C struct type.
+--
+-- Parameters:
+--   # ##members## : a sequence with one entry per member, in order. An
+--     entry is a type (a C type constant or another struct type),
+--     ##{type, count}## for an array of ##count## elements, or either form
+--     with a name in front: ##{"name", type}## or ##{"name", type, count}##.
+--
+-- Returns:
+--   An **atom**, the new struct type, laid out as a C compiler lays it out
+--   on this platform.
+--
+-- Comments:
+--   Names are optional; they let [[:c_struct_get]], [[:c_struct_set]] and
+--   [[:c_struct_offset]] find a member by name as well as by number.
+--   ##C_STRING## and the ##E_## types cannot be struct members; use
+--   ##C_POINTER## for a ##char *## member.
+--
+-- Example 1:
+-- <eucode>
+-- -- typedef struct { float m[16]; } Matrix;
+-- constant Matrix = define_c_struct({{"m", C_FLOAT, 16}})
+-- -- typedef struct { Vector3 position, target, up; float fovy; int projection; } Camera3D;
+-- constant Camera3D = define_c_struct({{"position", Vector3}, {"target", Vector3},
+--                     {"up", Vector3}, {"fovy", C_FLOAT}, {"projection", C_INT}})
+-- </eucode>
+--
+-- See Also:
+--   [[:c_type_info]], [[:peek_c]], [[:poke_c]], [[:c_struct_get]]
+
+public function define_c_struct(sequence members)
+	sequence names = repeat(0, length(members))
+	sequence types = repeat(0, length(members))
+	sequence counts = repeat(0, length(members))
+	sequence spec = repeat(0, length(members))
+	atom t
+	for i = 1 to length(members) do
+		object m = members[i]
+		if atom(m) then
+			types[i] = m
+			spec[i] = m
+		else
+			if length(m) and sequence(m[1]) then
+				names[i] = m[1]
+				m = m[2 .. $]
+			end if
+			if length(m) = 1 then
+				types[i] = m[1]
+				spec[i] = m[1]
+			elsif length(m) = 2 then
+				types[i] = m[1]
+				counts[i] = m[2]
+				spec[i] = m
+			else
+				error:crash("define_c_struct: member %d should be a type, {type, count}, " &
+					"{\"name\", type} or {\"name\", type, count}", i)
+			end if
+		end if
+	end for
+	t = machine_func(M_DEFINE_C_STRUCT, spec)
+	struct_member_names = append(struct_member_names, names)
+	struct_member_types = append(struct_member_types, types)
+	struct_member_counts = append(struct_member_counts, counts)
+	return t
+end function
+
+--**
+-- describes a C type's layout.
+--
+-- Parameters:
+--   # ##c_type## : a C type constant or a struct type
+--
+-- Returns:
+--   A **sequence**, ##{size, alignment, offsets}##: the size and alignment
+--   in bytes, and for a struct type the byte offset of each member (an
+--   empty sequence for any other type).
+--
+-- See Also:
+--   [[:define_c_struct]], [[:sizeof]]
+
+public function c_type_info(atom c_type)
+	return machine_func(M_C_TYPE_INFO, c_type)
+end function
+
+--**
+-- reads a value of a C type from memory.
+--
+-- Parameters:
+--   # ##addr## : the address to read
+--   # ##c_type## : a C type constant or a struct type
+--
+-- Returns:
+--   An **object**: an atom, or for a struct type a sequence of its members.
+--   ##C_STRING## reads a ##char *## at ##addr## and returns the text it
+--   points to.
+--
+-- See Also:
+--   [[:poke_c]], [[:define_c_struct]]
+
+public function peek_c(atom addr, atom c_type)
+	return machine_func(M_PEEK_C, {addr, c_type})
+end function
+
+--**
+-- writes a value of a C type to memory.
+--
+-- Parameters:
+--   # ##addr## : the address to write
+--   # ##c_type## : a C type constant or a struct type
+--   # ##value## : an atom, or for a struct type a sequence of its members
+--
+-- Comments:
+--   A struct is written whole, padding included (as zeros). A ##C_STRING##
+--   member or value must be an address here (see [[:allocate_string]]).
+--
+-- See Also:
+--   [[:peek_c]], [[:define_c_struct]]
+
+public procedure poke_c(atom addr, atom c_type, object value)
+	machine_proc(M_POKE_C, {addr, c_type, value})
+end procedure
+
+function struct_index(atom struct_type)
+	integer i = struct_type - C_STRUCT_BASE + 1
+	if i < 1 or i > length(struct_member_types) then
+		error:crash("not a struct type made by define_c_struct()")
+	end if
+	return i
+end function
+
+function member_number(integer si, object member)
+	if sequence(member) then
+		integer m = find(member, struct_member_names[si])
+		if m = 0 then
+			error:crash("the struct has no member named \"%s\"", {member})
+		end if
+		return m
+	end if
+	if member < 1 or member > length(struct_member_types[si]) then
+		error:crash("the struct has no member %d", member)
+	end if
+	return member
+end function
+
+--**
+-- gives the byte offset of a struct member.
+--
+-- Parameters:
+--   # ##struct_type## : a type made by [[:define_c_struct]]
+--   # ##member## : the member's number, or its name
+--
+-- See Also:
+--   [[:c_struct_get]], [[:c_struct_set]], [[:c_type_info]]
+
+public function c_struct_offset(atom struct_type, object member)
+	integer si = struct_index(struct_type)
+	sequence info = c_type_info(struct_type)
+	return info[3][member_number(si, member)]
+end function
+
+--**
+-- reads one member of a struct in memory.
+--
+-- Parameters:
+--   # ##addr## : the struct's address
+--   # ##struct_type## : a type made by [[:define_c_struct]]
+--   # ##member## : the member's number, or its name
+--
+-- Returns:
+--   An **object**: the member's value (a sequence for an array or struct member).
+--
+-- Example 1:
+-- <eucode>
+-- atom cam = allocate(sizeof(Camera3D))
+-- poke_c(cam, Camera3D, {{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, 0})
+-- c_proc(UpdateCamera, {cam, CAMERA_ORBITAL})
+-- sequence position = c_struct_get(cam, Camera3D, "position")
+-- </eucode>
+--
+-- See Also:
+--   [[:c_struct_set]], [[:peek_c]]
+
+public function c_struct_get(atom addr, atom struct_type, object member)
+	integer si = struct_index(struct_type)
+	integer m = member_number(si, member)
+	atom t = struct_member_types[si][m]
+	integer count = struct_member_counts[si][m]
+	sequence info = c_type_info(struct_type)
+	atom at = addr + info[3][m]
+	if count = 0 then
+		return peek_c(at, t)
+	end if
+	sequence values = repeat(0, count)
+	integer size = sizeof(t)
+	for k = 1 to count do
+		values[k] = peek_c(at + (k - 1) * size, t)
+	end for
+	return values
+end function
+
+--**
+-- writes one member of a struct in memory.
+--
+-- Parameters:
+--   # ##addr## : the struct's address
+--   # ##struct_type## : a type made by [[:define_c_struct]]
+--   # ##member## : the member's number, or its name
+--   # ##value## : the member's new value (a sequence for an array or struct
+--     member; an array's elements past the end of a shorter sequence are
+--     left as they are)
+--
+-- See Also:
+--   [[:c_struct_get]], [[:poke_c]]
+
+public procedure c_struct_set(atom addr, atom struct_type, object member, object value)
+	integer si = struct_index(struct_type)
+	integer m = member_number(si, member)
+	atom t = struct_member_types[si][m]
+	integer count = struct_member_counts[si][m]
+	sequence info = c_type_info(struct_type)
+	atom at = addr + info[3][m]
+	if count = 0 then
+		poke_c(at, t, value)
+		return
+	end if
+	if atom(value) or length(value) > count then
+		error:crash("this array member holds %d elements", count)
+	end if
+	integer size = sizeof(t)
+	for k = 1 to length(value) do
+		poke_c(at + (k - 1) * size, t, value[k])
+	end for
+end procedure
 
 ifdef EU4_0 then
 	--**

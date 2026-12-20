@@ -180,3 +180,79 @@ EXPORT double sum_8l6d(
 	return ((double)(i1 + i2 + i3 + i4 + i5 + i6 + i7 + i8)) +
 		(d1 + d2 + d3 + d4 + d5 + d6);
 }
+
+/* ---- Neuphoria's libffi FFI: structs by value, C99 bool, strings and
+   typed call-backs (tests/t_ffi.e). The struct shapes are the ones raylib
+   passes by value, since each ABI classifies them differently. ---- */
+#include <stdbool.h>
+
+typedef struct { float x, y; } Vec2;                 /* 8 bytes, two floats */
+typedef struct { float x, y, z; } Vec3;              /* 12 bytes */
+typedef struct { float x, y, w, h; } Rect;           /* 16 bytes, four floats */
+typedef struct { unsigned char r, g, b, a; } Color4; /* 4 bytes */
+typedef struct { int i; double d; } IntDouble;       /* mixed int and float */
+typedef struct { Vec3 position, target, up; float fovy; int projection; } Cam3; /* 44 bytes */
+typedef struct { float m[16]; } Mat4;                /* 64 bytes */
+typedef struct { char name[8]; int id; } Named;      /* char array */
+typedef struct { Vec2 pos; Color4 color; } Sprite;   /* nested */
+
+EXPORT Vec2 vec2_add(Vec2 a, Vec2 b) { Vec2 r = { a.x + b.x, a.y + b.y }; return r; }
+EXPORT Vec3 vec3_scale(Vec3 v, float s) { Vec3 r = { v.x * s, v.y * s, v.z * s }; return r; }
+EXPORT float rect_area(Rect r) { return r.w * r.h; }
+EXPORT Rect rect_grow(Rect r, float by) {
+	Rect g = { r.x - by, r.y - by, r.w + 2 * by, r.h + 2 * by };
+	return g;
+}
+EXPORT Color4 color_invert(Color4 c) {
+	Color4 r = { 255 - c.r, 255 - c.g, 255 - c.b, c.a };
+	return r;
+}
+EXPORT unsigned int color_pack(Color4 c) {
+	return (unsigned)c.r << 24 | (unsigned)c.g << 16 | (unsigned)c.b << 8 | c.a;
+}
+EXPORT IntDouble intdouble_twice(IntDouble v) { IntDouble r = { v.i * 2, v.d * 2 }; return r; }
+EXPORT Cam3 cam_move(Cam3 c, Vec3 by) {
+	c.position.x += by.x; c.position.y += by.y; c.position.z += by.z;
+	c.fovy += 1;
+	c.projection += 1;
+	return c;
+}
+EXPORT Mat4 mat4_identity_scaled(float s) {
+	Mat4 m;
+	int i;
+	for (i = 0; i < 16; i++) m.m[i] = (i % 5 == 0) ? s : 0;
+	return m;
+}
+EXPORT float mat4_trace(Mat4 m) { return m.m[0] + m.m[5] + m.m[10] + m.m[15]; }
+EXPORT int named_len(Named n) { return (int)strlen(n.name) * 100 + n.id; }
+EXPORT Sprite sprite_shift(Sprite s, float dx) { s.pos.x += dx; s.color.a = 7; return s; }
+/* a struct after enough float arguments that it goes on the stack */
+EXPORT float many_then_vec2(float a, float b, float c, float d, float e, float f,
+							float g, float h, float i, Vec2 v) {
+	return a + b + c + d + e + f + g + h + i + v.x * 10 + v.y * 100;
+}
+
+EXPORT bool bool_not(bool b) { return !b; }
+EXPORT bool bool_is_positive(int i) { return i > 0; }
+EXPORT long long_minus_one(void) { return -1; }
+
+EXPORT int text_length(const char *s) { return s ? (int)strlen(s) : -1; }
+EXPORT const char *text_greeting(int which) {
+	return which == 0 ? "hello" : which == 1 ? "neuphoria" : NULL;
+}
+
+/* typed call-backs */
+EXPORT double call_dd_i(double (*f)(double, double, int), double a, double b, int i) {
+	return f(a, b, i);
+}
+EXPORT Vec2 call_vec2(Vec2 (*f)(Vec2, float), Vec2 v, float s) { return f(v, s); }
+EXPORT void call_void_float(void (*f)(float), float x) { f(x); }
+EXPORT long long call_twelve(long long (*f)(int, int, int, int, int, int, int, int,
+											int, int, int, int)) {
+	return f(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+}
+EXPORT int call_color(int (*f)(Color4)) {
+	Color4 c = { 10, 20, 30, 40 };
+	return f(c);
+}
+EXPORT bool call_bool(bool (*f)(int), int i) { return f(i); }

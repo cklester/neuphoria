@@ -239,5 +239,12 @@ uintptr_t general_call_back(
 						   uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9);
 
+#ifdef EUFFI
+/* be_ffi.c's call-backs run a Euphoria routine through this (be_runtime.c
+   for the interpreter, be_ffi.c for translated code) */
+object neu_invoke_routine(uintptr_t routine, int nargs, object *args, int want_result);
+object neu_ffi_sizeof(uintptr_t t);
+#endif
+
 #endif /* BE_RUNTIME_H */
 
