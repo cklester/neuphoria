@@ -46,6 +46,12 @@ jobs:
             arch: ARM64          # configure would read uname's "arm64" as 32-bit ARM
             bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            plat: LINUX
+            arch: ARM64
+            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz  # x64-only: runs under qemu
+            exe: ''
     defaults:
       run:
         shell: bash
@@ -65,6 +71,14 @@ jobs:
       - name: Install Rosetta (macOS arm64)
         if: runner.os == 'macOS' && runner.arch == 'ARM64'
         run: /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license
+
+      - name: Install qemu for the x64 bootstrap (Linux arm64)
+        if: runner.os == 'Linux' && runner.arch == 'ARM64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static libc6-amd64-cross > /dev/null
+          # qemu finds the x64 loader and libc here when it runs the bootstrap
+          echo "QEMU_LD_PREFIX=/usr/x86_64-linux-gnu" >> "$GITHUB_ENV"
 
       - name: Install the 4.1.0 bootstrap
         run: |
