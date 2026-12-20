@@ -28,8 +28,8 @@ This folder vendors **libffi 3.8.3** (released 2026-12-04, MIT licence: see
 | x86_64-windows-gnu | X86_WIN64 | VirtualAlloc |
 
 Static trampolines (`FFI_EXEC_STATIC_TRAMP`) are off, as with
-`--disable-exec-static-tramp`. 32-bit targets keep the older hand-written
-`source/be_callc.c`.
+`--disable-exec-static-tramp`. Neuphoria builds for these 64-bit targets
+only; the hand-written `be_callc.c` that served 32-bit ones is gone.
 
 ## Updating libffi
 

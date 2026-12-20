@@ -6,8 +6,8 @@
 /*                                                                           */
 /*****************************************************************************/
 /*
- * Neuphoria's foreign function interface on 64-bit targets (EUFFI). It
- * replaces be_callc.c's hand-written calling conventions with libffi
+ * Neuphoria's foreign function interface (EUFFI). It replaced the old
+ * be_callc.c's hand-written calling conventions with libffi
  * (source/third_party/libffi), which knows every ABI Neuphoria builds for,
  * and adds what the old code could not do:
  *
@@ -40,7 +40,7 @@
 #include "be_alloc.h"
 
 #ifndef EUFFI
-#error "be_ffi.c is the EUFFI build of call_c; compile be_callc.c otherwise"
+#error "be_ffi.c needs EUFFI and libffi: the makefile defines it"
 #endif
 
 /*********************/

@@ -207,7 +207,6 @@ EEXUW=euiw$(EXE_EXT)
 
 ifdef EDEBUG
   DEBUG_FLAGS=-g3 -O0 -Wall
-  CALLC_DEBUG=-g3
   EC_DEBUG=-D DEBUG
   EUC_DEBUG_FLAG=-debug
 else
@@ -283,8 +282,6 @@ endif
 # [Which on Windows is different from the how it is expressed in for the GNU binaries. ]
 CYPINCDIR=-i $(CYPTRUNKDIR)/include
 
-BE_CALLC = be_callc
-
 ifeq "$(EUDOC)" ""
     EUDOC=eudoc
 endif
@@ -301,37 +298,24 @@ else
 	TRANSLATE=$(HOST_EXE) $(CYPINCDIR) $(EC_DEBUG) $(EFLAG) $(CYPTRUNKDIR)/source/euc.ex $(EUC_DEBUG_FLAG)
 endif
 
-ifeq "$(ARCH)" "ARM"
-    TARCH_FLAG=ARM
-	ARCH_FLAG=-DEARM
-#	MSIZE=-march=armv6 -mfpu=vfp -mfloat-abi=hard
-	MSIZE=-marm
-else ifeq "$(ARCH)" "ARM64"
+# 64-bit targets only: configure refuses the rest.
+ifeq "$(ARCH)" "ARM64"
     TARCH_FLAG=ARM64
 	ARCH_FLAG=-DEARM64
-#	MSIZE=-marm
-else ifeq "$(ARCH)" "ix86"
-    TARCH_FLAG=X86
-	ARCH_FLAG=-DEX86
-	# Mostly for OSX, but prevents bad conversions double<-->long
-	# See ticket #874
-	FP_FLAGS=-mno-sse
 else ifeq "$(ARCH)" "ix86_64"
     TARCH_FLAG=X86_64
 	ARCH_FLAG=-DEX86_64
+else ifneq "$(ARCH)" ""
+    $(error Neuphoria builds only for 64-bit targets (ix86_64 or ARM64), not "$(ARCH)": rerun configure)
 endif
 
-# Neuphoria's FFI: on 64-bit x86 and ARM, C calls and call-backs go through
-# libffi (be_ffi.c, with libffi vendored in third_party/libffi and built
-# here). Other targets keep the hand-written be_callc.c.
+# C calls and call-backs go through libffi: be_ffi.c, with libffi vendored
+# in third_party/libffi and built here.
 LIBFFI_DIR = $(TRUNKDIR)/source/third_party/libffi
-ifneq (,$(filter ix86_64 ARM64,$(ARCH)))
-	BE_CALLC = be_ffi
-	FFI_FLAGS = -DEUFFI -DFFI_STATIC_BUILD -I$(LIBFFI_DIR)/neuphoria -I$(LIBFFI_DIR)/include
-	LIBFFI_SOURCES = prep_cif types raw_api java_raw_api closures tramp debug \
-		ffi_arch_a ffi_arch_b ffi_asm_a ffi_asm_b
-	LIBFFI_OBJECTS = $(patsubst %,$(BUILDDIR)/$(OBJDIR)/libffi/%.o,$(LIBFFI_SOURCES))
-endif
+FFI_FLAGS = -DEUFFI -DFFI_STATIC_BUILD -I$(LIBFFI_DIR)/neuphoria -I$(LIBFFI_DIR)/include
+LIBFFI_SOURCES = prep_cif types raw_api java_raw_api closures tramp debug \
+	ffi_arch_a ffi_arch_b ffi_asm_a ffi_asm_b
+LIBFFI_OBJECTS = $(patsubst %,$(BUILDDIR)/$(OBJDIR)/libffi/%.o,$(LIBFFI_SOURCES))
 
 WARNINGFLGS =
 ifeq "$(MANAGED_MEM)" "1"
@@ -417,7 +401,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_task.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_main.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_alloc.o \
-	$(BUILDDIR)/$(OBJDIR)/back/be_callc.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_inline.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_machine.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_coverage.o \
@@ -443,7 +427,7 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_syncolor.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_task.o \
-	$(BUILDDIR)/$(OBJDIR)/back/be_callc.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_debug.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_execute.o \
@@ -1025,13 +1009,8 @@ else
 	MINGW_FLAGS=
 endif
 
-ifeq "$(ARCH)" "ARM"
-	EUC_CFLAGS=-cflags "-fomit-frame-pointer -c -w -fsigned-char -I$(TRUNKDIR) -ffast-math"
-	EUC_LFLAGS=-lflags "$(CYPBUILDDIR)/eu.a -ldl -lm"
-else
-	EUC_CFLAGS=-cflags "$(FE_FLAGS)"
-	EUC_LFLAGS=
-endif
+EUC_CFLAGS=-cflags "$(FE_FLAGS)"
+EUC_LFLAGS=
 
 
 $(BUILDDIR)/eudist-build/main-.c : $(TRUNKDIR)/source/eudist.ex
@@ -1152,9 +1131,7 @@ $(BUILDDIR)/%.res : $(TRUNKDIR)/source/%.rc
 $(BUILDDIR)/$(OBJDIR)/%.o : $(BUILDDIR)/$(OBJDIR)/%.c
 	$(CC) $(EBSDFLAG) $(FE_FLAGS) $(BUILDDIR)/$(OBJDIR)/$*.c -I/usr/share/euphoria -o$(BUILDDIR)/$(OBJDIR)/$*.o
 
-ifneq "$(ARCH)" "ARM"
 LIB818_FPIC=-fPIC
-endif
 
 $(BUILDDIR)/test818.o : test818.c
 	$(CC) -c $(LIB818_FPIC) -I $(TRUNKDIR)/include $(FE_FLAGS) -Wall -shared $(TRUNKDIR)/source/test818.c -o $(BUILDDIR)/test818.o
@@ -1195,12 +1172,6 @@ ifneq "$(OBJDIR)" ""
 $(BUILDDIR)/$(OBJDIR)/back/%.o : $(TRUNKDIR)/source/%.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/$*.c -o$(BUILDDIR)/$(OBJDIR)/back/$*.o
 
-ifeq "$(BE_CALLC)" "be_ffi"
-# be_ffi.c is ordinary C, built like the rest of the back end (it needs
-# ERUNTIME in the library build, for translated call-backs)
-$(BUILDDIR)/$(OBJDIR)/back/be_callc.o : $(TRUNKDIR)/source/be_ffi.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
-	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/be_ffi.c -o$(BUILDDIR)/$(OBJDIR)/back/be_callc.o
-
 # libffi itself, without its configure script (see third_party/libffi/neuphoria)
 $(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/src/%.c | $(BUILDDIR)/$(OBJDIR)/libffi/
 	$(CC) -c $(MSIZE) $(FPIC) -O2 $(FFI_FLAGS) $< -o $@
@@ -1213,10 +1184,6 @@ $(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/neuphoria/%.S | $(BUILDDIR)/$(O
 
 $(BUILDDIR)/$(OBJDIR)/libffi/ :
 	mkdir -p $@
-else
-$(BUILDDIR)/$(OBJDIR)/back/be_callc.o : $(TRUNKDIR)/source/$(BE_CALLC).c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
-	$(CC) -c -Wall $(EOSTYPE) $(ARCH_FLAG) $(FPIC) $(EOSFLAGS) $(EBSDFLAG) $(MSIZE) -DARCH=$(ARCH) -fsigned-char $(OPT) -fno-omit-frame-pointer -ffast-math -fno-defer-pop $(CALLC_DEBUG) $(TRUNKDIR)/source/$(BE_CALLC).c -o$(BUILDDIR)/$(OBJDIR)/back/be_callc.o
-endif
 
 $(BUILDDIR)/$(OBJDIR)/back/be_inline.o : $(TRUNKDIR)/source/be_inline.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) -finline-functions $(BE_FLAGS) $(EBSDFLAG) $(RUNTIME_FLAGS) $(TRUNKDIR)/source/be_inline.c -o$(BUILDDIR)/$(OBJDIR)/back/be_inline.o
@@ -1238,9 +1205,9 @@ depend :
 $(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
 $(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/intobj/back/be_callc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/intobj/back/be_callc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/intobj/back/be_callc.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/intobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/intobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
+$(BUILDDIR)/intobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/intobj/back/be_coverage.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/global.h
 $(BUILDDIR)/intobj/back/be_coverage.o: $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h
 $(BUILDDIR)/intobj/back/be_debug.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
@@ -1306,9 +1273,9 @@ $(BUILDDIR)/intobj/back/echoversion.o: $(TRUNKDIR)/source/version.h
 $(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
 $(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/transobj/back/be_callc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/transobj/back/be_callc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/transobj/back/be_callc.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/transobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/transobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
+$(BUILDDIR)/transobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/transobj/back/be_coverage.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/global.h
 $(BUILDDIR)/transobj/back/be_coverage.o: $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h
 $(BUILDDIR)/transobj/back/be_debug.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
@@ -1376,9 +1343,9 @@ $(BUILDDIR)/transobj/back/echoversion.o: $(TRUNKDIR)/source/version.h
 $(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
 $(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_callc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_callc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/backobj/back/be_callc.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
+$(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/backobj/back/be_coverage.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/global.h
 $(BUILDDIR)/backobj/back/be_coverage.o: $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h
 $(BUILDDIR)/backobj/back/be_debug.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
@@ -1444,9 +1411,9 @@ $(BUILDDIR)/backobj/back/echoversion.o: $(TRUNKDIR)/source/version.h
 $(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
 $(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/libobj/back/be_callc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/libobj/back/be_callc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/libobj/back/be_callc.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/libobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/libobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
+$(BUILDDIR)/libobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/libobj/back/be_coverage.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/global.h
 $(BUILDDIR)/libobj/back/be_coverage.o: $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h
 $(BUILDDIR)/libobj/back/be_debug.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h

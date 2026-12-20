@@ -46,7 +46,7 @@ jobs:
           - name: macos-arm64
             os: macos-15         # Apple Silicon; the x64 bootstrap runs under Rosetta
             plat: OSX
-            arch: ARM64          # configure would read uname's "arm64" as 32-bit ARM
+            arch: ARM64
             bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
           - name: linux-arm64

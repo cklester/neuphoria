@@ -75,12 +75,13 @@ elif echo "$UNAME_MACHINE" | egrep "x86_64|amd64" > /dev/null; then
 	HOST_ARCH=ix86_64
 	MFLAG=-m64
 	
-elif echo "$UNAME_MACHINE" | grep -i ARM > /dev/null; then
-	HOST_ARCH=ARM
+elif echo "$UNAME_MACHINE" | egrep -i "aarch64|arm64" > /dev/null; then
+	# before the ARM test below: macOS calls 64-bit ARM "arm64"
+	HOST_ARCH=ARM64
 	MFLAG=
 
-elif echo "$UNAME_MACHINE" | grep -i aarch64 > /dev/null; then
-	HOST_ARCH=ARM64
+elif echo "$UNAME_MACHINE" | grep -i ARM > /dev/null; then
+	HOST_ARCH=ARM
 	MFLAG=
 
 fi
@@ -366,9 +367,7 @@ while [ "$1" != "" ]; do
 			*)
 				echo "Unknown Architecture '$VAL'"
 				echo "Supported Architectures:"
-				echo "   x86"
 				echo "   x86_64"
-				echo "   ARM"
 				echo "   ARM64"
 				exit
 		esac
@@ -446,7 +445,7 @@ while [ "$1" != "" ]; do
 		echo "   --ssh-client value  SSH program to use for ssh commands (default ssh -C)."
 		echo "   --hg value          Git binary command (default 'which git')."
 		if [ $MIN_VER -gt 0 ]; then
-			echo "   --arch value        Set architecture to ARM, ARM64, x86, or x86-64."
+			echo "   --arch value        Set architecture to x86-64 or ARM64."
 		fi
 		# Is --wine still needed?
 		echo "   --wine value        Path to wine (useful for cross compilation to windows)."
@@ -458,6 +457,17 @@ while [ "$1" != "" ]; do
 	esac
 	shift
 done
+
+# Neuphoria builds for 64-bit targets only. be_ffi.c calls C through
+# libffi, and the vendored libffi carries only x86-64 and AArch64.
+case "$ARCH" in
+	ix86_64|ARM64) ;;
+	*)
+		echo "Neuphoria builds only for 64-bit targets (x86-64 or ARM64), not '$ARCH'."
+		echo "Use --arch x86-64 or --arch ARM64 to cross-compile."
+		exit 1
+		;;
+esac
 
 if [ "$TARGET" = "EBSD" ]; then
 	EBSD=1
