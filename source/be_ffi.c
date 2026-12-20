@@ -56,7 +56,9 @@ typedef struct {
 	size_t *member_offset;
 } neu_struct;
 
-static neu_struct *structs = NULL;
+/* Each struct type is allocated on its own and never moves: libffi signatures
+   and other structs point at its ffi_type. Only this table of pointers grows. */
+static neu_struct **structs = NULL;
 static int structs_used = 0;
 static int structs_size = 0;
 
@@ -68,7 +70,7 @@ static int is_struct_type(uintptr_t t)
 
 static neu_struct *struct_of(uintptr_t t)
 {
-	return &structs[t - C_STRUCT_BASE];
+	return structs[t - C_STRUCT_BASE];
 }
 
 /* The libffi type for a Neuphoria type code, or NULL if the code is not one. */
@@ -575,9 +577,11 @@ object neu_ffi_define_struct(object members)
 
 	if (structs_used >= structs_size) {
 		structs_size = structs_size ? structs_size * 2 : 16;
-		structs = (neu_struct *)grow(structs, structs_size * sizeof(neu_struct));
+		structs = (neu_struct **)grow(structs, structs_size * sizeof(neu_struct *));
 	}
-	st = &structs[structs_used];
+	st = (neu_struct *)EMalloc(sizeof(neu_struct));
+	memset(st, 0, sizeof(neu_struct));
+	structs[structs_used] = st;
 	st->members = n;
 	st->member_type = (uintptr_t *)EMalloc(n * sizeof(uintptr_t));
 	st->member_count = (int *)EMalloc(n * sizeof(int));

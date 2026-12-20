@@ -186,4 +186,19 @@ poke_c(nmem, Named, {"hi", 3})
 test_equal("array member by c_struct_get", {'h', 'i', 0, 0, 0, 0, 0, 0}, c_struct_get(nmem, Named, "name"))
 free(nmem)
 
+-- Many struct types, as a binding like raylib's defines: types made before
+-- the table of them grew must still work, nested and passed by value. (The
+-- table used to move as it grew, and libffi read freed memory.)
+sequence many = {}
+for i = 1 to 100 do
+	many &= define_c_struct({C_INT, C_DOUBLE, Vec2})
+end for
+constant Sprite2 = define_c_struct({{"pos", Vec2}, {"color", Color4}})
+constant sprite_shift2 = define_c_func(lib818, "sprite_shift", {Sprite2, C_FLOAT}, Sprite2)
+test_true("a struct type made before many others, nested and by value",
+	near({{3, 2}, {1, 2, 3, 7}}, c_func(sprite_shift2, {{{1, 2}, {1, 2, 3, 4}}, 2})))
+test_true("and one made before them, called again",
+	near({4, 6}, c_func(vec2_add, {{1, 2}, {3, 4}})))
+test_equal("the last of many", {24, 8, {0, 8, 16}}, c_type_info(many[$]))
+
 test_report()
