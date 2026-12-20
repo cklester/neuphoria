@@ -1,6 +1,6 @@
 # Neuphoria benchmark suite
 
-Ten small programs that time the paths Neuphoria plans to change, plus a driver
+Eleven small programs that time the paths Neuphoria plans to change, plus a driver
 that records median times per commit.
 
 | Benchmark | Measures |
@@ -9,6 +9,7 @@ that records median times per commit.
 | `b_int_math` | Integer arithmetic, including values that overflow into atoms |
 | `b_fp_nbody` | Floating-point arithmetic (n-body simulation) |
 | `b_seq_slice` | Appending, concatenation, slicing, nested subscripts |
+| `b_seq_math` | Element-wise sequence arithmetic and comparisons |
 | `b_str_build` | `sprintf`, repeated `&=`, `split`, `join`, `upper` |
 | `b_map_ops` | `std/map` put, get, remove with integer and string keys |
 | `b_calls_fib` | Recursive calls and `call_func` dispatch |
@@ -49,3 +50,40 @@ annotation. Nothing fails over it: runners are shared, so a warning means
 git fetch neuphoria bench-data
 git show neuphoria/bench-data:history.csv
 ```
+
+## Compared with Python
+
+`python/b_*.py` do the same work as the `b_*.ex` of the same name, timed the
+same way, and report the same check value, so a mismatch means the two did
+not do the same work. `-python` times them too:
+
+```
+eui run.ex -eui path/to/eui -euc path/to/euc -python python3 -md compare.md
+```
+
+Their rows have the mode `python`. After the usual table, run.ex prints each
+benchmark's interpreted, translated and Python times with how many times as
+long Python took, and `-md FILE` writes that as a Markdown table. CI runs
+them on Python 3.13 on every platform and puts the table in each job's
+summary; `history.sh` records the Python rows but never warns about them,
+since Python is not what changes here.
+
+The Python versions are written the way a Python programmer would write the
+same loops, with lists, dicts, generators (for `b_tasks`) and `ctypes` (for
+`b_c_calls`), not with NumPy or other C extensions: this compares the two
+languages, not their libraries.
+
+### Calls into a C library
+
+`ffi/raylib_ffi.ex` times single calls into raylib that need no window
+(structs passed and returned by value, floats, bools) from Neuphoria, and,
+given a Python with the `raylib` package (`pip install raylib`), the same
+calls through its Python-style `pyray` layer and its raw cffi layer:
+
+```
+cd ffi
+eui -i ../../include raylib_ffi.ex python3
+```
+
+It prints nanoseconds per call as a Markdown table. The raylib demos
+workflow runs it on every platform and shows it in the job summary.

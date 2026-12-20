@@ -257,8 +257,14 @@ jobs:
             -title "Coverage of the front end (source/, interpreted)" "$RUNNER_TEMP/front-end.edb"
           cat "$RUNNER_TEMP/front-end.md" >> "$GITHUB_STEP_SUMMARY"
 
+      # The benchmarks also time the same work in Python (bench/python), on
+      # one pinned version everywhere, so the platforms' ratios compare.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
       - name: Benchmarks
-        timeout-minutes: 30
+        timeout-minutes: 45
         working-directory: bench
         run: |
           R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
@@ -268,7 +274,9 @@ jobs:
           export PATH="$PWD/../source/zig:$PATH"
           "$B/eui${{ matrix.exe }}" -batch -i "$R/include" run.ex \
             -eui "$B/eui${{ matrix.exe }}" -euc "$B/euc${{ matrix.exe }}" \
+            -python python -md "$RUNNER_TEMP/python.md" \
             -runs 3 -label "ci ${{ matrix.name }}" -out "$RUNNER_TEMP/bench.csv"
+          cat "$RUNNER_TEMP/python.md" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         if: always()
