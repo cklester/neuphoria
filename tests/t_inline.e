@@ -1,43 +1,81 @@
 -- inlining tests
 include std/unittest.e
-atom e
 integer c
 integer d
 sequence s
 
 without inline
-function short_wo(integer a, sequence b)
-   return b & a
+function short_wo(integer a, integer b)
+   return a + b
 end function
-
-c = 0
-e = time() + 0.1
-while time() < e do
-    s = short_wo('a', "abc")
-    c += 1
-end while
-
 
 with inline
-function short_wi(integer a, sequence b)
-   return b & a
+function short_wi(integer a, integer b)
+   return a + b
 end function
 
-d = 0
-e = time() + 0.1
-while time() < e do
-    s = short_wi('a', "abc")
-    d += 1
-end while
+-- An inlined call should run faster than an ordinary one. The bodies are tiny
+-- so that the call itself is most of the cost (about half). The timing must
+-- survive a busy machine: time() can tick as coarsely as 10ms (it uses times()
+-- on Unix), so each window starts on a tick, and the best of several windows,
+-- taken in turn, drops the ones the scheduler interrupted.
+without inline
+integer sink
 
+function count_wo( atom duration )
+	atom t = time()
+	while time() = t do
+	end while
+	atom e = time() + duration
+	integer n = 0
+	while time() < e do
+		for i = 1 to 100 do
+			sink = short_wo( i, 1 )
+		end for
+		n += 1
+	end while
+	return n
+end function
+
+function count_wi( atom duration )
+	atom t = time()
+	while time() = t do
+	end while
+	atom e = time() + duration
+	integer n = 0
+	while time() < e do
+		for i = 1 to 100 do
+			sink = short_wi( i, 1 )
+		end for
+		n += 1
+	end while
+	return n
+end function
+
+test_equal( "not inlined function result", 5, short_wo( 2, 3 ) )
+test_equal( "inlined function result", 5, short_wi( 2, 3 ) )
 
 ifdef EC then
 	-- the compiler may inline on its own when translated
 	test_pass( "inlined functions ran" )
 elsedef
+	c = 0
+	d = 0
+	for round = 1 to 5 do
+		integer n = count_wo( 0.05 )
+		if n > c then
+			c = n
+		end if
+		n = count_wi( 0.05 )
+		if n > d then
+			d = n
+		end if
+	end for
 	-- The number of executions of 'with out' should be less than 'with'.
 	test_true(sprintf("inline %d < %d", {c,d}), c < d)
 end ifdef
+
+with inline
 
 function set( sequence s, object v )
 	s[1] = v
