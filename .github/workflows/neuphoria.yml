@@ -256,3 +256,58 @@ jobs:
             source/build/eui${{ matrix.exe }}
             source/build/euc${{ matrix.exe }}
             source/build/eu.a
+
+      # The benchmark summary again on its own, so bench-history below can
+      # fetch it without the binaries.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-${{ matrix.name }}
+          path: ${{ runner.temp }}/bench.csv
+          if-no-files-found: ignore
+
+  bench-history:
+    # Appends each push to main's benchmark results to history.csv on the
+    # bench-data branch and warns about results more than 15% slower than the
+    # median of the last five main runs (bench/history.sh). Linux only, so it
+    # costs a minute at the Linux rate; it never fails the run over a slowdown.
+    name: bench history
+    needs: build-test
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # to push bench-data
+    concurrency:
+      group: bench-history   # one writer at a time
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bench-*
+          path: ${{ runner.temp }}/bench
+
+      - name: Record and compare
+        run: |
+          files=$(find "$RUNNER_TEMP/bench" -name bench.csv 2>/dev/null | sort)
+          if [ -z "$files" ]; then echo "No benchmark results to record."; exit 0; fi
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          D=$RUNNER_TEMP/data
+          if git ls-remote --exit-code --heads origin bench-data > /dev/null; then
+            git fetch --depth=1 origin bench-data
+            git worktree add -B bench-data "$D" FETCH_HEAD
+          else
+            git worktree add --orphan -b bench-data "$D"
+          fi
+          bash bench/history.sh "$D/history.csv" "$RUNNER_TEMP/report.md" $files
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          cd "$D"
+          git add history.csv
+          git commit -q -m "Benchmarks for ${GITHUB_SHA::8}"
+          git push origin HEAD:bench-data

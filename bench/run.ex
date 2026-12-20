@@ -64,11 +64,11 @@ function platform_name()
 	ifdef BITS64 then
 		arch = "x64"
 	end ifdef
-	ifdef ARM then
+	-- 64-bit ARM defines ARM64 only, not ARM
+	ifdef ARM64 then
+		arch = "arm64"
+	elsifdef ARM then
 		arch = "arm"
-		ifdef BITS64 then
-			arch = "arm64"
-		end ifdef
 	end ifdef
 	ifdef WINDOWS then
 		return "windows-" & arch

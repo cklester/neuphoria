@@ -33,3 +33,19 @@ The driver appends one row per benchmark and mode to `results.csv`:
 `date,commit,platform,label,name,mode,iterations,runs,median_seconds,check`.
 Compare rows with the same platform; shared CI machines are noisy, so treat
 differences under about 10% as noise.
+
+## History from CI
+
+Every CI job runs the suite (3 runs each, interpreted and translated). On a
+push to `main`, the `bench history` job collects the five platforms' results,
+appends them to `history.csv` on the `bench-data` branch, and compares each
+with the median of the last five `main` runs on the same platform
+(`history.sh`). The run's summary page shows the comparison, and a result more
+than 15% slower, or one whose `check` value changed, gets a warning
+annotation. Nothing fails over it: runners are shared, so a warning means
+"look closer", not "regression".
+
+```
+git fetch neuphoria bench-data
+git show neuphoria/bench-data:history.csv
+```
