@@ -15,6 +15,12 @@ end if
 
 constant W = 800, H = 450, R = 30
 InitWindow(W, H, "Neuphoria + raylib: bounce")
+if not IsWindowReady() then
+	-- raylib could not open a window (it needs OpenGL 3.3), and would crash
+	-- in CloseWindow(): stop here instead
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
 SetTargetFPS(60)
 
 sequence pos = {W / 2, H / 2}, vel = {5, 4}

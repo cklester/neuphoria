@@ -6,6 +6,8 @@ name: raylib demos
 #
 # The runners have no GPU: Linux draws with Mesa's software OpenGL under
 # Xvfb, and Windows, whose own OpenGL is 1.1, with Mesa's opengl32.dll.
+# macOS runners have no OpenGL at all (GLFW finds no pixel format), so there
+# check_headless.ex tests the binding without a window instead.
 #
 # The setup and build steps follow neuphoria.yml's; keep them in step.
 
@@ -190,7 +192,8 @@ jobs:
           cp x64/*.dll "$GITHUB_WORKSPACE/source/build/"
           echo "GALLIUM_DRIVER=llvmpipe" >> "$GITHUB_ENV"
 
-      - name: Run the demos
+      - name: Run the demos (Linux, Windows)
+        if: runner.os != 'macOS'
         run: |
           R=$GITHUB_WORKSPACE
           B=$R/source/build
@@ -204,6 +207,13 @@ jobs:
           else
             "${run[@]}"
           fi
+
+      - name: Check the binding without a window (macOS)
+        if: runner.os == 'macOS'
+        working-directory: demo/raylib
+        run: |
+          "$GITHUB_WORKSPACE/source/build/eui" -batch -i "$GITHUB_WORKSPACE/include" \
+            check_headless.ex -all
 
       - name: Why raylib would not load (macOS)
         if: failure() && runner.os == 'macOS'

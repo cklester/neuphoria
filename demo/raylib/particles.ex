@@ -19,6 +19,12 @@ end if
 
 constant W = 800, H = 450, MAX = 6000, GRAVITY = 0.15
 InitWindow(W, H, "Neuphoria + raylib: particles")
+if not IsWindowReady() then
+	-- raylib could not open a window (it needs OpenGL 3.3), and would crash
+	-- in CloseWindow(): stop here instead
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
 SetTargetFPS(60)
 
 -- one sequence per property, so whole steps are sequence arithmetic
