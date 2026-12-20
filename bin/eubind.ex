@@ -1167,7 +1167,12 @@ procedure write_bindings()
 		sequence win = literal, mac = literal, nix = literal
 		for i = 1 to length(plain) do
 			win = append(win, eu_string(plain[i] & ".dll"))
-			mac = append(mac, eu_string("lib" & plain[i] & ".dylib"))
+			-- dlopen() of a bare name does not look in Homebrew's folders
+			-- (/opt/homebrew/lib on Apple Silicon) and, run from some
+			-- shells, not in /usr/local/lib either: name them
+			mac &= {eu_string("lib" & plain[i] & ".dylib"),
+				eu_string("/opt/homebrew/lib/lib" & plain[i] & ".dylib"),
+				eu_string("/usr/local/lib/lib" & plain[i] & ".dylib")}
 			nix = append(nix, eu_string("lib" & plain[i] & ".so"))
 		end for
 		emit("ifdef WINDOWS then")

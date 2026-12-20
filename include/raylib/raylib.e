@@ -9,7 +9,7 @@ include std/error.e
 ifdef WINDOWS then
 	constant lib_ = open_dll({"raylib.dll"})
 elsifdef OSX then
-	constant lib_ = open_dll({"libraylib.dylib"})
+	constant lib_ = open_dll({"libraylib.dylib", "/opt/homebrew/lib/libraylib.dylib", "/usr/local/lib/libraylib.dylib"})
 elsedef
 	constant lib_ = open_dll({"libraylib.so"})
 end ifdef

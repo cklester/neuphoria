@@ -205,6 +205,16 @@ jobs:
             "${run[@]}"
           fi
 
+      - name: Why raylib would not load (macOS)
+        if: failure() && runner.os == 'macOS'
+        run: |
+          ls -l /usr/local/lib/libraylib*
+          file /usr/local/lib/libraylib*.dylib
+          otool -L /usr/local/lib/libraylib.dylib
+          # open_dll() reports no reason; dlopen's own message says why
+          python3 -c "import ctypes; ctypes.CDLL('libraylib.dylib')" || true
+          python3 -c "import ctypes; ctypes.CDLL('/usr/local/lib/libraylib.dylib')" || true
+
       - name: Upload the screenshots
         if: always()
         uses: actions/upload-artifact@v7
