@@ -12,6 +12,9 @@ on:
 env:
   ZIG_VERSION: 0.17.1
   BOOTSTRAP_URL: https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0
+  # mlugg/setup-zig has no Node 24 release yet (v2.2.1 still says node20).
+  # Run it on Node 24 anyway; drop this once it ships a node24 build.
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build-test:
@@ -56,7 +59,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # the version string uses git describe
 
@@ -238,7 +241,7 @@ jobs:
             -eui "$B/eui${{ matrix.exe }}" -euc "$B/euc${{ matrix.exe }}" \
             -runs 3 -label "ci ${{ matrix.name }}" -out "$RUNNER_TEMP/bench.csv"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: neuphoria-${{ matrix.name }}
