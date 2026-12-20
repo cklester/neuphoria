@@ -2310,8 +2310,11 @@ object DefineC(object x)
 
 		if (t >= E_INTEGER && t <= E_OBJECT)
 			eu_dll_exists = TRUE;
+#ifndef EUFFI
+		/* (with EUFFI, neu_ffi_define() checks every type below) */
 		else if (t < C_CHAR || t > C_ULONGLONG)
 			RTFatal("Invalid argument type");
+#endif
 
 		arg++;
 	}
@@ -2329,8 +2332,13 @@ object DefineC(object x)
 
 	if (t >= E_INTEGER && t <= E_OBJECT)
 		eu_dll_exists = TRUE;
+#ifdef EUFFI
+	c_routine[c_routine_next].ffi_sig = neu_ffi_define(arg_size, t, fixed_args);
+#else
 	else if (t != 0 && (t < C_CHAR || t > C_ULONGLONG))
 		RTFatal("Invalid return type");
+	c_routine[c_routine_next].ffi_sig = NULL;
+#endif
 
 	c_routine[c_routine_next].address = proc_address;
 	c_routine[c_routine_next].name = routine_ptr;
@@ -2547,6 +2555,16 @@ object CallBack(object x)
 	num_args = routine->u.subp.num_args;
 #endif
 
+#ifdef EUFFI
+	/* a libffi closure: any number of pointer-size arguments, on every
+	   target, with no patched copy of a template */
+#ifdef ERUNTIME
+	return neu_ffi_call_back((uintptr_t)routine_id, num_args, 0, 0, 0);
+#else
+	return neu_ffi_call_back((uintptr_t)routine, num_args, 0, 0, 0);
+#endif
+#endif
+
 #if defined(__aarch64__)
 	if (num_args > 9)
 		RTFatal("routine has too many parameters for call-back");
@@ -2694,6 +2712,49 @@ object CallBack(object x)
 	/* Return new address. */
 	return MAKE_UINT(addr);
 }
+
+#ifdef EUFFI
+object CallBackTyped(object x)
+/* call_back(id, arg_types, return_type): x is {id, arg_types, return_type},
+   where id is a routine id or {'+', routine id} (the '+' is accepted for
+   compatibility; there is one convention on 64-bit targets). Return type 0
+   means void, and then the routine may be a procedure. */
+{
+	s1_ptr x_ptr;
+	object id;
+	intptr_t routine_id;
+	int num_args, is_proc;
+#ifndef ERUNTIME
+	symtab_ptr routine;
+#endif
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 3)
+		RTFatal("call_back: expected {routine id, argument types, return type}");
+	x_ptr = SEQ_PTR(x);
+	id = x_ptr->base[1];
+	if (IS_SEQUENCE(id)) {
+		if (SEQ_PTR(id)->length != 2 || get_int(SEQ_PTR(id)->base[1]) != '+')
+			RTFatal("call_back() argument must be routine_id, or {'+', routine_id}");
+		id = SEQ_PTR(id)->base[2];
+	}
+	routine_id = get_int(id);
+
+#ifdef ERUNTIME
+	num_args = rt00[routine_id].num_args;
+	is_proc = 0; /* translated code does not record it; return type 0 covers a procedure */
+	return neu_ffi_call_back((uintptr_t)routine_id, num_args, is_proc,
+							 x_ptr->base[2], x_ptr->base[3]);
+#else
+	if (routine_id < 0 || routine_id >= e_routine_next)
+		RTFatal("call_back: bad routine id\n");
+	routine = e_routine[routine_id];
+	num_args = routine->u.subp.num_args;
+	is_proc = (routine->token == PROC);
+	return neu_ffi_call_back((uintptr_t)routine, num_args, is_proc,
+							 x_ptr->base[2], x_ptr->base[3]);
+#endif
+}
+#endif
 
 object internal_general_call_back(
 		  intptr_t cb_routine,
@@ -3185,6 +3246,24 @@ object machine(object opcode, object x)
 			case M_CALLBACK:
 				return CallBack(x);
 				break;
+
+#ifdef EUFFI
+			case M_CALL_BACK_TYPED:
+				return CallBackTyped(x);
+
+			case M_DEFINE_C_STRUCT:
+				return neu_ffi_define_struct(x);
+
+			case M_C_TYPE_INFO:
+				return neu_ffi_type_info(x);
+
+			case M_PEEK_C:
+				return neu_ffi_peek(x);
+
+			case M_POKE_C:
+				neu_ffi_poke(x);
+				return ATOM_0;
+#endif
 
 			case M_PLATFORM:
 				/* obsolete, but keep it */

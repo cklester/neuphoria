@@ -236,6 +236,7 @@ struct arg_info {
 	object return_size;   // atom or sequence for return value size
 	int convention;       // calling convention
 	intptr_t fixed_args;  // arguments before C_VARARGS, or -1 if not variadic
+	void *ffi_sig;        // EUFFI: the prepared libffi call (be_ffi.c)
 };
 
 #define NOT_INCLUDED     0x0
@@ -374,6 +375,14 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define C_LONGLONG  0x03000002
 #define C_ULONGLONG 0x03000010
 #define C_VARARGS   0x04000000 // dll.e marker for where variadic arguments start
+/* Neuphoria's libffi FFI (EUFFI) adds these. Struct types made by
+   define_c_struct() are C_STRUCT_BASE plus an index. (dll.e gives size_t,
+   intptr_t and the fixed-width types as aliases of the types above, so
+   that an older interpreter, such as the bootstrap, still accepts them.) */
+#define C_BOOL8        0x05000001  // C99 bool / _Bool (one byte)
+#define C_STRING       0x05000002  // char *: a sequence in, a sequence out
+#define C_STRUCT_BASE  0x0A000000
+#define C_STRUCT_LIMIT 0x0AFFFFFF
 	
 #define C_STDCALL 0
 #define C_CDECL 1
@@ -498,6 +507,12 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_INIT_DEBUGGER      104
 #define M_A_TO_F80           105
 #define M_MACHINE_INFO       106
+/* Neuphoria's libffi FFI (EUFFI) */
+#define M_CALL_BACK_TYPED    107
+#define M_DEFINE_C_STRUCT    108
+#define M_C_TYPE_INFO        109
+#define M_PEEK_C             110
+#define M_POKE_C             111
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

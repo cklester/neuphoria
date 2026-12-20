@@ -22,3 +22,4 @@ save_map.raw*
 # Windows builds of the test helpers
 return15.exe
 lib818.pdb
+return15.pdb

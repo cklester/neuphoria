@@ -321,13 +321,25 @@ else ifeq "$(ARCH)" "ix86_64"
 	ARCH_FLAG=-DEX86_64
 endif
 
+# Neuphoria's FFI: on 64-bit x86 and ARM, C calls and call-backs go through
+# libffi (be_ffi.c, with libffi vendored in third_party/libffi and built
+# here). Other targets keep the hand-written be_callc.c.
+LIBFFI_DIR = $(TRUNKDIR)/source/third_party/libffi
+ifneq (,$(filter ix86_64 ARM64,$(ARCH)))
+	BE_CALLC = be_ffi
+	FFI_FLAGS = -DEUFFI -DFFI_STATIC_BUILD -I$(LIBFFI_DIR)/neuphoria -I$(LIBFFI_DIR)/include
+	LIBFFI_SOURCES = prep_cif types raw_api java_raw_api closures tramp debug \
+		ffi_arch_a ffi_arch_b ffi_asm_a ffi_asm_b
+	LIBFFI_OBJECTS = $(patsubst %,$(BUILDDIR)/$(OBJDIR)/libffi/%.o,$(LIBFFI_SOURCES))
+endif
+
 WARNINGFLGS =
 ifeq "$(MANAGED_MEM)" "1"
     FE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) -Wno-unused-variable -Wno-unused-but-set-variable -c -fsigned-char $(EOSTYPE) $(EOSMING) -ffast-math $(FP_FLAGS)                $(EOSFLAGS) $(LTO_FLAGS) $(DEBUG_FLAGS) -I$(CYPTRUNKDIR)/source -I$(CYPTRUNKDIR) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(MEM_FLAGS) $(OPT)
 else
     FE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) -Wno-unused-variable -Wno-unused-but-set-variable -c -fsigned-char $(EOSTYPE) $(EOSMING) -ffast-math $(FP_FLAGS) $(EOSFLAGS) $(LTO_FLAGS) $(DEBUG_FLAGS) -I$(CYPTRUNKDIR)/source -I$(CYPTRUNKDIR) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(OPT)
 endif
-BE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(OPT) $(LTO_FLAGS) -c -Wall $(EOSTYPE) $(EBSDFLAG) $(RUNTIME_FLAGS) $(EOSFLAGS) $(BACKEND_FLAGS) -fsigned-char -ffast-math $(FP_FLAGS) $(DEBUG_FLAGS) $(MEM_FLAGS) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(FPIC) -I$(TRUNKDIR)/source
+BE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(OPT) $(LTO_FLAGS) -c -Wall $(EOSTYPE) $(EBSDFLAG) $(RUNTIME_FLAGS) $(EOSFLAGS) $(BACKEND_FLAGS) -fsigned-char -ffast-math $(FP_FLAGS) $(DEBUG_FLAGS) $(MEM_FLAGS) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(FPIC) -I$(TRUNKDIR)/source $(FFI_FLAGS)
 
 # Disable Position Independent Executable (PIE)
 ifneq (,$(shell $(CC) -v 2>&1 | grep default-pie))
@@ -416,6 +428,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_socket.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_w.o \
+	$(LIBFFI_OBJECTS) \
 	$(PREFIXED_PCRE_OBJECTS)
 
 EU_LIB_OBJECTS = \
@@ -436,6 +449,7 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_execute.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_rterror.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_main.o \
+	$(LIBFFI_OBJECTS) \
 	$(PREFIXED_PCRE_OBJECTS)
 
 # The bare include directory in this checkout as we want the make file to see it.  Forward slashes, no 'C:'.
@@ -1174,8 +1188,28 @@ ifneq "$(OBJDIR)" ""
 $(BUILDDIR)/$(OBJDIR)/back/%.o : $(TRUNKDIR)/source/%.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/$*.c -o$(BUILDDIR)/$(OBJDIR)/back/$*.o
 
+ifeq "$(BE_CALLC)" "be_ffi"
+# be_ffi.c is ordinary C, built like the rest of the back end (it needs
+# ERUNTIME in the library build, for translated call-backs)
+$(BUILDDIR)/$(OBJDIR)/back/be_callc.o : $(TRUNKDIR)/source/be_ffi.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/be_ffi.c -o$(BUILDDIR)/$(OBJDIR)/back/be_callc.o
+
+# libffi itself, without its configure script (see third_party/libffi/neuphoria)
+$(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/src/%.c | $(BUILDDIR)/$(OBJDIR)/libffi/
+	$(CC) -c $(MSIZE) $(FPIC) -O2 $(FFI_FLAGS) $< -o $@
+
+$(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/neuphoria/%.c | $(BUILDDIR)/$(OBJDIR)/libffi/
+	$(CC) -c $(MSIZE) $(FPIC) -O2 $(FFI_FLAGS) $< -o $@
+
+$(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/neuphoria/%.S | $(BUILDDIR)/$(OBJDIR)/libffi/
+	$(CC) -c $(MSIZE) $(FPIC) $(FFI_FLAGS) $< -o $@
+
+$(BUILDDIR)/$(OBJDIR)/libffi/ :
+	mkdir -p $@
+else
 $(BUILDDIR)/$(OBJDIR)/back/be_callc.o : $(TRUNKDIR)/source/$(BE_CALLC).c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) -c -Wall $(EOSTYPE) $(ARCH_FLAG) $(FPIC) $(EOSFLAGS) $(EBSDFLAG) $(MSIZE) -DARCH=$(ARCH) -fsigned-char $(OPT) -fno-omit-frame-pointer -ffast-math -fno-defer-pop $(CALLC_DEBUG) $(TRUNKDIR)/source/$(BE_CALLC).c -o$(BUILDDIR)/$(OBJDIR)/back/be_callc.o
+endif
 
 $(BUILDDIR)/$(OBJDIR)/back/be_inline.o : $(TRUNKDIR)/source/be_inline.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) -finline-functions $(BE_FLAGS) $(EBSDFLAG) $(RUNTIME_FLAGS) $(TRUNKDIR)/source/be_inline.c -o$(BUILDDIR)/$(OBJDIR)/back/be_inline.o

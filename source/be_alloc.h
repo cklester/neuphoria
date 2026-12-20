@@ -179,6 +179,7 @@ extern int low_on_space;  // are we almost out of memory?
 extern symtab_ptr call_back_arg1, call_back_arg2, call_back_arg3, call_back_arg4,
  		   call_back_arg5, call_back_arg6, call_back_arg7, call_back_arg8,
  		   call_back_arg9, call_back_result;
+symtab_ptr tmp_alloc(void);
 
 #ifdef EXTRA_STATS
 extern unsigned recycles;          /* calls to Recycle() */

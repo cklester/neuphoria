@@ -5510,6 +5510,89 @@ uintptr_t general_call_back(
 
 uintptr_t (*general_ptr)() = (void *)&general_call_back;
 
+#if defined(EUFFI) && !defined(ERUNTIME)
+/* The interpreter's half of be_ffi.c's call-backs: run Euphoria routine
+   cb_routine (a symtab_ptr) with nargs arguments, any number of them, and
+   return its result (owned by the caller), or 0 for a procedure. The
+   arguments' references pass to the argument temps, as in
+   general_call_back(). (Translated code has its own version in be_ffi.c.) */
+object neu_invoke_routine(uintptr_t cb_routine, int nargs, object *args, int want_result)
+{
+	static symtab_ptr *arg_temps = NULL;
+	static int arg_temps_size = 0;
+	symtab_ptr routine = (symtab_ptr)cb_routine;
+	struct symtab_entry call_back_sym;
+	object *stackcode[4 + 16], **code;
+	object *save_tpc;
+	int i;
+
+	if (gameover)
+		return 0; // ignore call-backs after we decide to shut down
+	JIT_WRITE_MODE(); // back in Euphoria code until the call-back returns
+
+	if (arg_temps_size < nargs) {
+		arg_temps = (symtab_ptr *)(arg_temps ? ERealloc((char *)arg_temps, nargs * sizeof(symtab_ptr))
+		                                    : EMalloc(nargs * sizeof(symtab_ptr)));
+		for (i = arg_temps_size; i < nargs; i++) {
+			switch (i) {
+				/* the first nine are general_call_back()'s */
+				case 0: arg_temps[i] = call_back_arg1; break;
+				case 1: arg_temps[i] = call_back_arg2; break;
+				case 2: arg_temps[i] = call_back_arg3; break;
+				case 3: arg_temps[i] = call_back_arg4; break;
+				case 4: arg_temps[i] = call_back_arg5; break;
+				case 5: arg_temps[i] = call_back_arg6; break;
+				case 6: arg_temps[i] = call_back_arg7; break;
+				case 7: arg_temps[i] = call_back_arg8; break;
+				case 8: arg_temps[i] = call_back_arg9; break;
+				default:
+					arg_temps[i] = tmp_alloc();
+					arg_temps[i]->mode = M_TEMP;
+					arg_temps[i]->obj = NOVALUE;
+			}
+		}
+		arg_temps_size = nargs;
+	}
+
+	call_back_sym.obj = NOVALUE;
+	call_back_sym.next = 0;
+	call_back_sym.next_in_block = 0;
+	call_back_sym.mode = M_TEMP;
+
+	code = nargs <= 16 ? stackcode : (object **)EMalloc((nargs + 4) * sizeof(object *));
+	code[0] = (object *)opcode(PROC);
+	code[1] = (object *)routine;
+	for (i = 0; i < nargs; i++) {
+		DeRef(arg_temps[i]->obj);
+		arg_temps[i]->obj = args[i];
+		code[i + 2] = (object *)arg_temps[i];
+	}
+	if (routine->token != PROC) {
+		code[nargs + 2] = (object *)&call_back_sym;
+		code[nargs + 3] = (object *)opcode(CALL_BACK_RETURN);
+	}
+	else
+		code[nargs + 2] = (object *)opcode(CALL_BACK_RETURN);
+
+	*expr_top++ = (object)tpc;    // needed for traceback
+	*expr_top++ = (object)NULL;   // prevents restore_privates()
+	save_tpc = tpc;               // a C library may call back twice in a row
+	do_exec((intptr_t *)code);
+	tpc = save_tpc;
+	expr_top -= 2;
+
+	if (code != stackcode)
+		EFree((char *)code);
+	JIT_EXEC_MODE();
+	if (!want_result || routine->token == PROC) {
+		if (call_back_sym.obj != NOVALUE)
+			DeRef(call_back_sym.obj);
+		return 0;
+	}
+	return call_back_sym.obj;
+}
+#endif
+
 #ifdef EOSX
 uintptr_t __cdecl osx_cdecl_call_back(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 						uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
@@ -6486,7 +6569,12 @@ object eu_sizeof( object data_type ){
 		case C_ULONGLONG:
 			return sizeof( unsigned long long );
 		default:
+#ifdef EUFFI
+			/* C_BOOL8, C_STRING and struct types */
+			return neu_ffi_sizeof( (uintptr_t)dt );
+#else
 			return 0;
+#endif
 	}
 }
 

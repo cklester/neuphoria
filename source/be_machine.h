@@ -108,4 +108,15 @@ object internal_general_call_back(
 						   uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 						   uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9);
+
+#ifdef EUFFI
+/* be_ffi.c: Neuphoria's libffi FFI */
+void *neu_ffi_define(object arg_types, uintptr_t rtype, intptr_t fixed_args);
+object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
+						 object arg_types, object rtype);
+object neu_ffi_define_struct(object members);
+object neu_ffi_type_info(object type);
+object neu_ffi_peek(object x);
+void neu_ffi_poke(object x);
+#endif
 #endif
