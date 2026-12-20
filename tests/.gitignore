@@ -14,3 +14,11 @@ exported_from_memory.txt
 exported_from_safe.txt
 eds-dump.txt
 version.txt
+# left behind by tests that stop before cleaning up (t_937 never does)
+example.log
+dump.edb
+dstring.test
+save_map.raw*
+# Windows builds of the test helpers
+return15.exe
+lib818.pdb

@@ -18,5 +18,7 @@ source/build-*
 source/creole
 source/eudoc
 tests/return15
+tests/return15.exe
+source/lib818dll.a
 tests/warnings_issued*.txt
 builds
