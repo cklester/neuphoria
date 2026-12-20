@@ -1,0 +1,214 @@
+name: raylib demos
+
+# Builds the interpreter on each platform, installs raylib, and runs every
+# demo in demo/raylib for 150 frames (demo/raylib/run-all.sh). Each must stop
+# cleanly and save a screenshot; the screenshots are uploaded.
+#
+# The runners have no GPU: Linux draws with Mesa's software OpenGL under
+# Xvfb, and Windows, whose own OpenGL is 1.1, with Mesa's opengl32.dll.
+#
+# The setup and build steps follow neuphoria.yml's; keep them in step.
+
+on:
+  push:
+    branches: [main, 'neuphoria-*']
+    paths:
+      - demo/raylib/**
+      - include/raylib/**
+      - include/std/dll.e
+      - source/be_*.c
+      - source/*.h
+      - source/Makefile.gnu
+      - source/third_party/libffi/**
+      - .github/workflows/raylib-demos.yml
+  pull_request:
+    paths:
+      - demo/raylib/**
+      - include/raylib/**
+      - include/std/dll.e
+      - source/be_*.c
+      - source/*.h
+      - source/Makefile.gnu
+      - source/third_party/libffi/**
+      - .github/workflows/raylib-demos.yml
+  workflow_dispatch:
+
+env:
+  ZIG_VERSION: 0.17.1
+  BOOTSTRAP_URL: https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0
+  RAYLIB_URL: https://github.com/raysan5/raylib/releases/download/6.2
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2
+  MESA_ARCHIVE: mesa3d-26.3.2-release-mingw.7z
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  demos:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            plat: LINUX
+            arch: x86_64
+            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
+            raylib: raylib-6.2_linux_amd64.tar.gz
+            exe: ''
+          - name: windows-x64
+            os: windows-latest
+            plat: WINDOWS
+            arch: x86_64
+            bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
+            raylib: raylib-6.2_win64_mingw-w64.zip
+            exe: .exe
+          - name: macos-x64
+            os: macos-15-intel
+            plat: OSX
+            arch: x86_64
+            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
+            raylib: raylib-6.2_macos.tar.gz
+            exe: ''
+          - name: macos-arm64
+            os: macos-15
+            plat: OSX
+            arch: ARM64
+            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
+            raylib: raylib-6.2_macos.tar.gz   # a universal library
+            exe: ''
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            plat: LINUX
+            arch: ARM64
+            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
+            raylib: raylib-6.2_linux_arm64.tar.gz
+            exe: ''
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Install make (Windows)
+        if: runner.os == 'Windows'
+        run: choco install make --no-progress
+
+      - name: Install Rosetta (macOS arm64)
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        run: /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license
+
+      - name: Install qemu for the x64 bootstrap (Linux arm64)
+        if: runner.os == 'Linux' && runner.arch == 'ARM64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static libc6-amd64-cross > /dev/null
+          echo "QEMU_LD_PREFIX=/usr/x86_64-linux-gnu" >> "$GITHUB_ENV"
+
+      - name: Install the 4.1.0 bootstrap
+        run: |
+          mkdir -p "$RUNNER_TEMP/eu410"
+          cd "$RUNNER_TEMP/eu410"
+          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors \
+            "$BOOTSTRAP_URL/${{ matrix.bootstrap }}"
+          case "${{ matrix.bootstrap }}" in
+            *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
+            *)     tar -xzf "${{ matrix.bootstrap }}" ;;
+          esac
+          bin=$(dirname "$(find "$PWD" -name "eui${{ matrix.exe }}" -path '*bin*' | head -1)")
+          [ "$RUNNER_OS" = Windows ] && bin=$(cygpath -m "$bin")
+          echo "EU410_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Configure
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH"
+          root=$PWD/..
+          [ "$RUNNER_OS" = Windows ] && root=$(cygpath -m "$root")
+          ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
+            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$root/source/build"
+          if [ "$RUNNER_OS" = Windows ]; then
+            msys=$(cd .. && pwd)
+            win=$(cygpath -m "$msys")
+            sed -i "s#$msys#$win#g" Makefile config.gnu
+          fi
+
+      - name: Build the interpreter
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH"
+          make -j4 HOSTCC=zig-cc interpreter
+
+      - name: Install raylib
+        run: |
+          mkdir -p "$RUNNER_TEMP/raylib"
+          cd "$RUNNER_TEMP/raylib"
+          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors "$RAYLIB_URL/${{ matrix.raylib }}"
+          case "${{ matrix.raylib }}" in
+            *.zip) 7z x -bd -y "${{ matrix.raylib }}" > /dev/null ;;
+            *)     tar -xzf "${{ matrix.raylib }}" ;;
+          esac
+          lib=$(dirname "$(find "$PWD" -name 'raylib.dll' -o -name 'libraylib.so' -o -name 'libraylib.dylib' | head -1)")
+          case "$RUNNER_OS" in
+            Linux)
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri \
+                libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 > /dev/null
+              sudo cp -P "$lib"/libraylib.so* /usr/local/lib/
+              sudo ldconfig ;;
+            macOS)
+              sudo mkdir -p /usr/local/lib
+              sudo cp "$lib"/libraylib*.dylib /usr/local/lib/ ;;
+            Windows)
+              # Windows looks in the current directory, which is the demos'
+              cp "$lib/raylib.dll" "$GITHUB_WORKSPACE/demo/raylib/" ;;
+          esac
+
+      - name: Cache Mesa (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/mesa
+          key: mesa-${{ env.MESA_ARCHIVE }}
+
+      - name: Install Mesa's software OpenGL (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p "$RUNNER_TEMP/mesa"
+          cd "$RUNNER_TEMP/mesa"
+          [ -f "$MESA_ARCHIVE" ] || curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors \
+            "$MESA_URL/$MESA_ARCHIVE"
+          7z x -bd -y "$MESA_ARCHIVE" x64 > /dev/null
+          # opengl32.dll beside eui.exe is loaded before the system's
+          cp x64/*.dll "$GITHUB_WORKSPACE/source/build/"
+          echo "GALLIUM_DRIVER=llvmpipe" >> "$GITHUB_ENV"
+
+      - name: Run the demos
+        run: |
+          R=$GITHUB_WORKSPACE
+          B=$R/source/build
+          OUT=$RUNNER_TEMP/raylib-shots
+          if [ "$RUNNER_OS" = Windows ]; then
+            B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); OUT=$(cygpath -m "$OUT")
+          fi
+          run=(bash "$R/demo/raylib/run-all.sh" "$B/eui${{ matrix.exe }}" "$R/include" "$OUT")
+          if [ "$RUNNER_OS" = Linux ]; then
+            LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" "${run[@]}"
+          else
+            "${run[@]}"
+          fi
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: raylib-demos-${{ matrix.name }}
+          path: ${{ runner.temp }}/raylib-shots
+          if-no-files-found: ignore

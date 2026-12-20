@@ -57,3 +57,17 @@ eui bin/eubind.ex -lib raylib -ns raylib -o include/raylib/raylib.e path/to/rayl
 
 eubind runs `zig translate-c`, so zig must be on `PATH`. raylib's `PI` is
 left out: Euphoria's `std/math.e` has it.
+
+## Testing
+
+`run-all.sh` runs every demo for a number of frames and checks that each
+saves its screenshot:
+
+```
+bash run-all.sh path/to/eui path/to/include shots-folder 150
+```
+
+CI does this on Linux, macOS and Windows for each change to the demos, the
+binding or the FFI (`.github/workflows/raylib-demos.yml`), and keeps the
+screenshots as artifacts. Its runners have no GPU, so Linux draws with
+Mesa's software OpenGL under Xvfb, and Windows with Mesa's `opengl32.dll`.
