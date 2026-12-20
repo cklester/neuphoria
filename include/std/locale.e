@@ -631,8 +631,6 @@ public function number(object num)
 			ifdef ARM then
 				sequence f = atom_to_float64( num )
 				c_func(f_strfmon, {pResult, 4 * 160, pTmp, 0,  bytes_to_int( f[1..4] ), bytes_to_int( f[5..8] ) })
-			elsifdef OSX and ARM64 then
-				c_func(f_strfmon, {pResult, 4 * 160, pTmp, 0, 0, 0, 0, 0} & repeat(0, 8) & num)
 			elsedef
 				c_func(f_strfmon, {pResult, 4 * 160, pTmp, num})
 			end ifdef
