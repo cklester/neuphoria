@@ -373,7 +373,7 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define C_POINTER   0x03000001
 #define C_LONGLONG  0x03000002
 #define C_ULONGLONG 0x03000010
-#define C_VARARGS   0x04000000 // marks where variadic arguments start
+#define C_VARARGS   0x04000000 // dll.e marker for where variadic arguments start
 	
 #define C_STDCALL 0
 #define C_CDECL 1

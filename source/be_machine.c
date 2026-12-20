@@ -2285,33 +2285,16 @@ object DefineC(object x)
 	if (IS_ATOM(arg_size))
 		RTFatal("argument size list must be a sequence");
 
-	/* C_VARARGS in the list marks where a variadic routine's variable
-	   arguments start. Record how many fixed arguments come before it,
-	   and keep a copy of the list without the marker. */
+	RefDS(arg_size);
+
+	/* A variadic routine: dll.e takes C_VARARGS out of the type list and
+	   passes the number of fixed arguments before it as a fifth element. */
 	fixed_args = -1;
-	arg = SEQ_PTR(arg_size)->base+1;
-	while (*arg != NOVALUE) {
-		if (IS_ATOM_INT(*arg) && *arg == C_VARARGS) {
-			if (fixed_args != -1)
-				RTFatal("C_VARARGS may appear only once in an argument list");
-			fixed_args = arg - (SEQ_PTR(arg_size)->base+1);
-		}
-		arg++;
-	}
-	if (fixed_args == -1) {
-		RefDS(arg_size);
-	}
-	else {
-		s1_ptr old_list = SEQ_PTR(arg_size);
-		s1_ptr new_list = NewS1(old_list->length - 1);
-		object_ptr dest = new_list->base+1;
-		for (arg = old_list->base+1; *arg != NOVALUE; arg++) {
-			if (IS_ATOM_INT(*arg) && *arg == C_VARARGS)
-				continue;
-			Ref(*arg);
-			*dest++ = *arg;
-		}
-		arg_size = MAKE_SEQ(new_list);
+	if (((s1_ptr)x)->length >= 5) {
+		object fixed = *(((s1_ptr)x)->base+5);
+		if (!IS_ATOM_INT(fixed) || fixed < 0 || fixed > SEQ_PTR(arg_size)->length)
+			RTFatal("define_c_proc/func: bad count of fixed arguments");
+		fixed_args = fixed;
 	}
 
 	arg = SEQ_PTR(arg_size)->base+1;

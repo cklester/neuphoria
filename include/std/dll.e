@@ -290,12 +290,28 @@ end function
 -- See Also:
 --     [[:c_proc]], [[:define_c_func]], [[:c_func]], [[:open_dll]]
 
+-- The argument for M_DEFINE_C. C_VARARGS is taken out of the type list and
+-- the number of fixed arguments before it is passed as a fifth element, which
+-- an older interpreter (such as the one that bootstraps the build) ignores.
+function c_definition(object lib, object routine_name, sequence arg_types,
+					  atom return_type)
+	integer marker = find(C_VARARGS, arg_types)
+	if marker = 0 then
+		return {lib, routine_name, arg_types, return_type}
+	end if
+	arg_types = arg_types[1 .. marker - 1] & arg_types[marker + 1 .. $]
+	if find(C_VARARGS, arg_types) then
+		error:crash("C_VARARGS may appear only once in an argument list")
+	end if
+	return {lib, routine_name, arg_types, return_type, marker - 1}
+end function
+
 public function define_c_proc(object lib, object routine_name, 
 							  sequence arg_types)
 	if atom(routine_name) and not machine:safe_address(routine_name, 1, machine:A_EXECUTE) then
         error:crash("A C function is being defined from Non-executable memory.")
 	end if			
-	return machine_func(M_DEFINE_C, {lib, routine_name, arg_types, 0})
+	return machine_func(M_DEFINE_C, c_definition(lib, routine_name, arg_types, 0))
 end function
 
 --**
@@ -405,7 +421,7 @@ public function define_c_func(object lib, object routine_name,
 	  if atom(routine_name) and not machine:safe_address(routine_name, 1, machine:A_EXECUTE) then
 	      error:crash("A C function is being defined from Non-executable memory.")
 	  end if			
-	  return machine_func(M_DEFINE_C, {lib, routine_name, arg_types, return_type})
+	  return machine_func(M_DEFINE_C, c_definition(lib, routine_name, arg_types, return_type))
 end function
 
 --****
