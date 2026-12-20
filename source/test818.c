@@ -256,3 +256,36 @@ EXPORT int call_color(int (*f)(Color4)) {
 	return f(c);
 }
 EXPORT bool call_bool(bool (*f)(int), int i) { return f(i); }
+
+/* ---- for bindings made by bin/eubind.ex from tests/lib818.h: variadic
+   functions, an exported variable and an array of structs ---- */
+#include <stdarg.h>
+#include <stdio.h>
+
+typedef struct { Vec2 pts[3]; int n; } Poly;         /* array of structs */
+
+EXPORT float poly_sum(Poly p) {
+	float s = 0;
+	int i;
+	for (i = 0; i < p.n && i < 3; i++)
+		s += p.pts[i].x + p.pts[i].y;
+	return s;
+}
+EXPORT int sum_ints(int n, ...) {
+	va_list ap;
+	int s = 0;
+	va_start(ap, n);
+	while (n-- > 0)
+		s += va_arg(ap, int);
+	va_end(ap);
+	return s;
+}
+EXPORT const char *format_text(const char *fmt, ...) {
+	static char buf[256];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof buf, fmt, ap);
+	va_end(ap);
+	return buf;
+}
+EXPORT int counter818 = 42;
