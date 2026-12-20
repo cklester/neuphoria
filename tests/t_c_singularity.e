@@ -17,7 +17,9 @@ type truth_type(object x)
 end type
 truth_type truth
 
-constant libc = open_dll({"libc.so", "crtdll.dll"})
+-- log() lives in libm on Linux, libSystem (libc.dylib) on macOS and the
+-- C runtime on Windows; crtdll.dll, the old name here, is gone from Windows.
+constant libc = open_dll({"libm.so.6", "libm.so", "libc.dylib", "ucrtbase.dll", "msvcrt.dll"})
 -- Used to return function offsets from the EUI binary
 constant this_binary = 0
 
