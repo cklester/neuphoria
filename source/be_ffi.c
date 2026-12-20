@@ -766,7 +766,11 @@ static void callback_handler(ffi_cif *cif, void *ret, void **cargs, void *user)
 		else
 			args[i] = value_from_c(sig->types[i], cargs[i]);
 	}
-	result = neu_invoke_routine(cb->routine, sig->nargs, args, !cb->is_proc);
+	/* with a void return there is no result to take: translated code cannot
+	   tell a procedure from a function, and a procedure leaves junk where a
+	   function's result would be */
+	result = neu_invoke_routine(cb->routine, sig->nargs, args,
+								sig->rtype != 0 && !cb->is_proc);
 	if (args != stackargs)
 		EFree((char *)args);
 
