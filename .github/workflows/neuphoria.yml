@@ -84,7 +84,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/eu410"
           cd "$RUNNER_TEMP/eu410"
-          curl -sSfLO "$BOOTSTRAP_URL/${{ matrix.bootstrap }}"
+          # A runner's DNS or network can drop out briefly ("Could not resolve
+          # host" failed a macOS job once). Plain --retry skips that error, so
+          # retry them all.
+          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors \
+            "$BOOTSTRAP_URL/${{ matrix.bootstrap }}"
           case "${{ matrix.bootstrap }}" in
             *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
             *)     tar -xzf "${{ matrix.bootstrap }}" ;;
