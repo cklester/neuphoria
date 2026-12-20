@@ -12,6 +12,11 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `paint.ex` | mouse and keys; drawing into a `RenderTexture2D` |
 | `orbit3d.ex` | 3D drawing and an orbiting camera, kept in memory with `poke_c`/`peek_c` |
 | `particles.ex` | 6,000 particles moved with sequence arithmetic |
+| `bricks.ex` | a brick-breaker game: collisions, levels, lives |
+| `life.ex` | the Game of Life, each generation computed for the whole grid with sequence arithmetic and poked into a texture |
+| `fractal.ex` | the Mandelbrot set in a GPU shader; shader values set through memory |
+| `terrain.ex` | a landscape from Perlin noise: an `Image` struct built as a sequence, a `Model` passed by value |
+| `plot.ex` | a line chart with a legend and a readout that follows the mouse |
 
 ## Getting raylib
 
