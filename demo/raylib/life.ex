@@ -20,6 +20,12 @@ end if
 constant GW = 200, GH = 110, CELL = 4, N = GW * GH
 constant W = GW * CELL, H = GH * CELL + 30
 InitWindow(W, H, "Neuphoria + raylib: life")
+if not IsWindowReady() then
+	-- raylib could not open a window (it needs OpenGL 3.3), and would crash
+	-- in CloseWindow(): stop here instead
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
 SetTargetFPS(30)
 
 -- the grid is one flat sequence of 0s and 1s, row by row

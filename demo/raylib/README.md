@@ -71,3 +71,7 @@ CI does this on Linux, macOS and Windows for each change to the demos, the
 binding or the FFI (`.github/workflows/raylib-demos.yml`), and keeps the
 screenshots as artifacts. Its runners have no GPU, so Linux draws with
 Mesa's software OpenGL under Xvfb, and Windows with Mesa's `opengl32.dll`.
+
+macOS runners have no OpenGL, so no demo can open a window there. CI runs
+`check_headless.ex` on macOS instead: it calls raylib through the binding
+without a window (structs in and out, bools, a variadic function, images).

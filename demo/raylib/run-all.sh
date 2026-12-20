@@ -15,6 +15,7 @@ out=$(cd "$out" && pwd)
 cd "$(dirname "$0")"
 failed=0
 for demo in *.ex; do
+	case $demo in check_*) continue ;; esac   # checks, not demos
 	name=${demo%.ex}
 	rm -f "$name.png" ex.err
 	if "$eui" -batch -i "$inc" "$demo" "$frames" > "$out/$name.log" 2>&1 && [ -s "$name.png" ]; then

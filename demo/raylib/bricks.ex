@@ -23,6 +23,12 @@ constant ROW_COLORS = {RED, ORANGE, GOLD, GREEN, SKYBLUE, VIOLET}
 constant PADDLE_W = 100, PADDLE_H = 14, PADDLE_Y = H - 40, R = 7
 
 InitWindow(W, H, "Neuphoria + raylib: bricks")
+if not IsWindowReady() then
+	-- raylib could not open a window (it needs OpenGL 3.3), and would crash
+	-- in CloseWindow(): stop here instead
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
 SetTargetFPS(60)
 
 -- bricks[row][col] is 1 while the brick stands
