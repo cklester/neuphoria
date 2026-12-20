@@ -6,6 +6,7 @@ include std/filesys.e
 include std/map.e
 include std/net/url.e
 include std/regex.e
+include std/search.e
 include std/sequence.e
 include std/sort.e
 
@@ -96,6 +97,8 @@ constant opts = {
 	{"o", 0, "output directory", { NO_CASE, HAS_PARAMETER, "dir" } },
 	{"s", 0, "stylesheet", { NO_CASE, HAS_PARAMETER, "css-file" } },
 	{"v", 0, "verbose output", { NO_CASE } },
+	{"md", 0, "also write a Markdown summary to this file", { NO_CASE, HAS_PARAMETER, "file" } },
+	{"title", 0, "heading of the Markdown summary", { NO_CASE, HAS_PARAMETER, "text" } },
 	$
 }
 
@@ -104,6 +107,8 @@ integer verbose = 0
 sequence output_directory = ""
 sequence coverage_db_name = ""
 sequence stylesheet = ""
+sequence markdown_name = ""
+sequence markdown_title = "Coverage"
 
 sequence line_map      = {}
 sequence routine_map   = {}
@@ -125,6 +130,10 @@ procedure process_cmd_line()
 				output_directory = val
 			case "v" then
 				verbose = 1
+			case "md" then
+				markdown_name = val
+			case "title" then
+				markdown_title = val
 			case "s" then
 				stylesheet = sprintf(USER_CSS, { val })
 		end switch
@@ -546,8 +555,50 @@ procedure shorten_names()
 	end for
 end procedure
 
+-- A Markdown summary, for a CI job summary or a pull request: the totals,
+-- then each file, the one with the most unexecuted lines first.
+procedure write_markdown( sequence file_name )
+	atom out = open( file_name, "w" )
+	if out = -1 then
+		printf( 2, "Could not write %s\n", { file_name } )
+		abort( 1 )
+	end if
+
+	sequence total = repeat( 0, COV_SIZE )
+	integer files_executed = 0
+	sequence rows = {}
+	for i = 1 to length( file_coverage ) do
+		sequence c = file_coverage[i]
+		total += c
+		files_executed += 0 != c[COV_LINES_TESTED]
+		rows = append( rows, { c[COV_LINES_TESTED] - c[COV_LINES], match_replace( `\`, short_names[i], "/" ), c } )
+	end for
+	rows = sort( rows )
+
+	printf( out, "### %s\n\n", { markdown_title } )
+	printf( out, "**Lines: %d / %d (%.1f%%)**  \nRoutines: %d / %d (%.1f%%)  \nFiles run: %d / %d\n\n", {
+		total[COV_LINES_TESTED], total[COV_LINES],
+		calc_percent( total[COV_LINES_TESTED], total[COV_LINES] ),
+		total[COV_FUNCS_TESTED], total[COV_FUNCS],
+		calc_percent( total[COV_FUNCS_TESTED], total[COV_FUNCS] ),
+		files_executed, length( files ) } )
+
+	puts( out, "<details><summary>Each file, most unexecuted lines first</summary>\n\n" )
+	puts( out, "| File | Lines | Line % | Not run | Routines | Routine % |\n" )
+	puts( out, "|---|--:|--:|--:|--:|--:|\n" )
+	for i = 1 to length( rows ) do
+		sequence c = rows[i][3]
+		printf( out, "| %s | %d / %d | %.1f | %d | %d / %d | %.1f |\n", {
+			rows[i][2],
+			c[COV_LINES_TESTED], c[COV_LINES], calc_percent( c[COV_LINES_TESTED], c[COV_LINES] ),
+			c[COV_LINES] - c[COV_LINES_TESTED],
+			c[COV_FUNCS_TESTED], c[COV_FUNCS], calc_percent( c[COV_FUNCS_TESTED], c[COV_FUNCS] ) } )
+	end for
+	puts( out, "\n</details>\n" )
+	close( out )
+end procedure
+
 procedure write_html()
-	shorten_names()
 	if equal( output_directory, "" ) then
 		output_directory = dirname( coverage_db_name ) & SLASH & filebase( coverage_db_name )
 	end if
@@ -574,6 +625,10 @@ procedure main()
 	process_cmd_line()
 	read_db()
 	analyze_coverage()
+	shorten_names()
 	write_html()
+	if length( markdown_name ) then
+		write_markdown( markdown_name )
+	end if
 end procedure
 main()

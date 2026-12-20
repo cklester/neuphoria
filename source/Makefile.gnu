@@ -928,13 +928,20 @@ coverage :
 		 -coverage-pp "$(EXE) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/eucoverage.ex" $(TESTFILE)
 
 coverage-front-end :  $(TRUNKDIR)/tests/lib818.dll
+# Runs each test through source/eu.ex, the front end interpreted, recording
+# which lines of source/ run. eutest wants -exe to name a file, so a small
+# script carries the coverage options. Unix shells only.
 coverage-front-end :
-	-rm $(CYPBUILDDIR)/front-end.edb
-	cd $(TRUNKDIR)/tests && EUDIR=$(CYPTRUNKDIR) EUCOMPILEDIR=$(CYPTRUNKDIR) \
+	-rm -f $(CYPBUILDDIR)/front-end.edb
+	printf '#!/bin/sh\nexec "%s" -coverage-db "%s" -coverage "%s" "%s" "$$@"\n' \
+		"$(CYPBUILDDIR)/$(EEXU)" "$(CYPBUILDDIR)/front-end.edb" \
+		"$(CYPTRUNKDIR)/source" "$(CYPTRUNKDIR)/source/eu.ex" > $(BUILDDIR)/eui-front-end
+	chmod +x $(BUILDDIR)/eui-front-end
+	-cd $(TRUNKDIR)/tests && EUDIR=$(CYPTRUNKDIR) EUCOMPILEDIR=$(CYPTRUNKDIR) \
 		$(EXE) -i $(TRUNKDIR)/include $(CYPTRUNKDIR)/source/eutest.ex -i $(CYPTRUNKDIR)/include \
-		-exe "$(CYPBUILDDIR)/$(EEXU) -coverage-db $(CYPBUILDDIR)/front-end.edb -coverage $(CYPTRUNKDIR)/source $(CYPTRUNKDIR)/source/eu.ex" \
-		-verbose $(TESTFILE)
-	eucoverage $(CYPBUILDDIR)/front-end.edb
+		-exe "$(CYPBUILDDIR)/eui-front-end" $(TESTFILE)
+	$(EXE) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/eucoverage.ex \
+		-md $(CYPBUILDDIR)/front-end.md -title "Front-end coverage" $(CYPBUILDDIR)/front-end.edb
 
 .PHONY : coverage
 

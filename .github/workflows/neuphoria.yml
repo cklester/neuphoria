@@ -214,21 +214,48 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
-      - name: Coverage report
+      # Coverage runs on linux-x64 only: the numbers barely differ between
+      # platforms, and a macOS minute costs ten Linux ones. Each summary goes
+      # to the job summary; the HTML reports are in the artifact.
+      - name: Coverage of include
+        if: matrix.name == 'linux-x64'
         timeout-minutes: 30
         working-directory: tests
         run: |
           R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
           B=$R/source/build
-          if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           export EUDIR=$R
-          "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
-            -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -d NOINET_TESTS \
-            -coverage-db "$RUNNER_TEMP/cover.edb" -coverage "$R/include" \
-            -coverage-pp "$B/eui${{ matrix.exe }} $R/bin/eucoverage.ex" \
+          "$B/eui" -batch -i "$R/include" "$R/source/eutest.ex" \
+            -i "$R/include" -exe "$B/eui" -d NOINET_TESTS \
+            -coverage-db "$RUNNER_TEMP/include.edb" -coverage "$R/include" \
             -coverage-erase > /dev/null || true
-          mkdir -p "$RUNNER_TEMP/coverage"
-          cp -r "$RUNNER_TEMP"/cover/* "$RUNNER_TEMP/coverage/" 2>/dev/null || true
+          "$B/eui" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
+            -o "$RUNNER_TEMP/coverage/include" -md "$RUNNER_TEMP/include.md" \
+            -title "Coverage of include/" "$RUNNER_TEMP/include.edb"
+          cat "$RUNNER_TEMP/include.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # The same tests run through source/eu.ex, the front end interpreted,
+      # to see which lines of source/ run. eutest wants -exe to name a file,
+      # so a small script carries the coverage options.
+      - name: Coverage of the front end
+        if: matrix.name == 'linux-x64'
+        timeout-minutes: 60
+        working-directory: tests
+        run: |
+          R=$(cd .. && pwd)
+          B=$R/source/build
+          export EUDIR=$R
+          printf '#!/bin/sh\nexec "%s" -coverage-db "%s" -coverage "%s" "%s" "$@"\n' \
+            "$B/eui" "$RUNNER_TEMP/front-end.edb" "$R/source" "$R/source/eu.ex" \
+            > "$RUNNER_TEMP/eui-front-end"
+          chmod +x "$RUNNER_TEMP/eui-front-end"
+          "$B/eui" -batch -i "$R/include" "$R/source/eutest.ex" \
+            -i "$R/include" -exe "$RUNNER_TEMP/eui-front-end" -d NOINET_TESTS \
+            > /dev/null || true
+          "$B/eui" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
+            -o "$RUNNER_TEMP/coverage/front-end" -md "$RUNNER_TEMP/front-end.md" \
+            -title "Coverage of the front end (source/, interpreted)" "$RUNNER_TEMP/front-end.edb"
+          cat "$RUNNER_TEMP/front-end.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Benchmarks
         timeout-minutes: 30
