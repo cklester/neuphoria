@@ -1,0 +1,669 @@
+/*****************************************************************************/
+/*      (c) Copyright - See License.txt       */
+/*****************************************************************************/
+/*                                                                           */
+/*                              THE MAP ENGINE                               */
+/*                                                                           */
+/*****************************************************************************/
+/*
+ * A map is an array of {key, value} rows in the order they were added, so
+ * going through a map is a walk along an array.
+ *
+ * Up to SMALL_MAP entries, that is all: a lookup compares the key with each
+ * row's. A larger map also has an index, an open-addressing hash table with
+ * linear probing. Each slot of the index is
+ *
+ *     hash (high 32 bits) | row number + 1 (low 32 bits)
+ *
+ * or 0 if it is empty. Having the hash there means that a search seldom looks
+ * at a row that is not the one it wants, and that growing the index needs no
+ * key to be hashed again.
+ *
+ * Removing an entry empties its slot at once, moving back any slots after it
+ * that could then not be found, so searches never slow down. Its row is only
+ * marked as removed; such rows are dropped when the rows fill up or when more
+ * than half of them are removed.
+ *
+ * Keys are the same if equal() says so, with two differences, both so that the
+ * same key always has the same hash: large integers are compared exactly with
+ * doubles, not after rounding, and a NaN is the same key as any other NaN.
+ */
+
+#include <stdint.h>
+#include <string.h>
+
+#include "alldefs.h"
+#include "be_alloc.h"
+#include "be_machine.h"
+#include "be_runtime.h"
+#include "be_map.h"
+
+#define SMALL_MAP 8                 /* the most entries without an index */
+#define MIN_ROWS 4
+#define MAX_SLOTS (UINT32_C(1) << 31)
+/* Rows for an index of this many slots: it is at most 5/8 full. */
+#define ROWS_FOR(slots) ((slots) / 2 + (slots) / 8)
+
+#define SLOT(hash, row) (((uint64_t)(hash) << 32) | ((row) + 1))
+#define SLOT_HASH(slot) ((uint32_t)((slot) >> 32))
+#define SLOT_ROW(slot) ((uint32_t)(slot) - 1)
+
+#define IS_REMOVED(row) ((row)->key == NOVALUE)
+
+/********/
+/* Keys */
+/********/
+
+#define K0 UINT64_C(0xa0761d6478bd642f)
+#define K1 UINT64_C(0xe7037ed1a0b428db)
+#define K2 UINT64_C(0x8ebc6af09c88c6e3)
+
+static inline uint64_t mix(uint64_t a, uint64_t b)
+{
+	uint128_t r = (uint128_t)a * b;
+	return (uint64_t)r ^ (uint64_t)(r >> 64);
+}
+
+/* If a double has an integer's value, return that integer, so that 1.0 and 1
+   are the same key. If not, return NOVALUE. */
+static object dbl_to_int(object x)
+{
+	eudouble d = DBL_PTR(x)->dbl;
+	object i;
+
+	if (!(d >= MININT_DBL && d < MAXINT_DBL_PLUS1))
+		return NOVALUE;
+	i = (object)d;
+	return (eudouble)i == d ? i : NOVALUE;
+}
+
+/* Tested by its bits, because -ffast-math lets a compiler assume that x == x. */
+static int is_nan(double d)
+{
+	uint64_t bits;
+	memcpy(&bits, &d, sizeof bits);
+	return (bits << 1) > UINT64_C(0xffe0000000000000);
+}
+
+static uint64_t hash_sequence(s1_ptr s);
+
+/* A number to stand for x in a hash: x itself if it is an integer. */
+static inline uint64_t hash_word(object x)
+{
+	if (IS_ATOM_INT(x))
+		return (uint64_t)x;
+	if (IS_ATOM(x)) {
+		object i = dbl_to_int(x);
+		double d = (double)DBL_PTR(x)->dbl;
+		uint64_t bits;
+		if (i != NOVALUE)
+			return (uint64_t)i;
+		if (is_nan(d))
+			return K2;
+		memcpy(&bits, &d, sizeof bits);
+		return mix(bits ^ K2, K0);
+	}
+	return hash_sequence(SEQ_PTR(x));
+}
+
+static uint64_t hash_sequence(s1_ptr s)
+{
+	object_ptr p = s->base + 1;
+	intptr_t n = s->length;
+	uint64_t h = (uint64_t)n ^ K2;
+
+	for ( ; n >= 2; n -= 2, p += 2)
+		h = mix(hash_word(p[0]) ^ K0 ^ h, hash_word(p[1]) ^ K1);
+	if (n)
+		h = mix(hash_word(p[0]) ^ K0 ^ h, K1);
+	return mix(h ^ K1, K2);
+}
+
+static inline uint32_t hash_key(object key)
+{
+	return (uint32_t)(IS_SEQUENCE(key) ? hash_sequence(SEQ_PTR(key))
+									   : mix(hash_word(key) ^ K0, K1));
+}
+
+static int same_key(object a, object b)
+{
+	if (a == b)
+		return 1;
+	if (IS_ATOM_INT(a) && IS_ATOM_INT(b))
+		return 0;
+	if (IS_ATOM(a)) {
+		double da, db;
+		if (!IS_ATOM(b))
+			return 0;
+		if (IS_ATOM_INT(a))
+			return dbl_to_int(b) == a;
+		if (IS_ATOM_INT(b))
+			return dbl_to_int(a) == b;
+		da = (double)DBL_PTR(a)->dbl;
+		db = (double)DBL_PTR(b)->dbl;
+		if (is_nan(da) || is_nan(db))
+			return is_nan(da) && is_nan(db);
+		return DBL_PTR(a)->dbl == DBL_PTR(b)->dbl;
+	}
+	else {
+		s1_ptr sa, sb;
+		object_ptr pa, pb;
+		intptr_t n;
+		if (!IS_SEQUENCE(b))
+			return 0;
+		sa = SEQ_PTR(a);
+		sb = SEQ_PTR(b);
+		n = sa->length;
+		if (n != sb->length)
+			return 0;
+		for (pa = sa->base + 1, pb = sb->base + 1; n > 0; n--, pa++, pb++) {
+			if (*pa != *pb && !same_key(*pa, *pb))
+				return 0;
+		}
+		return 1;
+	}
+}
+
+/* same_key(), but quick to say no: keys in one map are often of one length and
+   begin alike ("item1", "item2"), so look at the last element first. */
+static inline int same_key_quick(object a, object b)
+{
+	if (IS_ATOM_INT(a) && IS_ATOM_INT(b))
+		return a == b;
+	if (IS_SEQUENCE(a) && IS_SEQUENCE(b)) {
+		s1_ptr sa = SEQ_PTR(a), sb = SEQ_PTR(b);
+		object la, lb;
+		if (sa->length != sb->length)
+			return 0;
+		if (sa->length > 0) {
+			la = sa->base[sa->length];
+			lb = sb->base[sb->length];
+			if (la != lb && IS_ATOM_INT(la) && IS_ATOM_INT(lb))
+				return 0;
+		}
+	}
+	return same_key(a, b);
+}
+
+/* The integer for a double that has an integer's value, else x. */
+static inline object plain_key(object x)
+{
+	if (!IS_ATOM_INT(x) && IS_ATOM(x)) {
+		object i = dbl_to_int(x);
+		if (i != NOVALUE)
+			return i;
+	}
+	return x;
+}
+
+/*************/
+/* Searching */
+/*************/
+
+#define NOT_FOUND UINT32_MAX
+
+/* Return key's row or NOT_FOUND. If the map has an index, *slot is then the
+   slot with that row or the empty one that ended the search. */
+static inline uint32_t find_row(map_ptr m, object key, uint32_t hash, uint32_t *slot)
+{
+	uint32_t i;
+
+	if (m->index == NULL) {
+		struct map_row *row = m->rows;
+		uint32_t used = m->used;
+		for (i = 0; i < used; i++, row++) {
+			if (row->key == key || (!IS_REMOVED(row) && same_key_quick(row->key, key)))
+				return i;
+		}
+		return NOT_FOUND;
+	}
+
+	for (i = hash & m->mask; ; i = (i + 1) & m->mask) {
+		uint64_t s = m->index[i];
+		if (s == 0) {
+			*slot = i;
+			return NOT_FOUND;
+		}
+		if (SLOT_HASH(s) == hash && same_key(m->rows[SLOT_ROW(s)].key, key)) {
+			*slot = i;
+			return SLOT_ROW(s);
+		}
+	}
+}
+
+object_ptr neu_map_find(map_ptr m, object key)
+{
+	uint32_t row, slot;
+
+	key = plain_key(key);
+	row = find_row(m, key, m->index ? hash_key(key) : 0, &slot);
+	return row == NOT_FOUND ? NULL : &m->rows[row].value;
+}
+
+struct map_row *neu_map_next(map_ptr m, uint32_t *pos)
+{
+	while (*pos < m->used) {
+		struct map_row *row = &m->rows[(*pos)++];
+		if (!IS_REMOVED(row))
+			return row;
+	}
+	return NULL;
+}
+
+/***********/
+/* Storage */
+/***********/
+
+/* Put a slot in an index that has room and no entry with its key. */
+static inline void add_slot(uint64_t *index, uint32_t mask, uint64_t s)
+{
+	uint32_t i = SLOT_HASH(s) & mask;
+	while (index[i])
+		i = (i + 1) & mask;
+	index[i] = s;
+}
+
+/* Allocate rows, and an index if it takes one, for at least size entries. */
+static void allocate(map_ptr m, uintptr_t size)
+{
+	if (size <= SMALL_MAP) {
+		m->capacity = size <= MIN_ROWS ? MIN_ROWS : SMALL_MAP;
+		m->index = NULL;
+		m->mask = 0;
+	}
+	else {
+		uint32_t slots = 16;
+		size_t bytes;
+		while (ROWS_FOR(slots) < size) {
+			if (slots == MAX_SLOTS)
+				SpaceMessage();
+			slots *= 2;
+		}
+		bytes = (size_t)slots * sizeof(uint64_t);
+		m->capacity = ROWS_FOR(slots);
+		m->mask = slots - 1;
+		m->index = (uint64_t *)EMalloc(bytes);
+		memset(m->index, 0, bytes);
+	}
+	m->rows = (struct map_row *)EMalloc((size_t)m->capacity * sizeof(struct map_row));
+}
+
+map_ptr neu_map_new(intptr_t size)
+{
+	map_ptr m = (map_ptr)EMalloc(sizeof(struct map));
+	m->ref = 1;
+	m->cleanup = 0;
+	m->length = 0;
+	m->used = 0;
+	allocate(m, size > 0 ? (uintptr_t)size : 0);
+	return m;
+}
+
+/* Move the map to storage for at least size entries, without its removed rows.
+   size is at least the map's length. */
+static void resize(map_ptr m, uintptr_t size)
+{
+	struct map_row *old_rows = m->rows;
+	uint64_t *old_index = m->index;
+	uint32_t old_mask = m->mask;
+	uint32_t old_used = m->used;
+	int moved = m->length != old_used;
+	uint32_t i, n = 0;
+
+	allocate(m, size);
+	if (!moved) {
+		memcpy(m->rows, old_rows, (size_t)old_used * sizeof(struct map_row));
+		n = old_used;
+	}
+	else {
+		for (i = 0; i < old_used; i++) {
+			if (!IS_REMOVED(&old_rows[i])) {
+				m->rows[n] = old_rows[i];
+				old_rows[i].value = n++;    /* where it went, for the index */
+			}
+		}
+	}
+	m->used = n;
+
+	if (m->index) {
+		if (old_index) {
+			for (i = 0; i <= old_mask; i++) {
+				uint64_t s = old_index[i];
+				if (s) {
+					if (moved)
+						s = SLOT(SLOT_HASH(s), (uint32_t)old_rows[SLOT_ROW(s)].value);
+					add_slot(m->index, m->mask, s);
+				}
+			}
+		}
+		else {
+			for (i = 0; i < n; i++)
+				add_slot(m->index, m->mask, SLOT(hash_key(m->rows[i].key), i));
+		}
+	}
+	if (old_index)
+		EFree((char *)old_index);
+	EFree((char *)old_rows);
+}
+
+/* A copy with one reference; it shares the keys and values. */
+static map_ptr copy_map(map_ptr m)
+{
+	map_ptr c = (map_ptr)EMalloc(sizeof(struct map));
+	size_t bytes = (size_t)m->capacity * sizeof(struct map_row);
+	uint32_t i;
+
+	*c = *m;
+	c->ref = 1;
+	c->cleanup = 0;
+	c->rows = (struct map_row *)EMalloc(bytes);
+	memcpy(c->rows, m->rows, (size_t)m->used * sizeof(struct map_row));
+	for (i = 0; i < c->used; i++) {
+		if (!IS_REMOVED(&c->rows[i])) {
+			Ref(c->rows[i].key);
+			Ref(c->rows[i].value);
+		}
+	}
+	if (m->index) {
+		bytes = ((size_t)m->mask + 1) * sizeof(uint64_t);
+		c->index = (uint64_t *)EMalloc(bytes);
+		memcpy(c->index, m->index, bytes);
+	}
+	return c;
+}
+
+static map_ptr make_unique(map_ptr *mp)
+{
+	map_ptr m = *mp;
+	if (m->ref > 1) {
+		*mp = copy_map(m);
+		m->ref--;
+	}
+	return *mp;
+}
+
+void neu_map_release(map_ptr m)
+{
+	uint32_t i;
+
+	if (--m->ref > 0)
+		return;
+	for (i = 0; i < m->used; i++) {
+		object key = m->rows[i].key;
+		if (key != NOVALUE) {
+			object value = m->rows[i].value;
+			DeRef(key);
+			DeRef(value);
+		}
+	}
+	if (m->index)
+		EFree((char *)m->index);
+	EFree((char *)m->rows);
+	EFree((char *)m);
+}
+
+/************/
+/* Changing */
+/************/
+
+/* DeRef() can run a program's own clean-up routine, which may use the map: the
+   two routines below call it last, when the map is whole again. */
+
+void neu_map_put(map_ptr *mp, object key, object value)
+{
+	map_ptr m = make_unique(mp);
+	object plain = plain_key(key);
+	uint32_t hash = m->index ? hash_key(plain) : 0;
+	uint32_t slot;
+	uint32_t row = find_row(m, plain, hash, &slot);
+
+	if (row != NOT_FOUND) {
+		object old = m->rows[row].value;
+		m->rows[row].value = value;
+		DeRef(old);
+		return;
+	}
+
+	if (m->used == m->capacity) {
+		/* If a quarter of the rows are removed ones, dropping them makes
+		   enough room; if not, double the size. */
+		uintptr_t size = m->capacity;
+		if (m->used - m->length < m->used / 4)
+			size *= 2;
+		resize(m, size);
+		if (m->index) {
+			hash = hash_key(plain);
+			for (slot = hash & m->mask; m->index[slot]; slot = (slot + 1) & m->mask)
+				;
+		}
+	}
+
+	/* A double with a clean-up routine stays as it is, to keep it alive. */
+	if (plain != key && DBL_PTR(key)->cleanup)
+		plain = key;
+	Ref(plain);
+	row = m->used++;
+	m->rows[row].key = plain;
+	m->rows[row].value = value;
+	if (m->index)
+		m->index[slot] = SLOT(hash, row);
+	m->length++;
+}
+
+/* Empty a slot, then move back the ones after it that a search starting at
+   their own place would no longer reach. */
+static void remove_slot(map_ptr m, uint32_t hole)
+{
+	uint32_t mask = m->mask;
+	uint32_t i = hole;
+	uint64_t s;
+
+	while ((s = m->index[i = (i + 1) & mask]) != 0) {
+		uint32_t home = SLOT_HASH(s) & mask;
+		if (((i - home) & mask) >= ((i - hole) & mask)) {
+			m->index[hole] = s;
+			hole = i;
+		}
+	}
+	m->index[hole] = 0;
+}
+
+int neu_map_remove(map_ptr *mp, object key)
+{
+	map_ptr m = *mp;
+	uint32_t hash, slot, row;
+	object old_key, old_value;
+
+	key = plain_key(key);
+	hash = m->index ? hash_key(key) : 0;
+	row = find_row(m, key, hash, &slot);
+	if (row == NOT_FOUND)
+		return 0;
+
+	m = make_unique(mp);        /* a copy has the same rows and slots */
+	old_key = m->rows[row].key;
+	old_value = m->rows[row].value;
+	if (m->index)
+		remove_slot(m, slot);
+	m->rows[row].key = NOVALUE;
+	m->length--;
+	while (m->used && IS_REMOVED(&m->rows[m->used - 1]))
+		m->used--;
+	if (m->used > SMALL_MAP && m->length < m->used / 2) {
+		/* leave room to grow, so that adding does not resize it at once */
+		resize(m, m->length + m->length / 2);
+	}
+	DeRef(old_key);
+	DeRef(old_value);
+	return 1;
+}
+
+/***************/
+/* Whole maps  */
+/***************/
+
+int neu_map_equal(map_ptr a, map_ptr b)
+{
+	uint32_t pos = 0;
+	struct map_row *row;
+
+	if (a == b)
+		return 1;
+	if (a->length != b->length)
+		return 0;
+	while ((row = neu_map_next(a, &pos)) != NULL) {
+		object_ptr value = neu_map_find(b, row->key);
+		if (value == NULL)
+			return 0;
+		if (*value != row->value) {
+			if (IS_ATOM_INT(*value) && IS_ATOM_INT(row->value))
+				return 0;
+			if (compare(*value, row->value) != 0)
+				return 0;
+		}
+	}
+	return 1;
+}
+
+object neu_map_keys(map_ptr m)
+{
+	s1_ptr s = NewS1(m->length);
+	object_ptr to = s->base;
+	uint32_t pos = 0;
+	struct map_row *row;
+
+	while ((row = neu_map_next(m, &pos)) != NULL) {
+		Ref(row->key);
+		*++to = row->key;
+	}
+	return MAKE_SEQ(s);
+}
+
+object neu_map_values(map_ptr m)
+{
+	s1_ptr s = NewS1(m->length);
+	object_ptr to = s->base;
+	uint32_t pos = 0;
+	struct map_row *row;
+
+	while ((row = neu_map_next(m, &pos)) != NULL) {
+		Ref(row->value);
+		*++to = row->value;
+	}
+	return MAKE_SEQ(s);
+}
+
+object neu_map_pairs(map_ptr m)
+{
+	s1_ptr s = NewS1(m->length);
+	object_ptr to = s->base;
+	uint32_t pos = 0;
+	struct map_row *row;
+
+	while ((row = neu_map_next(m, &pos)) != NULL) {
+		s1_ptr pair = NewS1(2);
+		Ref(row->key);
+		Ref(row->value);
+		pair->base[1] = row->key;
+		pair->base[2] = row->value;
+		*++to = MAKE_SEQ(pair);
+	}
+	return MAKE_SEQ(s);
+}
+
+/***********/
+/* Testing */
+/***********/
+
+/* Until maps are a type of the language, tests/t_map_engine.e reaches the
+   engine through machine_func(M_MAP_ENGINE, {operation, map, ...}), where map
+   is the address of a struct map. An operation that changes a map returns its
+   address, which is a new one if the map had to be copied. Nothing here checks
+   its arguments. */
+enum {
+	ENGINE_NEW = 1,     /* {size}           -> map */
+	ENGINE_SHARE,       /* {map}            -> map, with one more reference */
+	ENGINE_RELEASE,     /* {map} */
+	ENGINE_GET,         /* {map, key, default} */
+	ENGINE_HAS,         /* {map, key} */
+	ENGINE_PUT,         /* {map, key, value} -> map */
+	ENGINE_REMOVE,      /* {map, key}       -> map */
+	ENGINE_SIZE,        /* {map} */
+	ENGINE_KEYS,        /* {map} */
+	ENGINE_VALUES,      /* {map} */
+	ENGINE_PAIRS,       /* {map} */
+	ENGINE_EQUAL,       /* {map, map} */
+	ENGINE_CHECK        /* {map}            -> 0, or what is wrong with it */
+};
+
+static int check_map(map_ptr m)
+{
+	uint32_t i, slot, live = 0, slots = 0;
+
+	if (m->used > m->capacity)
+		return 1;
+	for (i = 0; i < m->used; i++) {
+		if (!IS_REMOVED(&m->rows[i])) {
+			live++;
+			if (find_row(m, m->rows[i].key, m->index ? hash_key(m->rows[i].key) : 0, &slot) != i)
+				return 2;
+		}
+	}
+	if (live != m->length)
+		return 3;
+	if (m->used > SMALL_MAP && live < m->used / 2)
+		return 4;
+	if (m->index == NULL)
+		return m->capacity > SMALL_MAP ? 5 : 0;
+	if (m->capacity > ROWS_FOR(m->mask + 1))
+		return 6;
+	for (i = 0; i <= m->mask; i++)
+		slots += m->index[i] != 0;
+	return slots == live ? 0 : 7;
+}
+
+object neu_map_engine(object x)
+{
+	object_ptr arg = SEQ_PTR(x)->base + 1;
+	map_ptr m = (map_ptr)arg[1];
+	object_ptr value;
+
+	switch (arg[0]) {
+		case ENGINE_NEW:
+			return (object)neu_map_new(arg[1]);
+		case ENGINE_SHARE:
+			m->ref++;
+			return (object)m;
+		case ENGINE_RELEASE:
+			neu_map_release(m);
+			return ATOM_0;
+		case ENGINE_GET:
+			value = neu_map_find(m, arg[2]);
+			if (value == NULL)
+				value = &arg[3];
+			Ref(*value);
+			return *value;
+		case ENGINE_HAS:
+			return neu_map_find(m, arg[2]) != NULL;
+		case ENGINE_PUT:
+			Ref(arg[3]);
+			neu_map_put(&m, arg[2], arg[3]);
+			return (object)m;
+		case ENGINE_REMOVE:
+			neu_map_remove(&m, arg[2]);
+			return (object)m;
+		case ENGINE_SIZE:
+			return m->length;
+		case ENGINE_KEYS:
+			return neu_map_keys(m);
+		case ENGINE_VALUES:
+			return neu_map_values(m);
+		case ENGINE_PAIRS:
+			return neu_map_pairs(m);
+		case ENGINE_EQUAL:
+			return neu_map_equal(m, (map_ptr)arg[2]);
+		case ENGINE_CHECK:
+			return check_map(m);
+	}
+	RTFatal("unknown map engine operation");
+}

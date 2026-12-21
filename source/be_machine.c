@@ -40,6 +40,7 @@
 #include "be_pcre.h"
 #include "be_task.h"
 #include "be_alloc.h"
+#include "be_map.h"
 #include "be_execute.h"
 #include "be_socket.h"
 #include "be_coverage.h"
@@ -3264,6 +3265,9 @@ object machine(object opcode, object x)
 				neu_ffi_poke(x);
 				return ATOM_0;
 #endif
+
+			case M_MAP_ENGINE:
+				return neu_map_engine(x);
 
 			case M_PLATFORM:
 				/* obsolete, but keep it */
