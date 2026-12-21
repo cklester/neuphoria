@@ -172,6 +172,7 @@ end ifdef
 
 # General Routines
 ../include/std/cmdline.e
+../include/std/async.e
 ../include/std/console.e
 ../include/std/datetime.e
 ../include/std/filesys.e

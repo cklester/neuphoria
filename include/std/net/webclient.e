@@ -37,7 +37,25 @@
 --   make ##multipart/form-data##.
 -- * There is no ##set_proxy_server##: libcurl reads the environment variables
 --   ##http_proxy## and ##https_proxy##.
--- * Other tasks do not run while it waits.
+--
+-- === Waiting
+--
+-- A request waits for its answer, but only the task that made it does: the
+-- others go on meanwhile. In a program without tasks nothing is different.
+--
+-- To make several requests at once, or one that does not hold up a program's
+-- window, start them as jobs with [[:async]] of ##std/async.e##. When such a
+-- job is cancelled, its request stops and returns ##CANCELLED##, which is an
+-- error value like the others here.
+--
+-- <eucode>
+-- atom a = async(routine_id("http_get"), {url_a, {}, 30})
+-- atom b = async(routine_id("http_get"), {url_b, {}, 30})
+-- sequence answers = wait_all({a, b})
+-- </eucode>
+--
+-- [[:ws_connect]], [[:ws_send]] and [[:ws_close]] are different: they hold up
+-- the whole program, for a short time as a rule.
 --
 -- === Errors
 --
@@ -80,7 +98,9 @@
 
 namespace web
 
+include std/async.e
 include std/error.e
+include std/filesys.e
 include std/machine.e
 include std/os.e
 include std/search.e
@@ -101,14 +121,17 @@ public constant
 	--** an argument cannot be sent: a URL or header with a line break, say
 	WEB_ERR_BAD_ARGUMENT = -1002,
 	--** the WebSocket is closed, or was never open
-	WEB_ERR_CLOSED = -1003
+	WEB_ERR_CLOSED = -1003,
+	--** the file of [[:http_download]] cannot be written
+	WEB_ERR_FILE = -1004
 
 public enum
 	--** the index of the status, such as 200, in an answer
 	HTTP_STATUS,
 	--** the index of the headers in an answer
 	HTTP_HEADERS,
-	--** the index of the body in an answer
+	--** the index of the body in an answer; for [[:http_download]], of its
+	-- size
 	HTTP_BODY
 
 public enum
@@ -126,8 +149,6 @@ constant BUFFER_SIZE = 65536
 -- the biggest C long that every platform has
 constant LONG_MAX = #7FFFFFFF
 
-atom easy = 0            -- the easy handle that HTTP requests share
-atom error_buffer = 0    -- its CURLOPT_ERRORBUFFER
 integer started = 0      -- 0: not tried, 1: libcurl is ready, -1: it failed
 sequence ca_file = ""
 integer verify = 1
@@ -535,11 +556,38 @@ end function
 --****
 -- === HTTP requests
 
--- what the call-backs received
-sequence got_body = "", got_headers = {}
+-- One libcurl multi handle does all requests, so several can go on at once,
+-- and they share the connections that it keeps open.
+atom multi = 0
+atom body_callback = 0, header_callback = 0
+
+-- a request that is going on, or 0 in a place that is free
+enum
+	T_EASY,
+	T_ERROR,      -- the CURLOPT_ERRORBUFFER
+	T_HEADERS,
+	T_BODY,
+	T_FILE,       -- a file for the body, or 0
+	T_SIZE,       -- the bytes written to that
+	T_RESULT,     -- a CURLE_ code, or -1 before the end
+	T_EVENT       -- signalled at the end
+sequence transfers = {}
+
+-- easy handles that are free, each {handle, error buffer}
+sequence spare = {}
 
 function on_body(atom data, atom size, atom count, atom user)
-	got_body &= peek({data, size * count})
+	sequence bytes = peek({data, size * count})
+	if transfers[user][T_FILE] then
+		puts(transfers[user][T_FILE], bytes)
+		transfers[user][T_SIZE] += length(bytes)
+	else
+		-- take the body out while it grows, or each time would copy it all
+		sequence body = transfers[user][T_BODY]
+		transfers[user][T_BODY] = 0
+		body &= bytes
+		transfers[user][T_BODY] = body
+	end if
 	return size * count
 end function
 
@@ -547,17 +595,141 @@ function on_header(atom data, atom size, atom count, atom user)
 	sequence line = trim(peek({data, size * count}))
 	if begins("HTTP/", line) then
 		-- another answer: after a redirect, or after "100 Continue"
-		got_headers = {}
+		transfers[user][T_HEADERS] = {}
 	else
 		integer k = find(':', line)
 		if k then
-			got_headers = append(got_headers, {lower(line[1 .. k - 1]), trim(line[k + 1 .. $])})
+			transfers[user][T_HEADERS] = append(transfers[user][T_HEADERS],
+				{lower(line[1 .. k - 1]), trim(line[k + 1 .. $])})
 		end if
 	end if
 	return size * count
 end function
 
-atom body_callback = 0, header_callback = 0
+function start_multi()
+	if multi = 0 then
+		multi = curl_multi_init()
+		if multi = 0 then
+			return 0
+		end if
+		body_callback = call_back(routine_id("on_body"),
+			{C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER}, C_SIZE_T)
+		header_callback = call_back(routine_id("on_header"),
+			{C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER}, C_SIZE_T)
+	end if
+	return 1
+end function
+
+-- a place for a new request, with a handle that has no options set; 0 if
+-- libcurl has no handle
+function new_transfer(integer fn)
+	sequence h
+	if length(spare) then
+		h = spare[$]
+		spare = spare[1 .. $ - 1]
+		curl_easy_reset(h[1])
+	else
+		h = {curl_easy_init(), 0}
+		if h[1] = 0 then
+			return 0
+		end if
+		h[2] = machine:allocate(CURL_ERROR_SIZE)
+	end if
+	sequence transfer = {h[1], h[2], {}, "", fn, 0, -1, new_event()}
+	integer t = find(0, transfers)
+	if t then
+		transfers[t] = transfer
+	else
+		transfers = append(transfers, transfer)
+		t = length(transfers)
+	end if
+	return t
+end function
+
+procedure free_transfer(integer t)
+	spare = append(spare, {transfers[t][T_EASY], transfers[t][T_ERROR]})
+	transfers[t] = 0
+end procedure
+
+-- Move all requests on, after waiting up to so many seconds for one that can.
+-- Returns 1 while there are any.
+function move_on(atom seconds)
+	atom out = machine:allocate(8)
+	integer rc
+	if seconds > 0 then
+		integer milliseconds = -floor(-seconds * 1000)
+		if curl_has("curl_multi_poll") then
+			rc = curl_multi_poll(multi, 0, 0, milliseconds, out)
+		else
+			-- before curl 7.66. It returns at once when there is no
+			-- connection yet to wait for.
+			rc = curl_multi_wait(multi, 0, 0, milliseconds, out)
+			if rc = CURLM_OK and peek4s(out) = 0 then
+				os:sleep(0.002)
+			end if
+		end if
+	end if
+	rc = curl_multi_perform(multi, out)
+	integer running = peek4s(out)
+	while 1 do
+		atom message = curl_multi_info_read(multi, out)
+		if message = 0 then
+			exit
+		end if
+		-- struct CURLMsg {CURLMSG msg; CURL *easy_handle; CURLcode result;}
+		atom h = peek_pointer(message + 8)
+		integer result = peek4s(message + 16)
+		for t = 1 to length(transfers) do
+			if sequence(transfers[t]) and transfers[t][T_EASY] = h then
+				transfers[t][T_RESULT] = result
+				signal(transfers[t][T_EVENT])
+			end if
+		end for
+	end while
+	machine:free(out)
+	return running > 0
+end function
+constant MOVE_ON = routine_id("move_on")
+
+-- seconds between two calls of a progress routine
+constant PROGRESS_STEP = 0.1
+
+-- do the request, and return a CURLE_ code or CANCELLED
+function perform(integer t, integer progress)
+	atom h = transfers[t][T_EASY], event = transfers[t][T_EVENT]
+	integer rc = curl_multi_add_handle(multi, h)
+	if rc != CURLM_OK then
+		return CURLE_FAILED_INIT
+	end if
+	object result = 0
+	atom told = time()
+	while transfers[t][T_RESULT] = -1 do
+		if is_alone() then
+			-- no other task would run, so wait right here
+			integer busy = move_on(PROGRESS_STEP)
+		else
+			atom limit = 0
+			if progress != -1 then
+				limit = PROGRESS_STEP
+			end if
+			add_poller(MOVE_ON)
+			result = wait_for(event, limit)
+			if was_cancelled(result) then
+				exit
+			end if
+		end if
+		if progress != -1 and time() - told >= PROGRESS_STEP then
+			told = time()
+			call_proc(progress, {transfers[t][T_SIZE],
+				curl_getinfo(h, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T)})
+		end if
+	end while
+	rc = curl_multi_remove_handle(multi, h)
+	if transfers[t][T_RESULT] = -1 then
+		return CANCELLED
+	end if
+	return transfers[t][T_RESULT]
+end function
 
 --**
 -- makes an HTTP or HTTPS request.
@@ -587,8 +759,8 @@ atom body_callback = 0, header_callback = 0
 --   ##Authorization## and ##Cookie## there, but it does send any others you
 --   gave, such as ##X-Api-Key##.
 --
---   The request is over when this function returns, so a program with a window
---   does not redraw while it waits. Give such a program a short ##timeout##.
+--   Only the current task waits for the answer. A program with a window must
+--   not call this from the loop that draws it: see //Waiting// above.
 --
 --   Connections are kept open for the next request to the same server.
 --
@@ -611,6 +783,12 @@ atom body_callback = 0, header_callback = 0
 
 public function http_request(sequence method, sequence url, sequence headers = {},
 		sequence body = "", atom timeout = 30)
+	return request(method, url, headers, body, timeout, 0, -1)
+end function
+
+-- fn: a file for the body, or 0 to return it
+function request(sequence method, sequence url, sequence headers, sequence body,
+		atom timeout, integer fn, integer progress)
 	integer rc
 	if not start() then
 		return no_library()
@@ -632,23 +810,17 @@ public function http_request(sequence method, sequence url, sequence headers = {
 		return list
 	end if
 
-	-- One handle for all requests: it keeps connections open between them.
-	if easy = 0 then
-		easy = curl_easy_init()
-		if easy = 0 then
-			curl_slist_free_all(list)
-			return {WEB_ERR_NO_LIBRARY, "curl_easy_init failed"}
-		end if
-		error_buffer = machine:allocate(CURL_ERROR_SIZE)
-		body_callback = call_back(routine_id("on_body"),
-			{C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER}, C_SIZE_T)
-		header_callback = call_back(routine_id("on_header"),
-			{C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER}, C_SIZE_T)
-	else
-		curl_easy_reset(easy)
+	integer t = 0
+	if start_multi() then
+		t = new_transfer(fn)
 	end if
+	if t = 0 then
+		curl_slist_free_all(list)
+		return {WEB_ERR_NO_LIBRARY, "curl_easy_init failed"}
+	end if
+	atom easy = transfers[t][T_EASY]
 
-	rc = set_common(easy, error_buffer, url, list, timeout)
+	rc = set_common(easy, transfers[t][T_ERROR], url, list, timeout)
 	if rc = CURLE_OK then
 		rc = allow_protocols(easy, "http,https", CURLPROTO_HTTP + CURLPROTO_HTTPS)
 	end if
@@ -656,7 +828,9 @@ public function http_request(sequence method, sequence url, sequence headers = {
 	integer follow = 1
 	sequence options = {
 		{CURLOPT_WRITEFUNCTION, body_callback},
-		{CURLOPT_HEADERFUNCTION, header_callback}
+		{CURLOPT_WRITEDATA, t},
+		{CURLOPT_HEADERFUNCTION, header_callback},
+		{CURLOPT_HEADERDATA, t}
 	}
 	if has_body then
 		-- the size first: COPYPOSTFIELDS copies that many bytes
@@ -682,22 +856,26 @@ public function http_request(sequence method, sequence url, sequence headers = {
 		rc = curl_setopt(easy, CURLOPT_COPYPOSTFIELDS, data)
 		machine:free(data)
 	end if
+	object outcome = rc
 	if rc = CURLE_OK then
 		-- "": every compression this libcurl knows; it may know none
 		integer ignored = curl_setopt(easy, CURLOPT_ACCEPT_ENCODING, "")
-		got_body = ""
-		got_headers = {}
-		rc = curl_easy_perform(easy)
+		outcome = perform(t, progress)
 	end if
 
 	sequence result
-	if rc = CURLE_OK then
-		result = {curl_getinfo(easy, CURLINFO_RESPONSE_CODE), got_headers, got_body}
+	if sequence(outcome) then
+		result = outcome -- cancelled
+	elsif outcome = CURLE_OK then
+		result = {curl_getinfo(easy, CURLINFO_RESPONSE_CODE), transfers[t][T_HEADERS],
+			transfers[t][T_BODY]}
+		if fn then
+			result[HTTP_BODY] = transfers[t][T_SIZE]
+		end if
 	else
-		result = failure(rc, error_buffer)
+		result = failure(outcome, transfers[t][T_ERROR])
 	end if
-	got_body = ""
-	got_headers = {}
+	free_transfer(t)
 	curl_slist_free_all(list)
 	return result
 end function
@@ -805,6 +983,72 @@ public function http_post(sequence url, sequence data, sequence headers = {}, at
 		data = form
 	end if
 	return http_request("POST", url, headers, data, timeout)
+end function
+
+--**
+-- gets the resource at an address and writes it to a file.
+--
+-- Parameters:
+--   # ##url## : a sequence, the address, with ##http:~//## or ##https:~//##
+--   # ##filename## : a sequence, the file. One that is there is replaced.
+--   # ##progress## : an integer, the routine id of a procedure to call about
+--     ten times a second, or -1, the default, for none. It gets the number of
+--     bytes that have arrived, and the number there will be, or -1 if the
+--     server did not tell.
+--   # ##headers## : a sequence, headers to send, each ##{name, value}##
+--   # ##timeout## : an atom, the seconds the whole download may take, or 0,
+--     the default, for no limit
+--
+-- Returns:
+--   A **sequence**, ##{status, headers, size}##, where ##size## is the number
+--   of bytes written, or an error value. See [[:http_request]].
+--
+-- Comments:
+--   The file is made only by a download that is complete and has a status from
+--   200 to 299. Until then the data is in a file of the same name with
+--   ##.part## at the end, which is deleted if the download fails or is
+--   cancelled.
+--
+-- Example 1:
+-- <eucode>
+-- procedure show(atom received, atom total)
+--     if total > 0 then
+--         percent = floor(100 * received / total)
+--     end if
+-- end procedure
+--
+-- atom job = async(routine_id("http_download"),
+--     {url, "map.png", routine_id("show"), {}, 0})
+-- -- and when the user has had enough:
+-- cancel(job)
+-- </eucode>
+--
+-- See Also:
+--   [[:http_get]], [[:http_request]]
+
+public function http_download(sequence url, sequence filename, integer progress = -1,
+		sequence headers = {}, atom timeout = 0)
+	sequence part = filename & ".part"
+	integer fn = open(part, "wb")
+	if fn = -1 then
+		return {WEB_ERR_FILE, "cannot write " & part}
+	end if
+	sequence result = request("GET", url, headers, "", timeout, fn, progress)
+	close(fn)
+	integer good = 0
+	if not is_error(result) then
+		good = result[HTTP_STATUS] >= 200 and result[HTTP_STATUS] < 300
+	end if
+	if good then
+		if filesys:move_file(part, filename, 1) then
+			return result
+		end if
+		result = {WEB_ERR_FILE, "cannot write " & filename}
+	elsif not is_error(result) then
+		result[HTTP_BODY] = 0
+	end if
+	integer deleted = filesys:delete_file(part)
+	return result
 end function
 
 --**

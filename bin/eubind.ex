@@ -41,6 +41,10 @@
 --   -prefix P    bind only names that start with P (more than once: any)
 --   -skip NAME   do not bind NAME (more than once for more). NULL, TRUE,
 --                FALSE and PI are left out anyway: Euphoria has them.
+--   -use FILE    a binding made before, for a header that this one builds on.
+--                Its names are not bound again; the new file includes it.
+--                For a FILE in a folder called include, that is by its path
+--                from there: -use include/raylib/raylib.e
 --   -type NAME=WINDOWS,UNIX
 --                use these Euphoria type codes for the C type NAME, which
 --                is not the same type on every platform. zig works types out
@@ -117,6 +121,11 @@ sequence header = "", out_file = "", libs = {}, win_libs = {}, mac_libs = {},
 	zig_args = {}, zig = "zig", from_file = ""
 integer bind_all = 0, optional = 0
 
+-- other bindings: the files to include, and the names they have
+sequence uses = {}
+map used_names = map:new()
+constant PUBLIC = {"public constant ", "public function ", "public procedure "}
+
 -- what zig declared, in its order
 map records = map:new()      -- zig name -> {kind, fields {{name, type}}}
 sequence record_order = {}
@@ -134,10 +143,50 @@ procedure fail(sequence msg)
 	abort(1)
 end procedure
 
+-- the public names of another binding, which eubind wrote too
+procedure use_binding(sequence file)
+	object lines = read_lines(file)
+	if atom(lines) then
+		fail("cannot read " & file)
+	end if
+	integer in_constants = 0
+	for i = 1 to length(lines) do
+		sequence ln = lines[i]
+		if equal(ln, "public constant") then
+			in_constants = 1
+			continue
+		end if
+		integer start = 0
+		if in_constants and begins("\t", ln) then
+			start = 2
+		else
+			in_constants = 0
+			for j = 1 to length(PUBLIC) do
+				if begins(PUBLIC[j], ln) then
+					start = length(PUBLIC[j]) + 1
+				end if
+			end for
+		end if
+		integer e = start
+		while start and e <= length(ln) and is_ident_char(ln[e]) do
+			e += 1
+		end while
+		if e > start then
+			map:put(used_names, ln[start .. e - 1], 1)
+		end if
+	end for
+	file = match_replace("\\", file, "/")
+	integer k = match("/include/", "/" & file)
+	if k then
+		file = file[k + 8 .. $]
+	end if
+	uses = append(uses, file)
+end procedure
+
 procedure usage()
 	puts(2, "usage: eui eubind.ex [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
 		"       [-winlib name] [-maclib name] [-unixlib name] [-optional]\n" &
-		"       [-type name=windows,unix]\n" &
+		"       [-type name=windows,unix] [-use binding.e]\n" &
 		"       [-I dir] [-D name] [-target triple] [-zig path] [-from file] [-all]\n" &
 		"       header.h\n")
 	abort(1)
@@ -149,7 +198,7 @@ procedure parse_args()
 	while i <= length(cmd) do
 		sequence a = cmd[i]
 		if find(a, {"-o", "-lib", "-ns", "-prefix", "-skip", "-I", "-D", "-target",
-				"-zig", "-from", "-winlib", "-maclib", "-unixlib", "-type"}) then
+				"-zig", "-from", "-winlib", "-maclib", "-unixlib", "-type", "-use"}) then
 			if i = length(cmd) then
 				usage()
 			end if
@@ -176,6 +225,7 @@ procedure parse_args()
 				case "-target" then zig_args &= {"-target", v}
 				case "-zig" then zig = v
 				case "-from" then from_file = v
+				case "-use" then use_binding(v)
 			end switch
 		elsif equal(a, "-all") then
 			bind_all = 1
@@ -584,7 +634,7 @@ procedure find_aliases()
 end procedure
 
 function wanted(sequence name)
-	if find(name, skip_names) or begins("__", name) then
+	if find(name, skip_names) or begins("__", name) or map:has(used_names, name) then
 		return 0
 	end if
 	if length(prefixes) then
@@ -1231,6 +1281,9 @@ procedure write_bindings()
 	emit("")
 	-- public: callers need the C_ types (vartypes) and peek_c() too
 	emit("public include std/dll.e")
+	for i = 1 to length(uses) do
+		emit("public include " & uses[i])
+	end for
 	if not optional then
 		emit("include std/error.e")
 	end if
@@ -1366,7 +1419,7 @@ procedure write_bindings()
 	for i = 1 to length(order) do
 		sequence n = order[i][2]
 		if order[i][1] = 'r' then
-			if not map:has(needed, n) then
+			if not map:has(needed, n) or map:has(used_names, map:get(record_eu, n)) then
 				continue
 			end if
 			sequence r = map:get(records, n)
