@@ -217,17 +217,24 @@ test_true("still in order", 1)
 
 -- beside ordinary tasks
 integer frames = 0, stop_frames = 0
+atom ten_frames = new_event()
 procedure frame_loop()
 	while not stop_frames do
 		frames += 1
+		if frames = 10 then
+			signal(ten_frames)
+		end if
 		task_yield()
 	end while
 end procedure
 atom ft = task_create(routine_id("frame_loop"), {})
 task_schedule(ft, {0.01, 0.02})
-wait_for(after(0.5))
+-- No count of frames in a fixed time: macOS can sleep for several times as
+-- long as it was asked to.
+atom frames_start = time()
+test_false("a real-time task goes on", timed_out(wait_for(ten_frames, 10)))
+test_true("and keeps its pace", time() - frames_start >= 0.05)
 stop_frames = 1
-test_true("a real-time task goes on", frames > 10 and frames < 60)
 
 wait_for(after(0.05))
 test_true("is_alone()", is_alone())
