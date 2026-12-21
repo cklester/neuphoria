@@ -61,6 +61,7 @@ enum
 	MAP_SIZE,
 	MAP_SLOTS,
 	MAP_MAX,
+	MAP_USED, -- slots that are not EMPTY: live entries plus REMOVED ones
 	$
 
 enum
@@ -132,7 +133,7 @@ public type map( object m )
 	if m < 1 then
 		return 0
 	end if
-	if length( eumem:ram_space[m] ) != MAP_MAX then
+	if length( eumem:ram_space[m] ) != MAP_USED then
 		return 0
 	end if
 	if not atom( eumem:ram_space[m][MAP_SIZE] ) then
@@ -162,7 +163,7 @@ function new_map_seq( integer size )
 			slots *= 2
 		end while
 	end if
-	return { 0, repeat( EMPTY_SLOT, slots ), floor( size * 2/3 ) }
+	return { 0, repeat( EMPTY_SLOT, slots ), floor( size * 2/3 ), 0 }
 end function
 
 --****
@@ -271,44 +272,33 @@ public function new( integer initial_size_p = DEFAULT_SIZE )
 	return eumem:malloc( new_map_seq( initial_size_p ) )
 end function
 
+-- Returns the index of key's slot or, if it is not in the map, of the slot to
+-- put it in: the first REMOVED one passed on the way, else the EMPTY one that
+-- ended the search. Once perturb is 0, x * 5 + 1 goes through every slot, and
+-- put() always leaves some EMPTY, so the search ends.
 function lookup( object key, integer hashval = hash( key ), sequence slots )
 	integer mask = length( slots ) - 1
-	integer index = and_bits( hashval, mask ) + 1
-	ifdef BITS64 then
-		integer index_hash = index
-	elsedef
-		atom index_hash = index
-	end ifdef
-	sequence slot
-
+	integer index = and_bits( hashval, mask ) -- 0-based
 	integer perturb = hashval
-	integer this_hash
-	object this_key
-	integer looks = 0
 	integer removed_slot = 0
-	while this_hash != hashval or not equal( this_key, key ) with entry do
-		index_hash *= 4
-		index_hash += index
-		index_hash += perturb
-		index_hash += 1
-		index_hash = and_bits( 0xffff_ffff, index_hash )
-		index = and_bits( mask, index_hash )
-		index += 1
-		perturb = floor( perturb / 32 )
-	entry
-		slot = slots[index]
-		this_hash = slot[SLOT_HASH]
-		if this_hash = EMPTY then
-			return index
-		elsif looks > length( slots ) then
-			return removed_slot
-		elsif this_hash = REMOVED then
-			removed_slot = index
+	while 1 do
+		sequence slot = slots[index + 1]
+		integer this_hash = slot[SLOT_HASH]
+		if this_hash = hashval then
+			if equal( slot[SLOT_KEY], key ) then
+				return index + 1
+			end if
+		elsif this_hash = EMPTY then
+			if removed_slot then
+				return removed_slot
+			end if
+			return index + 1
+		elsif this_hash = REMOVED and removed_slot = 0 then
+			removed_slot = index + 1
 		end if
-		this_key = slot[SLOT_KEY]
-		looks += 1
+		perturb = floor( perturb / 32 )
+		index = and_bits( mask, index * 5 + 1 + perturb )
 	end while
-	return index
 end function
 
 
@@ -332,13 +322,14 @@ function rehash_seq( sequence old_map, integer size = 0 )
 	sequence new_map = new_map_seq( size )
 	sequence slots = new_map[MAP_SLOTS]
 	new_map[MAP_SLOTS] = 0
-	new_map[MAP_SIZE] = old_map[MAP_SIZE]
+	new_map[MAP_SIZE] = old_size
+	new_map[MAP_USED] = old_size
 
 	sequence old_slots = old_map[MAP_SLOTS]
 	for i = 1 to length( old_slots ) do
 		sequence old_slot = old_slots[i]
 		integer old_hash = old_slot[SLOT_HASH]
-		if old_hash != -1 then
+		if old_hash >= 0 then
 			index = lookup( old_slot[SLOT_KEY], old_hash, slots )
 			slots[index] = old_slot
 		end if
@@ -585,8 +576,9 @@ public procedure put( map the_map_p, object key, object val, object op = PUT, ob
 	integer old_hash = slots[index][SLOT_HASH]
 
 	if old_hash < 0 then
-		-- adding to the map, so check size
-		if the_map_seq[MAP_SIZE] > the_map_seq[MAP_MAX] then
+		-- adding to the map, so check how full it is. REMOVED slots count too:
+		-- they make searches longer, and rehashing clears them out.
+		if the_map_seq[MAP_USED] > the_map_seq[MAP_MAX] then
 			slots = {}
 			the_map_seq = rehash_seq( the_map_seq )
 			slots = the_map_seq[MAP_SLOTS]
@@ -594,6 +586,9 @@ public procedure put( map the_map_p, object key, object val, object op = PUT, ob
 			old_hash = slots[index][SLOT_HASH]
 		end if
 		the_map_seq[MAP_SIZE] += 1
+		if old_hash = EMPTY then
+			the_map_seq[MAP_USED] += 1
+		end if
 	end if
 
 	the_map_seq[MAP_SLOTS] = 0
@@ -770,6 +765,7 @@ end procedure
 public procedure clear( map the_map_p )
 	eumem:ram_space[the_map_p][MAP_SLOTS] = repeat( EMPTY_SLOT, length( eumem:ram_space[the_map_p][MAP_SLOTS] ) )
 	eumem:ram_space[the_map_p][MAP_SIZE]  = 0
+	eumem:ram_space[the_map_p][MAP_USED]  = 0
 end procedure
 
 --**
