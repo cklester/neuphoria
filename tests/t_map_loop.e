@@ -231,4 +231,20 @@ test_equal( "room makes no other difference", small, roomy )
 test_equal( "its storage is sound", 0, machine_func( 115, {8, roomy} ) )
 test_equal( "a size that makes no sense", {=>}, data:with_room( -5 ) )
 
+-- a routine that calls itself through call_func() while it goes through a map
+function walk( map m, integer depth )
+	sequence found = {}
+	for key => value in m do
+		if depth then
+			found = append( found, {key, call_func( routine_id("walk"), {m, depth - 1} ), value} )
+		else
+			found = append( found, {key, value} )
+		end if
+	end for
+	return found
+end function
+test_equal( "a loop inside itself by call_func()",
+	{{"a", {{"a", 1}, {"b", 2}}, 1}, {"b", {{"a", 1}, {"b", 2}}, 2}},
+	call_func( routine_id("walk"), {{"a" => 1, "b" => 2}, 1} ) )
+
 test_report()
