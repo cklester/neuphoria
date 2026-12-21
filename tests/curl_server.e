@@ -12,7 +12,7 @@ include std/os.e
 
 -- a connection's state
 enum C_SOCK, C_IN, C_OUT, C_WS, C_LATER, C_LATER_AT, C_CLOSING, C_FRAGMENTS,
-	C_DEAF_UNTIL
+	C_DEAF
 sequence conns = {}
 
 ifdef WINDOWS then
@@ -194,6 +194,11 @@ function handle_request(integer c, sequence head, sequence body)
 				CRLF & repeat('a', 50000)
 			conns[c][C_LATER] = repeat('b', 50000)
 			conns[c][C_LATER_AT] = time() + 0.5
+		case "/hear" then
+			for i = 1 to length(conns) do
+				conns[i][C_DEAF] = 0
+			end for
+			reply(c, "200 OK", "", "")
 		case "/slow" then
 			-- no answer at all
 		case "/drop" then
@@ -228,8 +233,9 @@ procedure handle_message(integer c, integer opcode, sequence data)
 				conns[c][C_LATER_AT] = time() + 0.5
 				return
 			case "deaf" then
-				-- read nothing for a while, so that the client cannot send
-				conns[c][C_DEAF_UNTIL] = time() + 0.7
+				-- read nothing more until a request for /hear, so that the
+				-- client cannot send
+				conns[c][C_DEAF] = 1
 				return
 			case "two" then
 				conns[c][C_OUT] &= ws_frame(#81, "a") & ws_frame(#82, {0, 255})
@@ -355,7 +361,7 @@ public procedure run_server(sequence port)
 	while time() < stop_at do
 		sequence reads = {listener}, writes = {}
 		for i = 1 to length(conns) do
-			if time() >= conns[i][C_DEAF_UNTIL] then
+			if not conns[i][C_DEAF] then
 				reads = append(reads, conns[i][C_SOCK])
 			end if
 			if conns[i][C_LATER_AT] and time() >= conns[i][C_LATER_AT] then
