@@ -321,4 +321,15 @@ function long_keys()
 end function
 test_equal( "long sequences as keys", 0, long_keys() )
 
+-- equal() only asks whether values are the same, compare() also which is first
+neu:map inner = {"a" => {1, 2.5, "x"}, "b" => {}}, twin = {"b" => {}, "a" => {1, 2.5, "x"}}
+object lists = {inner, {inner, "tail"}}, twins = {twin, {twin, "tail"}}
+test_true("equal lists with maps", equal(lists, twins))
+test_equal("compare agrees", 0, compare(lists, twins))
+test_false("a longer list is different", equal(lists, append(twins, 1)))
+twin["a"] = {1, 2.5, "y"}
+test_false("one letter is different", equal(lists, {twin, {inner, "tail"}}))
+test_true("whole numbers made from doubles", equal({1, {2}}, {0.5 * 2, {2.5 - 0.5}}))
+test_equal("match finds a list with a map", 2, match({inner, 7}, {0, inner, 7}))
+
 test_report()

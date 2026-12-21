@@ -3346,7 +3346,7 @@ object e_match(s1_ptr a, s1_ptr b)
 					bp++;
 					break;
 				}
-				else if (compare(av, bv) != 0) {
+				else if (!equal_objects(av, bv)) {
 					bp++;
 					break;
 				}
@@ -6394,7 +6394,7 @@ object e_match_from(object aobj, object bobj, object c)
 					bp++;
 					break;
 				}
-				else if (compare(av, bv) != 0) {
+				else if (!equal_objects(av, bv)) {
 					bp++;
 					break;
 				}
