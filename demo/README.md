@@ -1,6 +1,6 @@
 # Demos
 
-Run a demo from this folder with `eui`, for example `eui buzz.ex`.
+Run a demo from this folder with `neu`, for example `neu buzz.ex`.
 
 Each file's extension tells you where it runs:
 
@@ -8,8 +8,8 @@ Each file's extension tells you where it runs:
   Euphoria's own demos, kept working as they were.
 - **`.neu`** needs Neuphoria. It uses something Euphoria 4.x doesn't have.
 
-Give the whole name when there are two files of the same name. `eui hash`
-looks for `hash.neu` first, so it runs the Neuphoria version. `eui hash.ex`
+Give the whole name when there are two files of the same name. `neu hash`
+looks for `hash.neu` first, so it runs the Neuphoria version. `neu hash.ex`
 runs the other one.
 
 ## Demos with a Neuphoria version

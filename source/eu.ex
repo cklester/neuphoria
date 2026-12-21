@@ -3,7 +3,7 @@
 -- A Euphoria Interpreter written 100% in Euphoria
 --
 -- usage:
---        eui eu.ex prog.ex    -- run a Euphoria program
+--        neu eu.ex prog.ex    -- run a Euphoria program
 
 -- You can make this into a stand-alone .exe using the binder or the
 -- Euphoria To C Translator. When translated/compiled it will run

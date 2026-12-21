@@ -8,7 +8,7 @@
 -- It needs raygui for its buttons, and libcurl: see README.md. Without
 -- WebSockets in libcurl, new trades come every two seconds.
 --
---   eui crypto.neu [frames]
+--   neu crypto.neu [frames]
 
 include std/async.e
 include std/convert.e

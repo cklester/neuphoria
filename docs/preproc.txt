@@ -90,7 +90,7 @@ NOTE: Through this document I am going to assume that you are working in
 If not, you can make the appropriate changes to the shell type examples.
 
 {{{
-C:\MyProjects\datesub> eui thedate.eui
+C:\MyProjects\datesub> neu thedate.eui
 The date this was run is @DATE@
 }}}
 
@@ -99,7 +99,7 @@ that we just
 created and then see what happens.
 
 {{{
-C:\MyProjects\datesub> eui -p eui:datesub.ex thedate.eui
+C:\MyProjects\datesub> neu -p neu:datesub.ex thedate.eui
 The date this was run is 2009-08-05 19:36:22
 }}}
 
@@ -109,7 +109,7 @@ go back up and check your code for syntax errors or differences from the
 examples
 above.
 
-What is this -p paramater? In short, -p tells eui or euc that there is a
+What is this -p paramater? In short, -p tells neu or neuc that there is a
 pre-processor. The definition of the pre-processor comes next and can
 be broken into 2 required sections and 1 optional section. Each section
 is divided by a colon (:). \\
@@ -166,7 +166,7 @@ will get the optional parameters ##-verbose -no-dbc## passed to it.
 Multiple pre-processors can be defined at the same time. For instance,
 
 {{{
-C:\MyProjects\datesub> eui -p e,ex:datesub.ex -p de,dex:dot4.dll \
+C:\MyProjects\datesub> neu -p e,ex:datesub.ex -p de,dex:dot4.dll \
         -p le,lex:literate.ex hello.ex
 }}}
 
@@ -195,7 +195,7 @@ something like this into it.
 
 {{{
 -p le,lex:literate.ex
--p ei,eui:datesub.ex
+-p ei,neu:datesub.ex
 ... etc ...
 }}}
 
@@ -273,17 +273,17 @@ convention, it's suggested that 0 be OK and 1, 2, 3, etc... indicate
 different types of error conditions. Although the function could return a
 negative number, the main routine cannot exit with a negative number.
 
-To use this new process, we simply translate it through ##euc##,
+To use this new process, we simply translate it through ##neuc##,
 
 {{{
-C:\MyProjects\datesub> euc -dll datesub.ex
+C:\MyProjects\datesub> neuc -dll datesub.ex
 }}}
 
 If all went correctly, you now have a datesub.dll file. I'm sure you can
 guess on how it should be used, but for the sake of being complete,
 
 {{{
-C:\MyProjects\datesub> eui -p eui:datesub.dll thedate.eui
+C:\MyProjects\datesub> neu -p neu:datesub.dll thedate.eui
 }}}
 
 On such a simple file and such a simple pre-processor, you probably are
@@ -382,7 +382,7 @@ code, thus has the raw speed of Euphoria.
 generates a Euphoria parser for the given syntax.
 * Instead of writing interpreters such as a QBasic clone, simply write a
 pre-processor that converts QBasic code into Euphoria code, thus you can
-run eui -p bas:qbasic.ex hello.bas directly.
+run neu -p bas:qbasic.ex hello.bas directly.
 * Include a XML specification, which in turn, gives you nice accessory
 functions for working with XML files
 matching that schema.

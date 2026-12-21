@@ -48,18 +48,18 @@ extensions are:
 It is convenient to use these file extensions, but they are not
 mandatory. 
 
-When the name on the command line has no extension, ##eui## and ##euc## look
+When the name on the command line has no extension, ##neu## and ##neuc## look
 for it with ##.neu##, then ##.ex##, then ##.exw##, and then as it is.
 
 
-The Euphoria for //Windows// installation file contains **eui.exe**. It runs
+The Euphoria for //Windows// installation file contains **neu.exe**. It runs
 Euphoria programs on the //Windows// 32bit platform.
 
-The Euphoria for //Linux// .tar file contains only **eui**. It runs
+The Euphoria for //Linux// .tar file contains only **neu**. It runs
 Euphoria programs on the Linux platform.
 
 Other versions of Euphoria are installed by first installing the Linux
-version of Euphoria, replacing eui with the version of eui for
+version of Euphoria, replacing neu with the version of neu for
 that Operating System, then rebuilding the other binaries from the source.
 
 Sometimes you'll find that the majority of your code will be the
@@ -244,8 +244,8 @@ any_key("Press any key to close this Window")
 which will wait for the user enters something.
 
 If you want to run an interpreted Euphoria program to use the current console 
-use ##eui.exe## but if you want it to create a new console window use 
-##euiw.exe##.
+use ##neu.exe## but if you want it to create a new console window use 
+##neuw.exe##.
 
 Programs translated by the translator for this platform will also pop up a 
 new console whenever input is asked for our output is sent to the screen unless

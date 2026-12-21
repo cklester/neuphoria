@@ -120,9 +120,9 @@ CONFIG_FILE = config-$(PLATFORM).gnu
 CONFIG_PARAMS = --arch=$(ARCH) --plat=$(PLAT) --build=$(BUILDDIR) --release=$(RELEASE) --cc-prefix='$(CCACHE) $(CC_PREFIX)'
 
 COMPILED_FILES = \
-  $(BUILDDIR)/eub$(EXE_EXT) \
-  $(BUILDDIR)/eui$(EXE_EXT) \
-  $(BUILDDIR)/euc$(EXE_EXT)
+  $(BUILDDIR)/neub$(EXE_EXT) \
+  $(BUILDDIR)/neu$(EXE_EXT) \
+  $(BUILDDIR)/neuc$(EXE_EXT)
 
 LIBRARY_FILES = \
   $(BUILDDIR)/eu$(LIB_EXT) \
@@ -139,8 +139,8 @@ TRANSLATED_FILES = \
   $(BUILDDIR)/eutest$(EXE_EXT)
 
 ifeq ($(PLATFORM),$(filter windows-%,$(PLATFORM)))
-  TRANSLATED_FILES += $(BUILDDIR)/eubw$(EXE_EXT)
-  TRANSLATED_FILES += $(BUILDDIR)/euiw$(EXE_EXT)
+  TRANSLATED_FILES += $(BUILDDIR)/neubw$(EXE_EXT)
+  TRANSLATED_FILES += $(BUILDDIR)/neuw$(EXE_EXT)
 endif
 
 BUILD_FILES = $(LIBRARY_FILES) $(COMPILED_FILES) $(TRANSLATED_FILES)
@@ -156,7 +156,7 @@ INCLUDE_FILES = $(wildcard $(TRUNKDIR)/include/*.e) $(wildcard $(TRUNKDIR)/inclu
   $(wildcard $(TRUNKDIR)/include/*/*/*.e*) $(wildcard $(TRUNKDIR)/include/*.h)
 INCLUDE_TARGETS = $(patsubst $(TRUNKDIR)/%,$(PACKAGE_PATH)/%,$(INCLUDE_FILES))
 
-HTMLDOC_FILES = $(addprefix $(BUILDDIR)/html/,$(shell eui docs.ex ../docs/manual.af)) \
+HTMLDOC_FILES = $(addprefix $(BUILDDIR)/html/,$(shell neu docs.ex ../docs/manual.af)) \
   $(BUILDDIR)/html/images/next.png \
   $(BUILDDIR)/html/images/prev.png \
   $(BUILDDIR)/html/js/prototype.js \
@@ -204,7 +204,7 @@ endif
 
 ifeq ($(WITH_EUBIN),1)
   CONFIG_PARAMS += --eubin=$(EUBINDIR) --use-binary-translator
-  EUC = eui -eudir $(TRUNKDIR) -i $(TRUNKDIR)/include $(TRUNKDIR)/source/euc.ex
+  EUC = neu -eudir $(TRUNKDIR) -i $(TRUNKDIR)/include $(TRUNKDIR)/source/euc.ex
   EUBIN_PARAMS = --use-source-translator --build=$(EUBINDIR)
   ifdef USE_CCACHE
     EUBIN_PARAMS += --ar='ccache ar' --cc='ccache gcc'
@@ -212,13 +212,13 @@ ifeq ($(WITH_EUBIN),1)
   EUBIN_CONFIG = config-eubin.gnu
   EUBIN_EUCFG = $(EUBINDIR)/eu.cfg
   EUBIN_LIB = $(EUBINDIR)/eu.a
-  EUBIN_EUC = $(EUBINDIR)/euc
-  EUBIN_EUI = $(EUBINDIR)/eui
+  EUBIN_EUC = $(EUBINDIR)/neuc
+  EUBIN_EUI = $(EUBINDIR)/neu
   EUBIN_SRC = $(wildcard *.e) $(wildcard *.c)
 else
   CONFIG_PARAMS += --use-source-translator
-  EUBIN_EUC = eui -i $(TRUNKDIR)/include $(TRUNKDIR)/source/euc.ex
-  EUBIN_EUI = eui -i $(TRUNKDIR)/include $(TRUNKDIR)/source/eui.ex
+  EUBIN_EUC = neu -i $(TRUNKDIR)/include $(TRUNKDIR)/source/euc.ex
+  EUBIN_EUI = neu -i $(TRUNKDIR)/include $(TRUNKDIR)/source/eui.ex
   EUC = $(EUBIN_EUC)
 endif
 
@@ -268,9 +268,9 @@ debug-static-library: $(BUILDDIR)/eudbg$(LIB_EXT)
 $(LIBRARY_FILES) : | $(CONFIG_FILE) $(EUCFG_FILE) $(BUILDDIR)/mkver$(EXE_EXT)
 	$(ECHO)$(MAKE) CONFIG_FILE=$(CONFIG_FILE) $@
 
-backend: $(BUILDDIR)/eub$(EXE_EXT)
-interpreter: $(BUILDDIR)/eui$(EXE_EXT)
-translator: $(BUILDDIR)/euc$(EXE_EXT)
+backend: $(BUILDDIR)/neub$(EXE_EXT)
+interpreter: $(BUILDDIR)/neu$(EXE_EXT)
+translator: $(BUILDDIR)/neuc$(EXE_EXT)
 
 $(BUILDDIR)/mkver$(EXE_EXT) : | $(CONFIG_FILE) $(EUCFG_FILE)
 	$(ECHO)$(MAKE) CONFIG_FILE=$(CONFIG_FILE) HOSTCC="$(HOSTCC)" $@

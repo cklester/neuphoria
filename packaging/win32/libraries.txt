@@ -1,4 +1,4 @@
-# The C libraries that release.sh puts in the Windows release, next to eui.exe.
+# The C libraries that release.sh puts in the Windows release, next to neu.exe.
 #
 # To update one: change its version, url and sha256 (from the project's own
 # download page), then run release.sh, which tests the result.

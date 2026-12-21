@@ -39,7 +39,7 @@ function warning_parse(sequence file_name)
 end function
 
 constant cl = command_line()
-constant eui = cl[1]
+constant neu = cl[1]
 
 enum M_NORMAL=0, M_STRICT=1
 
@@ -66,7 +66,7 @@ constant
        
        
 ifdef EUI then
-	if eu:find(match("eui", lower(eui)), length(eui)-{2,6}) = 0 then
+	if eu:find(match("neu", lower(neu)), length(neu)-{2,6}) = 0 then
 		test_fail("Interpreter could not be determined.")
 	end if
 	for j = 1 to length(configs) do
@@ -74,7 +74,7 @@ ifdef EUI then
 		sequence cwf = config[P_WARNINGS]
 		-- Must use distinct name for each loop iteration:  For the file system doesn't syncrhonize.
 		/* constant */ ascii_string warnings_issued = sprintf("warnings_issued-%x.txt", {j})
-		sequence cmd = eui & ' ' & config[P_PARAM] & " -test -batch -wf " & warnings_issued & " t_warning_options.d" & SLASH & "make_warnings.ex > " & nul
+		sequence cmd = neu & ' ' & config[P_PARAM] & " -test -batch -wf " & warnings_issued & " t_warning_options.d" & SLASH & "make_warnings.ex > " & nul
 			delete_file(warnings_issued)
 		system(cmd,2)
 		sequence wf = {}

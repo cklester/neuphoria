@@ -7,8 +7,8 @@
 #
 # It changes settings only for the person running it (HKEY_CURRENT_USER), so it
 # needs no administrator. A .neu or .ex program runs in a console window that
-# waits for a key before it closes. A .exw program runs with euiw.exe, without
-# a console. The eui.exe and euiw.exe used are the ones beside this file, so
+# waits for a key before it closes. A .exw program runs with neuw.exe, without
+# a console. The neu.exe and neuw.exe used are the ones beside this file, so
 # run it again after moving the folder.
 #
 # /classes KEY writes under KEY instead of HKCU:\Software\Classes. The tests
@@ -44,9 +44,9 @@ for ($i = 0; $i -lt $args.Count; $i++) {
 	}
 }
 
-$eui = Join-Path $PSScriptRoot 'eui.exe'
-$euiw = Join-Path $PSScriptRoot 'euiw.exe'
-foreach ($exe in $eui, $euiw) {
+$neu = Join-Path $PSScriptRoot 'neu.exe'
+$neuw = Join-Path $PSScriptRoot 'neuw.exe'
+foreach ($exe in $neu, $neuw) {
 	if (-not (Test-Path -LiteralPath $exe)) {
 		Write-Host "$exe is missing. Keep this file in Neuphoria's bin folder."
 		Finish 1
@@ -60,13 +60,13 @@ $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
 $programs = @{
 	'Neuphoria.Program' = @{
 		Name    = 'Neuphoria program'
-		Command = "`"$cmd`" /d /c `"`"$eui`" `"%1`" %* & echo. & pause`""
-		Icon    = "`"$eui`",0"
+		Command = "`"$cmd`" /d /c `"`"$neu`" `"%1`" %* & echo. & pause`""
+		Icon    = "`"$neu`",0"
 	}
 	'Neuphoria.WindowsProgram' = @{
 		Name    = 'Neuphoria Windows program'
-		Command = "`"$euiw`" `"%1`" %*"
-		Icon    = "`"$euiw`",0"
+		Command = "`"$neuw`" `"%1`" %*"
+		Icon    = "`"$neuw`",0"
 	}
 }
 $types = @(

@@ -44,7 +44,7 @@ downloaded from their respective Web sites.
 Running the **Translator** is similar to running the **Interpreter**:
 
 {{{
-euc -con allsorts.ex
+neuc -con allsorts.ex
 }}}
 
 Note: that on //Unix// the demos might be installed to ##/usr/share/euphoria/demo##
@@ -62,7 +62,7 @@ clutter.
 When you run the ##allsorts## executable, it should run the same as if you had typed:
 
 {{{
-eui allsorts
+neu allsorts
 }}}
 
 to run it with the **Interpreter**, except that it should run faster, showing
@@ -96,7 +96,7 @@ directory.
 The specified directory cannot contain any wildcards ('*', '?') or be an existing file.
 
 {{{
-$ euc -build-dir temp_dir myapp.ex
+$ neuc -build-dir temp_dir myapp.ex
 }}}
 
 ==== -cc-prefix - Compiler prefix
@@ -109,7 +109,7 @@ with both the 32bit and 64bit versions installed.  Cross compilers generally req
 For example, on Windows, to build with MinGW installed as i6856-w64-mingw32:
 
 {{{
-euc -gcc -cc-prefix i686-w64-mingw32- pretend.exw
+neuc -gcc -cc-prefix i686-w64-mingw32- pretend.exw
 }}}
 
 ==== -cflags FLAGS - Compiler Flags
@@ -127,7 +127,7 @@ To make a //Windows// console program instead of a //Windows// GUI program,
 add ##-con## to the command line. e.g.
 
 {{{
-euc -con myprog.exw
+neuc -con myprog.exw
 }}}
 
 When creating a Windows GUI program, if the ##-con## option is used, when running
@@ -140,7 +140,7 @@ To compile your program with debugging information, usable with a debugger
 compatible with your compiler, use the ##-debug## option:
 
 {{{
-euc -debug myapp.ex
+neuc -debug myapp.ex
 }}}
 
 ==== -dll / -so - Shared Library
@@ -149,7 +149,7 @@ To make a shared dynamically loading library, just
 add ##-dll## to the command line. e.g.
 
 {{{
-euc -dll mylib.ew
+neuc -dll mylib.ew
 }}}
 
 Note: On *nix systems, you can also use ##-so##. Both will produce a *nix
@@ -181,7 +181,7 @@ select the one you want to use with a command-line option:
 For example, to compile with GCC (or MinGW on Windows):
 
 {{{
-euc -gcc pretend.exw
+neuc -gcc pretend.exw
 }}}
 
 Note: //Watcom// is the default on //Windows// and -wat is assumed.
@@ -194,7 +194,7 @@ to keep these files, add the ##-keep## option to the Translator command-line.
 e.g.
 
 {{{
-euc -keep sanity.ex
+neuc -keep sanity.ex
 }}}
 
 ==== -lflags FLAGS - Linker Flags
@@ -210,7 +210,7 @@ additional debugging information when debugging translated Euphoria code. Note
 that only the default library is supplied. Use the ##-lib {library}## option:
 
 {{{
-euc -lib decu.a myapp.ex
+neuc -lib decu.a myapp.ex
 }}}
 
 
@@ -222,7 +222,7 @@ library also be built with PIC. This option is similar to the [[:-lib - User def
 option, except that it specifies the library to use for PIC code:
 
 {{{
-euc -lib-pic euso.a myapp.ex
+neuc -lib-pic euso.a myapp.ex
 }}}
 
 ==== -makefile / -makefile-partial - Using makefiles
@@ -234,7 +234,7 @@ or change compiling or linking options before building your program.  To
 do so:
 
 {{{
-$ euc -makefile myapp.ex
+$ neuc -makefile myapp.ex
 Translating code, pass: 1 2 3 4  generating
 
 3.c files were created.
@@ -275,7 +275,7 @@ one parameter, the platform code:
 
 Use one of these options to translate code into C for the specified platform.
 The default will always be the host platform of the translator that is executed,
-so ##euc.exe## will default to //Windows//, and ##euc## will default to the platform
+so ##neuc.exe## will default to //Windows//, and ##neuc## will default to the platform
 upon which it was built.
 
 The resulting output can be compiled by the appropriate compiler on the
@@ -284,12 +284,12 @@ one configured.
 
 ==== -rc-file - Resource File
 
-On Windows, ##euc## can automatically compile and link in an application specific resource
+On Windows, ##neuc## can automatically compile and link in an application specific resource
 file. This resource file can contain product and version information, an application icon
 or any other valid resource data.
 
 {{{
-euc -rc-file myapp.rc myapp.ex
+neuc -rc-file myapp.rc myapp.ex
 }}}
 
 The resulting executable will contain all the resources from ##myapp.rc## compiled into 
@@ -305,7 +305,7 @@ To increase or decrease the total amount of stack space reserved for your
 program, add ##-stack nnnn## to the command line. e.g.
 
 {{{
-euc -stack 100000 myprog.ex
+neuc -stack 100000 myprog.ex
 }}}
 
 The total stack space (in bytes) that you specify will be divided up among all
@@ -422,7 +422,7 @@ When creating an executable file to deliver to your users on Windows, its best t
 in a resource file that at minimum sets your application icon but better if it sets 
 product and version information.
 
-When the resource compiler is launched by ##euc##, a single macro is defined named 
+When the resource compiler is launched by ##neuc##, a single macro is defined named 
 ##SRCDIR##. This can be used in your resource files to reference your application source
 path for including other resource files, icon files, etc...
 
@@ -654,7 +654,7 @@ of the supported C compilers, and the Translator is now quite stable.
 On //Windows//, if you call a C routine that uses the cdecl calling convention
 (instead of stdcall), you must specify a '##+##' character at the start of the
 routine's name in [[:define_c_proc]] and [[:define_c_func]]. If you don't,
-the call may not work when running the ##eui## Interpreter.
+the call may not work when running the ##neu## Interpreter.
 
 In some cases a huge Euphoria routine is translated to C, and it proves to be
 too large for the C compiler to process. If you run into this problem, make

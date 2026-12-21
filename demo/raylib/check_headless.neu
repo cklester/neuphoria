@@ -3,7 +3,7 @@
 -- checks structs in and out by value, bools, a variadic function and image
 -- functions that run on the CPU. run-all.sh leaves it out.
 --
---   eui check_headless.neu
+--   neu check_headless.neu
 include std/unittest.e
 include raylib/raylib.e
 

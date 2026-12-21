@@ -2,7 +2,7 @@
 -- keys; space launches the ball. Clear the wall for the next level, which
 -- is faster. P pauses.
 --
---   eui bricks.neu [frames]
+--   neu bricks.neu [frames]
 --
 -- With a number of frames, the paddle plays itself, and the demo saves
 -- bricks.png after that many frames and stops.

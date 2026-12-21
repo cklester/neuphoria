@@ -4,7 +4,7 @@ with trace
 -- A Read-Eval-Print-Loop Euphoria Interpreter written 100% in Euphoria
 --
 -- usage:
---        eui repl.ex
+--        neu repl.ex
 
 with define EU_EX
 

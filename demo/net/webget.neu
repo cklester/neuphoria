@@ -1,7 +1,7 @@
 -- webget.neu: gets a page, or listens to a WebSocket, with std/net/webclient.e.
 --
---   eui webget.neu https://example.com/
---   eui webget.neu wss://example.com/feed [message to send first]
+--   neu webget.neu https://example.com/
+--   neu webget.neu wss://example.com/feed [message to send first]
 --
 -- A page is written to standard output, so it can be redirected to a file.
 -- With a WebSocket each message is written on a line, until the server closes
@@ -11,7 +11,7 @@ include std/os.e
 
 sequence cmd = command_line()
 if length(cmd) < 3 then
-	puts(2, "usage: eui webget.neu URL [message]\n")
+	puts(2, "usage: neu webget.neu URL [message]\n")
 	abort(1)
 end if
 

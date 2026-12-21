@@ -1,7 +1,7 @@
 -- plot.neu: a line chart with a legend and a readout that follows the
 -- mouse. 1 to 3 show or hide a series; the wheel zooms the x axis.
 --
---   eui plot.neu [frames]
+--   neu plot.neu [frames]
 --
 -- With a number of frames, the readout moves by itself, and the demo saves
 -- plot.png after that many frames and stops.

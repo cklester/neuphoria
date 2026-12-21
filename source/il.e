@@ -242,10 +242,10 @@ procedure OutputHeader(file f)
 		else
 
 			ifdef UNIX then
-				puts(f, "#!/usr/bin/env eub\n")
+				puts(f, "#!/usr/bin/env neub\n")
 			elsedef
 				puts(f, "#!" & get_eudir() & SLASH & "bin" & SLASH)
-				puts(f, "eubw.exe\n") -- assume Apache CGI
+				puts(f, "neubw.exe\n") -- assume Apache CGI
 			end ifdef
 		end if
 	end if
@@ -459,7 +459,7 @@ procedure OutputIL()
 
 	if not shroud_only then
 		-- binding:
-		-- first, copy eub[w].exe
+		-- first, copy neub[w].exe
 		if sequence( eub_path ) then
 			backend_name = eub_path
 			be = open( backend_name, "rb" )
@@ -480,18 +480,18 @@ procedure OutputIL()
 			be = -1
 			ifdef WINDOWS then
 				if con then
-					backend_name = "eub.exe"
+					backend_name = "neub.exe"
 				else
-					backend_name = "eubw.exe"
+					backend_name = "neubw.exe"
 				end if
 			end ifdef
 			ifdef UNIX then
-					backend_name = "eub"
+					backend_name = "neub"
 					-- try to get the installed backend, if it exists:
-					be = open( "/usr/bin/eub", "r" )
+					be = open( "/usr/bin/neub", "r" )
 					if be = -1 then
 						-- try an obvious other path
-						be = open( "/usr/local/bin/eub", "r" )
+						be = open( "/usr/local/bin/neub", "r" )
 					end if
 			end ifdef
 
@@ -517,7 +517,7 @@ procedure OutputIL()
 			fatal(GetMsgText(COULDNT_OPEN_1, , {backend_name}))
 		end if
 
-		-- copy eub to output file
+		-- copy neub to output file
 		size = 0
 		ifdef UNIX then
 			while 1 do
@@ -611,7 +611,7 @@ procedure OutputIL()
 		end ifdef
 
 		if shroud_only then
-			sequence filename = "eub"
+			sequence filename = "neub"
 			ifdef WINDOWS then
 				if con then
 					filename &= ".exe"

@@ -1,4 +1,4 @@
-#!/usr/bin/env eui
+#!/usr/bin/env neu
 --****
 -- === net/google_tts.neu
 --
@@ -7,7 +7,7 @@
 --
 -- ==== Usage
 -- {{{
--- eui google_tts.neu Hello World
+-- neu google_tts.neu Hello World
 -- }}}
 --
 -- Then open in your MP3 player the resulting ##google_tts.mp3## file.

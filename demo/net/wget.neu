@@ -6,7 +6,7 @@
 -- ==== Usage
 --
 -- {{{
--- eui wget https://openeuphoria.org
+-- neu wget https://openeuphoria.org
 -- }}}
 --
 
@@ -26,7 +26,7 @@ procedure main(sequence args = command_line())
 		ifdef WINDOWS and GUI then
 		    puts(1, "This program must be run from the command-line:\n\n")
 		end ifdef
-		puts(1, "Usage: eui wget.neu URL\n")
+		puts(1, "Usage: neu wget.neu URL\n")
 		abort(1)
 	end if
 

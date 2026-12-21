@@ -12,7 +12,7 @@
 --
 -- ==== Example
 -- {{{
--- eui hash.neu ..\docs\refman_2.txt
+-- neu hash.neu ..\docs\refman_2.txt
 -- }}}
 --
 
@@ -33,7 +33,7 @@ end procedure
 
 sequence cmd = command_line()
 if length(cmd) != 3 then
-	puts(2, "Give the name of one text file: eui hash.neu file.txt\n")
+	puts(2, "Give the name of one text file: neu hash.neu file.txt\n")
 	abort(1)
 end if
 object text = read_file(cmd[3])

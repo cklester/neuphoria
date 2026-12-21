@@ -20,7 +20,7 @@ back-end of the interpreter. A shrouded file does not require any parsing. It
 starts running immediately, and with large programs you will see a quicker
 start-up time. Shrouded files must be run using the interpreter back-end:
 
-##eubw.exe## (//Windows//) or ##eub.exe##
+##neubw.exe## (//Windows//) or ##neub.exe##
 (//Unix//).  
 
 This backend is freely available, and you can give it to
@@ -30,14 +30,14 @@ interpreter package. You can run your ##.il## file with:
 On //Windows// use:
 
 {{{
-eub myprog.il
-eubw myprog.il
+neub myprog.il
+neubw myprog.il
 }}}
 
 On //Unix// use:
 
 {{{
-eub myprog.il
+neub myprog.il
 }}}
 
 Although it does not contain any source statements, a ##.il## file will generate a 
@@ -69,7 +69,7 @@ The Euphoria interpreter will not perform tracing on a shrouded file. You must
 trace your original source.
 
 On //Unix//, the shrouder will make your shrouded file executable,
-and will add a ##!## line at the top, that will run ##eub.exe.## You
+and will add a ##!## line at the top, that will run ##neub.exe.## You
 can override this ##!## line by specifying your own ##!##
 line at the top of your main Euphoria file.
 
@@ -89,7 +89,7 @@ eubind [-c config-file] [-con] [-copyright] [-eub path-to-backend]
 
 ##eubind## does the same thing as ##eushroud##, and
 includes the same options. It then combines your shrouded ##.il## file with the
-interpreter backend (##eub.exe##, ##eubw.exe## or ##eub##) to make
+interpreter backend (##neub.exe##, ##neubw.exe## or ##neub##) to make
 a **single, stand-alone executable** file that you can conveniently use and
 distribute. Your users need not have Euphoria installed.  Each time your
 executable file is run, a quick integrity check is performed to detect any
@@ -114,11 +114,11 @@ to this option.
 * **-i dir**: A directory to add to the paths to use for searching for included 
 files.
 * **-icon filename[.ico]**: **(//Windows// only)** When you bind a program, you 
-can patch in your own customized icon, overwriting the one in ##euiw.exe##. 
-##eui.exe## contains a 32x32 icon using 256 colors. It resembles an **E)** 
-shape. //Windows// will display this shape beside ##euiw.exe##, and beside your 
+can patch in your own customized icon, overwriting the one in ##neuw.exe##. 
+##neu.exe## contains a 32x32 icon using 256 colors. It resembles an **E)** 
+shape. //Windows// will display this shape beside ##neuw.exe##, and beside your 
 bound program, in file listings. You can also load this icon as a resource, 
-using the name "euiw" (see ##...\euphoria\demo\win32\window.exw## for an example). 
+using the name "neuw" (see ##...\euphoria\demo\win32\window.exw## for an example). 
 When you bind your program, you can substitute your own 32x32 256-color icon 
 file of size 2238 bytes or less. Other dimensions may also work as long as the 
 file is 2238 bytes or less. The file must contain a single icon image 
@@ -147,7 +147,7 @@ myprog.exe < file.in > file.out
 }}}
 
 If you were to write a small ##.bat## file, say ##myprog.bat##, that contained 
-the line "##eui myprog.ex##" you would //not// be able to redirect input and 
+the line "##neu myprog.ex##" you would //not// be able to redirect input and 
 output. The following will not work:
 
 {{{

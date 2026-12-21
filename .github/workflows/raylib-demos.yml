@@ -145,7 +145,7 @@ jobs:
             *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
             *)     tar -xzf "${{ matrix.bootstrap }}" ;;
           esac
-          bin=$(dirname "$(find "$PWD" -name "eui${{ matrix.exe }}" -path '*bin*' | head -1)")
+          bin=$(dirname "$(find "$PWD" -name "neu${{ matrix.exe }}" -path '*bin*' | head -1)")
           [ "$RUNNER_OS" = Windows ] && bin=$(cygpath -m "$bin")
           echo "EU410_BIN=$bin" >> "$GITHUB_ENV"
 
@@ -234,7 +234,7 @@ jobs:
           [ -f "$MESA_ARCHIVE" ] || curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors \
             "$MESA_URL/$MESA_ARCHIVE"
           7z x -bd -y "$MESA_ARCHIVE" x64 > /dev/null
-          # opengl32.dll beside eui.exe is loaded before the system's
+          # opengl32.dll beside neu.exe is loaded before the system's
           cp x64/*.dll "$GITHUB_WORKSPACE/source/build/"
           echo "GALLIUM_DRIVER=llvmpipe" >> "$GITHUB_ENV"
 
@@ -247,7 +247,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); OUT=$(cygpath -m "$OUT")
           fi
-          run=(bash "$R/demo/raylib/run-all.sh" "$B/eui${{ matrix.exe }}" "$R/include" "$OUT")
+          run=(bash "$R/demo/raylib/run-all.sh" "$B/neu${{ matrix.exe }}" "$R/include" "$OUT")
           if [ "$RUNNER_OS" = Linux ]; then
             LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" "${run[@]}"
           else
@@ -258,11 +258,11 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: demo/raylib
         run: |
-          "$GITHUB_WORKSPACE/source/build/eui" -batch -i "$GITHUB_WORKSPACE/include" \
+          "$GITHUB_WORKSPACE/source/build/neu" -batch -i "$GITHUB_WORKSPACE/include" \
             check_headless.neu -all
           # raygui draws nothing without a window, but its library must load
           printf 'include raylib/raygui.e\nGuiLock()\nif not GuiIsLocked() then abort(1) end if\nputs(1, "raygui " & RAYGUI_VERSION & "\\n")\n' > "$RUNNER_TEMP/gui.ex"
-          "$GITHUB_WORKSPACE/source/build/eui" -batch -i "$GITHUB_WORKSPACE/include" "$RUNNER_TEMP/gui.ex"
+          "$GITHUB_WORKSPACE/source/build/neu" -batch -i "$GITHUB_WORKSPACE/include" "$RUNNER_TEMP/gui.ex"
 
       # No window: runs on every platform. Informational; a slow result does
       # not fail the job, but a wrong result (a check that differs) does.
@@ -274,7 +274,7 @@ jobs:
           B=$R/source/build
           if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           { echo "## raylib calls from Neuphoria and Python, ${{ matrix.name }}"; echo
-            "$B/eui${{ matrix.exe }}" -batch -i "$R/include" raylib_ffi.ex python
+            "$B/neu${{ matrix.exe }}" -batch -i "$R/include" raylib_ffi.ex python
           } | grep -v -e '^INFO:' -e '^RAYLIB STATIC' | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
 

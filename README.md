@@ -69,20 +69,20 @@ export PATH="$PWD/zig:$PATH"        # the zig-cc, zig-ar and zig-rc wrappers
 make -j4 HOSTCC=zig-cc interpreter translator library
 ```
 
-This produces `eui` (the interpreter), `euc` (the translator) and the runtime
+This produces `neu` (the interpreter), `neuc` (the translator) and the runtime
 library in `source/build`. On Windows, give `configure` paths like `C:/...`,
 not `/c/...`.
 
 Builds run on any CPU of their architecture. For a build tuned to your own machine,
 set `ZIG_MCPU=native` when running `make`. The translator does the same for the
-programs it compiles; `euc -extra-cflags -mcpu=native` tunes one for your machine.
+programs it compiles; `neuc -extra-cflags -mcpu=native` tunes one for your machine.
 
-Add `ELTO=1` to the `make` command for a link-time-optimized `eui`, `euc` and
-`eub`. It is off by default because the results are mixed. In the benchmark suite,
+Add `ELTO=1` to the `make` command for a link-time-optimized `neu`, `neuc` and
+`neub`. It is off by default because the results are mixed. In the benchmark suite,
 string, map and call-heavy code runs 3–6% faster, but floating-point and
 sequence arithmetic run 6–12% slower.
 
-On Linux, `make pgo` builds profile-guided copies of `eui` and `euc` in
+On Linux, `make pgo` builds profile-guided copies of `neu` and `neuc` in
 `source/build/pgo`, using clang, because zig cc lacks LLVM's profiling runtime. It
 builds instrumented copies, runs them on the translator and some library tests, and
 rebuilds with what they recorded. In the benchmark suite they run about 5–8% faster
@@ -96,7 +96,7 @@ CLANG=clang-18 make pgo HOSTCC=zig-cc PGO_PROFDATA=llvm-profdata-18
 
 After building, this packages the result as a zip that runs from any folder, with
 libcurl (HTTPS and WebSockets), raylib (graphics) and raygui (buttons and lists)
-next to `eui.exe`:
+next to `neu.exe`:
 
 ```sh
 packaging/win32/release.sh --version 1.0.0
@@ -105,7 +105,7 @@ packaging/win32/release.sh --version 1.0.0
 It needs Zig on `PATH`. It downloads the libraries listed in
 [`packaging/win32/libraries.txt`](packaging/win32/libraries.txt), checks their
 SHA-256, and tries the zip out before it reports success. The zip lands in
-`source/build/release`. Zig itself is not in it, so `euc` needs Zig installed.
+`source/build/release`. Zig itself is not in it, so `neuc` needs Zig installed.
 
 In the zip, `file-types.cmd` lets Windows open `.neu`, `.ex` and `.exw` programs
 with that folder's Neuphoria when they are double-clicked. It leaves `.ex` and
@@ -116,8 +116,8 @@ with that folder's Neuphoria when they are double-clicked. It leaves `.ex` and
 
 ```sh
 cd tests
-../source/build/eui -i ../include ../source/eutest.ex -i ../include \
-    -exe ../source/build/eui -log
+../source/build/neu -i ../include ../source/eutest.ex -i ../include \
+    -exe ../source/build/neu -log
 ```
 
 The benchmark suite is described in [`bench/README.md`](bench/README.md).
@@ -143,8 +143,12 @@ the known list carried over from Euphoria 4.2.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
   waits for a job, a timer or an event while the rest of the program goes on.
   `http_get()` holds up only the task that calls it.
+- **The programs are called `neu`, `neuw`, `neuc` and `neub`**, instead of `eui`,
+  `euiw`, `euc` and `eub`, so both languages can be on `PATH` together. Programs
+  still test for `EUI` and `EUC` with `ifdef`, and `eu.cfg` and `EUDIR` keep their
+  names. Building Neuphoria from source still works with Euphoria 4's `eui`.
 - **`.neu` is a new file extension**, for programs and include files that need
-  Neuphoria. `eui prog` looks for `prog.neu` first, then `prog.ex` and `prog.exw`.
+  Neuphoria. `neu prog` looks for `prog.neu` first, then `prog.ex` and `prog.exw`.
   The old extensions stay valid, and the standard library keeps `.e`.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
   been removed.

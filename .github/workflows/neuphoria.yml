@@ -108,7 +108,7 @@ jobs:
             *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
             *)     tar -xzf "${{ matrix.bootstrap }}" ;;
           esac
-          bin=$(dirname "$(find "$PWD" -name "eui${{ matrix.exe }}" -path '*bin*' | head -1)")
+          bin=$(dirname "$(find "$PWD" -name "neu${{ matrix.exe }}" -path '*bin*' | head -1)")
           [ "$RUNNER_OS" = Windows ] && bin=$(cygpath -m "$bin")
           echo "EU410_BIN=$bin" >> "$GITHUB_ENV"
 
@@ -134,7 +134,7 @@ jobs:
           export PATH="$PWD/zig:$PATH"
           make -j4 HOSTCC=zig-cc interpreter translator library backend testaux
 
-      # A library translated with euc -dll, and programs that pass sequences to it.
+      # A library translated with neuc -dll, and programs that pass sequences to it.
       - name: Check that translated shared libraries work
         run: |
           R=$PWD
@@ -147,9 +147,9 @@ jobs:
           export EUDIR=$R PATH="$PWD/source/zig:$PATH"
           mkdir "$RUNNER_TEMP/dll" && cd "$RUNNER_TEMP/dll" && cp "$R"/tests/dll/*.ex .
           B=$R/source/build
-          "$B/euc${{ matrix.exe }}" -batch -dll -con $WITH -com "$R" -i "$R/include" -o $LIB lib.ex
-          "$B/eui${{ matrix.exe }}" -batch -i "$R/include" use.ex
-          "$B/euc${{ matrix.exe }}" -batch -con -lib "$B/eu.a" -com "$R" -i "$R/include" -o use.exe use.ex
+          "$B/neuc${{ matrix.exe }}" -batch -dll -con $WITH -com "$R" -i "$R/include" -o $LIB lib.ex
+          "$B/neu${{ matrix.exe }}" -batch -i "$R/include" use.ex
+          "$B/neuc${{ matrix.exe }}" -batch -con -lib "$B/eu.a" -com "$R" -i "$R/include" -o use.exe use.ex
           ./use.exe
 
       # zig cc builds for the CPU it runs on unless told otherwise, and a
@@ -164,17 +164,17 @@ jobs:
           echo 'void f(float *a, float *b) { for (int i = 0; i < 4096; i++) a[i] += b[i]; } int main(void) { return 0; }' > control.c
           ZIG_MCPU=x86_64_v3 zig-cc -O3 control.c -o control
           echo 'puts(1, "hello\n")' > hello.ex
-          "$B/euc" -con -silent hello.ex
+          "$B/neuc" -con -silent hello.ex
           ./hello
           [ "$(newer control)" -gt 0 ] || { echo "the check no longer finds AVX2 code"; exit 1; }
           bad=0
-          for f in "$B/eui" "$B/euc" hello; do
+          for f in "$B/neu" "$B/neuc" hello; do
             n=$(newer "$f"); echo "$f: $n instructions need a newer CPU"
             [ "$n" -eq 0 ] || bad=1
           done
           exit $bad
 
-      - name: Check that euc builds a shared library
+      - name: Check that neuc builds a shared library
         if: matrix.name == 'linux-x64'
         run: |
           export PATH="$PWD/source/zig:$PATH" EUDIR=$PWD
@@ -182,11 +182,11 @@ jobs:
           make -C source -j4 HOSTCC=zig-cc shared-library > /dev/null 2>&1
           mkdir -p "$RUNNER_TEMP/so" && cd "$RUNNER_TEMP/so"
           printf 'export function addone(integer x)\n\treturn x + 1\nend function\n' > mylib.ex
-          "$B/euc" -so mylib.ex
+          "$B/neuc" -so mylib.ex
           printf '%s\n' 'include std/dll.e' "atom lib = open_dll(\"$PWD/mylib.so\")" \
             'integer f = define_c_func(lib, "addone", {E_INTEGER}, E_INTEGER)' \
             'printf(1, "addone(41) = %d\n", c_func(f, {41}))' > use.ex
-          "$B/eui" -batch use.ex | tee out.txt
+          "$B/neu" -batch use.ex | tee out.txt
           grep -q "addone(41) = 42" out.txt
 
       - name: Test (interpreted)
@@ -198,8 +198,8 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           export EUDIR=$R
           eutest() {
-            "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
-              -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -log -d NOINET_TESTS "$@"
+            "$B/neu${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
+              -i "$R/include" -exe "$B/neu${{ matrix.exe }}" -log -d NOINET_TESTS "$@"
           }
           # eutest exits 1 if anything fails, so the checks below decide instead.
           # A run that dies before its summary has no FAIL: lines to find, so
@@ -237,15 +237,15 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           export EUDIR=$R
           export PATH="$PWD/../source/zig:$PATH"
-          # euc reads source/build/eu.cfg, which names the built eu.a, and
+          # neuc reads source/build/eu.cfg, which names the built eu.a, and
           # compiles with zig cc. eutest runs each test interpreted, then
           # translates it and runs the result. eutest first reads any old
           # unittest.log and aborts on what it cannot parse (an "inf" that
           # t_convert logs on arm64), so start each run without one.
           eutest() {
             rm -f unittest.log unittest.dat
-            "$B/eui${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
-              -i "$R/include" -exe "$B/eui${{ matrix.exe }}" -ec "$B/euc${{ matrix.exe }}" \
+            "$B/neu${{ matrix.exe }}" -batch -i "$R/include" "$R/source/eutest.ex" \
+              -i "$R/include" -exe "$B/neu${{ matrix.exe }}" -ec "$B/neuc${{ matrix.exe }}" \
               -log -d NOINET_TESTS "$@"
           }
           # As above, a run that dies before its summary is a failure: eutest's
@@ -292,11 +292,11 @@ jobs:
           R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
           B=$R/source/build
           export EUDIR=$R
-          "$B/eui" -batch -i "$R/include" "$R/source/eutest.ex" \
-            -i "$R/include" -exe "$B/eui" -d NOINET_TESTS \
+          "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
+            -i "$R/include" -exe "$B/neu" -d NOINET_TESTS \
             -coverage-db "$RUNNER_TEMP/include.edb" -coverage "$R/include" \
             -coverage-erase > /dev/null || true
-          "$B/eui" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
+          "$B/neu" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
             -o "$RUNNER_TEMP/coverage/include" -md "$RUNNER_TEMP/include.md" \
             -title "Coverage of include/" "$RUNNER_TEMP/include.edb"
           cat "$RUNNER_TEMP/include.md" >> "$GITHUB_STEP_SUMMARY"
@@ -312,7 +312,7 @@ jobs:
           export EUDIR=$R
           for t in t_tasks t_async; do
             echo "$t"
-            "$R/source/build/eui" -batch -i "$R/include" "$R/source/eu.ex" \
+            "$R/source/build/neu" -batch -i "$R/include" "$R/source/eu.ex" \
               -batch -i "$R/include" $t.e
           done
 
@@ -328,13 +328,13 @@ jobs:
           B=$R/source/build
           export EUDIR=$R
           printf '#!/bin/sh\nexec "%s" -coverage-db "%s" -coverage "%s" "%s" "$@"\n' \
-            "$B/eui" "$RUNNER_TEMP/front-end.edb" "$R/source" "$R/source/eu.ex" \
+            "$B/neu" "$RUNNER_TEMP/front-end.edb" "$R/source" "$R/source/eu.ex" \
             > "$RUNNER_TEMP/eui-front-end"
           chmod +x "$RUNNER_TEMP/eui-front-end"
-          "$B/eui" -batch -i "$R/include" "$R/source/eutest.ex" \
+          "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
             -i "$R/include" -exe "$RUNNER_TEMP/eui-front-end" -d NOINET_TESTS \
             > /dev/null || true
-          "$B/eui" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
+          "$B/neu" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
             -o "$RUNNER_TEMP/coverage/front-end" -md "$RUNNER_TEMP/front-end.md" \
             -title "Coverage of the front end (source/, interpreted)" "$RUNNER_TEMP/front-end.edb"
           cat "$RUNNER_TEMP/front-end.md" >> "$GITHUB_STEP_SUMMARY"
@@ -354,8 +354,8 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then B=$(cygpath -m "$B"); R=$(cygpath -m "$R"); fi
           export EUDIR=$R
           export PATH="$PWD/../source/zig:$PATH"
-          "$B/eui${{ matrix.exe }}" -batch -i "$R/include" run.ex \
-            -eui "$B/eui${{ matrix.exe }}" -euc "$B/euc${{ matrix.exe }}" \
+          "$B/neu${{ matrix.exe }}" -batch -i "$R/include" run.ex \
+            -eui "$B/neu${{ matrix.exe }}" -euc "$B/neuc${{ matrix.exe }}" \
             -python python -md "$RUNNER_TEMP/python.md" \
             -runs 3 -label "ci ${{ matrix.name }}" -out "$RUNNER_TEMP/bench.csv"
           cat "$RUNNER_TEMP/python.md" >> "$GITHUB_STEP_SUMMARY"
@@ -370,8 +370,8 @@ jobs:
             ${{ runner.temp }}/retry*.txt
             ${{ runner.temp }}/bench.csv
             ${{ runner.temp }}/coverage/
-            source/build/eui${{ matrix.exe }}
-            source/build/euc${{ matrix.exe }}
+            source/build/neu${{ matrix.exe }}
+            source/build/neuc${{ matrix.exe }}
             source/build/eu.a
 
       # The benchmark summary again on its own, so bench-history below can

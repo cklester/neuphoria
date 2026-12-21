@@ -1,4 +1,4 @@
--- Run this as with eui, or euiw, or translate with euc and it will inform you what platform
+-- Run this as with neu, or neuw, or translate with neuc and it will inform you what platform
 -- you are using (as long as you are on Windows).  However, if you bind this program it
 -- into an executable the executable it used to report DOS32!  Now, this has been fixed
 -- but please check from time to time.

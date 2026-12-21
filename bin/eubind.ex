@@ -1,6 +1,6 @@
 -- eubind: make a Neuphoria binding for a C library from its header.
 --
---   eui bin/eubind.ex [options] header.h
+--   neu bin/eubind.ex [options] header.h
 --
 -- The header is read by "zig translate-c", which runs the C preprocessor
 -- and works out every type; eubind turns zig's declarations into a .e file:
@@ -184,7 +184,7 @@ procedure use_binding(sequence file)
 end procedure
 
 procedure usage()
-	puts(2, "usage: eui eubind.ex [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
+	puts(2, "usage: neu eubind.ex [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
 		"       [-winlib name] [-maclib name] [-unixlib name] [-optional]\n" &
 		"       [-type name=windows,unix] [-use binding.e]\n" &
 		"       [-I dir] [-D name] [-target triple] [-zig path] [-from file] [-all]\n" &

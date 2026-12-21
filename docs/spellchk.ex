@@ -8,11 +8,11 @@
 --     sort < yourDictionary > sortedDictionary
 -- before using spellchk.
 --
--- Usage:   eui spellchk yourFileName dictionaryFileName
+-- Usage:   neu spellchk yourFileName dictionaryFileName
 --       or
---          eui spellchk yourFileName   <-- use default dictionary: WORDS.TXT
+--          neu spellchk yourFileName   <-- use default dictionary: WORDS.TXT
 --       or
---          eui spellchk                <-- to enter file names as the response
+--          neu spellchk                <-- to enter file names as the response
 --
 -- Spell check is case-insensitive.
 

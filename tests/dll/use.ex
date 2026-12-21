@@ -1,5 +1,5 @@
 -- Passes sequences to and from the library made from lib.ex. Either side frees some
--- of what the other made. CI builds the library, and runs this with eui and with euc.
+-- of what the other made. CI builds the library, and runs this with neu and with neuc.
 include std/dll.e
 
 constant LIBRARY = open_dll({"./lib.dll", "./lib.so", "./lib.dylib"}),

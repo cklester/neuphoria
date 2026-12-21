@@ -60,7 +60,7 @@ elsedef
 	else
 		-- It's most likely the EC variable was not defined when translating
 		-- yet this is a translated application.
-		interpreter = "eui"
+		interpreter = "neu"
 	end if
 end ifdef
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Make the Windows release: a zip that runs from any folder, with the C
-# libraries in libraries.txt beside eui.exe.
+# libraries in libraries.txt beside neu.exe.
 #
 #   packaging/win32/release.sh [options]      (from Git Bash)
 #
@@ -12,7 +12,7 @@
 # Build interpreter, translator and library first, as README.md shows. The
 # files come from the working tree, but only those that git tracks. The zip is
 # then unpacked into a folder with a space in its name and tried out there.
-# It needs zig on PATH, to build raygui and to try euc.
+# It needs zig on PATH, to build raygui and to try neuc.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here=$root/packaging/win32
@@ -35,7 +35,7 @@ mkdir -p "${out:=$root/source/build/release}" "${cache:=$root/source/build/downl
 build=$(cd "$build" && pwd) out=$(cd "$out" && pwd) cache=$(cd "$cache" && pwd)
 [ -n "$version" ] || version=dev-$(date +%Y%m%d)-$(git -C "$root" describe --always --dirty --exclude '*')
 case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . _ and -" ;; esac
-for f in eui.exe euiw.exe euc.exe eu.a; do
+for f in neu.exe neuw.exe neuc.exe eu.a; do
 	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator and library first"
 done
 zig=$(command -v zig) || die "zig is not on PATH: raygui is built with it"
@@ -51,7 +51,7 @@ mkdir -p "$stage/bin"
 
 # --- Neuphoria itself ---
 (cd "$root" && git ls-files -z bin demo include tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
-cp "$build"/{eui.exe,euiw.exe,euc.exe,eu.a} "$stage/bin/"
+cp "$build"/{neu.exe,neuw.exe,neuc.exe,eu.a} "$stage/bin/"
 cp "$here/README.txt" "$here/file-types.cmd" "$stage/"
 cp "$here/file-types.ps1" "$stage/bin/"
 cat > "$stage/bin/eu.cfg" <<'CFG'
@@ -184,10 +184,10 @@ expect_ok() { # WHAT COMMAND...
 	[ "$answer" = ok ] || { rm -f "$zip"; die "$what failed, so there is no release: $answer"; }
 	echo "tried $what: ok"
 }
-expect_ok "eui with libcurl, raylib and raygui" "$bin/eui.exe" -batch check.ex
-run "$bin/euc.exe" -batch check.ex > "$try/euc.log" 2>&1 || { cat "$try/euc.log"; rm -f "$zip"; die "euc failed, so there is no release"; }
+expect_ok "neu with libcurl, raylib and raygui" "$bin/neu.exe" -batch check.ex
+run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
-expect_ok "a program made by euc" "$try/elsewhere/check.exe"
+expect_ok "a program made by neuc" "$try/elsewhere/check.exe"
 expect_ok "file-types" "$windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$here/test-file-types.ps1")" "$(cygpath -w "$bin")"
 
 echo "made $(cygpath -m "$zip") ($(( $(stat -c %s "$zip") / 1024 )) KB)"

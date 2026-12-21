@@ -6,7 +6,7 @@
 #
 # CI runs this on each platform (.github/workflows/raylib-demos.yml).
 set -u
-eui=$1
+neu=$1
 inc=$2
 out=$3
 frames=${4:-150}
@@ -18,7 +18,7 @@ cd "$(dirname "$0")"
 fake=
 start_exchange() {
 	export CRYPTO_TEST_SERVER=127.0.0.1:$((20000 + RANDOM % 20000))
-	"$eui" -batch -i "$inc" ../../tests/t_crypto_feed.e --fake-exchange "${CRYPTO_TEST_SERVER#*:}" auto > /dev/null 2>&1 < /dev/null &
+	"$neu" -batch -i "$inc" ../../tests/t_crypto_feed.e --fake-exchange "${CRYPTO_TEST_SERVER#*:}" auto > /dev/null 2>&1 < /dev/null &
 	fake=$!
 }
 stop_exchange() {
@@ -33,7 +33,7 @@ for demo in *.neu; do
 	name=${demo%.neu}
 	rm -f "$name.png" ex.err
 	[ "$name" = crypto ] && start_exchange
-	if "$eui" -batch -i "$inc" "$demo" "$frames" > "$out/$name.log" 2>&1 && [ -s "$name.png" ]; then
+	if "$neu" -batch -i "$inc" "$demo" "$frames" > "$out/$name.log" 2>&1 && [ -s "$name.png" ]; then
 		mv "$name.png" "$out/"
 		echo "ok      $name"
 	else

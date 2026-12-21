@@ -32,8 +32,8 @@ try {
 	Expect '.neu' 'Neuphoria.Program' (Value "$classes\.neu")
 	Expect '.ex' 'Neuphoria.Program' (Value "$classes\.ex")
 	Expect '.exw' 'Neuphoria.WindowsProgram' (Value "$classes\.exw")
-	Expect '.exw runs euiw' "`"$(Join-Path $bin 'euiw.exe')`" `"%1`" %*" (Value "$classes\Neuphoria.WindowsProgram\shell\open\command")
-	Expect 'the icon' "`"$(Join-Path $bin 'eui.exe')`",0" (Value "$classes\Neuphoria.Program\DefaultIcon")
+	Expect '.exw runs neuw' "`"$(Join-Path $bin 'neuw.exe')`" `"%1`" %*" (Value "$classes\Neuphoria.WindowsProgram\shell\open\command")
+	Expect 'the icon' "`"$(Join-Path $bin 'neu.exe')`",0" (Value "$classes\Neuphoria.Program\DefaultIcon")
 
 	# The command a double-click runs: a file in a folder whose name has a
 	# space and an &, and a program that stops with an error. (A syntax error also waits for

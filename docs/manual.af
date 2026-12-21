@@ -285,7 +285,7 @@ ifdef HTML
 ../docs/release/2.3.0.txt
 ../docs/release/2.3.0b.txt
 ../docs/release/2.3.0a.txt
-../docs/release/euc.txt
+../docs/release/neuc.txt
 ../docs/release/euc-b2.txt
 ../docs/release/euc-b1.txt
 ../docs/release/euc-a4.txt
