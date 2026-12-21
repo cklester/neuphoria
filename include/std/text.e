@@ -14,6 +14,7 @@ include std/io.e
 include std/math.e
 include std/pretty.e
 include std/search.e
+include std/seqops.e
 include std/sequence.e
 include std/serialize.e
 
@@ -549,6 +550,12 @@ public function lower(object x)
 	if length(lower_case_SET) != 0 then
 		return stdseq:mapping(x, upper_case_SET, lower_case_SET)
 	end if
+	if sequence(x) then
+		object changed = seqops:lower_ascii(x)
+		if sequence(changed) then
+			return changed
+		end if
+	end if
 	
 	ifdef WINDOWS then
 		return change_case(x, api_CharLowerBuff)
@@ -594,6 +601,12 @@ end function
 public function upper(object x)
 	if length(upper_case_SET) != 0 then
 		return stdseq:mapping(x, lower_case_SET, upper_case_SET)
+	end if
+	if sequence(x) then
+		object changed = seqops:upper_ascii(x)
+		if sequence(changed) then
+			return changed
+		end if
 	end if
 	ifdef WINDOWS then
 		return change_case(x, api_CharUpperBuff)

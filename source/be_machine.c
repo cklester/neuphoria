@@ -41,6 +41,7 @@
 #include "be_task.h"
 #include "be_alloc.h"
 #include "be_map.h"
+#include "be_seqops.h"
 #include "be_execute.h"
 #include "be_socket.h"
 #include "be_coverage.h"
@@ -3303,6 +3304,8 @@ object machine(object opcode, object x)
 				return ATOM_0;
 #endif
 
+			case M_SEQOPS:
+				return neu_seqops(x);
 			case M_MAP:
 				return neu_map_machine(x);
 			case M_JSON_PARSE:

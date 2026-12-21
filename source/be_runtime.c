@@ -3814,6 +3814,50 @@ object EOpen(object filename, object mode_obj, object cleanup)
 }
 
 
+/* Read characters without locking the file for each one, which takes much longer
+   than the reading. */
+#ifdef _WIN32
+#define lock_file(f)   _lock_file(f)
+#define unlock_file(f) _unlock_file(f)
+#define next_char(f)   _getc_nolock(f)
+#else
+#define lock_file(f)   flockfile(f)
+#define unlock_file(f) funlockfile(f)
+#define next_char(f)   getc_unlocked(f)
+#endif
+
+static object read_line(IFILE f)
+/* EGets() for a file that is not the keyboard */
+{
+	static char *buffer = NULL;     /* kept for the next line */
+	static size_t size = 0;
+	size_t n = 0;
+	int c;
+
+	lock_file(f);
+	while ((c = next_char(f)) != EOF && c != '\n') {
+		if (n + 1 >= size) {
+			size = size ? 2 * size : 256;
+			buffer = buffer ? ERealloc(buffer, size) : EMalloc(size);
+		}
+		buffer[n++] = (char)c;
+	}
+	unlock_file(f);
+
+	if (c == EOF) {
+		if (n == 0)
+			return (object)ATOM_M1;
+		if (buffer[n - 1] == '\r')
+			n--;    /* a CR at the end of the file */
+	}
+	if (buffer == NULL) {
+		size = 256;
+		buffer = EMalloc(size);
+	}
+	buffer[n++] = '\n';     /* there is always room for this */
+	return NewSequence(buffer, n);
+}
+
 object EGets(object file_no)
 /* reads a line of text from a file for the user (GETS) */
 {
@@ -3842,6 +3886,9 @@ object EGets(object file_no)
 	if (current_screen != MAIN_SCREEN && might_go_screen(last_r_file_no))
 		MainScreen();
 
+	if (!(f == stdin && in_from_keyb))
+		return read_line(f);
+
 	line = (s1_ptr)EMalloc(bufsize * sizeof(object) + sizeof( struct s1 ));
 	line_ptr = (object_ptr)(line + 1);
 	next_char_ptr = line_ptr - 1; // Point to the [-1] object.
@@ -3849,76 +3896,39 @@ object EGets(object file_no)
 	i = 0;
 	oldc = EOF;
 
-	if ((f == stdin) && in_from_keyb) {
+	while (1)
+	{
+		// Move to next location to receive the next input character.
+		next_char_ptr++;
 
-		while (1)
-		{
-			// Move to next location to receive the next input character.
-			next_char_ptr++;
-	
-			if (next_char_ptr == last_char_ptr) {
-				// No room in current buffer, so expand it.
-				bufsize = 64;	// Expansions use this value.
-				i = last_char_ptr - line_ptr;
-				line = (s1_ptr)ERealloc((char *)line, (i + bufsize + 2) * sizeof(object) + sizeof( struct s1) );
-				line_ptr = (object_ptr)(line + 1);
-				next_char_ptr = line_ptr + i;
-				last_char_ptr = next_char_ptr + bufsize; // Leave room for final NL and NOVALUE
-			}
-			
-			/* read a character */
-			c = getKBchar();
-			if (c == EOF) {
-				break;
-			}
-	
-			// Save the current character.
-			oldc = c;
-			
-			if (c == '\n') {
-				screen_col = 1;
-				break;
-			}
-						
-				
-			*next_char_ptr = c;
-
-		}	// end while
-	}
-	else {
-		do
-		{
-			// Move to next location to receive the next input character.
-			next_char_ptr++;
-
-			if (next_char_ptr == last_char_ptr) {
-				// No room in current buffer, so expand it.
-				bufsize = 64;	// Expansions use this value.
-				i = last_char_ptr - line_ptr;
-				line = (s1_ptr)ERealloc((char *)line, (i + bufsize + 2) * sizeof(object) + sizeof( struct s1 ) );
-				line_ptr = (object_ptr)(line + 1);
-				next_char_ptr = line_ptr + i;
-				last_char_ptr = next_char_ptr + bufsize;
-			}
-
-			/* read a character */
-			c = getc(f);
-
-			if (c == EOF) {
-				break;
-			}	
-			// Save the current character.
-			oldc = c;
-
-			if (c == '\n') {
-				break;
-			}
-
-			*next_char_ptr = c;
-
-		} while(TRUE);
+		if (next_char_ptr == last_char_ptr) {
+			// No room in current buffer, so expand it.
+			bufsize = 64;	// Expansions use this value.
+			i = last_char_ptr - line_ptr;
+			line = (s1_ptr)ERealloc((char *)line, (i + bufsize + 2) * sizeof(object) + sizeof( struct s1) );
+			line_ptr = (object_ptr)(line + 1);
+			next_char_ptr = line_ptr + i;
+			last_char_ptr = next_char_ptr + bufsize; // Leave room for final NL and NOVALUE
+		}
 		
-	} // end if
+		/* read a character */
+		c = getKBchar();
+		if (c == EOF) {
+			break;
+		}
+
+		// Save the current character.
+		oldc = c;
+		
+		if (c == '\n') {
+			screen_col = 1;
+			break;
+		}
+					
+			
+		*next_char_ptr = c;
+
+	}	// end while
 	
 	
 	if (oldc == EOF) {

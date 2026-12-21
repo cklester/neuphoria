@@ -9,6 +9,7 @@ include std/error.e
 include std/machine.e
 include std/text.e
 include std/search.e
+include std/seqops.e
 include std/types.e
 
 constant M_SEEK  = 19,
@@ -1391,7 +1392,6 @@ public enum
 
 public function read_file(object file, integer as_text = BINARY_MODE)
 	integer fn
-	integer len
 	sequence ret
 
 	if sequence(file) then
@@ -1401,31 +1401,12 @@ public function read_file(object file, integer as_text = BINARY_MODE)
 	end if
 	if fn < 0 then return -1 end if
 
-	seek(fn, -1)
-	len = where(fn)
 	seek(fn, 0)
-
-	ret = repeat(0, len)
-	for i = 1 to len do
-		ret[i] = getc(fn)
-	end for
+	ret = seqops:read_rest(fn)
 
 	if sequence(file) then
 		close(fn)
 	end if
-
-	ifdef WINDOWS then
-		-- Remove any extra -1 (EOF) characters in case file
-		-- had been opened in Windows 'text mode'.
-		for i = len to 1 by -1 do
-			if ret[i] != -1 then
-				if i != len then
-					ret = ret[1 .. i]
-				end if
-				exit
-			end if
-		end for
-	end ifdef
 
 	if as_text = BINARY_MODE then
 		return ret

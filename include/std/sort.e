@@ -6,6 +6,8 @@
 
 namespace stdsort
 
+include std/seqops.e
+
 --****
 -- === Constants
 --
@@ -51,8 +53,7 @@ public constant
 --	 The standard ##compare##
 -- routine is used to compare elements. This means that "##y## is greater than ##x##" is defined by ##compare(y, x)=1##.
 --
--- This function uses the "Shell" sort algorithm. This sort is not "stable" which means elements that are considered equal might
--- change position relative to each other.
+-- This function uses a merge sort. It is "stable": elements that are considered equal stay in the order they were in.
 --
 -- Example 1:
 --   <eucode>
@@ -66,43 +67,7 @@ public constant
 --     [[:compare]], [[:custom_sort]]
 
 public function sort(sequence x, integer order = ASCENDING)
-	integer gap, j, first, last
-	object tempi, tempj
-
-	if order >= 0 then
-		order = -1
-	else
-		order = 1
-	end if
-
-
-	last = length(x)
-	gap = floor(last / 10) + 1
-	while 1 do
-		first = gap + 1
-		for i = first to last do
-			tempi = x[i]
-			j = i - gap
-			while 1 do
-				tempj = x[j]
-				if eu:compare(tempi, tempj) != order then
-					j += gap
-					exit
-				end if
-				x[j+gap] = tempj
-				if j <= gap then
-					exit
-				end if
-				j -= gap
-			end while
-			x[j] = tempi
-		end for
-		if gap = 1 then
-			return x
-		else
-			gap = floor(gap / 7) + 1
-		end if
-	end while
+	return seqops:sort_elements(x, order)
 end function
 
 --**

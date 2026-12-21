@@ -543,6 +543,8 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_JSON_TEXT          113
 
 #define M_ROUTINE_INFO       114
+/* be_seqops.c */
+#define M_SEQOPS             116
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

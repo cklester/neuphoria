@@ -8,6 +8,7 @@ namespace stdseq
 include std/error.e
 include std/types.e
 include std/search.e
+include std/seqops.e
 include std/sort.e
 
 --****
@@ -2274,18 +2275,7 @@ end function
 --     [[:split]], [[:split_any]], [[:breakup]]
 
 public function join(sequence items, object delim=" ")
-	object ret
-
-	if not length(items) then return {} end if
-
-	ret = {}
-	for i=1 to length(items)-1 do
-		ret &= items[i] & delim
-	end for
-
-	ret &= items[$]
-
-	return ret
+	return seqops:join_elements(items, delim)
 end function
 
 -- Style options for breakup()
