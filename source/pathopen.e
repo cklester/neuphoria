@@ -11,6 +11,7 @@ include std/machine.e
 include std/os.e
 include std/filesys.e as fs
 include std/text.e
+include std/search.e
 
 include global.e
 include common.e
@@ -204,6 +205,10 @@ export procedure add_include_directory( sequence path )
 	end if
 end procedure
 
+-- In a config file, stands for the folder the file is in. An installation that
+-- names its own files this way works from any folder.
+constant CFGDIR = "$CFGDIR"
+
 sequence seen_conf = {}
 export function load_euphoria_config( sequence file )
 	integer fn
@@ -266,6 +271,7 @@ export function load_euphoria_config( sequence file )
     	-- All other lines are assumed to be '-I' (include path) switch parameters
     	-- Lines of the format '[name]' begin a new section called 'name'. If 'name'
     	--     is omitted, then 'all' is assumed.
+    	-- $CFGDIR at the start of a path is the folder this file is in.
 		if length(in) > 0 then
 			if in[1] = '[' then
 				-- Start of a new section
@@ -298,6 +304,10 @@ export function load_euphoria_config( sequence file )
 				arg = "-i"
 				parm = in
 			end if
+		end if
+		
+		if search:begins(CFGDIR, parm) then
+			parm = canonical_path( fs:dirname( conf_path ) & parm[length(CFGDIR)+1..$],, CORRECT )
 		end if
 		
 		if length(arg) > 0 then

@@ -333,6 +333,17 @@ used. All lines in other sections are treated as comments.
 line is added to the actual command line as if it was originally there.
 * An include path is any other line that is not one of the above. The string 
 ##-I## is prepended to the line and then it is added to the command line.
+* A path that begins with ##$CFGDIR## is relative to the folder the configuration
+file is in. Other relative paths are relative to the current directory. With these
+lines in the ##eu.cfg## next to the interpreter, Euphoria finds its own files
+wherever its folder is moved to:
+{{{
+[all]
+-eudir $CFGDIR/..
+-i $CFGDIR/../include
+[translate]
+-lib $CFGDIR/eu.a
+}}}
 
 === Config File Locations
 
