@@ -1503,6 +1503,75 @@ procedure opRETURNT()
 	end if
 end procedure
 
+constant
+	M_MAP = 115,
+	DATA_HAS = 1,
+	DATA_GET = 2,
+	MAP_FROM_LIST = 7,
+	MAP_NEXT_ENTRY = 10
+
+function is_map(object x)
+-- (this file must also run on an interpreter that has no maps)
+	return not atom(x) and not sequence(x)
+end function
+
+procedure map_check_key(object m, object key)
+	if not machine_func(M_MAP, {DATA_HAS, m, key}) then
+		RTFatal("a key is not in the map")
+	end if
+end procedure
+
+procedure opMAP_LITERAL()
+	a = Code[pc+1]
+	target = Code[pc+2]
+	val[target] = machine_func(M_MAP, {MAP_FROM_LIST, val[a]})
+	pc += 3
+end procedure
+
+procedure opIS_A_MAP()
+	a = Code[pc+1]
+	target = Code[pc+2]
+	val[target] = is_map(val[a])
+	kill_temp( a )
+	pc += 3
+end procedure
+
+procedure opMAP_GET()
+	target = Code[pc+4]
+	val[target] = machine_func(M_MAP, {DATA_GET, val[Code[pc+1]], val[Code[pc+2]], val[Code[pc+3]]})
+	pc += 5
+end procedure
+
+procedure opMAP_HAS()
+	target = Code[pc+3]
+	val[target] = machine_func(M_MAP, {DATA_HAS, val[Code[pc+1]], val[Code[pc+2]]})
+	pc += 4
+end procedure
+
+procedure opMAP_NEXT()
+	object found
+	if not is_map(val[Code[pc+1]]) then
+		RTFatal("a for loop with => goes through a map")
+	end if
+	found = machine_func(M_MAP, {MAP_NEXT_ENTRY, val[Code[pc+1]], val[Code[pc+2]]})
+	if atom(found) then
+		pc = Code[pc+5]
+	else
+		val[Code[pc+3]] = found[1]
+		val[Code[pc+4]] = found[2]
+		val[Code[pc+2]] = found[3]
+		pc += 6
+	end if
+end procedure
+
+procedure opMAP_CHECK()
+	a = Code[pc+1]
+	if not is_map(val[a]) then
+		RTFatalType(pc+1)
+	end if
+	pc += 2
+end procedure
+
 procedure opRHS_SUBS()
 -- subscript a sequence to get the value of the element
 -- RHS_SUBS_CHECK, RHS_SUBS, RHS_SUBS_I
@@ -1516,7 +1585,13 @@ procedure opRHS_SUBS()
 	if atom(x) then
 		RTFatal("attempt to subscript an atom\n(reading from it)")
 	end if
-	if sequence(sub) then
+	if is_map(x) then
+		map_check_key(x, sub)
+		val[target] = x[sub]
+		pc += 4
+		return
+	end if
+	if not atom(sub) then
 		RTFatal("subscript must be an atom\n(reading an element of a sequence)")
 	end if
 	sub = floor(sub)
@@ -1758,14 +1833,18 @@ function var_subs(object x, sequence subs)
 	end if
 	for i = 1 to length(subs) do
 		si = subs[i]
-		if sequence(si) then
-			RTFatal("A subscript must be an atom")
-		end if
-		si = floor(si)
-		if si > length(x) or si < 1 then
-			RTFatal(
-			sprintf("subscript value %d is out of bounds, reading from a sequence of length %d",
-				{si, length(x)}))
+		if is_map(x) then
+			map_check_key(x, si)
+		else
+			if not atom(si) then
+				RTFatal("A subscript must be an atom")
+			end if
+			si = floor(si)
+			if si > length(x) or si < 1 then
+				RTFatal(
+				sprintf("subscript value %d is out of bounds, reading from a sequence of length %d",
+					{si, length(x)}))
+			end if
 		end if
 		x = x[subs[i]]
 	end for
@@ -1847,7 +1926,10 @@ procedure lhs_check_subs(object seq, object subs)
 	if atom(seq) then
 		RTFatal("attempt to subscript an atom\n(assigning to it)")
 	end if
-	if sequence(subs) then
+	if is_map(seq) then
+		return
+	end if
+	if not atom(subs) then
 		RTFatal(
 		sprintf(
 		"subscript must be an atom\n(assigning to a sequence of length %d)",
@@ -1938,18 +2020,21 @@ function var_slice(object x, sequence subs, atom lower, atom upper)
 	return x[lower..upper]
 end function
 
-function assign_subs(sequence x, sequence subs, object rhs_val)
--- assign a value to a subscripted sequence (any number of subscripts >= 1)
+function assign_subs(object x, sequence subs, object rhs_val)
+-- assign a value to a subscripted sequence or map (any number of subscripts >= 1)
 	lhs_check_subs(x, subs[1])
 	if length(subs) = 1 then
 		x[subs[1]] = rhs_val
 	else
+		if is_map(x) then
+			map_check_key(x, subs[1])
+		end if
 		x[subs[1]] = assign_subs(x[subs[1]], subs[2..$], rhs_val)
 	end if
 	return x
 end function
 
-function assign_slice(sequence x, sequence subs, atom lower, atom upper, object rhs_val)
+function assign_slice(object x, sequence subs, atom lower, atom upper, object rhs_val)
 -- assign a value to a subscripted/sliced sequence
 -- (any number of subscripts >= 1, then one slice)
 	-- should check slice too
@@ -1969,9 +2054,6 @@ procedure opASSIGN_SUBS() -- also ASSIGN_SUBS_CHECK, ASSIGN_SUBS_I
 
 	a = Code[pc+1]  -- the sequence
 	b = Code[pc+2]  -- the subscript
-	if sequence(val[b]) then
-		RTFatal("subscript must be an atom\n(assigning to subscript of a sequence)")
-	end if
 
 	c = Code[pc+3]  -- the RHS value
 	x = val[a] -- avoid lingering ref count on val[a]
@@ -1987,16 +2069,13 @@ procedure opPASSIGN_SUBS()
 
 	a = Code[pc+1]
 	b = Code[pc+2]  -- subscript
-	if sequence(val[b]) then
-		RTFatal("subscript must be an atom\n(assigning to subscript of a sequence)")
-	end if
 	c = Code[pc+3]  -- RHS value
 
 	-- multiple LHS subscript case
 	lhs_seq_index = val[a][1]
 	lhs_subs = val[a][2..$]
 	val[lhs_seq_index] = assign_subs(val[lhs_seq_index],
-										 lhs_subs & val[b],
+										 append(lhs_subs, val[b]),
 										 val[c])
 	lhs_subs = {}
 	pc += 4
@@ -2012,7 +2091,7 @@ procedure opASSIGN_OP_SUBS()
 	-- var with one subscript
 	lhs_subs = {}
 	x = val[a]
-	val[target] = var_subs(x, lhs_subs & val[b])
+	val[target] = var_subs(x, {val[b]})
 	pc += 4
 end procedure
 
@@ -2025,7 +2104,7 @@ procedure opPASSIGN_OP_SUBS()
 	lhs_seq_index = val[a][1]
 	lhs_subs = val[a][2..$]
 	Code[pc+9] = Code[pc+1] -- patch upcoming op
-	val[target] = var_subs(val[lhs_seq_index], lhs_subs & val[b])
+	val[target] = var_subs(val[lhs_seq_index], append(lhs_subs, val[b]))
 	lhs_subs = {}
 	pc += 4
 end procedure
@@ -4447,6 +4526,24 @@ procedure do_exec()
 
 			case SEQUENCE_CHECK then
 				opSEQUENCE_CHECK()
+
+			case MAP_CHECK then
+				opMAP_CHECK()
+
+			case MAP_GET then
+				opMAP_GET()
+
+			case MAP_HAS then
+				opMAP_HAS()
+
+			case MAP_NEXT then
+				opMAP_NEXT()
+
+			case MAP_LITERAL then
+				opMAP_LITERAL()
+
+			case IS_A_MAP then
+				opIS_A_MAP()
 
 			case SIN then
 				opSIN()

@@ -3217,6 +3217,23 @@ increment is specified then +1 is assumed. The limit and increment values are
 established only on entering the loop, and are not affected by anything that
 happens during the execution of the loop.
 
+A **for** statement can also go through the entries of a map (see [[:std/data.e]]):
+>##**for** **key** ~=> **value** **in** **map** **do**##
+>>##//statements//##
+>##end for##
+
+<eucode>
+map ages = {"Ann" => 31, "Bob" => 27}
+for name => age in ages do
+    printf(1, "%s is %d\n", {name, age})
+end for
+</eucode>
+
+The entries come in the order in which their keys were added. Both variables are
+loop variables, as above. The loop goes through the map as it was on entering the
+loop, even if the statements change it. ##exit##, ##continue##, ##retry## and loop
+labels work as they do in other loops.
+
 %%output=lang_flow
 == Flow control statements
 :<<LEVELTOC level=2 depth=4>>

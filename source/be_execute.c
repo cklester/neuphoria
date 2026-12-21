@@ -66,6 +66,7 @@
 #include "be_task.h"
 #include "be_rterror.h"
 #include "be_symtab.h"
+#include "be_map.h"
 #include "be_w.h"
 #include "be_callc.h"
 #include "be_coverage.h"
@@ -942,6 +943,7 @@ void code_set_pointers(intptr_t **code)
 			case INTEGER_CHECK:
 			case ATOM_CHECK:
 			case SEQUENCE_CHECK:
+			case MAP_CHECK:
 			case DATE:
 			case TIME:
 			case SPACE_USED:
@@ -994,6 +996,8 @@ void code_set_pointers(intptr_t **code)
 			case NOT:
 			case IS_AN_ATOM:
 			case IS_A_SEQUENCE:
+			case IS_A_MAP:
+			case MAP_LITERAL:
 			case UMINUS:
 			case GETS:
 			case GETC:
@@ -1105,6 +1109,7 @@ void code_set_pointers(intptr_t **code)
 			case PRINTF:
 			case SPRINTF:
 			case MACHINE_FUNC:
+			case MAP_HAS:
 			case CALL_FUNC:
 			case C_PROC:
 			case TASK_CREATE:
@@ -1204,6 +1209,25 @@ void code_set_pointers(intptr_t **code)
 				code[i+3] = SET_OPERAND(code[i+3]);
 				code[i+4] = SET_OPERAND(code[i+4]);
 				i += 5;
+				break;
+
+			case MAP_GET:
+				// 4 operands follow
+				code[i+1] = SET_OPERAND(code[i+1]);
+				code[i+2] = SET_OPERAND(code[i+2]);
+				code[i+3] = SET_OPERAND(code[i+3]);
+				code[i+4] = SET_OPERAND(code[i+4]);
+				i += 5;
+				break;
+
+			case MAP_NEXT:
+				// 5 operands follow
+				code[i+1] = SET_OPERAND(code[i+1]);
+				code[i+2] = SET_OPERAND(code[i+2]);
+				code[i+3] = SET_OPERAND(code[i+3]);
+				code[i+4] = SET_OPERAND(code[i+4]);
+				code[i+5] = SET_JUMP(code[i+5]);
+				i += 6;
 				break;
 
 			case FOR:
@@ -1934,7 +1958,9 @@ void do_exec(intptr_t *start_pc)
 /* 214 (previous) */
   &&L_POKE_POINTER, &&L_PEEK_POINTER,
 /* 215 (previous) */
-  &&L_SIZEOF, &&L_STARTLINE_BREAK
+  &&L_SIZEOF, &&L_STARTLINE_BREAK, &&L_MAP_LITERAL, &&L_IS_A_MAP, &&L_MAP_CHECK,
+/* 221 (previous) */
+  &&L_MAP_GET, &&L_MAP_HAS, &&L_MAP_NEXT
   };
 #endif
 	if (start_pc == NULL) {
@@ -1977,7 +2003,12 @@ void do_exec(intptr_t *start_pc)
 			case L_RHS_SUBS_CHECK:
 			deprintf("case L_RHS_SUBS_CHECK:");
 				if (!IS_SEQUENCE(*(object_ptr)pc[1])) {
-					goto subsfail;
+					if (!IS_MAP(*(object_ptr)pc[1]))
+						goto subsfail;
+				  rhs_map:
+					tpc = pc;
+					top = MapGet(*(object_ptr)pc[1], *(object_ptr)pc[2]);
+					goto rhs_done;
 				}
 				/* FALL THROUGH */
 			case L_RHS_SUBS: /* rhs subscript of a sequence */
@@ -1985,10 +2016,13 @@ void do_exec(intptr_t *start_pc)
 				top = *(object_ptr)pc[2];  /* the subscript */
 				obj_ptr = (object_ptr)SEQ_PTR(*(object_ptr)pc[1]);/* the sequence */
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
+					if (IS_MAP(*(object_ptr)pc[1]))
+						goto rhs_map;
 					tpc = pc;
 					top = recover_rhs_subscript(top, (s1_ptr)obj_ptr);
 				}
 				top = (object)*(top + ((s1_ptr)obj_ptr)->base);
+			  rhs_done:
 				a = pc[3];
 
 				Ref( top );
@@ -2008,9 +2042,14 @@ void do_exec(intptr_t *start_pc)
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
 					/* possibly bad subscript */
 					tpc = pc;
+					if (IS_MAP(*(object_ptr)pc[1])) {
+						top = MapGet(*(object_ptr)pc[1], top);
+						goto rhs_i;
+					}
 					top = recover_rhs_subscript(top, (s1_ptr)obj_ptr);
 				}
 				top = (object)*(top + ((s1_ptr)obj_ptr)->base);
+			  rhs_i:
 				a = pc[3];
 				pc += 4;
 				*(object_ptr)a = top;
@@ -2053,7 +2092,12 @@ void do_exec(intptr_t *start_pc)
 				top = *(object_ptr)pc[1];
 			  aos:
 				if (!IS_SEQUENCE(top)) {  //optimize better
-					goto subsfail;
+					if (!IS_MAP(top))
+						goto subsfail;
+					tpc = pc;
+					top = MapGet(top, *(object_ptr)pc[2]);
+					pc[9] = pc[1];
+					goto aos_done;
 				}
 				obj_ptr = (object_ptr)SEQ_PTR(top);/* the sequence */
 				top = *(object_ptr)pc[2];  /* the subscript */
@@ -2064,6 +2108,7 @@ void do_exec(intptr_t *start_pc)
 					top = recover_rhs_subscript(top, (s1_ptr)obj_ptr);
 				}
 				top = (object)*(top + ((s1_ptr)obj_ptr)->base);
+			  aos_done:
 				a = pc[3];
 				pc += 4;
 				if (IS_ATOM_INT(top)) {
@@ -2090,6 +2135,11 @@ void do_exec(intptr_t *start_pc)
 			case L_PASSIGN_SUBS:
 			deprintf("case L_PASSIGN_SUBS:");
 				// temp has pointer to sequence
+				if (IS_MAP(**(object_ptr *)pc[1])) {
+					obj_ptr = *(object_ptr *)pc[1];
+					*(object_ptr)pc[1] = 0; // to preclude DeRef of C pointer
+					goto map_put;
+				}
 				top = *(object_ptr)pc[3];  /* the rhs value */
 				Ref(top); /* do before UNIQUE check - avoids circularity */
 				obj_ptr = (object_ptr)SEQ_PTR(**(object_ptr **)pc[1]);
@@ -2105,7 +2155,18 @@ void do_exec(intptr_t *start_pc)
 			case L_ASSIGN_SUBS_CHECK:
 			deprintf("case L_ASSIGN_SUBS_CHECK:");
 				if (!IS_SEQUENCE(*(object_ptr)pc[1])) {
-					goto asubsfail;
+					if (!IS_MAP(*(object_ptr)pc[1]))
+						goto asubsfail;
+				  assign_map:
+					obj_ptr = (object_ptr)pc[1];
+				  map_put:
+					tpc = pc;
+					top = *(object_ptr)pc[3];
+					Ref(top);   /* first, in case it is the map itself */
+					MapSet(obj_ptr, *(object_ptr)pc[2], top);
+					pc += 4;
+					thread();
+					BREAK;
 				}
 				/* FALL THROUGH */
 
@@ -2113,6 +2174,8 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_ASSIGN_SUBS:");
 
 				/* the var sequence */
+				if (IS_MAP(*(object_ptr)pc[1]))
+					goto assign_map;
 				top = *(object_ptr)pc[3];  /* the rhs value */
 				Ref(top); /* do before UNIQUE check - avoids circularity */
 				obj_ptr = (object_ptr)SEQ_PTR(*(object_ptr *)pc[1]);
@@ -2148,6 +2211,8 @@ void do_exec(intptr_t *start_pc)
 			case L_ASSIGN_SUBS_I:  /* final subscript and assignment */
 			deprintf("case L_ASSIGN_SUBS_I:");
 				/* we know that the rhs value to be assigned is an integer */
+				if (IS_MAP(*(object_ptr)pc[1]))
+					goto assign_map;
 				obj_ptr = (object_ptr)SEQ_PTR(*(object_ptr *)pc[1]);/* the sequence */
 				if (!UNIQUE(obj_ptr)) {
 					/* make it single-ref */
@@ -2308,7 +2373,7 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_SWITCH_SPI:");
 				tpc = pc;
 				a = *(object_ptr)pc[1];
-				if( IS_SEQUENCE( a ) ){
+				if( !IS_ATOM( a ) ){
 					// no match:  goto else or skip the switch
 					pc = (intptr_t *) pc[4];
 					thread();
@@ -2343,7 +2408,7 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_SWITCH_I:");
 				tpc = pc;
 				a = *(object_ptr)pc[1];
-				if( IS_SEQUENCE( a ) ){
+				if( !IS_ATOM( a ) ){
 					// no match:  goto else or skip the switch
 					pc = (intptr_t *) pc[4];
 					thread();
@@ -2409,7 +2474,7 @@ void do_exec(intptr_t *start_pc)
 					pc += 9; /* DUMMY ! */
 				}
 				else {
-					if (IS_SEQUENCE(top)) {
+					if (!IS_ATOM(top)) {
 						tpc = pc;
 						atom_condition();
 					}
@@ -2489,7 +2554,12 @@ void do_exec(intptr_t *start_pc)
 				a = *(object_ptr)pc[2];
 				top = *obj_ptr;
 				if (!IS_SEQUENCE(top)) {
-					goto asubsfail;
+					if (!IS_MAP(top))
+						goto asubsfail;
+					tpc = pc;
+					*obj_ptr = MapOwn(top);
+					obj_ptr = MapElement(*obj_ptr, a);
+					goto ls_done;
 				}
 				top = (object)SEQ_PTR(top);
 				if (!UNIQUE(top)) {
@@ -2507,8 +2577,9 @@ void do_exec(intptr_t *start_pc)
 				}
 				obj_ptr = a + ((s1_ptr)obj_ptr)->base;
 
-				// error-check for sequence
-				if (IS_SEQUENCE(*obj_ptr)) {
+			  ls_done:
+				// error-check for something that has subscripts
+				if (!IS_ATOM(*obj_ptr)) {
 					top = pc[3]; // target temp
 					*((object_ptr)top) = (object)obj_ptr; // storing a C pointer
 					thread5();
@@ -2752,6 +2823,69 @@ void do_exec(intptr_t *start_pc)
 				inc3pc();
 				BREAK;
 
+			case L_IS_A_MAP:
+			deprintf("case L_IS_A_MAP:");
+				top = IS_MAP(*(object_ptr)pc[1]);
+				if( ((symtab_ptr)pc[1])->mode == M_TEMP ){
+					DeRef( ((symtab_ptr)pc[1])->obj );
+					((symtab_ptr)pc[1])->obj = NOVALUE;
+				}
+				DeRefx(*(object_ptr)pc[2]);
+				*(object_ptr)pc[2] = top;
+				inc3pc();
+				BREAK;
+
+			case L_MAP_CHECK:
+			deprintf("case L_MAP_CHECK:");
+				pc += 2;
+				if (IS_MAP(*(object_ptr)pc[-1])) {
+					thread();
+					BREAK;
+				}
+				RTFatalType(pc-1);
+				BREAK;
+
+			case L_MAP_GET: /* map, key, value if key is missing => target */
+			deprintf("case L_MAP_GET:");
+				tpc = pc;
+				top = MapFind(*(object_ptr)pc[1], *(object_ptr)pc[2], *(object_ptr)pc[3]);
+				a = *(object_ptr)pc[4];
+				*(object_ptr)pc[4] = top;
+				DeRef(a);
+				pc += 5;
+				thread();
+				BREAK;
+
+			case L_MAP_HAS: /* map, key => target */
+			deprintf("case L_MAP_HAS:");
+				tpc = pc;
+				top = MapHas(*(object_ptr)pc[1], *(object_ptr)pc[2]);
+				DeRefx(*(object_ptr)pc[3]);
+				*(object_ptr)pc[3] = top;
+				pc += 4;
+				thread();
+				BREAK;
+
+			case L_MAP_NEXT: /* map, row, key, value, where to go at the end */
+			deprintf("case L_MAP_NEXT:");
+				tpc = pc;
+				if (MapNext(*(object_ptr)pc[1], (object_ptr)pc[2], (object_ptr)pc[3], (object_ptr)pc[4]))
+					pc += 6;
+				else
+					pc = (intptr_t *)pc[5];
+				thread();
+				BREAK;
+
+			case L_MAP_LITERAL: /* form a map from {key, value, key, value, ...} */
+			deprintf("case L_MAP_LITERAL:");
+				tpc = pc;
+				top = MapLiteral(*(object_ptr)pc[1]);
+				DeRef(*(object_ptr)pc[2]);
+				*(object_ptr)pc[2] = top;
+				inc3pc();
+				thread();
+				BREAK;
+
 			case L_IS_AN_OBJECT:
 			deprintf("case L_IS_AN_OBJECT:");
 				top = *(object_ptr)pc[1];
@@ -2767,6 +2901,8 @@ void do_exec(intptr_t *start_pc)
 					}
 					else if (IS_SEQUENCE(top))
 						top = 3;
+					else
+						top = 4;    // a map
 				}
 				else
 					top = ATOM_0;
@@ -2793,6 +2929,9 @@ void do_exec(intptr_t *start_pc)
 			  len:
 				if (IS_SEQUENCE(top)) {
 					top = SEQ_PTR(top)->length;
+				}
+				else if (IS_MAP(top)) {
+					top = MapLength(top);
 				}
 				else {
 					if( ((symtab_ptr)pc[1])->mode == M_TEMP ){
@@ -4124,10 +4263,10 @@ void do_exec(intptr_t *start_pc)
 					}
 					DBL_PTR(a)->cleanup = (cleanup_ptr) obj_ptr;
 				}
-				else{ // sequence
+				else{ // sequence or map
 					if( (!UNIQUE(SEQ_PTR(a)) && !SEQ_PTR(a)->cleanup) ||
 					(((symtab_ptr)pc[1])->mode == M_CONSTANT && ((symtab_ptr)pc[1])->name == 0) ){
-						a = MAKE_SEQ( SequenceCopy( SEQ_PTR(a) ) );
+						a = CopyObject(a);
 						b = 0;
 					}
 					else{
@@ -4156,12 +4295,7 @@ void do_exec(intptr_t *start_pc)
 			case L_DELETE_OBJECT:
 				a = *(object_ptr)pc[1];
 				if( !IS_ATOM_INT(a) ){
-					if( IS_ATOM_DBL(a) ){
-						cleanup_double( DBL_PTR(a) );
-					}
-					else if( IS_SEQUENCE(a) ){
-						cleanup_sequence( (s1_ptr)DBL_PTR(a) );
-					}
+					cleanup_object(a);
 				}
 				pc += 2;
 				thread();
@@ -4220,16 +4354,21 @@ void do_exec(intptr_t *start_pc)
 				tpc = pc;
 				// type check and normalise arguments
 				a = *(object_ptr)pc[1];  // source
+				if (IS_MAP(a)) {
+					MapRemove((object_ptr)pc[4], a, *(object_ptr)pc[2], *(object_ptr)pc[3]);
+					thread5();
+					BREAK;
+				}
 				if (!IS_SEQUENCE(a))
-					RTFatal("First argument to remove() must be a sequence");
+					RTFatal("First argument to remove() must be a sequence or a map");
 				s1 = SEQ_PTR(a);
 				seqlen = s1->length;
 				b = *(object_ptr)pc[2];  //start
-				if (IS_SEQUENCE(b))
+				if (!IS_ATOM(b))
 					RTFatal("Second argument to remove() must be an atom");
 				nvars = (IS_ATOM_INT(b)) ? b : (intptr_t)(DBL_PTR(b)->dbl);
 				top = *(object_ptr)pc[3]; //stop
-				if (IS_SEQUENCE(top))
+				if (!IS_ATOM(top))
 					RTFatal("Third argument to remove() must be an atom");
 				end_pos = (IS_ATOM_INT(top)) ? top : (intptr_t)(DBL_PTR(top)->dbl);
 				if (end_pos > seqlen)
@@ -4277,10 +4416,10 @@ void do_exec(intptr_t *start_pc)
 				if (!IS_SEQUENCE(*(object_ptr)pc[1])) // source
 					RTFatal("First argument to replace() must be a sequence");
 
-				if (IS_SEQUENCE(*(object_ptr)pc[3])) // start
+				if (!IS_ATOM(*(object_ptr)pc[3])) // start
 					RTFatal("Third argument to replace() must be an atom");
 
-				if (IS_SEQUENCE(*(object_ptr)pc[4])) // stop
+				if (!IS_ATOM(*(object_ptr)pc[4])) // stop
 					RTFatal("Fourth argument to replace() must be an atom");
 
 				Replace( (replace_ptr)(pc+1) );
@@ -4299,7 +4438,7 @@ void do_exec(intptr_t *start_pc)
 				s1 = SEQ_PTR(a);
 				seqlen = s1->length;
 				b = *(object_ptr)pc[2];   // start
-				if (IS_SEQUENCE(b))
+				if (!IS_ATOM(b))
 					RTFatal("Second argument to head() must be an atom");
 				nvars = (IS_ATOM_INT(b)) ? b : (intptr_t)(DBL_PTR(b)->dbl);
 				if (nvars < 0)
@@ -4333,7 +4472,7 @@ void do_exec(intptr_t *start_pc)
 				seqlen = s1->length;
 
 				b = *(object_ptr)pc[2];  // length
-				if (IS_SEQUENCE(b))
+				if (!IS_ATOM(b))
 					RTFatal("Second argument to tail() must be an atom");
 				nvars = (!IS_ATOM_INT(b)) ? (intptr_t)(DBL_PTR(b)->dbl) : b;
 				if (nvars < 0)
@@ -4360,9 +4499,9 @@ void do_exec(intptr_t *start_pc)
 				/* concatenate 2 items */
 				b = *(object_ptr)pc[1];
 				top = *(object_ptr)pc[2];
-				if (IS_SEQUENCE(b) && IS_ATOM(top))
+				if (IS_SEQUENCE(b) && !IS_SEQUENCE(top))
 					goto app_copy; /* append is faster */
-				else if (IS_ATOM(b) && IS_SEQUENCE(top)) {
+				else if (!IS_SEQUENCE(b) && IS_SEQUENCE(top)) {
 					/* swap args */
 					a = top;
 					top = b;
@@ -4376,7 +4515,7 @@ void do_exec(intptr_t *start_pc)
 
 			case L_SPLICE:
 			deprintf("case L_SPLICE:");
-				splins = !IS_ATOM( *(object_ptr) pc[2] );
+				splins = IS_SEQUENCE( *(object_ptr) pc[2] );
 				goto spin;
 			case L_INSERT:
 			deprintf("case L_INSERT:");
@@ -4389,7 +4528,7 @@ void do_exec(intptr_t *start_pc)
 				i = SEQ_PTR(a)->length;
 
 				obj_ptr = (object_ptr)pc[3];
-				if (IS_SEQUENCE(*obj_ptr))
+				if (!IS_ATOM(*obj_ptr))
 					RTFatal("Third argument to splice/insert() must be an atom");
 				nvars = (IS_ATOM_INT(*obj_ptr)) ?
 					*obj_ptr : (intptr_t)DBL_PTR(*obj_ptr)->dbl;  //insertion point
@@ -4516,8 +4655,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					tpc = pc;
-					top = MAKE_INT(compare(a, top));
-					top = (top == ATOM_0);
+					top = equal_objects(a, top);
 				}
 				obj_ptr = (object_ptr)pc[3];
 				DeRefx(*obj_ptr);

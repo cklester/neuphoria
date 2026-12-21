@@ -227,5 +227,11 @@ export constant opnames = {
 	"PEEK_POINTER",
 	"SIZEOF",
 	"STARTLINE_BREAK",
+	"MAP_LITERAL",
+	"IS_A_MAP",
+	"MAP_CHECK",
+	"MAP_GET",
+	"MAP_HAS",
+	"MAP_NEXT",
 	$
 }

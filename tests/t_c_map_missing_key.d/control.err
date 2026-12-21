@@ -1,0 +1,10 @@
+tests/t_c_map_missing_key.e:3
+key "b" is not in the map - in subscript #1 of 'm' 
+
+
+Public & Export & Global & Local Variables
+
+ tests/t_c_map_missing_key.e:
+    m = {"a"=>1}
+
+

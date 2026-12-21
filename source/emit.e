@@ -87,6 +87,7 @@ constant token_name =
 	{ILLEGAL_CHAR, "an illegal character"},
 	{INCLUDE, "include"},
 	{LEFT_BRACE, "{"},
+	{MAP_ARROW, "=>"},
 	{LEFT_ROUND, "("},
 	{LEFT_SQUARE, "["},
 	{LESS, "<"},
@@ -443,6 +444,8 @@ op_result[PLENGTH] = T_INTEGER  -- ""
 op_result[IS_AN_OBJECT] = T_INTEGER
 op_result[IS_AN_ATOM] = T_INTEGER
 op_result[IS_A_SEQUENCE] = T_INTEGER
+op_result[IS_A_MAP] = T_INTEGER
+op_result[MAP_HAS] = T_INTEGER
 op_result[COMPARE] = T_INTEGER
 op_result[EQUAL] = T_INTEGER
 op_result[FIND] = T_INTEGER
@@ -468,12 +471,13 @@ op_result[INSERT] = T_SEQUENCE
 op_result[HASH] = T_ATOM
 op_result[HEAD] = T_SEQUENCE
 op_result[TAIL] = T_SEQUENCE
-op_result[REMOVE] = T_SEQUENCE
 op_result[REPLACE] = T_SEQUENCE
 
 sequence op_temp_ref = repeat( NO_REFERENCE, MAX_OPCODE )
 op_temp_ref[RIGHT_BRACE_N]    = NEW_REFERENCE
 op_temp_ref[RIGHT_BRACE_2]    = NEW_REFERENCE
+op_temp_ref[MAP_LITERAL]      = NEW_REFERENCE
+op_temp_ref[MAP_GET]          = NEW_REFERENCE
 op_temp_ref[PLUS1]            = NEW_REFERENCE
 op_temp_ref[ASSIGN]           = NEW_REFERENCE
 op_temp_ref[ASSIGN_OP_SLICE]  = NEW_REFERENCE
@@ -613,6 +617,57 @@ procedure cont21ii(integer op, boolean ii)
 	emit_addr(b)
 	cont21d(op, a, b, ii)
 end procedure
+
+constant
+	M_MAP = 115, -- as in std/data.e
+	DATA_HAS = 1,
+	DATA_GET = 2
+
+function constant_value( symtab_pointer sym )
+	if sym > 0 and SymTab[sym][S_MODE] = M_CONSTANT then
+		return SymTab[sym][S_OBJ]
+	end if
+	return NOVALUE
+end function
+
+function map_opcode()
+-- std/data.e and std/map.e look things up with machine_func(M_MAP, {operation,
+-- map, key, ...}). If that is what is being emitted, replace the code that forms
+-- the sequence with an instruction that takes its elements, and return its opcode.
+-- If not, return MACHINE_FUNC. The operands on the stack stay as they are.
+	integer opcode, n
+	symtab_pointer target = cg_stack[cgi]
+
+	if previous_op != RIGHT_BRACE_N
+	or not equal( constant_value( cg_stack[cgi-1] ), M_MAP )
+	or Code[$] != target then
+		return MACHINE_FUNC
+	end if
+
+	-- RIGHT_BRACE_N, n, last element, ..., first element, target
+	if length( Code ) > 7 and Code[$-6] = RIGHT_BRACE_N and Code[$-5] = 4
+	and equal( constant_value( Code[$-1] ), DATA_GET ) then
+		opcode = MAP_GET
+		n = 4
+	elsif length( Code ) > 6 and Code[$-5] = RIGHT_BRACE_N and Code[$-4] = 3
+	and equal( constant_value( Code[$-1] ), DATA_HAS ) then
+		opcode = MAP_HAS
+		n = 3
+	else
+		return MACHINE_FUNC
+	end if
+
+	sequence elements = Code[$-n..$-2]
+	Code = Code[1..$-(n+3)]
+	last_op = opcode
+	last_pc = length( Code ) + 1
+	emit_opcode( opcode )
+	for i = length( elements ) to 1 by -1 do
+		emit_addr( elements[i] )
+	end for
+	emit_addr( target )
+	return opcode
+end function
 
 function good_string(sequence elements)
 -- are all elements suitable for a string?
@@ -949,7 +1004,7 @@ export procedure emit_op(integer op)
 	ERASE_PRIVATE_NAMES, BADRETURNF, ERASE_SYMBOL, UPDATE_GLOBALS,
 	DISPLAY_VAR, CALL_BACK_RETURN, END_PARAM_CHECK,
 	TASK_YIELD, TASK_CLOCK_START, TASK_CLOCK_STOP, NOPSWITCH,
-	COVERAGE_LINE, COVERAGE_ROUTINE then
+	COVERAGE_LINE, COVERAGE_ROUTINE, MAP_NEXT then
 		emit_opcode(op)
 		assignable = FALSE
 		if op = UPDATE_GLOBALS then
@@ -1049,6 +1104,17 @@ export procedure emit_op(integer op)
 			last_pc = last_pc_backup
 		end if
 
+
+	case MAP_CHECK then
+		assignable = FALSE
+		if previous_op = MAP_LITERAL then
+			last_op = last_op_backup
+			last_pc = last_pc_backup
+		else
+			emit_opcode(op)
+			emit_addr(op_info1)
+			clear_temp( Code[$-1] )
+		end if
 
 	case ATOM_CHECK then
 		assignable = FALSE
@@ -1259,7 +1325,7 @@ export procedure emit_op(integer op)
 	case LENGTH, GETC, SQRT, SIN, COS, TAN, ARCTAN, LOG, GETS, GETENV then
 		cont11ii(op, FALSE)
 
-	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_AN_OBJECT then
+	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_A_MAP, IS_AN_OBJECT, MAP_LITERAL then
 		cont11ii(op, FALSE)
 -- 		clear_temp( Code[$-1] )
 
@@ -1429,7 +1495,18 @@ export procedure emit_op(integer op)
 	case MINUS, rw:APPEND, PREPEND, COMPARE, EQUAL,
 					SYSTEM_EXEC, rw:CONCAT, REPEAT, MACHINE_FUNC, C_FUNC,
 					SPRINTF, TASK_CREATE, HASH, HEAD, TAIL, DELETE_ROUTINE then
-		cont21ii(op, FALSE)
+		if op = MACHINE_FUNC then
+			op = map_opcode()
+		end if
+		if op = MAP_GET or op = MAP_HAS then
+			-- the sequence's temporary, on the stack, now holds the result
+			c = Pop()
+			b = Pop()
+			Push(c)
+			assignable = TRUE
+		else
+			cont21ii(op, FALSE)
+		end if
 
 	case SC2_NULL then  -- correct the stack - we aren't emitting anything
 		c = Pop()

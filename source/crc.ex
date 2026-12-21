@@ -43,6 +43,7 @@ constant src_files = {
 "be_ffi.c",
 "be_alloc.c",
 "be_machine.c",
+"be_map.c",
 "be_rterror.c",
 "be_syncolor.c",
 "be_w.c",

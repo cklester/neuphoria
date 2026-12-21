@@ -86,9 +86,9 @@ rehash(m1, 100)
 o2 = statistics(m1)
 --? o2
 
-test_not_equal("Rehash works for large maps", o1, o2)
+test_equal("Rehash keeps the entries", {3006, 3006}, {o1[NUM_ENTRIES], o2[NUM_ENTRIES]})
 
-rehash(m1, 50_000) -- Force timeout for prime number determination
+rehash(m1, 50_000)
 
 
 test_equal("map m1 get#2 -133.3333",           100, map:get(m1, -1.333333*100, 999) )
@@ -472,17 +472,17 @@ map:put(m1, "version", "4.0")
 map:put(m1, "genre", "programming language")
 map:put(m1, "crc", "4F71AE10")
 
--- Unsorted 
+-- Unsorted: in the order in which they were added
 map:for_each(m1, routine_id("Process_A"))
 -- Sorted
 map:for_each(m1, routine_id("Process_B"), "List of Items", 1)
 
 sequence efer = {
 --	{"The map is empty",0,0,0,0},
-	{"crc", "4F71AE10", 0, 1},
-	{"genre", "programming language", 0, 2},
-	{"version", "4.0", 0, 3},
-	{"application", "Euphoria", 0, 4},
+	{"application", "Euphoria", 0, 1},
+	{"version", "4.0", 0, 2},
+	{"genre", "programming language", 0, 3},
+	{"crc", "4F71AE10", 0, 4},
 	{"START", "application", "Euphoria", "List of Items", 1},
 	{"application", "Euphoria", "List of Items", 1},
 	{"crc", "4F71AE10", "List of Items", 2},

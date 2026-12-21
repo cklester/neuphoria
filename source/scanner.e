@@ -624,13 +624,15 @@ procedure default_namespace( )
 	if tok[T_ID] = VARIABLE and equal( SymTab[tok[T_SYM]][S_NAME], "namespace" ) then
 		-- add the default namespace
 		tok = call_func( scanner_rid, {} )
-		if tok[T_ID] != VARIABLE then
+		if tok[T_ID] != VARIABLE and not equal( tok[T_SYM], map_type ) then
 			CompileErr(MISSING_DEFAULT_NAMESPACE_QUALIFIER)
 		end if
 
 		sym = tok[T_SYM]
 
-		SymTab[sym][S_FILE_NO] = current_file_no
+		if sym != map_type then
+			SymTab[sym][S_FILE_NO] = current_file_no
+		end if
 		sym  = NameSpace_declaration( sym )
 		SymTab[sym][S_OBJ] = current_file_no
 		SymTab[sym][S_SCOPE] = SC_PUBLIC
@@ -1710,7 +1712,12 @@ export function Scanner()
 
 
 		elsif class = EQUALS then
-			return {class, 0}
+			if getch() = '>' then
+				return {MAP_ARROW, 0}
+			else
+				ungetch()
+				return {class, 0}
+			end if
 
 		elsif class = DOT or class = DIGIT then
 			integer basetype

@@ -36,6 +36,7 @@
 #include "be_runtime.h"
 #include "be_machine.h"
 #include "be_alloc.h"
+#include "be_map.h"
 
 #define JSON_OBJECT    (-1)
 #define JSON_ARRAY     (-2)
@@ -71,7 +72,7 @@ static int int_value(object x, intptr_t *result)
 		*result = x;
 		return 1;
 	}
-	if (IS_SEQUENCE(x))
+	if (!IS_ATOM(x))
 		return 0;
 	d = DBL_PTR(x)->dbl;
 	/* (false for a NaN) */
@@ -557,11 +558,25 @@ static int write_object(write_state *st, object k, object v, place *up, int dept
 	return 1;
 }
 
+#define TOO_DEEP "arrays and objects are nested more than %d deep"
+
 /* write x; up is the place x is in. Returns 0 after fail(). */
 static int write_value(write_state *st, object x, place *up, int depth)
 {
 	s1_ptr s;
 	intptr_t tag;
+	if (IS_MAP(x)) {
+		object keys, values;
+		int ok;
+		if (depth >= JSON_MAX_DEPTH)
+			return fail(st, NULL, TOO_DEEP, JSON_MAX_DEPTH);
+		keys = neu_map_keys(MAP_PTR(x));
+		values = neu_map_values(MAP_PTR(x));
+		ok = write_object(st, keys, values, up, depth);
+		DeRefDS(keys);
+		DeRefDS(values);
+		return ok;
+	}
 	if (!IS_SEQUENCE(x))
 		return write_number(st, x, up);
 	s = SEQ_PTR(x);
@@ -602,7 +617,7 @@ static int write_value(write_state *st, object x, place *up, int depth)
 		default:
 			return fail(st, up, "a sequence starts with %" PRIdPTR ", which is no JSON value", tag);
 	}
-	return fail(st, NULL, "arrays and objects are nested more than %d deep", JSON_MAX_DEPTH);
+	return fail(st, NULL, TOO_DEEP, JSON_MAX_DEPTH);
 }
 
 /* machine_func(M_JSON_TEXT, {value, pretty}): the text, or

@@ -121,6 +121,7 @@ s1_ptr Copy_elements(int start,s1_ptr source, int replace );
 cleanup_ptr ChainDeleteRoutine( cleanup_ptr old, cleanup_ptr prev );
 cleanup_ptr DeleteRoutine( int e_index );
 void AssignSlice(object start, object end, object val);
+void cleanup_object( object x );
 void cleanup_double( d_ptr dbl );
 void cleanup_sequence( s1_ptr seq );
 void Tail(s1_ptr s1, int start, object_ptr target);

@@ -14,8 +14,11 @@ include std/io.e
 include std/math.e
 include std/pretty.e
 include std/search.e
+include std/seqops.e
 include std/sequence.e
 include std/serialize.e
+
+constant M_MAP = 115, MAP_PAIRS = 5
 
 --****
 -- === Routines
@@ -92,6 +95,18 @@ public function sprint(object x)
 
 	if atom(x) then
 		return sprintf("%.10g", x)
+	elsif not sequence(x) then
+		-- a map
+		x = machine_func(M_MAP, {MAP_PAIRS, x})
+		if length(x) = 0 then
+			return "{=>}"
+		end if
+		s = "{"
+		for i = 1 to length(x) do
+			s &= sprint(x[i][1]) & "=>" & sprint(x[i][2]) & ','
+		end for
+		s[$] = '}'
+		return s
 	else
 		s = "{"
 		for i = 1 to length(x) do
@@ -535,6 +550,12 @@ public function lower(object x)
 	if length(lower_case_SET) != 0 then
 		return stdseq:mapping(x, upper_case_SET, lower_case_SET)
 	end if
+	if sequence(x) then
+		object changed = seqops:lower_ascii(x)
+		if sequence(changed) then
+			return changed
+		end if
+	end if
 	
 	ifdef WINDOWS then
 		return change_case(x, api_CharLowerBuff)
@@ -580,6 +601,12 @@ end function
 public function upper(object x)
 	if length(upper_case_SET) != 0 then
 		return stdseq:mapping(x, lower_case_SET, upper_case_SET)
+	end if
+	if sequence(x) then
+		object changed = seqops:upper_ascii(x)
+		if sequence(changed) then
+			return changed
+		end if
 	end if
 	ifdef WINDOWS then
 		return change_case(x, api_CharUpperBuff)

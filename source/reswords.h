@@ -229,7 +229,13 @@
 #define PEEK_POINTER        216
 #define SIZEOF              217
 #define STARTLINE_BREAK     218
-#define MAX_OPCODE          218
+#define MAP_LITERAL         219
+#define IS_A_MAP            220
+#define MAP_CHECK           221
+#define MAP_GET             222
+#define MAP_HAS             223
+#define MAP_NEXT            224
+#define MAX_OPCODE          224
 
 /* remember to update reswords.e, opnames.e,
    opnames.h, optable[], localjumptab[]

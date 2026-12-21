@@ -755,6 +755,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 	end for
 	
 	symtab_index final_target = 0
+	integer outlives_block = 0
 	while s and 
 	(sym_scope( s ) <= SC_PRIVATE or sym_scope( s ) = SC_UNDEFINED) do
 		if sym_scope( s ) != SC_UNDEFINED then
@@ -786,7 +787,11 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 			if TRANSLATE then
 				inline_target = new_inline_var( sub, 0 )
 				SymTab[inline_target][S_VTYPE] = object_type
-				Pop_block_var()
+				if not final_target then
+					-- it holds the result, so it lives on after the inlined code
+					outlives_block = 1
+					Pop_block_var()
+				end if
 			else
 				inline_target = NewTempSym()
 			end if
@@ -884,7 +889,16 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 		fixup_special_op( backpatches[i] )
 	end for
 	
+	if final_target then
+		epilog &= { ASSIGN, inline_target, final_target }
+	end if
+	
 	epilog &= End_inline_block( EXIT_BLOCK )
+	
+	if outlives_block then
+		-- the block around it lets go of the result
+		Block_var( inline_target )
+	end if
 	
 	if is_proc then
 		clear_op()
@@ -895,7 +909,6 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 		end if
 		
 		if final_target then
-			epilog &= { ASSIGN, inline_target, final_target }
 			emit_temp( final_target, NEW_REFERENCE )
 		else
 		
