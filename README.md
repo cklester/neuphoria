@@ -83,6 +83,20 @@ string, map and call-heavy code runs 3–6% faster, but floating-point and
 sequence arithmetic run 6–12% slower. Profile-guided optimization is not
 available yet, because zig cc does not include LLVM's profiling runtime.
 
+### Windows release
+
+After building, this packages the result as a zip that runs from any folder, with
+libcurl (HTTPS and WebSockets) and raylib (graphics) next to `eui.exe`:
+
+```sh
+packaging/win32/release.sh --version 1.0.0
+```
+
+It downloads the libraries listed in
+[`packaging/win32/libraries.txt`](packaging/win32/libraries.txt), checks their
+SHA-256, and tries the zip out before it reports success. The zip lands in
+`source/build/release`. Zig is not in it, so `euc` needs Zig installed.
+
 ### Tests and benchmarks
 
 ```sh
@@ -111,6 +125,9 @@ the known list carried over from Euphoria 4.2.
   HTTPS and WebSockets (through the system's libcurl) but returns other values;
   its documentation lists the differences. A program that includes the old name
   stops with a message.
+- **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
+  waits for a job, a timer or an event while the rest of the program goes on.
+  `http_get()` holds up only the task that calls it.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
   been removed.
 

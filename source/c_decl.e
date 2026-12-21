@@ -1062,7 +1062,8 @@ procedure add_to_routine_list( symtab_index s, integer seq_num, integer first )
 		c_puts(", 0")  -- default: call with normal or __cdecl convention
 	end if
 
-	c_printf(", %d, 0", SymTab[s][S_SCOPE] )
+	c_printf(", %d", SymTab[s][S_SCOPE])
+	c_printf(", %d, 0", SymTab[s][S_TOKEN] = PROC)
 	c_puts("}")
 
 	if SymTab[s][S_NREFS] < 2 then
@@ -1124,7 +1125,7 @@ export procedure DeclareRoutineList()
 	if not first then
 		c_puts(",\n")
 	end if
-	c_puts("  {\"\", 0, 999999999, 0, 0, 0, 0}\n};\n\n")  -- end marker
+	c_puts("  {\"\", 0, 999999999, 0, 0, 0, 0, 0}\n};\n\n")  -- end marker
 
 	c_hputs("extern char ** _02;\n")
 	c_puts("char ** _02;\n")

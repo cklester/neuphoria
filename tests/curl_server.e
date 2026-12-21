@@ -174,6 +174,16 @@ function handle_request(integer c, sequence head, sequence body)
 			reply(c, "302 Found", "Location: file:///etc/passwd" & CRLF, "")
 		case "/to-ftp" then
 			reply(c, "302 Found", "Location: ftp://127.0.0.1/x" & CRLF, "")
+		case "/later" then
+			conns[c][C_LATER] = "HTTP/1.1 200 OK" & CRLF & "Content-Length: 5" & CRLF &
+				CRLF & "later"
+			conns[c][C_LATER_AT] = time() + 0.5
+		case "/half" then
+			-- a big file that stops half-way for a moment
+			conns[c][C_OUT] &= "HTTP/1.1 200 OK" & CRLF & "Content-Length: 100000" & CRLF &
+				CRLF & repeat('a', 50000)
+			conns[c][C_LATER] = repeat('b', 50000)
+			conns[c][C_LATER_AT] = time() + 0.5
 		case "/slow" then
 			-- no answer at all
 		case "/drop" then

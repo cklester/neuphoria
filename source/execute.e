@@ -52,6 +52,7 @@ without inline
 
 constant M_CALL_BACK = 52,
 		 M_CRASH_ROUTINE = 66,
+		 M_ROUTINE_INFO = 114,
 		 M_CRASH_MESSAGE = 37,
 		 M_CRASH_FILE = 57,
 		 M_TICK_RATE = 38,
@@ -3809,6 +3810,16 @@ procedure opTAIL()
 	pc += 4
 end procedure
 
+procedure do_routine_info(integer b)
+-- what a routine id stands for: {is a procedure, number of parameters, name}
+	object r = val[b]
+	val[target] = 0
+	if integer(r) and r >= 0 and r < length(e_routine) then
+		symtab_index s = e_routine[r + 1]
+		val[target] = {SymTab[s][S_TOKEN] = PROC, SymTab[s][S_NUM_ARGS], SymTab[s][S_NAME]}
+	end if
+end procedure
+
 procedure opMACHINE_FUNC()
 	a = Code[pc+1]
 	b = Code[pc+2]
@@ -3819,6 +3830,8 @@ procedure opMACHINE_FUNC()
 	if val[a] = M_CALL_BACK then
 		-- routine id's must be handled at our level
 		do_callback(b)
+	elsif val[a] = M_ROUTINE_INFO then
+		do_routine_info(b)
 	else
 		val[target] = machine_func(val[a], val[b])
 	end if

@@ -17,11 +17,12 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `fractal.ex` | the Mandelbrot set in a GPU shader; shader values set through memory |
 | `terrain.ex` | a landscape from Perlin noise: an `Image` struct built as a sequence, a `Model` passed by value |
 | `plot.ex` | a line chart with a legend and a readout that follows the mouse |
+| `uptime.ex` | an application with buttons: checks Web sites with `std/async.e` while the window goes on, and cancels a check that hangs. It needs raygui, below, and libcurl (see `std/net/webclient.e`) |
 
 ## Getting raylib
 
-The binding needs raylib 6.2's shared library, which is not in this
-repository. Download your platform's archive from the
+The Windows release has raylib in it already. Otherwise, the binding needs
+raylib 6.2's shared library, which is not in this repository. Download your platform's archive from the
 [raylib 6.2 release](https://github.com/raysan5/raylib/releases/tag/6.2):
 
 | Platform | Archive | Library |
@@ -38,6 +39,24 @@ Then put the library where the system looks for it:
   (`sudo cp lib/libraylib.so* /usr/local/lib && sudo ldconfig`).
 - **macOS**: in a folder on `DYLD_LIBRARY_PATH`, or `/usr/local/lib`.
 
+## Getting raygui
+
+[raygui](https://github.com/raysan5/raygui) adds buttons, check boxes, lists and
+text boxes to raylib. Neuphoria binds it with `include raylib/raygui.e`. It is
+published as source only, one header, which zig builds in a second:
+
+```
+curl -LO https://raw.githubusercontent.com/raysan5/raygui/5.0/src/raygui.h
+bash build-raygui.sh path/to/raylib-6.2_win64_mingw-w64 raygui.h
+```
+
+The first argument is raylib's unpacked archive. Put the library it makes, such
+as `raygui.dll`, next to raylib's.
+
+A control returns 1 when it was used, which for a button is a click. One that
+changes a value, such as a check box or a text box, takes the address of memory
+that holds it; `uptime.ex` shows both.
+
 ## Running
 
 ```
@@ -53,6 +72,15 @@ For a new raylib, run eubind on its `raylib.h` from the repository's root:
 
 ```
 eui bin/eubind.ex -lib raylib -ns raylib -o include/raylib/raylib.e path/to/raylib.h
+```
+
+raygui's binding builds on that one, so eubind gets it with `-use`. Keep
+`raygui.h` in a folder without a `raylib.h`, whose names would be bound again:
+
+```
+eui bin/eubind.ex -lib raygui -ns raygui -use include/raylib/raylib.e \
+    -skip RAYGUIAPI -I path/to/raylib/include \
+    -o include/raylib/raygui.e path/to/raygui.h
 ```
 
 eubind runs `zig translate-c`, so zig must be on `PATH`. raylib's `PI` is

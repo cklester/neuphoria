@@ -243,6 +243,7 @@ struct routine_list {
 	short int num_args;
 	short int convention;
 	char scope;
+	char is_proc;  /* 1 for a procedure, 0 for a function or a type */
 	cleanup_ptr cleanup;
 };
 

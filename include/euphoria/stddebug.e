@@ -5,6 +5,7 @@
 
 namespace stddebug
 
+include std/async.e
 include std/cmdline.e
 include std/console.e
 include std/convert.e

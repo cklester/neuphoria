@@ -159,6 +159,7 @@ struct routine_list {
 	short int num_args;
 	short int convention;
 	char scope;
+	char is_proc;  /* 1 for a procedure, 0 for a function or a type */
 	cleanup_ptr cleanup;
 };
 
@@ -540,6 +541,8 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 /* be_json.c */
 #define M_JSON_PARSE         112
 #define M_JSON_TEXT          113
+
+#define M_ROUTINE_INFO       114
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

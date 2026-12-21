@@ -2875,6 +2875,43 @@ int *crash_list = NULL;    // list of routines to call when there's a crash
 int crash_routines = 0;    // number of routines
 int crash_size = 0;        // space allocated for crash_list
 
+static object routine_info(object x)
+/* what a routine id stands for: {is it a procedure, number of parameters,
+   name}, or 0 if it is not the id of a routine */
+{
+	s1_ptr s;
+	object_ptr obj;
+	int r = get_int(x);
+#ifdef ERUNTIME
+	int i;
+#endif
+
+	if (r < 0)
+		return ATOM_0;
+#ifdef ERUNTIME
+	/* the list ends with an entry that has no routine */
+	for (i = 0; i <= r; i++) {
+		if (rt00[i].addr == NULL)
+			return ATOM_0;
+	}
+#else
+	if (r >= e_routine_next)
+		return ATOM_0;
+#endif
+	s = NewS1(3);
+	obj = s->base;
+#ifdef ERUNTIME
+	obj[1] = rt00[r].is_proc;
+	obj[2] = rt00[r].num_args;
+	obj[3] = NewString(rt00[r].name);
+#else
+	obj[1] = e_routine[r]->token == PROC;
+	obj[2] = e_routine[r]->u.subp.num_args;
+	obj[3] = NewString(e_routine[r]->name);
+#endif
+	return MAKE_SEQ(s);
+}
+
 static object crash_routine(object x)
 /* add a new routine id to the list to be called if there's a crash */
 {
@@ -3273,6 +3310,9 @@ object machine(object opcode, object x)
 
 			case M_JSON_TEXT:
 				return neu_json_text(x);
+
+			case M_ROUTINE_INFO:
+				return routine_info(x);
 
 			case M_PLATFORM:
 				/* obsolete, but keep it */
