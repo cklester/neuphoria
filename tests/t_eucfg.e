@@ -16,5 +16,10 @@ ifdef EUI then
     	test_fail("Explicit Configuration files are respected")
     end if
 
+	-- the include it needs is found only through $CFGDIR, not from here
+	ph = pipe:exec(build_commandline(cmd[1..1] & { "-batch", "-c", "cfgdir/conf/cfgdir.cfg", "cfgdir/run.ex" }), pipe:create())
+	object answer = pipe:read(ph[pipe:STDOUT], 256)
+	test_equal("$CFGDIR is the configuration file's folder", {GET_SUCCESS, 7}, value(answer))
+
 end ifdef
 test_report()

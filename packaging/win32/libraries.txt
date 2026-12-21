@@ -1,0 +1,26 @@
+# The C libraries that release.sh puts in the Windows release, next to eui.exe.
+#
+# To update one: change its version, url and sha256 (from the project's own
+# download page), then run release.sh, which tests the result.
+#
+# url      tried in order until one works. curl.se deletes a build once there
+#          is a newer one, so keep a copy somewhere lasting and add its address.
+# sha256   of the downloaded zip. release.sh stops if it differs.
+# dll      goes to bin/. The path is inside the zip; * matches one folder.
+# licence  goes to licenses/NAME/, in the folders it has in the zip.
+
+[libcurl]
+version = 8.24.0_3
+url     = https://curl.se/windows/dl-8.24.0_3/curl-8.24.0_3-win64-mingw.zip
+sha256  = bb0c8b1cfd86738ec66486a307f03b3cdeb0ec22483136e108816a391d5840a5
+dll     = */bin/libcurl-x64.dll
+licence = */COPYING.txt
+licence = */dep/*/COPYING.txt
+licence = */dep/*/LICENSE.*
+
+[raylib]
+version = 6.2
+url     = https://github.com/raysan5/raylib/releases/download/6.2/raylib-6.2_win64_mingw-w64.zip
+sha256  = 48ba378d100fe7e13fc2c35d708764b855b815596f3b0a31746e37259283961f
+dll     = */lib/raylib.dll
+licence = */LICENSE

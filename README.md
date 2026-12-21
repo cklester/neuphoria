@@ -83,6 +83,20 @@ string, map and call-heavy code runs 3–6% faster, but floating-point and
 sequence arithmetic run 6–12% slower. Profile-guided optimization is not
 available yet, because zig cc does not include LLVM's profiling runtime.
 
+### Windows release
+
+After building, this packages the result as a zip that runs from any folder, with
+libcurl (HTTPS and WebSockets) and raylib (graphics) next to `eui.exe`:
+
+```sh
+packaging/win32/release.sh --version 1.0.0
+```
+
+It downloads the libraries listed in
+[`packaging/win32/libraries.txt`](packaging/win32/libraries.txt), checks their
+SHA-256, and tries the zip out before it reports success. The zip lands in
+`source/build/release`. Zig is not in it, so `euc` needs Zig installed.
+
 ### Tests and benchmarks
 
 ```sh
