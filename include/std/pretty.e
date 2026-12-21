@@ -6,7 +6,7 @@
 
 namespace pretty
 
-constant M_MAP = 114, MAP_PAIRS = 5
+constant M_MAP = 115, MAP_PAIRS = 5
 
 -- pretty print variables
 integer pretty_end_col, pretty_chars, pretty_start_col, pretty_level, 

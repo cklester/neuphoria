@@ -1495,7 +1495,7 @@ procedure opRETURNT()
 end procedure
 
 constant
-	M_MAP = 114,
+	M_MAP = 115,
 	DATA_HAS = 1,
 	DATA_GET = 2,
 	MAP_FROM_LIST = 7,

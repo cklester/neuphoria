@@ -39,7 +39,7 @@ namespace data
 -- The compiler recognizes the first two operations: see map_opcode() in
 -- source/emit.e, which knows the values of these constants, but not of an enum.
 constant
-	M_MAP = 114,
+	M_MAP = 115,
 	HAS = 1,
 	GET = 2,
 	KEYS = 3,

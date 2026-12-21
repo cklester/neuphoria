@@ -17,7 +17,7 @@ include std/search.e
 include std/sequence.e
 include std/serialize.e
 
-constant M_MAP = 114, MAP_PAIRS = 5
+constant M_MAP = 115, MAP_PAIRS = 5
 
 --****
 -- === Routines

@@ -63,7 +63,7 @@ include euphoria/info.e
 -- unlike built-in maps, which are copied when they are changed.
 
 constant
-	M_MAP = 114, -- as in std/data.e
+	M_MAP = 115, -- as in std/data.e
 	HAS = 1,
 	GET = 2,
 	KEYS = 3,

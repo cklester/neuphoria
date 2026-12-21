@@ -619,7 +619,7 @@ procedure cont21ii(integer op, boolean ii)
 end procedure
 
 constant
-	M_MAP = 114, -- as in std/data.e
+	M_MAP = 115, -- as in std/data.e
 	DATA_HAS = 1,
 	DATA_GET = 2
 

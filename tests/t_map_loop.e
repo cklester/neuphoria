@@ -228,7 +228,7 @@ for i = 1 to 3000 do
 	small[i] = i
 end for
 test_equal( "room makes no other difference", small, roomy )
-test_equal( "its storage is sound", 0, machine_func( 114, {8, roomy} ) )
+test_equal( "its storage is sound", 0, machine_func( 115, {8, roomy} ) )
 test_equal( "a size that makes no sense", {=>}, data:with_room( -5 ) )
 
 test_report()

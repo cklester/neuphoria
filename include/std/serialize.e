@@ -26,7 +26,7 @@ constant I2B = 249,   -- 2-byte signed integer follows
 		 F10B= 1,     -- 10-byte floating point, for 4.1 compatibility
 		 MAPB= 2      -- a map: {key, value, key, value, ...} follows, serialized
 
-constant M_MAP = 114, MAP_PAIRS = 5, MAP_FROM_LIST = 7
+constant M_MAP = 115, MAP_PAIRS = 5, MAP_FROM_LIST = 7
 
 constant MIN1B = -9,
 		 MAX1B = 237,

@@ -8,7 +8,7 @@ include std/serialize.e
 include std/json.e
 include ../source/bootstrap/std/map.e as old
 
-constant M_MAP = 114, CHECK_STORAGE = 8
+constant M_MAP = 115, CHECK_STORAGE = 8
 constant MISSING = -1
 
 function sound( eu:map m )

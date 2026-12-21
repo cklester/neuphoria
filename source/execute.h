@@ -537,7 +537,7 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_PEEK_C             110
 #define M_POKE_C             111
 /* be_map.c (112 and 113 are std/json.e's) */
-#define M_MAP                114
+#define M_MAP                115
 /* be_json.c */
 #define M_JSON_PARSE         112
 #define M_JSON_TEXT          113
