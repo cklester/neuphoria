@@ -1676,7 +1676,8 @@ object add(object a, object b)
 	object c;
 
 	c = a + b;
-	if (c + HIGH_BITS < 0)
+	/* in unsigned arithmetic: signed overflow lets the compiler drop the test */
+	if ((intptr_t)((uintptr_t)c + (uintptr_t)HIGH_BITS) < 0)
 		return MAKE_INT(c);
 	else
 		return (object)NewDouble((eudouble)c);
@@ -1688,7 +1689,8 @@ object minus(object a, object b)
 	object c;
 
 	c = a - b;
-	if (c + HIGH_BITS < 0)
+	/* in unsigned arithmetic: signed overflow lets the compiler drop the test */
+	if ((intptr_t)((uintptr_t)c + (uintptr_t)HIGH_BITS) < 0)
 		return MAKE_INT(c);
 	else
 		return (object)NewDouble((eudouble)c);
@@ -2348,7 +2350,8 @@ static inline object int_op(int fn, object (*int_fn)(), object a, object b)
 		case GREATER:   return a >  b;
 		default:        return (*int_fn)(a, b);
 	}
-	if (c + HIGH_BITS < 0)
+	/* in unsigned arithmetic: signed overflow lets the compiler drop the test */
+	if ((intptr_t)((uintptr_t)c + (uintptr_t)HIGH_BITS) < 0)
 		return MAKE_INT(c);
 	return (object)NewDouble((eudouble)c);
 }
