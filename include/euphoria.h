@@ -379,7 +379,7 @@ void cleanup_object(object);
 /* maps: see source/be_map.h */
 object MapLiteral(object);
 object MapGet(object, object);
-object MapSet(object, object, object);
+void MapSet(object_ptr, object, object);
 object MapOwn(object);
 object_ptr MapElement(object, object);
 void MapRemove(object_ptr, object, object, object);

@@ -3067,10 +3067,10 @@ procedure opASSIGN_SUBS()
 		SymTab[Code[pc+2]][S_ONE_REF] = FALSE
 		if opcode = PASSIGN_SUBS then
 			c_stmt0("if (IS_MAP(*(object_ptr)_3)) {\n")
-			c_stmt("*(object_ptr)_3 = MapSet(*(object_ptr)_3, @, @);\n", {Code[pc+2], rhs})
+			c_stmt("MapSet((object_ptr)_3, @, @);\n", {Code[pc+2], rhs})
 		else
 			c_stmt("if (IS_MAP(@)) {\n", Code[pc+1])
-			c_stmt("@ = MapSet(@, @, @);\n", {Code[pc+1], Code[pc+1], Code[pc+2], rhs}, Code[pc+1])
+			c_stmt("MapSet(&@, @, @);\n", {Code[pc+1], Code[pc+2], rhs}, Code[pc+1])
 		end if
 		c_stmt0("}\n")
 		c_stmt0("else {\n")

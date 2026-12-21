@@ -295,7 +295,8 @@ ifeq "$(TRANSLATE)" "euc"
 else
 #   We MUST pass these arguments to $(EXE), for $(EXE) is not and shouldn't be governed by eu.cfg in BUILDDIR.
 #   Euphoria programs under Windows use paths of the form "c:\euphoria\program" even when compiling under MING or Cygwin!  This means they must take CYP* macros CYPINCDIR and CYPTRUNKDIR as arguments.
-	TRANSLATE=$(HOST_EXE) $(CYPINCDIR) $(EC_DEBUG) $(EFLAG) $(CYPTRUNKDIR)/source/euc.ex $(EUC_DEBUG_FLAG)
+#   Euphoria 4.1 has no built-in maps, so it needs the std/map.e in source/bootstrap to run euc.ex.
+	TRANSLATE=$(HOST_EXE) -i $(CYPTRUNKDIR)/source/bootstrap $(CYPINCDIR) $(EC_DEBUG) $(EFLAG) $(CYPTRUNKDIR)/source/euc.ex $(EUC_DEBUG_FLAG)
 endif
 
 # 64-bit targets only: configure refuses the rest.

@@ -2134,7 +2134,7 @@ void do_exec(intptr_t *start_pc)
 					tpc = pc;
 					top = *(object_ptr)pc[3];
 					Ref(top);   /* first, in case it is the map itself */
-					*obj_ptr = MapSet(*obj_ptr, *(object_ptr)pc[2], top);
+					MapSet(obj_ptr, *(object_ptr)pc[2], top);
 					pc += 4;
 					thread();
 					BREAK;

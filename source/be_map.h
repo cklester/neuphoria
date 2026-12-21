@@ -79,13 +79,12 @@ object MapLiteral(object pairs);
 /* m[key]: the value, without a new reference. A run-time error if key is missing. */
 object MapGet(object m, object key);
 
-/* The next two change m, and so replace it with a copy if it has other
-   references. They return the map that the variable must now hold. */
+/* (*m)[key] = value. If the map has other references, a copy of it replaces *m
+   first. This takes over a reference to value. The old value is let go at the very
+   end: if it has a clean-up routine, that may change *m, or move it elsewhere. */
+void MapSet(object_ptr m, object key, object value);
 
-/* m[key] = value. This takes over a reference to value. */
-object MapSet(object m, object key, object value);
-
-/* Just the copying, if any. */
+/* m, or a copy to replace it with before changing it, if it has other references. */
 object MapOwn(object m);
 
 /* m[key] as the target of further subscripts, after MapOwn(m): where the value

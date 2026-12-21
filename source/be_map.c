@@ -759,11 +759,11 @@ object MapOwn(object m)
 	return MAKE_MAP(make_unique(&p));
 }
 
-object MapSet(object m, object key, object value)
+void MapSet(object_ptr m, object key, object value)
 {
-	map_ptr p = MAP_PTR(m);
-	neu_map_put(&p, key, value);
-	return MAKE_MAP(p);
+	map_ptr p = MAP_PTR(*m);
+	*m = MAKE_MAP(make_unique(&p));
+	neu_map_put(&p, key, value);    /* p stays: it has just one reference */
 }
 
 object_ptr MapElement(object m, object key)

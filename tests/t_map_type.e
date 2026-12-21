@@ -6,7 +6,7 @@ include std/text.e
 include std/pretty.e
 include std/serialize.e
 include std/json.e
-include std/map.e as old
+include ../source/bootstrap/std/map.e as old
 
 constant M_MAP = 114, CHECK_STORAGE = 8
 constant MISSING = -1
@@ -236,7 +236,7 @@ end for
 deep = 0
 test_pass( "a very deep map is freed" )
 
--- The same random work on this type and on std/map
+-- The same random work on this type and on the old std/map
 atom seed = 4242
 function next( integer n )
 	seed = remainder( seed * 16807, 2147483647 )
@@ -277,7 +277,7 @@ for r = 1 to length( ranges ) do
 			snapshot_pairs = data:pairs( m )
 		end if
 	end for
-	test_equal( sprintf( "agrees with std/map on %d keys", ranges[r] ), 0, wrong )
+	test_equal( sprintf( "agrees with the old std/map on %d keys", ranges[r] ), 0, wrong )
 end for
 
 test_report()

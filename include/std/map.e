@@ -29,12 +29,13 @@
 -- Maps automatically grow to accommodate all the elements placed into it.
 --
 -- Associative arrays can be implemented in many different ways, depending
--- on what efficiency trade-offs have been made. This implementation allows
--- you to specify how many items you expect the map to hold, or simply start
--- with the default size.
+-- on what efficiency trade-offs have been made. This implementation keeps its
+-- entries in the maps that are part of the language (see [[:std/data.e]]), in the
+-- order in which their keys were added.
 --
--- As the number of items in the map grows, the map may increase its size
--- to accommodate larger numbers of items.
+-- A variable of this type refers to a map, so after ##m2 = m1## a change to one is a
+-- change to the other; use [[:copy]] for a separate map. The language's own maps are
+-- values: changing one variable never changes another.
 --
 
 namespace map
@@ -57,20 +58,17 @@ include std/types.e
 include std/console.e
 include euphoria/info.e
 
-enum
-	MAP_SIZE,
-	MAP_SLOTS,
-	MAP_MAX,
-	MAP_USED, -- slots that are not EMPTY: live entries plus REMOVED ones
-	$
+-- A map is a handle from eumem:malloc(), and eumem:ram_space[handle] is a built-in
+-- map (eu:map). So all variables with the same handle see each other's changes,
+-- unlike built-in maps, which are copied when they are changed.
 
-enum
-	SLOT_HASH,
-	SLOT_KEY,
-	SLOT_VALUE,
-	$
-
-constant type_is_map   = "Eu:StdMap"
+constant
+	M_MAP = 114, -- as in std/data.e
+	HAS = 1,
+	GET = 2,
+	KEYS = 3,
+	VALUES = 4,
+	PAIRS = 5
 
 
 --****
@@ -85,28 +83,6 @@ public enum
 	APPEND,
 	CONCAT,
 	LEAVE
-
-enum type EMPTY_KEY
-	EMPTY = -2,
-	REMOVED,
-	$
-end type
-
-
-constant
-	EMPTY_SLOT   = { EMPTY, 0, 0 },
-	REMOVED_SLOT = { REMOVED, 0, 0 },
-	$
-
-ifdef BITS32 then
-	constant DEFAULT_HASH = HSIEH30
-elsedef
-	constant DEFAULT_HASH = HSIEH30
-end ifdef
-
-function hash( object x )
-	return eu:hash( x, DEFAULT_HASH )
-end function
 
 --****
 -- === Types
@@ -124,47 +100,15 @@ end function
 --   </eucode>
 
 public type map( object m )
-	if not atom( m ) then
-		return 0
+	if atom( m ) then
+		if m >= 1 then
+			if m <= length( eumem:ram_space ) then
+				return eu:map( eumem:ram_space[m] )
+			end if
+		end if
 	end if
-	if length( eumem:ram_space ) < m then
-		return 0
-	end if
-	if m < 1 then
-		return 0
-	end if
-	if length( eumem:ram_space[m] ) != MAP_USED then
-		return 0
-	end if
-	if not atom( eumem:ram_space[m][MAP_SIZE] ) then
-		return 0
-	end if
-	if not sequence( eumem:ram_space[m][MAP_SLOTS] ) then
-		return 0
-	end if
-	if not atom( eumem:ram_space[m][MAP_MAX] ) then
-		return 0
-	end if
-	return 1
+	return 0
 end type
-
-constant
-	DEFAULT_SIZE  = 8,
-	$
-
-function new_map_seq( integer size )
-	integer slots = DEFAULT_SIZE * 2
-	if size <= DEFAULT_SIZE then
-		size = DEFAULT_SIZE
-	else
-		size = floor( size * 1.5 )
-		while slots < size do
-			-- TODO: check for overflow
-			slots *= 2
-		end while
-	end if
-	return { 0, repeat( EMPTY_SLOT, slots ), floor( size * 2/3 ), 0 }
-end function
 
 --****
 -- === Routines
@@ -229,20 +173,16 @@ public function type_of(map the_map_p)
 end function
 	
 --**
--- changes the width (that is the number of buckets) of a map. 
+-- deprecated. Maps now arrange their storage by themselves, so this does nothing.
 --
 -- Parameters:
 --   # ##m## : the map to resize
---   # ##requested_size_p## : a lower limit for the new size.
+--   # ##requested_size_p## : unused.
 --
--- Comments:
--- If ##requested_size_p## is not greater than zero, a new width is automatically derived from the current one.
--- 
 -- See Also:
 --		[[:statistics]], [[:optimize]]
 
 public procedure rehash( map the_map_p, integer requested_size_p = 0 )
-	eumem:ram_space[the_map_p] = rehash_seq( eumem:ram_space[the_map_p], requested_size_p )
 end procedure
 
 
@@ -250,8 +190,8 @@ end procedure
 -- creates a new map data structure.
 --
 -- Parameters:
---		# ##initial_size_p## : An estimate of how many initial elements will be stored
---   in the map.
+--		# ##initial_size_p## : unused. It was an estimate of how many elements will be
+--   stored in the map.
 --
 -- Returns:
 --		An empty **map**.
@@ -268,75 +208,10 @@ end procedure
 --   delete( m )  -- the resources for the map are released
 --   </eucode>
 
-public function new( integer initial_size_p = DEFAULT_SIZE )
-	return eumem:malloc( new_map_seq( initial_size_p ) )
+public function new( integer initial_size_p = 0 )
+	return eumem:malloc( {=>} )
 end function
 
--- Returns the index of key's slot or, if it is not in the map, of the slot to
--- put it in: the first REMOVED one passed on the way, else the EMPTY one that
--- ended the search. Once perturb is 0, x * 5 + 1 goes through every slot, and
--- put() always leaves some EMPTY, so the search ends.
-function lookup( object key, integer hashval = hash( key ), sequence slots )
-	integer mask = length( slots ) - 1
-	integer index = and_bits( hashval, mask ) -- 0-based
-	integer perturb = hashval
-	integer removed_slot = 0
-	while 1 do
-		sequence slot = slots[index + 1]
-		integer this_hash = slot[SLOT_HASH]
-		if this_hash = hashval then
-			if equal( slot[SLOT_KEY], key ) then
-				return index + 1
-			end if
-		elsif this_hash = EMPTY then
-			if removed_slot then
-				return removed_slot
-			end if
-			return index + 1
-		elsif this_hash = REMOVED and removed_slot = 0 then
-			removed_slot = index + 1
-		end if
-		perturb = floor( perturb / 32 )
-		index = and_bits( mask, index * 5 + 1 + perturb )
-	end while
-end function
-
-
-function rehash_seq( sequence old_map, integer size = 0 )
-	integer old_size = old_map[MAP_SIZE]
-	integer index
-
-	if size = 0 then
-		if old_size > 50_000 then
-			size = old_size * 2
-		else
-			size = old_size * 4
-		end if
-	elsif size < old_size then
-		size = old_size
-		if size < DEFAULT_SIZE then
-			size = DEFAULT_SIZE
-		end if
-	end if
-
-	sequence new_map = new_map_seq( size )
-	sequence slots = new_map[MAP_SLOTS]
-	new_map[MAP_SLOTS] = 0
-	new_map[MAP_SIZE] = old_size
-	new_map[MAP_USED] = old_size
-
-	sequence old_slots = old_map[MAP_SLOTS]
-	for i = 1 to length( old_slots ) do
-		sequence old_slot = old_slots[i]
-		integer old_hash = old_slot[SLOT_HASH]
-		if old_hash >= 0 then
-			index = lookup( old_slot[SLOT_KEY], old_hash, slots )
-			slots[index] = old_slot
-		end if
-	end for
-	new_map[MAP_SLOTS] = slots
-	return new_map
-end function
 
 
 --**
@@ -415,8 +290,8 @@ public function compare(map map_1_p, map map_2_p, integer scope_p = 'd')
 			data_set_2_ = keys(map_2_p, 1)
 			
 		case else
-			data_set_1_ = pairs(map_1_p, 1)
-			data_set_2_ = pairs(map_2_p, 1)
+			data_set_1_ = {eumem:ram_space[map_1_p]}
+			data_set_2_ = {eumem:ram_space[map_2_p]}
 
 	end switch
 				
@@ -452,11 +327,7 @@ end function
 --
 
 public function has( map the_map_p, object key )
-	integer hashval = hash( key )
-	sequence slots = eumem:ram_space[the_map_p][MAP_SLOTS]
-	integer index = lookup( key, hashval, slots )
-
-	return hashval = slots[index][SLOT_HASH]
+	return machine_func( M_MAP, { HAS, eumem:ram_space[the_map_p], key } )
 end function
 
 --**
@@ -493,14 +364,7 @@ end function
 --
 
 public function get( map the_map_p, object key, object default = 0 )
-	integer hashval = hash( key )
-	sequence slots = eumem:ram_space[the_map_p][MAP_SLOTS]
-	integer index = lookup( key, hashval, slots )
-	sequence slot = slots[index]
-	if hashval = slot[SLOT_HASH] then
-		return slot[SLOT_VALUE]
-	end if
-	return default
+	return machine_func( M_MAP, { GET, eumem:ram_space[the_map_p], key, default } )
 end function
 
 --**
@@ -567,87 +431,49 @@ end function
 --
 
 public procedure put( map the_map_p, object key, object val, object op = PUT, object deprecated = 0 )
-	integer hashval = hash( key )
-	sequence the_map_seq = eumem:ram_space[the_map_p]
-	eumem:ram_space[the_map_p] = 0
-	sequence slots = the_map_seq[MAP_SLOTS]
+	object old
 
-	integer index = lookup( key, hashval, slots )
-	integer old_hash = slots[index][SLOT_HASH]
+	if equal( op, PUT ) then
+		eumem:ram_space[the_map_p][key] = val
 
-	if old_hash < 0 then
-		-- adding to the map, so check how full it is. REMOVED slots count too:
-		-- they make searches longer, and rehashing clears them out.
-		if the_map_seq[MAP_USED] > the_map_seq[MAP_MAX] then
-			slots = {}
-			the_map_seq = rehash_seq( the_map_seq )
-			slots = the_map_seq[MAP_SLOTS]
-			index = lookup( key, hashval, slots )
-			old_hash = slots[index][SLOT_HASH]
-		end if
-		the_map_seq[MAP_SIZE] += 1
-		if old_hash = EMPTY then
-			the_map_seq[MAP_USED] += 1
-		end if
+	elsif not machine_func( M_MAP, { HAS, eumem:ram_space[the_map_p], key } ) then
+		switch op do
+			case ADD, SUBTRACT, CONCAT, LEAVE then
+				eumem:ram_space[the_map_p][key] = val
+			case APPEND then
+				eumem:ram_space[the_map_p][key] = { val }
+			case MULTIPLY, DIVIDE then
+				error:crash("Inappropriate initial operation given to map.e:put()")
+			case else
+				error:crash("Unknown operation given to map.e:put()")
+		end switch
+
+	else
+		switch op do
+			case ADD then
+				eumem:ram_space[the_map_p][key] += val
+			case SUBTRACT then
+				eumem:ram_space[the_map_p][key] -= val
+			case MULTIPLY then
+				eumem:ram_space[the_map_p][key] *= val
+			case DIVIDE then
+				eumem:ram_space[the_map_p][key] /= val
+			case APPEND, CONCAT then
+				-- With old as its only reference, the sequence can grow in place.
+				old = eumem:ram_space[the_map_p][key]
+				eumem:ram_space[the_map_p][key] = 0
+				if op = APPEND then
+					old = append( old, val )
+				else
+					old &= val
+				end if
+				eumem:ram_space[the_map_p][key] = old
+			case LEAVE then
+				-- as it is
+			case else
+				error:crash("Unknown operation given to map.e:put()")
+		end switch
 	end if
-
-	the_map_seq[MAP_SLOTS] = 0
-
-	switch op do
-		case PUT then
-			slots[index] = { hashval, key, val }
-		case ADD then
-			if old_hash < 0 then
-				slots[index] = { hashval, key, val }
-			else
-				slots[index] = { hashval, key, val + slots[index][SLOT_VALUE] }
-			end if
-		case SUBTRACT then
-			if old_hash < 0 then
-				slots[index] = { hashval, key, val }
-			else
-				slots[index] = { hashval, key, slots[index][SLOT_VALUE] - val }
-			end if
-
-		case MULTIPLY then
-			if old_hash < 0 then
-				error:crash("Inappropriate initial operation given to map.e:put()")
-			else
-				slots[index] = { hashval, key, val * slots[index][SLOT_VALUE] }
-			end if
-
-		case DIVIDE then
-			if old_hash < 0 then
-				error:crash("Inappropriate initial operation given to map.e:put()")
-			else
-				slots[index] = { hashval, key, slots[index][SLOT_VALUE] / val }
-			end if
-
-		case APPEND then
-			if old_hash < 0 then
-				slots[index] = { hashval, key, {val} }
-			else
-				slots[index] = { hashval, key, append( slots[index][SLOT_VALUE], val ) }
-			end if
-
-		case CONCAT then
-			if old_hash < 0 then
-				slots[index] = { hashval, key, val }
-			else
-				slots[index] = { hashval, key, slots[index][SLOT_VALUE] & val }
-			end if
-
-		case LEAVE then
-			if old_hash < 0 then
-				slots[index] = { hashval, key, val }
-			end if
-		case else
-			error:crash("Unknown operation given to map.e:put()")
-			
-	end switch
-
-	the_map_seq[MAP_SLOTS] = slots
-	eumem:ram_space[the_map_p] = the_map_seq
 end procedure
 
 
@@ -725,14 +551,15 @@ end procedure
 -- See Also:
 --		[[:clear]], [[:has]]
 public procedure remove( map the_map_p, object key )
-	integer hashval = hash( key )
-	sequence slots = eumem:ram_space[the_map_p][MAP_SLOTS]
-
-	integer index = lookup( key, hashval, slots )
-	if hashval = slots[index][SLOT_HASH] then
-		slots = {}
-		eumem:ram_space[the_map_p][MAP_SLOTS][index] = REMOVED_SLOT
-		eumem:ram_space[the_map_p][MAP_SIZE] -= 1
+	object entries = eumem:ram_space[the_map_p]
+	if machine_func( M_MAP, { HAS, entries, key } ) then
+		-- This keeps the value until the end: if it has a clean-up routine, that
+		-- must not run while the map is out of its place.
+		object old = entries[key]
+		-- With entries as its only reference, the map is changed in place.
+		eumem:ram_space[the_map_p] = 0
+		entries = eu:remove( entries, key )
+		eumem:ram_space[the_map_p] = entries
 	end if
 end procedure
 
@@ -763,9 +590,7 @@ end procedure
 --
 
 public procedure clear( map the_map_p )
-	eumem:ram_space[the_map_p][MAP_SLOTS] = repeat( EMPTY_SLOT, length( eumem:ram_space[the_map_p][MAP_SLOTS] ) )
-	eumem:ram_space[the_map_p][MAP_SIZE]  = 0
-	eumem:ram_space[the_map_p][MAP_USED]  = 0
+	eumem:ram_space[the_map_p] = {=>}
 end procedure
 
 --**
@@ -793,7 +618,7 @@ end procedure
 --
 
 public function size( map the_map_p )
-	return eumem:ram_space[the_map_p][MAP_SIZE]
+	return length( eumem:ram_space[the_map_p] )
 end function
 
 public enum
@@ -806,7 +631,8 @@ public enum
 	STDEV_BUCKET
 
 --**
--- retrieves characteristics of a map.
+-- retrieves characteristics of a map. Every entry now counts as a bucket of its own,
+-- so only the number of entries tells anything.
 --
 -- Parameters:
 --   # ##the_map_p## : the map being queried
@@ -829,36 +655,9 @@ public enum
 --
 
 public function statistics(map the_map_p)
-	sequence statistic_set_
-	sequence lengths_
-	integer length_
-	sequence temp_map_
-	
-	temp_map_ = eumem:ram_space[the_map_p]
-	sequence slots = temp_map_[MAP_SLOTS]
-	statistic_set_ = repeat( 0, STDEV_BUCKET )
-
-	statistic_set_[NUM_ENTRIES] = length( slots )
-	
-	map hashes = new()
-	
-	for i = 1 to length( slots ) do
-		sequence slot = slots[i]
-		if slot[SLOT_HASH] != -1 then
-			put( hashes, slot[SLOT_HASH], 1, ADD )
-		end if
-	end for
-	sequence buckets = values( hashes )
-	if length( buckets ) then
-		statistic_set_[NUM_BUCKETS]     = length( buckets )
-		statistic_set_[NUM_IN_USE]      = length( buckets )
-		statistic_set_[SMALLEST_BUCKET] = 1
-		statistic_set_[LARGEST_BUCKET]  = 1
-		statistic_set_[STDEV_BUCKET]    = 0
-		statistic_set_[AVERAGE_BUCKET]  = 1
-	end if
-	
-	return statistic_set_
+	integer entries = length( eumem:ram_space[the_map_p] )
+	integer bucket = entries != 0
+	return { entries, entries, entries, bucket, bucket, bucket, 0 }
 end function
 
 --**
@@ -873,7 +672,7 @@ end function
 --   A **sequence** made of all the keys in the map.
 --
 -- Comments:
---   If ##sorted_result## is not used, the order of the keys returned is not predicable. 
+--   If ##sorted_result## is not used, the keys are in the order in which they were added.
 --
 -- Example 1:
 --   <eucode>
@@ -894,18 +693,7 @@ end function
 --
 
 public function keys( map the_map_p, integer sorted_result = 0 )
-	sequence slots = eumem:ram_space[the_map_p][MAP_SLOTS]
-	sequence keys = repeat( 0, eumem:ram_space[the_map_p][MAP_SIZE] )
-	integer kx = 0
-	for i = 1 to length( slots ) do
-		if slots[i][SLOT_HASH] >= 0 then
-			kx += 1
-			keys[kx] = slots[i][SLOT_KEY]
-			if kx = length( keys ) then
-				exit
-			end if
-		end if
-	end for
+	sequence keys = machine_func( M_MAP, { KEYS, eumem:ram_space[the_map_p] } )
 	if sorted_result then
 		return stdsort:sort( keys )
 	end if
@@ -984,19 +772,7 @@ public function values( map the_map, object keys=0, object default_values=0 )
 		return keys
 	end if
 
-	sequence slots = eumem:ram_space[the_map][MAP_SLOTS]
-	sequence values = repeat( 0, eumem:ram_space[the_map][MAP_SIZE] )
-	integer vx = 0
-	for i = 1 to length( slots ) do
-		if slots[i][SLOT_HASH] >= 0 then
-			vx += 1
-			values[vx] = slots[i][SLOT_VALUE]
-			if vx = length( values ) then
-				exit
-			end if
-		end if
-	end for
-	return values
+	return machine_func( M_MAP, { VALUES, eumem:ram_space[the_map] } )
 end function
 
 --**
@@ -1038,18 +814,7 @@ end function
 --
 
 public function pairs( map the_map, integer sorted_result = 0 )
-	sequence slots = eumem:ram_space[the_map][MAP_SLOTS]
-	sequence pairs = repeat( 0, eumem:ram_space[the_map][MAP_SIZE] )
-	integer px = 0
-	for i = 1 to length( slots ) do
-		if slots[i][SLOT_HASH] >= 0 then
-			px += 1
-			pairs[px] = { slots[i][SLOT_KEY], slots[i][SLOT_VALUE] }
-			if px = length( pairs ) then
-				exit
-			end if
-		end if
-	end for
+	sequence pairs = machine_func( M_MAP, { PAIRS, eumem:ram_space[the_map] } )
 	if sorted_result then
 		return stdsort:sort( pairs )
 	end if
@@ -1057,18 +822,12 @@ public function pairs( map the_map, integer sorted_result = 0 )
 end function
 
 --**
--- rehashes a map to increase performance. This procedure is deprecated in
--- favor of [[:rehash]].
+-- deprecated. Maps now arrange their storage by themselves, so this does nothing.
 --
 -- Parameters:
 --		# ##the_map_p## : the map being optimized
 --		# ##deprecated_max_p## : unused
 --      # ##deprecated_grow_p## : unused.
---
--- Comments:
---      This rehashes the map until either the maximum bucket size is less than
---      the desired maximum or the maximum bucket size is less than the largest
---      size statistically expected (mean + 3 standard deviations).
 --
 -- See Also:
 --		[[:statistics]], [[:rehash]]
@@ -1147,7 +906,7 @@ public function load_map(object input_file_name)
 		return -1
 	end if
 
-	new_map = new(DEFAULT_SIZE) -- Assume a small map initially.
+	new_map = new()
 
 	-- Look for a non-printable byte in the first 10 bytes. If none are found
 	-- then this is a text-formated file otherwise it is a 'raw' saved file.
@@ -1540,11 +1299,8 @@ public function copy(map source_map, object dest_map=0, integer put_operation = 
 		end for
 		return dest_map
 	else
-		atom temp_map = eumem:malloc()
-
-	 	eumem:ram_space[temp_map] = eumem:ram_space[source_map]
-
-		return temp_map
+		-- (they share the entries until one of them is changed)
+		return eumem:malloc( eumem:ram_space[source_map] )
 	end if
 end function
 
