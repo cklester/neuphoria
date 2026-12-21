@@ -73,6 +73,10 @@ This produces `eui` (the interpreter), `euc` (the translator) and the runtime
 library in `source/build`. On Windows, give `configure` paths like `C:/...`,
 not `/c/...`.
 
+Builds run on any CPU of their architecture. For a build tuned to your own machine,
+set `ZIG_MCPU=native` when running `make`. The translator does the same for the
+programs it compiles; `euc -extra-cflags -mcpu=native` tunes one for your machine.
+
 Add `ELTO=1` to the `make` command for a link-time-optimized `eui`, `euc` and
 `eub`. It is off by default because the results are mixed. In the benchmark suite,
 string, map and call-heavy code runs 3–6% faster, but floating-point and

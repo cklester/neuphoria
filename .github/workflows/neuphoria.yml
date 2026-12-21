@@ -122,6 +122,28 @@ jobs:
           export PATH="$PWD/zig:$PATH"
           make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
+      # zig cc builds for the CPU it runs on unless told otherwise, and a
+      # runner's CPU is newer than many users'. The control must be caught.
+      - name: Check that the build runs on any x86-64
+        if: matrix.name == 'linux-x64'
+        run: |
+          export PATH="$PWD/source/zig:$PATH"
+          R=$PWD; B=$R/source/build; export EUDIR=$R
+          newer() { objdump -d --no-show-raw-insn "$1" | grep -cE '%[yz]mm|\s(shlx|shrx|sarx|mulx|rorx|andn|pdep|pext)\s' || true; }
+          mkdir -p "$RUNNER_TEMP/cpu" && cd "$RUNNER_TEMP/cpu"
+          echo 'void f(float *a, float *b) { for (int i = 0; i < 4096; i++) a[i] += b[i]; } int main(void) { return 0; }' > control.c
+          ZIG_MCPU=x86_64_v3 zig-cc -O3 control.c -o control
+          echo 'puts(1, "hello\n")' > hello.ex
+          "$B/euc" -con -silent hello.ex
+          ./hello
+          [ "$(newer control)" -gt 0 ] || { echo "the check no longer finds AVX2 code"; exit 1; }
+          bad=0
+          for f in "$B/eui" "$B/euc" hello; do
+            n=$(newer "$f"); echo "$f: $n instructions need a newer CPU"
+            [ "$n" -eq 0 ] || bad=1
+          done
+          exit $bad
+
       - name: Test (interpreted)
         timeout-minutes: 30
         working-directory: tests
