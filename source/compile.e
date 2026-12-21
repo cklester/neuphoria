@@ -3143,19 +3143,21 @@ procedure opASSIGN_SUBS()
 			c_stmt("*(intptr_t *)_2 = @;\n", Code[pc+3])
 		end if
 
-		if is_temp( Code[pc+3] ) then
-			c_stmt("if( _1 != @ ){\n", Code[pc+3] )
-		end if
 		if SeqElem(Code[pc+1]) != TYPE_INTEGER then
+			-- _1 is only loaded in this case: testing it otherwise reads an
+			-- uninitialized variable, and clang then drops the code after it
+			if is_temp( Code[pc+3] ) then
+				c_stmt("if( _1 != @ ){\n", Code[pc+3] )
+			end if
 			if SeqElem(Code[pc+1]) = TYPE_OBJECT or
 			   SeqElem(Code[pc+1]) = TYPE_ATOM then
 				c_stmt0("DeRef(_1);\n")
 			else
 				c_stmt0("DeRefDS(_1);\n")
 			end if
-		end if
-		if is_temp( Code[pc+3] ) then
-			c_stmt0("}\n" )
+			if is_temp( Code[pc+3] ) then
+				c_stmt0("}\n" )
+			end if
 		end if
 		-- we can't say that all element types are GType(Code[pc+3])
 		-- at this point, but we must adjust the global view
@@ -7545,13 +7547,13 @@ procedure init_dll()
 	m_stmtln("#if defined(_WIN32)")
 		c_stmt0("int EuInit();\n")
 		c_stmt0("void EuUninit();\n")
-		c_stmt0("int __stdcall DllMain(void *hDLL, unsigned long Reason, void *Reserved)\n")
+		c_stmt0("BOOL WINAPI DllMain(HINSTANCE hDLL, DWORD Reason, LPVOID Reserved)\n")
 		c_stmt0("{\n")
 		c_stmt0("if (Reason == DLL_PROCESS_ATTACH){\n")
 		c_stmt0("EuInit();\n")
 		c_stmt0("}\n")
-		-- if Reserved is not 0, the program is ending, and there is no need
-		c_stmt0("else if (Reason == DLL_PROCESS_DETACH && Reserved == 0){\n")
+		-- Reserved is not null when the whole process ends: Windows frees everything then
+		c_stmt0("else if (Reason == DLL_PROCESS_DETACH && Reserved == NULL){\n")
 		c_stmt0("EuUninit();\n" )
 		c_stmt0("}\n")
 		c_stmt0("return 1;\n")

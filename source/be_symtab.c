@@ -35,7 +35,7 @@ symtab_ptr TopLevelSub;   /* symbol table pointer of top level procedure. */
 
 symtab_ptr *e_routine = NULL;  /* array of symbol table pointers */
 cleanup_ptr *e_cleanup = NULL; /* array of cleanup_ptr pointers */ 
-int e_routine_next = 0;       /* index of next available element */
+intptr_t e_routine_next = 0;       /* index of next available element */
 
 /*******************/
 /* Local variables */

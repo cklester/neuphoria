@@ -80,8 +80,17 @@ programs it compiles; `euc -extra-cflags -mcpu=native` tunes one for your machin
 Add `ELTO=1` to the `make` command for a link-time-optimized `eui`, `euc` and
 `eub`. It is off by default because the results are mixed. In the benchmark suite,
 string, map and call-heavy code runs 3–6% faster, but floating-point and
-sequence arithmetic run 6–12% slower. Profile-guided optimization is not
-available yet, because zig cc does not include LLVM's profiling runtime.
+sequence arithmetic run 6–12% slower.
+
+On Linux, `make pgo` builds profile-guided copies of `eui` and `euc` in
+`source/build/pgo`, using clang, because zig cc lacks LLVM's profiling runtime. It
+builds instrumented copies, runs them on the translator and some library tests, and
+rebuilds with what they recorded. In the benchmark suite they run about 5–8% faster
+than the normal build. Name the tools if they carry a version:
+
+```sh
+CLANG=clang-18 make pgo HOSTCC=zig-cc PGO_PROFDATA=llvm-profdata-18
+```
 
 ### Windows release
 
@@ -134,7 +143,7 @@ the known list carried over from Euphoria 4.2.
 ## Roadmap
 
 1. **Foundations:** zig cc builds, native CI, benchmarks, coverage, and
-   optional link-time optimization. Profile-guided optimization is still to come.
+   optional link-time and profile-guided optimization.
 2. **Runtime internals:** data-oriented layouts for sequences, symbols and the
    interpreter's hot paths.
 3. **A modern C interface:** libffi for calling C, replacing the hand-written

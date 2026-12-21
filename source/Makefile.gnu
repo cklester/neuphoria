@@ -210,7 +210,8 @@ ifdef EDEBUG
   EC_DEBUG=-D DEBUG
   EUC_DEBUG_FLAG=-debug
 else
-  DEBUG_FLAGS=-fomit-frame-pointer $(EOSMING)
+  # zig cc defines NDEBUG itself when optimizing; other compilers do not
+  DEBUG_FLAGS=-fomit-frame-pointer -DNDEBUG $(EOSMING)
 endif
 
 ifdef EPROFILE
@@ -228,6 +229,19 @@ endif
 ifdef ELTO
   ifndef ERUNTIME
     LTO_FLAGS=-flto
+  endif
+endif
+
+# Profile-guided optimization: see the pgo target. eui and euc each have their
+# own profile, because the translator numbers their C functions differently.
+# The runtime library (eu.a) is left alone, as with ELTO.
+ifdef EPGO
+  ifneq (,$(filter intobj transobj,$(OBJDIR)))
+    ifeq "$(EPGO)" "generate"
+      PROFILE_FLAGS=-fprofile-instr-generate
+    else
+      PROFILE_FLAGS=-fprofile-instr-use=$(EPGO)/$(OBJDIR).profdata -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date
+    endif
   endif
 endif
 
@@ -597,6 +611,26 @@ shared-library : $(BUILDDIR)/$(EECUSOA)
 
 debug-shared-library : $(BUILDDIR)/$(EECUSODBGA)
 
+# Profile-guided eui and euc (Linux, with clang and llvm-profdata, not zig cc,
+# which has neither LLVM's profiling runtime nor llvm-profdata):
+#   make pgo                                    clang and llvm-profdata
+#   CLANG=clang-18 make pgo PGO_PROFDATA=llvm-profdata-18
+# Builds instrumented copies in $(BUILDDIR)/pgo-gen, runs pgo-train.sh with
+# them, and builds the optimized ones in $(BUILDDIR)/pgo.
+PGO_CC = $(TRUNKDIR)/source/clang/clang-cc
+PGO_PROFDATA = llvm-profdata
+PGO_GEN = $(BUILDDIR)/pgo-gen
+PGO_USE = $(BUILDDIR)/pgo
+PGO_MAKE = $(MAKE) CC="$(PGO_CC)" PCRE_CC="$(PGO_CC)" HOSTCC="$(HOSTCC)"
+.PHONY : pgo
+pgo : $(BUILDDIR)/$(EECUA)
+	mkdir -p $(PGO_GEN) $(PGO_USE)
+	cp $(BUILDDIR)/eu.cfg $(PGO_GEN)/eu.cfg
+	cp $(BUILDDIR)/eu.cfg $(PGO_USE)/eu.cfg
+	$(PGO_MAKE) interpreter translator EPGO=generate BUILDDIR=$(PGO_GEN) CYPBUILDDIR=$(PGO_GEN)
+	sh $(TRUNKDIR)/source/pgo-train.sh $(TRUNKDIR) $(PGO_GEN) $(PGO_PROFDATA)
+	$(PGO_MAKE) interpreter translator EPGO=$(PGO_GEN) BUILDDIR=$(PGO_USE) CYPBUILDDIR=$(PGO_USE)
+
 library : $(BUILDDIR)/$(EECUA)
 
 debug-library : $(BUILDDIR)/$(EECUDBGA)
@@ -732,7 +766,7 @@ $(BUILDDIR)/$(EECU) :  $(BUILDDIR)/include/be_ver.h $(TRUNKDIR)/source/pcre/*.c 
 ifeq "$(OBJDIR)" "transobj"
 $(BUILDDIR)/$(EECU) :  EU_OBJS="$(EU_TRANSLATOR_OBJECTS) $(EU_BACKEND_OBJECTS) $(PREFIXED_PCRE_OBJECTS)"
 $(BUILDDIR)/$(EECU) :  $(EU_TRANSLATOR_OBJECTS) $(EU_BACKEND_OBJECTS) $(PREFIXED_PCRE_OBJECTS)
-	$(CC) $(EOSFLAGSCONSOLE) $(EUC_RES) $(EU_TRANSLATOR_OBJECTS) $(EU_BACKEND_OBJECTS) -lm $(LDLFLAG) $(COVERAGELIB) $(MSIZE) -o $(BUILDDIR)/$(EECU)
+	$(CC) $(EOSFLAGSCONSOLE) $(EUC_RES) $(EU_TRANSLATOR_OBJECTS) $(EU_BACKEND_OBJECTS) -lm $(LDLFLAG) $(COVERAGELIB) $(PROFILE_FLAGS) $(MSIZE) -o $(BUILDDIR)/$(EECU)
 else
 $(BUILDDIR)/$(EECU) : | $(BUILDDIR)/transobj $(BUILDDIR)/transobj/back
 ifeq "$(EUPHORIA)" "1"

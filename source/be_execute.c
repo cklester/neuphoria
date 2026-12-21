@@ -1439,13 +1439,6 @@ void analyze_switch()
 	object unique_values_obj;
 	object empty_sequence;
 	object check_map;
-#ifndef NDEBUG	
-	char debug_buffer[500];
-	size_t debug_space = sizeof(debug_buffer);
-	size_t debug_used;
-	char*debug_string=debug_buffer;
-	size_t initial_top_ref;
-#endif	
 
 	unique_jumps = call_map_new();
 	unique_values = NewS1( values->length );
@@ -1506,14 +1499,6 @@ void analyze_switch()
 				all_ints = 0;
 			}
 		}
-#ifndef NDEBUG
-		if (!IS_ATOM_INT( top )) {
-		  initial_top_ref = DBL_PTR( top )->ref;
-		  debug_used = snprintf(debug_string, debug_space, "initial ref count of top is %ld\n", DBL_PTR(top)->ref);
-		  debug_string += debug_used;
-		  debug_space -= debug_used;				    		  
-		}
-#endif
 		Ref( top );
 		new_values->base[i] = top;
 		
@@ -1566,64 +1551,20 @@ void analyze_switch()
 		}
 		else{
 			// new value...
-#ifndef NDEBUG			
-			if (!IS_ATOM_INT(top)) {
-			    // should be at least 3 and often exactly 3.  It is!
-			    debug_used = snprintf(debug_string, debug_space, "prior to map:put ref count of top is %ld\n", DBL_PTR(top)->ref);
-			    debug_string += debug_used;
-			    debug_space -= debug_used;				    
-			}
-#endif			
 			call_map_put( unique_jumps, jump->base[i], new_values->base[i], 6 /* map:APPEND */ );
-#ifndef NDEBUG
-			if (!IS_ATOM_INT(top)) {
-			    // should be at least 3 and often exactly 3.  It is!
-			    debug_used = snprintf(debug_string, debug_space, "prior to append ref count of top is %ld\n", DBL_PTR(top)->ref);
-			    debug_string += debug_used;
-			    debug_space -= debug_used;				    
-			}
-#endif			
 			Ref(top);
 			Append( &unique_values_obj, unique_values_obj, new_values->base[i] );
-#ifndef NDEBUG
-			if (!IS_ATOM_INT(top)) {
-			    // should be at least 3 and often exactly 3.  It is!
-			    debug_used = snprintf(debug_string, debug_space, "after append + Ref, ref count of top is %ld\n", DBL_PTR(top)->ref);
-			    debug_string += debug_used;
-			    debug_space -= debug_used;
-			}			
-#endif			
 			unique_values = SEQ_PTR( unique_values_obj );
 		}
 			
 		DeRefDS( check_map );
 		
-#ifndef NDEBUG
-		if (!IS_ATOM_INT(top)) {
-		    // should be at least 3 and often exactly 3.  It is!
-		    debug_used = snprintf(debug_string, debug_space, "ref count of top is %ld\n", IS_ATOM_INT(top) ? 1 : DBL_PTR(top)->ref);
-		    debug_string += debug_used;
-		    debug_space -= debug_used;		    
-		}	
-#endif		
 	}
 	DeRefDS( unique_jumps );
 	DeRefDS( empty_sequence );
 	DeRefDS( unique_values_obj );
 
 	DeRefDS( MAKE_SEQ( values ) );
-#ifndef NDEBUG
-	if (!IS_ATOM_INT(top)) {
-	    debug_used = snprintf(debug_string, debug_space, "After dereference of containers, ref count of top is %ld\n", DBL_PTR(top)->ref);
-	    debug_string += debug_used;
-	    debug_space -= debug_used;
-	    if (DBL_PTR(top)->ref < 2 || DBL_PTR(top)->ref - initial_top_ref != 1) {	      
-	      // should be at least 1 and often exactly 1.  It must be one more than the initial value.
-	      // Not 2?
-	      printf("Memory Leak Report:\n%s", debug_buffer);
-	    }
-	}
-#endif	
 	if( all_ints &&  max - min < 1024){
 		*tpc = (intptr_t)opcode( SWITCH_SPI );
 
