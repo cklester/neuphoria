@@ -1,0 +1,6 @@
+include/std/net/http.e:8
+<0117>:: Not expecting to see 'a character string' here
+"Neuphoria has no std/net/http.e. Use std/net/webclient.e, which also has HTTPS. Its functions return other values: that file lists the differences."
+                                                                                                                                                    ^
+
+

@@ -73,6 +73,10 @@ This produces `eui` (the interpreter), `euc` (the translator) and the runtime
 library in `source/build`. On Windows, give `configure` paths like `C:/...`,
 not `/c/...`.
 
+Builds run on any CPU of their architecture. For a build tuned to your own machine,
+set `ZIG_MCPU=native` when running `make`. The translator does the same for the
+programs it compiles; `euc -extra-cflags -mcpu=native` tunes one for your machine.
+
 Add `ELTO=1` to the `make` command for a link-time-optimized `eui`, `euc` and
 `eub`. It is off by default because the results are mixed. In the benchmark suite,
 string, map and call-heavy code runs 3–6% faster, but floating-point and
@@ -103,6 +107,10 @@ the known list carried over from Euphoria 4.2.
   `not_bits` return signed 64-bit values, so `not_bits(0)` is `-1`. Their old
   unsigned results could not be held exactly in a double. 32-bit builds are
   unchanged.
+- **`std/net/http.e` is gone.** `std/net/webclient.e` takes its place. It has
+  HTTPS and WebSockets (through the system's libcurl) but returns other values;
+  its documentation lists the differences. A program that includes the old name
+  stops with a message.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
   been removed.
 

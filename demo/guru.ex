@@ -669,7 +669,11 @@ puts(SCREEN, "Press q to quit\n\n\n")
 
 sequence gp
 gp = get_position()
+-- with the output redirected there is no cursor, and gp is {0, 0}
 count_line = gp[1] - 1
+if count_line < 1 then
+	count_line = 1
+end if
 
 object d
 

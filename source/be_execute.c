@@ -155,11 +155,17 @@ union pc_t {
 						  DeRef(a);                  \
 					  }
 
+/* Keeps the two ways out of a comparison apart. Without it, clang picks the next
+   pc with a conditional move and shares one jump, so the CPU cannot predict the
+   branch: about 10 cycles more for each "if". */
+#define KEEP_BRANCH() __asm__ volatile("")
+
 #define END_BIN_OP_IFW(x)  {                          \
 								;                     \
 						   }                          \
 						   else {                     \
-							   pc = (intptr_t *)pc[3];     \
+							   pc = (intptr_t *)pc[3]; \
+							   KEEP_BRANCH();         \
 							   BREAK;                 \
 						   }                          \
 						   thread4();             \
@@ -176,7 +182,8 @@ union pc_t {
 								;                     \
 						   }                          \
 						   else {                     \
-							   pc = (intptr_t *)pc[3];     \
+							   pc = (intptr_t *)pc[3]; \
+							   KEEP_BRANCH();         \
 							   BREAK;                 \
 						   }                          \
 						   thread4();             \
@@ -2728,6 +2735,13 @@ void do_exec(intptr_t *start_pc)
 					tpc = pc;
 					a = DoubleToInt(top);
 					if (IS_ATOM_INT(a)) {
+						/* Store a whole number as an integer: code that uses it is
+						   slower when it is a double. One with a delete routine has
+						   to stay a double, because an integer cannot hold it. */
+						if (DBL_PTR(top)->cleanup == 0) {
+							*(object_ptr)pc[-1] = a;
+							DeRefDS(top);
+						}
 						BREAK;
 					}
 				}
