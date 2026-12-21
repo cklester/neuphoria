@@ -2086,83 +2086,23 @@ end function
 --     [[:split_any]], [[:breakup]], [[:join]]
 
 public function split( sequence st, object delim=' ', integer no_empty = 0, integer limit=0)
-	sequence ret = {}
-	integer start
-	integer pos
-
 	if length(st) = 0 then
-		return ret
+		return {}
 	end if
 
-
-	if sequence(delim) then
+	if equal(delim, "") then
 		-- Handle the simple case of split("123", ""), opposite is join({"1","2","3"}, "") -- "123"
-		if equal(delim, "") then
-			for i = 1 to length(st) do
-				st[i] = {st[i]}
-				limit -= 1
-				if limit = 0 then
-					st = append(st[1 .. i],st[i+1 .. $])
-					exit
-				end if
-			end for
-
-			return st
-		end if
-
-		start = 1
-		while start <= length(st) do
-			pos = match(delim, st, start)
-
-			if pos = 0 then
-				exit
-			end if
-
-			ret = append(ret, st[start..pos-1])
-			start = pos+length(delim)
+		for i = 1 to length(st) do
+			st[i] = {st[i]}
 			limit -= 1
 			if limit = 0 then
-				exit
-			end if
-		end while
-	else
-		start = 1
-		while start <= length(st) do
-			pos = find(delim, st, start)
-
-			if pos = 0 then
-				exit
-			end if
-
-			ret = append(ret, st[start..pos-1])
-			start = pos + 1
-			limit -= 1
-			if limit = 0 then
-				exit
-			end if
-		end while
-	end if
-
-	ret = append(ret, st[start..$])
-
-	integer k = length(ret)
-	if no_empty then
-		k = 0
-		for i = 1 to length(ret) do
-			if length(ret[i]) != 0 then
-				k += 1
-				if k != i then
-					ret[k] = ret[i]
-				end if
+				return append(st[1 .. i],st[i+1 .. $])
 			end if
 		end for
+		return st
 	end if
 
-	if k < length(ret) then
-		return ret[1 .. k]
-	else
-		return ret
-	end if
+	return seqops:split_at(st, delim, limit, no_empty)
 end function
 
 --**
@@ -2205,48 +2145,11 @@ end function
 --   [[:split]], [[:breakup]], [[:join]]
 
 public function split_any(sequence source, object delim=", \t|", integer limit=0, integer no_empty=0)
-	sequence ret = {}
-	integer start = 1, pos, next_pos
-
 	if length(delim) = 0 then
 		return {source}
 	end if
 
-	while 1 do
-		pos = search:find_any(delim, source, start)
-		next_pos = pos + 1
-		if pos then
-			ret = append(ret, source[start..pos-1])
-			start = next_pos
-			limit -= 1
-			if limit = 0 then
-				exit
-			end if
-		else
-			exit
-		end if
-	end while
-
-	ret = append(ret, source[start..$])
-
-	integer k = length(ret)
-	if no_empty then
-		k = 0
-		for i = 1 to length(ret) do
-			if length(ret[i]) != 0 then
-				k += 1
-				if k != i then
-					ret[k] = ret[i]
-				end if
-			end if
-		end for
-	end if
-
-	if k < length(ret) then
-		return ret[1 .. k]
-	else
-		return ret
-	end if
+	return seqops:split_at_any(source, delim, limit, no_empty)
 end function
 
 --**

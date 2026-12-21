@@ -154,24 +154,11 @@ end function
 --   [[:trim_tail]], [[:trim]], [[:pad_head]]
 
 public function trim_head(sequence source, object what=" \t\r\n", integer ret_index = 0)
-	integer lpos
-	if atom(what) then
-		what = {what}
-	end if
-
-	lpos = 1
-	while lpos <= length(source) do
-		if not find(source[lpos], what) then
-			exit
-		end if
-		lpos += 1
-	end while
-
 	if ret_index then
-		return lpos
-	else
-		return source[lpos .. $]
+		sequence part = seqops:trimmed_part(source, what, AT_HEAD)
+		return part[1]
 	end if
+	return seqops:trim_ends(source, what, AT_HEAD)
 end function
 
 --**
@@ -201,25 +188,11 @@ end function
 --   [[:trim_head]], [[:trim]], [[:pad_tail]]
 
 public function trim_tail(sequence source, object what=" \t\r\n", integer ret_index = 0)
-	integer rpos
-
-	if atom(what) then
-		what = {what}
-	end if
-
-	rpos = length(source)
-	while rpos > 0 do
-		if not find(source[rpos], what) then
-			exit
-		end if
-		rpos -= 1
-	end while
-
 	if ret_index then
-		return rpos
-	else
-		return source[1..rpos]
+		sequence part = seqops:trimmed_part(source, what, AT_TAIL)
+		return part[2]
 	end if
+	return seqops:trim_ends(source, what, AT_TAIL)
 end function
 
 --**
@@ -252,42 +225,10 @@ end function
 --   [[:trim_head]], [[:trim_tail]]
 
 public function trim(sequence source, object what=" \t\r\n", integer ret_index = 0)
-	integer rpos
-	integer lpos
-
-	if atom(what) then
-		what = {what}
-	end if
-
-	lpos = 1
-	while lpos <= length(source) do
-		if not find(source[lpos], what) then
-			exit
-		end if
-		lpos += 1
-	end while
-
-	rpos = length(source)
-	while rpos > lpos do
-		if not find(source[rpos], what) then
-			exit
-		end if
-		rpos -= 1
-	end while
-
 	if ret_index then
-		return {lpos, rpos}
-	else
-		if lpos = 1 then
-			if rpos = length(source) then
-				return source
-			end if
-		end if
-		if lpos > length(source) then
-			return {}
-		end if
-		return source[lpos..rpos]
+		return seqops:trimmed_part(source, what, AT_HEAD + AT_TAIL)
 	end if
+	return seqops:trim_ends(source, what, AT_HEAD + AT_TAIL)
 end function
 
 ifdef UNIX then

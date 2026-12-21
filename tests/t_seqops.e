@@ -3,6 +3,7 @@ include std/unittest.e
 include std/sort.e
 include std/text.e
 include std/sequence.e
+include std/convert.e
 include std/io.e
 include std/filesys.e
 
@@ -141,5 +142,28 @@ test_equal("getc, then gets, then getc", {'o', "ne\n", 't'}, {first, gets(fn), g
 test_equal("read_file, from the start whatever was read", "one\ntwo\n\nfour", read_file(fn))
 close(fn)
 delete_file(NAME)
+
+-- split, trim and to_number
+test_equal("split keeps empty parts", {"a", "", "b", ""}, split("a,,b,", ','))
+test_equal("split without them", {"a", "b"}, split("a,,b,", ',', 1))
+test_equal("split, limit", {"a", "b,c"}, split("a,b,c", ',', 0, 1))
+test_equal("split, limit counts empty parts", {"b,c"}, split(",b,c", ',', 1, 1))
+test_equal("split at a sequence", {"a", "-b", "-c"}, split("a---b---c", "--"))
+test_equal("split at other things", {{1}, {2, {3}}}, split({1, {9}, 2, {3}}, {{9}}))
+test_equal("split, atoms that are equal", {{1}, {2}}, split({1, 5.0, 2}, 5))
+test_equal("split into many parts", repeat("ab", 1000) & {""}, split(join(repeat("ab", 1000), ',') & ',', ','))
+test_equal("split_any", {"a", "b", "", "c"}, split_any("a,b;,c", ",;"))
+test_equal("split_any, large characters", {"a", "b"}, split_any({'a', 8364, 'b'}, {8364, ','}))
+test_equal("trim", {"a b", "", ""}, {trim("  a b\n"), trim("   "), trim("")})
+test_equal("trim, what", {"  a", {2, {3}}}, {trim("  a--", '-'), trim({{1}, 2, {3}, {1}}, {{1}})})
+test_equal("trim, positions", {{3, 4}, {4, 3}, 3, 4}, {trim("  ab ", , 1), trim("   ", , 1), trim_head("  ab ", , 1), trim_tail("  ab ", , 1)})
+sequence whole = "as it is"
+sequence kept = trim(whole)
+kept[1] = 'A'
+test_equal("trim gives a copy", "as it is", whole)
+test_equal("to_number", {12, -12, 0.5, -12.5, 7, 0}, {to_number("12"), to_number("+12") * -1, to_number(".5"), to_number("-12.5"), to_number("7."), to_number("-")})
+test_equal("to_number, more than digits", {1234567, 255, 0.12}, {to_number("1,234,567"), to_number("#FF"), to_number("12%")})
+test_equal("to_number, large", {999999999999999999, 1e20}, {to_number("999999999999999999"), to_number("100000000000000000000")})
+test_equal("to_number, where it is bad", {{12, 0}, 12, {3}, {12, 3}}, {to_number("12", 1), to_number("12", -1), to_number("12x", -1), to_number("12x", 1)})
 
 test_report()

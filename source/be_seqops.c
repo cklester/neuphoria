@@ -6,8 +6,8 @@
 /*                                                                           */
 /*****************************************************************************/
 /*
- * The runtime's half of include/std/seqops.e: sorting, changing case, joining
- * and reading a whole file, which take many times as long in Euphoria code.
+ * The runtime's half of include/std/seqops.e: sorting, changing case, joining,
+ * splitting, trimming, reading numbers and whole files, which take many times as long in Euphoria code.
  *
  * None of these runs any of the program's own code, so nothing can change a
  * sequence while one of them is going through it.
@@ -238,6 +238,257 @@ static object join(s1_ptr items, object delimiter)
 	return MAKE_SEQ(result);
 }
 
+/*************/
+/* Splitting */
+/*************/
+
+/* the same to equal() and find() */
+static inline int same(object a, object b)
+{
+	if (a == b)
+		return 1;
+	if (IS_ATOM_INT(a) && IS_ATOM_INT(b))
+		return 0;
+	return compare(a, b) == 0;
+}
+
+/* A set of objects to look for. Those that are integers from 0 to 255, which is
+   nearly always all of them, are bits in small. */
+struct set {
+	uint64_t small[4];
+	object_ptr items;
+	intptr_t count;
+	int others; /* it has something else in it, too */
+};
+
+static void make_set(struct set *set, object_ptr items, intptr_t count)
+{
+	intptr_t i;
+
+	memset(set, 0, sizeof *set);
+	set->items = items;
+	set->count = count;
+	for (i = 0; i < count; i++) {
+		uintptr_t c = (uintptr_t)items[i];
+		if (c < 256)
+			set->small[c >> 6] |= UINT64_C(1) << (c & 63);
+		else
+			set->others = 1;
+	}
+}
+
+static inline int in_set(const struct set *set, object x)
+{
+	intptr_t i;
+
+	if ((uintptr_t)x < 256 && (set->small[x >> 6] >> (x & 63) & 1))
+		return 1;
+	if (IS_ATOM_INT(x) && !set->others)
+		return 0;
+	for (i = 0; i < set->count; i++)
+		if (same(x, set->items[i]))
+			return 1;
+	return 0;
+}
+
+static object copy_of(object_ptr from, intptr_t n)
+{
+	s1_ptr s = NewS1(n);
+	object_ptr to = s->base + 1;
+	int counted = 0;
+	intptr_t i;
+
+	for (i = 0; i < n; i++) {
+		to[i] = from[i];
+		counted |= !IS_ATOM_INT(from[i]);
+	}
+	if (counted)
+		for (i = 0; i < n; i++)
+			Ref(from[i]);
+	return MAKE_SEQ(s);
+}
+
+/* where the first element is that is the same as x, or end */
+static object_ptr find_same(object_ptr p, object_ptr end, object x)
+{
+	if (IS_ATOM_INT(x)) {
+		/* most elements are integers, and not this one: pass those eight at a time */
+		while (end - p >= 8) {
+			int stop = 0, i;
+			for (i = 0; i < 8; i++)
+				stop |= (p[i] == x) | !IS_ATOM_INT(p[i]);
+			if (stop) {
+				for (i = 0; i < 8; i++)
+					if (same(p[i], x))
+						return p + i;
+			}
+			p += 8;
+		}
+	}
+	while (p < end && !same(*p, x))
+		p++;
+	return p;
+}
+
+/* The parts of a sequence, of which there can be any number. */
+#define FEW_PARTS 64
+struct parts {
+	object *part;
+	intptr_t count, room;
+	int no_empty;
+	object few[FEW_PARTS];
+};
+
+static inline void add_part(struct parts *all, object_ptr from, intptr_t n)
+{
+	if (n == 0 && all->no_empty)
+		return;
+	if (all->count == all->room) {
+		size_t size = (size_t)all->room * sizeof(object);
+		if (all->part == all->few) {
+			all->part = (object *)EMalloc(2 * size);
+			memcpy(all->part, all->few, size);
+		}
+		else
+			all->part = (object *)ERealloc((char *)all->part, 2 * size);
+		all->room *= 2;
+	}
+	all->part[all->count++] = copy_of(from, n);
+}
+
+/* Split s at each delimiter, which is one element of the set if there is a set,
+   else all of the count elements at delimiter. Only the first limit of them count,
+   unless that is less than 1. */
+static object split(s1_ptr s, const struct set *set, object_ptr delimiter, intptr_t count,
+	object limit, int no_empty)
+{
+	struct parts all;
+	object_ptr p = s->base + 1, end = p + s->length, start = p;
+	object first = delimiter != NULL ? delimiter[0] : 0, result;
+
+	all.part = all.few;
+	all.count = 0;
+	all.room = FEW_PARTS;
+	all.no_empty = no_empty;
+
+	while (end - p >= count) {
+		intptr_t i = 1;
+
+		if (set != NULL) {
+			while (p < end && !in_set(set, *p))
+				p++;
+		}
+		else {
+			p = find_same(p, end, first);
+			if (end - p < count)
+				break;
+			while (i < count && same(p[i], delimiter[i]))
+				i++;
+			if (i < count) {
+				p++;
+				continue;
+			}
+		}
+		if (p == end)
+			break;
+		add_part(&all, start, p - start);
+		p += count;
+		start = p;
+		if (--limit == 0)
+			break;
+	}
+	add_part(&all, start, end - start);
+
+	result = MAKE_SEQ(NewS1(all.count));
+	memcpy(SEQ_PTR(result)->base + 1, all.part, (size_t)all.count * sizeof(object));
+	if (all.part != all.few)
+		EFree((char *)all.part);
+	return result;
+}
+
+/************/
+/* Trimming */
+/************/
+
+enum { AT_HEAD = 1, AT_TAIL = 2 };
+
+/* s without what is in unwanted at its ends; or where what is left of it is */
+static object trim(object s, object unwanted, object ends, int where)
+{
+	object_ptr p = SEQ_PTR(s)->base;
+	intptr_t length = SEQ_PTR(s)->length, first = 1, last = length;
+	struct set set;
+
+	if (IS_SEQUENCE(unwanted))
+		make_set(&set, SEQ_PTR(unwanted)->base + 1, SEQ_PTR(unwanted)->length);
+	else
+		make_set(&set, &unwanted, 1);
+	if (ends & AT_HEAD)
+		while (first <= length && in_set(&set, p[first]))
+			first++;
+	if (ends & AT_TAIL)
+		while (last >= first && in_set(&set, p[last]))
+			last--;
+
+	if (where) {
+		s1_ptr result = NewS1(2);
+		result->base[1] = first;
+		result->base[2] = last;
+		return MAKE_SEQ(result);
+	}
+	if (first == 1 && last == length) {
+		RefDS(s);
+		return s;
+	}
+	return copy_of(p + first, last - first + 1);
+}
+
+/***********/
+/* Numbers */
+/***********/
+
+/* So many digits are an integer that can be worked with exactly. */
+#if INTPTR_MAX == INT64_MAX
+#define MAX_DIGITS 18
+#else
+#define MAX_DIGITS 15
+#endif
+
+/* The number in a text, if there is nothing but a sign, digits and a decimal mark
+   in it; else NOVALUE. The arithmetic is that of to_number() in std/convert.e. */
+static object plain_number(s1_ptr s, object mark)
+{
+	object_ptr p = s->base + 1, end = p + s->length;
+	int64_t whole = 0, part = 0, size = 1;
+	int digits = 0, minus = 0;
+	eudouble d;
+
+	if (p < end && (*p == '-' || *p == '+'))
+		minus = *p++ == '-';
+	for ( ; p < end && (uintptr_t)(*p - '0') < 10; p++) {
+		if (++digits > MAX_DIGITS)
+			return NOVALUE;
+		whole = whole * 10 + (*p - '0');
+	}
+	if (p < end && *p == mark) {
+		for (p++; p < end && (uintptr_t)(*p - '0') < 10; p++) {
+			if (++digits > MAX_DIGITS)
+				return NOVALUE;
+			part = part * 10 + (*p - '0');
+			size *= 10;
+		}
+	}
+	if (p < end || digits == 0)
+		return NOVALUE;
+
+	if (part == 0 && whole <= MAXINT)
+		return (object)(minus ? -whole : whole);
+	d = (eudouble)whole;
+	if (part != 0)
+		d += (eudouble)part / (eudouble)size;
+	return NewDouble(minus ? -d : d);
+}
+
 /***********/
 /* Reading */
 /***********/
@@ -266,12 +517,13 @@ static object read_rest(object file_no)
 }
 
 /* std/seqops.e has checked the arguments. */
-enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST };
+enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST, SPLIT, SPLIT_ANY, TRIM, PLAIN_NUMBER };
 
 object neu_seqops(object x)
 {
 	object_ptr arg = SEQ_PTR(x)->base + 1;
 	object result;
+	struct set set;
 
 	switch (arg[0]) {
 		case SORT:
@@ -286,6 +538,22 @@ object neu_seqops(object x)
 			return join(SEQ_PTR(arg[1]), arg[2]);
 		case READ_REST:
 			return read_rest(arg[1]);
+		case SPLIT:
+			if (IS_SEQUENCE(arg[2]))
+				return split(SEQ_PTR(arg[1]), NULL, SEQ_PTR(arg[2])->base + 1,
+					SEQ_PTR(arg[2])->length, arg[3], arg[4] != 0);
+			return split(SEQ_PTR(arg[1]), NULL, &arg[2], 1, arg[3], arg[4] != 0);
+		case SPLIT_ANY:
+			if (IS_SEQUENCE(arg[2]))
+				make_set(&set, SEQ_PTR(arg[2])->base + 1, SEQ_PTR(arg[2])->length);
+			else
+				make_set(&set, &arg[2], 1);
+			return split(SEQ_PTR(arg[1]), &set, NULL, 1, arg[3], arg[4] != 0);
+		case TRIM:
+			return trim(arg[1], arg[2], arg[3], arg[4] != 0);
+		case PLAIN_NUMBER:
+			result = plain_number(SEQ_PTR(arg[1]), arg[2]);
+			return result == NOVALUE ? MAKE_SEQ(NewS1(0)) : result;
 		default:
 			RTFatal("machine_func: there is no such sequence operation");
 			return ATOM_0;
