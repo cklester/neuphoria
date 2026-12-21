@@ -4707,11 +4707,14 @@ function undefined_var( token tok, integer scope )
 			case LEFT_ROUND then
 				StartSourceLine( TRUE )
 				Forward_call( tok )
+				-- clean up here, or the code for it lands in the next routine
+				flush_temps()
 				return 1
 
 			case VARIABLE then
 				putback( forward )
 				Global_declaration( tok[T_SYM], scope )
+				flush_temps()
 				return 1
 
 			case else
@@ -4815,6 +4818,7 @@ export procedure real_parser(integer nested)
 				Global_declaration( tok[T_SYM], SC_LOCAL )
 
 			end if
+			flush_temps()
 			continue
 
 		elsif id = CONSTANT then
