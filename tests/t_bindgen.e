@@ -133,6 +133,63 @@ ifdef EUI then
 			test_fail("eubind made no lib818_bind.e")
 		end if
 	end if
+
+	-- a header and zig's output for it, written here, so that no zig is
+	-- needed: names used before they are declared, C's restrict, a pointer to
+	-- a system struct, -type, the library names, and -optional, with a
+	-- library that is not there
+	sequence h_file = temp_file("", "t_bindgen-", "h"), zig_file = temp_file("", "t_bindgen-", "zig")
+	sequence e_file = temp_file("", "t_bindgen-", "e"), ex_file = temp_file("", "t_bindgen-", "ex")
+	integer wrote = write_file(h_file, "gone_sock gone_late gone_open gone_copy GONE_ONE gone_read\n")
+	wrote = write_file(zig_file, `
+pub const gone_late = LATER;
+pub const gone_sock = SOCK;
+pub const SOCK = c_ulonglong;
+pub const LATER = c_short;
+pub const struct_sys = extern struct {
+    a: c_int,
+};
+pub const GONE_ONE = @as(c_int, 1);
+pub extern fn gone_open(s: gone_sock, x: gone_late) gone_sock;
+pub extern fn gone_copy(noalias to: ?*anyopaque, noalias from: [*c]const u8) void;
+pub extern fn gone_read(f: [*c]struct_sys) c_int;
+`)
+	integer has_code = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/eubind.ex -optional " &
+		"-winlib gone-1.dll -maclib gone.1.dylib -unixlib gone.so.1 -lib gone.x " &
+		"-type gone_sock=C_UINTPTR,C_INT -from \"%s\" -o \"%s\" \"%s\"",
+		{eui, zig_file, e_file, h_file}), 2)
+	test_equal("eubind -optional runs", 0, has_code)
+	object text = read_file(e_file)
+	if sequence(text) then
+		text = remove_all('\r', text)
+		test_true("-winlib before -lib", match(`open_dll({"gone-1.dll", "gone.x"})`, text))
+		test_true("-maclib before -lib", match(`open_dll({"gone.1.dylib", "gone.x"})`, text))
+		test_true("-unixlib before -lib", match(`open_dll({"gone.so.1", "gone.x"})`, text))
+		test_true("-type, and a type declared after its use",
+			match(`"gone_open", {gone_sock, C_SHORT}, gone_sock)`, text))
+		test_true("-type on each platform", match("ifdef WINDOWS then\n\tpublic constant gone_sock = " &
+			"C_UINTPTR\nelsedef\n\tpublic constant gone_sock = C_INT\nend ifdef", text))
+		test_true("restrict parameters", match(`"gone_copy", {C_POINTER, C_STRING})`, text))
+		test_false("a system struct behind a pointer is left out", match("define_c_struct", text))
+		test_false("everything is bound", match("Not bound", text))
+		-- the function is named after the header, a temporary name here
+		sequence has = filebase(h_file)
+		for i = 1 to length(has) do
+			if has[i] = '-' then
+				has[i] = '_'
+			end if
+		end for
+		wrote = write_file(ex_file, "include " & filename(e_file) & "\nabort(10 + " & has &
+			"_has() + " & has & "_has(\"gone_open\") + GONE_ONE)\n")
+		test_equal("a program without the library starts, and can tell", 11,
+			system_exec(sprintf("\"%s\" -batch -i ../include \"%s\"", {eui, ex_file}), 2))
+	else
+		test_fail("eubind -optional made no file")
+	end if
+	delete_file(h_file)
+	delete_file(zig_file)
+	delete_file(e_file)
+	delete_file(ex_file)
 end ifdef
 
 test_report()
