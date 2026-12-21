@@ -22,15 +22,20 @@ constant
 	work = start_dir & SLASH & "euc_test_dir"
 
 -- Runs a command; returns its exit status and what it wrote to stdout and stderr.
+-- Each command gets its own output files: when a compile fails, zig exits while
+-- its other compiles still hold theirs, and Windows would refuse to reuse them.
+integer runs = 0
 function run(sequence cmd)
-	cmd &= " > out.txt 2> err.txt"
+	runs += 1
+	sequence out = sprintf("out%d.txt", runs), err = sprintf("err%d.txt", runs)
+	cmd &= " > " & out & " 2> " & err
 	ifdef WINDOWS then
 		-- system_exec does not use a shell here
 		write_file("run.bat", "@" & cmd & "\r\n")
 		cmd = `cmd /c .\run.bat`
 	end ifdef
 	integer status = system_exec(cmd, 2)
-	return { status, read_file("out.txt", TEXT_MODE), read_file("err.txt", TEXT_MODE) }
+	return { status, read_file(out, TEXT_MODE), read_file(err, TEXT_MODE) }
 end function
 
 function translate(sequence args)

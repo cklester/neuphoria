@@ -749,7 +749,23 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 
 	sequence link_files = {}
 
-	if not link_only then
+	-- One zig cc command compiles the C files in parallel and links them. The
+	-- names go in a response file: Windows limits a command's length. -keep
+	-- needs the object files, for linking again later.
+	integer one_command = use_zig and not link_only and not keep
+	sequence response_file = file0 & ".rsp"
+	integer keep_files = keep
+
+	if one_command then
+		for i = 1 to length(generated_files) do
+			if generated_files[i][$] = 'c' then
+				link_files = append(link_files, generated_files[i])
+			end if
+		end for
+		write_lines(response_file, link_files)
+		-- "-c" would stop before linking
+		objs = search:match_replace(" -c ", " " & settings[SETUP_CFLAGS] & " ", " ") & "@" & response_file
+	elsif not link_only then
 		for i = 1 to length(generated_files) do
 			if generated_files[i][$] = 'c' then
 				cmd = sprintf("%s %s %s", { settings[SETUP_CEXE], settings[SETUP_CFLAGS],
@@ -833,6 +849,9 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 	end switch
 
 	if not silent then
+		if one_command then
+			printf(1, "Compiling %d C files\n", { length(link_files) })
+		end if
 		if not verbose then
 			ShowMsg(1, LINKING_100_1, { abbreviate_path(exe_name[D_NAME]) })
 		else
@@ -844,12 +863,22 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 	if status != 0 then
 		ShowMsg(2, UNABLE_TO_LINK_1, { exe_name[D_NAME] })
 		ShowMsg(2, STATUS_1_COMMAND_2_A, { status, cmd })
+		if one_command then
+			-- zig stops at the first error, while its other compiles still
+			-- read these files
+			keep_files = 1
+			printf(2, "The C files are in %s\n", { current_dir() })
+		end if
 		
 		goto "build_direct_cleanup"
 	end if
 	
 label "build_direct_cleanup"
-	if keep = 0 then
+	if one_command and not keep_files then
+		delete_file(response_file)
+	end if
+
+	if keep_files = 0 then
 		for i = 1 to length(generated_files) do
 			if verbose then
 				ShowMsg(1, DELETING_1, { generated_files[i] })

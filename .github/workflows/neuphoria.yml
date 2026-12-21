@@ -144,6 +144,21 @@ jobs:
           done
           exit $bad
 
+      - name: Check that euc builds a shared library
+        if: matrix.name == 'linux-x64'
+        run: |
+          export PATH="$PWD/source/zig:$PATH" EUDIR=$PWD
+          B=$PWD/source/build
+          make -C source -j4 HOSTCC=zig-cc shared-library > /dev/null 2>&1
+          mkdir -p "$RUNNER_TEMP/so" && cd "$RUNNER_TEMP/so"
+          printf 'export function addone(integer x)\n\treturn x + 1\nend function\n' > mylib.ex
+          "$B/euc" -so mylib.ex
+          printf '%s\n' 'include std/dll.e' "atom lib = open_dll(\"$PWD/mylib.so\")" \
+            'integer f = define_c_func(lib, "addone", {E_INTEGER}, E_INTEGER)' \
+            'printf(1, "addone(41) = %d\n", c_func(f, {41}))' > use.ex
+          "$B/eui" -batch use.ex | tee out.txt
+          grep -q "addone(41) = 42" out.txt
+
       - name: Test (interpreted)
         timeout-minutes: 30
         working-directory: tests
@@ -184,7 +199,7 @@ jobs:
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
       - name: Test (translated)
-        timeout-minutes: 90   # translating with zig cc takes ~50 min on Windows
+        timeout-minutes: 90   # a slow runner needs a wide margin
         working-directory: tests
         run: |
           R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
