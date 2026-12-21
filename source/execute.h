@@ -513,6 +513,9 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_C_TYPE_INFO        109
 #define M_PEEK_C             110
 #define M_POKE_C             111
+/* be_json.c */
+#define M_JSON_PARSE         112
+#define M_JSON_TEXT          113
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,
