@@ -95,16 +95,17 @@ CLANG=clang-18 make pgo HOSTCC=zig-cc PGO_PROFDATA=llvm-profdata-18
 ### Windows release
 
 After building, this packages the result as a zip that runs from any folder, with
-libcurl (HTTPS and WebSockets) and raylib (graphics) next to `eui.exe`:
+libcurl (HTTPS and WebSockets), raylib (graphics) and raygui (buttons and lists)
+next to `eui.exe`:
 
 ```sh
 packaging/win32/release.sh --version 1.0.0
 ```
 
-It downloads the libraries listed in
+It needs Zig on `PATH`. It downloads the libraries listed in
 [`packaging/win32/libraries.txt`](packaging/win32/libraries.txt), checks their
 SHA-256, and tries the zip out before it reports success. The zip lands in
-`source/build/release`. Zig is not in it, so `euc` needs Zig installed.
+`source/build/release`. Zig itself is not in it, so `euc` needs Zig installed.
 
 ### Tests and benchmarks
 

@@ -7,6 +7,9 @@
 #   build-raygui.sh path/to/raylib path/to/raygui.h [output folder]
 #
 # path/to/raylib is raylib's unpacked archive, with include and lib in it.
+#
+# zig would build for the CPU it runs on, and the library could then crash on an
+# older one. ZIG_MCPU=native asks for that; without it any CPU of this kind will do.
 set -e
 if [ $# -lt 2 ]; then
 	echo "usage: build-raygui.sh path/to/raylib path/to/raygui.h [output folder]" >&2
@@ -27,5 +30,5 @@ else
 	library="-L$raylib/lib -lraylib"
 fi
 # shellcheck disable=SC2086
-zig cc -x c "$header" -x none -I "$raylib/include" $library $flags -o "$out/$name"
+zig cc -mcpu="${ZIG_MCPU:-baseline}" -x c "$header" -x none -I "$raylib/include" $library $flags -o "$out/$name"
 echo "made $out/$name"

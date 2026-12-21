@@ -24,6 +24,7 @@ Libraries
 
 libcurl-x64.dll   HTTPS and WebSockets, for std/net/webclient.e
 raylib.dll        windows, 2D and 3D graphics, sound, for raylib/raylib.e
+raygui.dll        buttons, lists and text boxes, for raylib/raygui.e
 
 Programs run by eui find these on their own. A program that euc made needs
 the ones it uses next to its own .exe, so copy them along when you give the

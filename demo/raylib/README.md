@@ -29,7 +29,7 @@ Read them before you build on this demo.
 
 ## Getting raylib
 
-The Windows release has raylib in it already. Otherwise, the binding needs
+The Windows release has raylib and raygui in it already. Otherwise, the binding needs
 raylib 6.2's shared library, which is not in this repository. Download your platform's archive from the
 [raylib 6.2 release](https://github.com/raysan5/raylib/releases/tag/6.2):
 
@@ -50,8 +50,8 @@ Then put the library where the system looks for it:
 ## Getting raygui
 
 [raygui](https://github.com/raysan5/raygui) adds buttons, check boxes, lists and
-text boxes to raylib. Neuphoria binds it with `include raylib/raygui.e`. It is
-published as source only, one header, which zig builds in a second:
+text boxes to raylib. Neuphoria binds it with `include raylib/raygui.e`. The
+Windows release has it. Otherwise, it is published as source only, one header, which zig builds in a second:
 
 ```
 curl -LO https://raw.githubusercontent.com/raysan5/raygui/5.0/src/raygui.h

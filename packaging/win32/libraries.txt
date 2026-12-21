@@ -7,6 +7,9 @@
 #          is a newer one, so keep a copy somewhere lasting and add its address.
 # sha256   of the downloaded zip. release.sh stops if it differs.
 # dll      goes to bin/. The path is inside the zip; * matches one folder.
+# build    for a library without a ready-made dll: the header that
+#          demo/raylib/build-raygui.sh makes into bin/NAME.dll. It must come
+#          after [raylib], which it is linked with.
 # licence  goes to licenses/NAME/, in the folders it has in the zip.
 
 [libcurl]
@@ -23,4 +26,11 @@ version = 6.2
 url     = https://github.com/raysan5/raylib/releases/download/6.2/raylib-6.2_win64_mingw-w64.zip
 sha256  = 48ba378d100fe7e13fc2c35d708764b855b815596f3b0a31746e37259283961f
 dll     = */lib/raylib.dll
+licence = */LICENSE
+
+[raygui]
+version = 5.0
+url     = https://github.com/raysan5/raygui/archive/refs/tags/5.0.zip
+sha256  = 1d21ddf69fa05b22735817b86faeb87dd7477dd7df1b42a8233d0c0dc44f427f
+build   = */src/raygui.h
 licence = */LICENSE

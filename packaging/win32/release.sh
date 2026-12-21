@@ -12,7 +12,7 @@
 # Build interpreter, translator and library first, as README.md shows. The
 # files come from the working tree, but only those that git tracks. The zip is
 # then unpacked into a folder with a space in its name and tried out there.
-# The part that tries euc is skipped when zig is not on PATH.
+# It needs zig on PATH, to build raygui and to try euc.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here=$root/packaging/win32
@@ -38,6 +38,7 @@ case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . 
 for f in eui.exe euiw.exe euc.exe eu.a; do
 	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator and library first"
 done
+zig=$(command -v zig) || die "zig is not on PATH: raygui is built with it"
 # Windows' own tar writes and reads zip files; Git's does not.
 ziptar=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe
 [ -x "$ziptar" ] || die "$ziptar is missing (it comes with Windows 10 and later)"
@@ -64,7 +65,7 @@ cat > "$stage/bin/eu.cfg" <<'CFG'
 CFG
 
 # --- the libraries ---
-lib= lib_version= sha256= urls=() dlls=() licences=()
+lib= lib_version= sha256= header= urls=() dlls=() licences=()
 
 matches=()
 match() { # PATTERN: files in the unpacked zip; there must be at least one
@@ -75,8 +76,8 @@ match() { # PATTERN: files in the unpacked zip; there must be at least one
 
 add_library() {
 	[ -n "$lib" ] || return 0
-	[ -n "$lib_version" ] && [ -n "$sha256" ] && [ ${#urls[@]} -gt 0 ] && [ ${#dlls[@]} -gt 0 ] && [ ${#licences[@]} -gt 0 ] ||
-		die "libraries.txt: [$lib] needs version, url, sha256, dll and licence"
+	[ -n "$lib_version" ] && [ -n "$sha256" ] && [ ${#urls[@]} -gt 0 ] && [ $((${#dlls[@]} + ${#header})) -gt 0 ] && [ ${#licences[@]} -gt 0 ] ||
+		die "libraries.txt: [$lib] needs version, url, sha256, dll or build, and licence"
 	local zip=$cache/${urls[0]##*/} url p f
 	if [ ! -f "$zip" ]; then
 		for url in "${urls[@]}"; do
@@ -97,6 +98,15 @@ add_library() {
 		match "$p"
 		for f in "${matches[@]}"; do cp "$work/$lib/$f" "$stage/bin/"; done
 	done
+	if [ -n "$header" ]; then
+		match "$header"
+		local source=$work/$lib/${matches[0]} raylib
+		raylib=$(compgen -G "$work/raylib/*/include") || die "libraries.txt: [$lib] must come after [raylib]"
+		mkdir "$work/built"
+		ZIG_MCPU=baseline bash "$root/demo/raylib/build-raygui.sh" "$(cygpath -m "${raylib%/include}")" \
+			"$(cygpath -m "$source")" "$(cygpath -m "$work/built")" > /dev/null || die "$lib could not be built"
+		cp "$work/built/$lib.dll" "$stage/bin/"
+	fi
 	for p in "${licences[@]}"; do
 		match "$p"
 		for f in "${matches[@]}"; do
@@ -114,7 +124,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 		'['*']')
 			add_library
 			lib=${line#[}; lib=${lib%]}
-			lib_version= sha256= urls=() dlls=() licences=()
+			lib_version= sha256= header= urls=() dlls=() licences=()
 			continue ;;
 	esac
 	read -r key eq value <<< "$line"
@@ -124,6 +134,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 		sha256)  sha256=$value ;;
 		url)     urls+=("$value") ;;
 		dll)     dlls+=("$value") ;;
+		build)   header=$value ;;
 		licence) licences+=("$value") ;;
 		*) die "libraries.txt: unknown word: $key" ;;
 	esac
@@ -144,6 +155,7 @@ cat > "$try/elsewhere/check.ex" <<'EX'
 include std/net/webclient.e
 include std/filesys.e
 include raylib/raylib.e
+include raylib/raygui.e
 if not web_available() or not ws_available() then
 	puts(1, "libcurl is missing or has no WebSockets\n")
 	abort(1)
@@ -152,14 +164,18 @@ if not equal(ColorToInt({0, 0, 0, 255}), 255) then
 	puts(1, "raylib gave a wrong answer\n")
 	abort(1)
 end if
+GuiLock()
+if not GuiIsLocked() then
+	puts(1, "raygui gave a wrong answer\n")
+	abort(1)
+end if
 -- the first line of the output is compared by release.sh
 puts(1, "ok\n")
 EX
-zig=$(command -v zig || true)
 windows=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")
 run() { # a command, with none of this machine's Euphoria or library folders
 	(cd "$try/elsewhere" && env -u EUINC -u EUCOMPILEDIR EUDIR='C:\no\such\folder' \
-		PATH="$windows/System32:$windows${zig:+:$(dirname "$zig")}" "$@")
+		PATH="$windows/System32:$windows:$(dirname "$zig")" "$@")
 }
 expect_ok() { # WHAT COMMAND...
 	local what=$1 answer; shift
@@ -167,14 +183,10 @@ expect_ok() { # WHAT COMMAND...
 	[ "$answer" = ok ] || { rm -f "$zip"; die "$what failed, so there is no release: $answer"; }
 	echo "tried $what: ok"
 }
-expect_ok "eui with libcurl and raylib" "$bin/eui.exe" -batch check.ex
-if [ -n "$zig" ]; then
-	run "$bin/euc.exe" -batch check.ex > "$try/euc.log" 2>&1 || { cat "$try/euc.log"; rm -f "$zip"; die "euc failed, so there is no release"; }
-	cp "$bin"/*.dll "$try/elsewhere/"
-	expect_ok "a program made by euc" "$try/elsewhere/check.exe"
-else
-	echo "zig is not on PATH: euc was not tried"
-fi
+expect_ok "eui with libcurl, raylib and raygui" "$bin/eui.exe" -batch check.ex
+run "$bin/euc.exe" -batch check.ex > "$try/euc.log" 2>&1 || { cat "$try/euc.log"; rm -f "$zip"; die "euc failed, so there is no release"; }
+cp "$bin"/*.dll "$try/elsewhere/"
+expect_ok "a program made by euc" "$try/elsewhere/check.exe"
 
 echo "made $(cygpath -m "$zip") ($(( $(stat -c %s "$zip") / 1024 )) KB)"
 (cd "$out" && sha256sum "$name.zip")
