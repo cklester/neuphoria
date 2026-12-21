@@ -13,8 +13,8 @@
 -- Then open in your MP3 player the resulting ##google_tts.mp3## file.
 --
 
-include std/net/http_deprecated.e
-include std/net/url.e
+include std/net/webclient.e
+include std/net/url.e as url
 include std/sequence.e
 include std/io.e
 
@@ -24,18 +24,20 @@ if length(cmds) < 3 then
 	abort(1)
 end if
 
-sequence u = sprintf("http://translate.google.com/translate_tts?tl=en&q=%s", {
+sequence u = sprintf("https://translate.google.com/translate_tts?client=tw-ob&tl=en&q=%s", {
 	encode(join(cmds[3..$])) })
 
-object r = http_get(u)
-if atom(r) then
-	printf(1, "Web error: %d\n", { r })
-elsif length(r[2]) = 0 then
+sequence r = http_get(u)
+if is_error(r) then
+	printf(1, "Web error: %s\n", { r[2] })
+elsif r[HTTP_STATUS] != 200 then
+	printf(1, "Google answered with status %d\n", { r[HTTP_STATUS] })
+elsif length(r[HTTP_BODY]) = 0 then
 	puts(1, "Google did not translate for us.\n")
 	puts(1, "They do have an unpublished 'max' character count, maybe\n")
 	puts(1, "you exceeded this?\n")
 else
-	write_file("google_tts.mp3", r[2])
+	write_file("google_tts.mp3", r[HTTP_BODY])
 	puts(1, "MP3 stored as google_tts.mp3\n")
 end if
 

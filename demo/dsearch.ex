@@ -75,7 +75,9 @@ no_open = 0
 boolean only_first = TRUE, found_at_least_one = FALSE, quiet = FALSE, recursive = FALSE
 
 ifdef WINDOWS then
-    c_routine FreeLibrary, GetProcAddress, OpenLibrary
+    c_routine FreeLibrary, GetProcAddress, LoadLibraryEx
+    -- load a library without running its startup code
+    constant DONT_RESOLVE_DLL_REFERENCES = 1
 end ifdef
 
 ifdef LINUX then
@@ -107,7 +109,7 @@ function process_so_conf(atom fd)
 			    continue
 			end if
 			ret &= process_so_conf(tfd)
-			close(tfd)
+			eu:close(tfd)
 		    end for
 	        end if
 	    elsif not search:begins("#", line) and not equal(line,"\n") then -- ignore #
@@ -135,6 +137,13 @@ procedure CSetup()
             console:any_key("Press any key to exit..", io:STDOUT)
             abort(1)
         end if
+        LoadLibraryEx = define_c_func(kernel32, "LoadLibraryExA", 
+                         {C_POINTER, C_POINTER, C_UINT}, C_POINTER)
+        if LoadLibraryEx = -1 then
+            puts(io:STDERR, "Can't find LoadLibraryExA\n")
+            console:any_key("Press any key to exit..", io:STDOUT)
+            abort(1)
+        end if
         GetProcAddress = define_c_func(kernel32, "GetProcAddress", 
                          {C_POINTER, C_POINTER}, C_INT)
         if GetProcAddress = -1 then
@@ -158,7 +167,7 @@ procedure CSetup()
             abort(1)
         end if
         directory_list &= process_so_conf(LD_SO_CONF)
-	close(LD_SO_CONF)
+	eu:close(LD_SO_CONF)
         object LD_LIBRARY_PATH = getenv("LD_LIBRARY_PATH")
         if sequence(LD_LIBRARY_PATH) then
             directory_list = split(LD_LIBRARY_PATH, ":") & directory_list
@@ -197,7 +206,7 @@ end type
 
 function dl_open(sequence name)
     ifdef WINDOWS then
-        return open_dll(name)
+        return c_func(LoadLibraryEx, {allocate_string(name, TRUE), 0, DONT_RESOLVE_DLL_REFERENCES})
     elsifdef LINUX then
         atom name_string_pointer = allocate_string(name, TRUE)
         object pipe = pipeio:exec(  "nm -D " & name,   pipeio:create()  )
@@ -336,6 +345,12 @@ function add_to_dlls(sequence path)
         string name = file_entry[D_NAME]
         string attr = file_entry[D_ATTRIBUTES]
 	if not find('d', attr) then
+	    ifdef WINDOWS then
+		-- opening one of these makes Windows offer to install DirectPlay
+		if search:begins("dpn", text:lower(name)) then
+		    continue
+		end if
+	    end ifdef
 	    if search:ends("dll", name) or match(".so.", name) or search:ends(".so", name) then
 		ret = append( ret, path & SLASH & file_entry[D_NAME] )
 	    end if

@@ -66,7 +66,7 @@ procedure search_url(sequence url, sequence search_term)
 	puts(1, "        waiting for the internet...        ")
 	text_color(WHITE)
 
-	sequence mytemp = http_get(url) -- go get the url
+	object mytemp = http_get(url) -- go get the url
 
 	while equal(mytemp,"") do
 		-- get_url hasn't returned yet but it has yielded to the task system.
@@ -77,6 +77,14 @@ procedure search_url(sequence url, sequence search_term)
 		-- give some time to other tasks
 		task_yield()
 	end while
+
+	if atom(mytemp) then
+		-- an error code, such as a site that only answers https:
+		position(task_self() * 2 + 2, 1)
+		text_color(BRIGHT_RED)
+		printf(1, "        could not get the page (error %d)   ", { mytemp })
+		return
+	end if
 
 	write_file(sprintf("newstemp%.0f.html", task_self()), mytemp[2])
 
