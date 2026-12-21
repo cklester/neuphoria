@@ -148,6 +148,7 @@ object unary_op(int fn, object a);
 object binary_op_a(int fn, object a, object b);
 object binary_op(int fn, object a, object b);
 object binary_op_to(int fn, object a, object b, object old);
+object seq_op_new(int fn, object a, object b);
 object x();
 object minus(object a, object b);
 object multiply(object a, object b);

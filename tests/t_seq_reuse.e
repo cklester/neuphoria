@@ -1,7 +1,7 @@
--- Sequence arithmetic that writes the result over the old value of a variable
--- (c = c + d, when nothing else refers to c) must give the same result as
--- making a new sequence, and must never change a value that something else
--- still holds.
+-- Sequence arithmetic, whether into a new sequence (y = c + d) or over the old
+-- value of a variable (c = c + d, when nothing else refers to c), must give the
+-- same result as working element by element, and must never change a value
+-- that something else still holds.
 include std/unittest.e
 include std/rand.e
 
@@ -100,7 +100,39 @@ function make(integer n, integer with_nested)
 end function
 
 sequence c, d, before_c, before_d, keep
-object a, x, kept_elem, before_elem
+object a, x, y, kept_elem, before_elem
+
+-- x op y one number at a time, without sequence arithmetic
+function apply(integer op, object x, object y)
+	if atom(x) and atom(y) then
+		switch op do
+			case 1 then return x + y
+			case 2 then return x - y
+			case 3 then return x * y
+			case 4 then return x < y
+			case 5 then return x > y
+			case 6 then return x <= y
+			case 7 then return x >= y
+			case 8 then return x = y
+			case else return x != y
+		end switch
+	end if
+	integer n = length(x)
+	if atom(x) then
+		n = length(y)
+	end if
+	sequence r = repeat(0, n)
+	for i = 1 to n do
+		if atom(x) then
+			r[i] = apply(op, x, y[i])
+		elsif atom(y) then
+			r[i] = apply(op, x[i], y)
+		else
+			r[i] = apply(op, x[i], y[i])
+		end if
+	end for
+	return r
+end function
 integer share, failures = 0, ran = 0
 
 procedure save()
@@ -127,206 +159,256 @@ procedure one(integer form, integer n)
 	a = element(0)
 	share = rand(3) - 1
 	x = 0
+	y = 0
 	switch form do
 		case 1 then
-			x = c + d
+			x = apply(1, c, d)
 			save()
+			y = c + d
 			c = c + d
 		case 2 then
-			x = d + c
+			x = apply(1, d, c)
 			save()
+			y = d + c
 			c = d + c
 		case 3 then
-			x = c + a
+			x = apply(1, c, a)
 			save()
+			y = c + a
 			c = c + a
 		case 4 then
-			x = a + c
+			x = apply(1, a, c)
 			save()
+			y = a + c
 			c = a + c
 		case 5 then
-			x = c + c
+			x = apply(1, c, c)
 			save()
+			y = c + c
 			c = c + c
 		case 6 then
-			x = c - d
+			x = apply(2, c, d)
 			save()
+			y = c - d
 			c = c - d
 		case 7 then
-			x = d - c
+			x = apply(2, d, c)
 			save()
+			y = d - c
 			c = d - c
 		case 8 then
-			x = c - a
+			x = apply(2, c, a)
 			save()
+			y = c - a
 			c = c - a
 		case 9 then
-			x = a - c
+			x = apply(2, a, c)
 			save()
+			y = a - c
 			c = a - c
 		case 10 then
-			x = c - c
+			x = apply(2, c, c)
 			save()
+			y = c - c
 			c = c - c
 		case 11 then
-			x = c * d
+			x = apply(3, c, d)
 			save()
+			y = c * d
 			c = c * d
 		case 12 then
-			x = d * c
+			x = apply(3, d, c)
 			save()
+			y = d * c
 			c = d * c
 		case 13 then
-			x = c * a
+			x = apply(3, c, a)
 			save()
+			y = c * a
 			c = c * a
 		case 14 then
-			x = a * c
+			x = apply(3, a, c)
 			save()
+			y = a * c
 			c = a * c
 		case 15 then
-			x = c * c
+			x = apply(3, c, c)
 			save()
+			y = c * c
 			c = c * c
 		case 16 then
-			x = c < d
+			x = apply(4, c, d)
 			save()
+			y = c < d
 			c = c < d
 		case 17 then
-			x = d < c
+			x = apply(4, d, c)
 			save()
+			y = d < c
 			c = d < c
 		case 18 then
-			x = c < a
+			x = apply(4, c, a)
 			save()
+			y = c < a
 			c = c < a
 		case 19 then
-			x = a < c
+			x = apply(4, a, c)
 			save()
+			y = a < c
 			c = a < c
 		case 20 then
-			x = c < c
+			x = apply(4, c, c)
 			save()
+			y = c < c
 			c = c < c
 		case 21 then
-			x = c > d
+			x = apply(5, c, d)
 			save()
+			y = c > d
 			c = c > d
 		case 22 then
-			x = d > c
+			x = apply(5, d, c)
 			save()
+			y = d > c
 			c = d > c
 		case 23 then
-			x = c > a
+			x = apply(5, c, a)
 			save()
+			y = c > a
 			c = c > a
 		case 24 then
-			x = a > c
+			x = apply(5, a, c)
 			save()
+			y = a > c
 			c = a > c
 		case 25 then
-			x = c > c
+			x = apply(5, c, c)
 			save()
+			y = c > c
 			c = c > c
 		case 26 then
-			x = c <= d
+			x = apply(6, c, d)
 			save()
+			y = c <= d
 			c = c <= d
 		case 27 then
-			x = d <= c
+			x = apply(6, d, c)
 			save()
+			y = d <= c
 			c = d <= c
 		case 28 then
-			x = c <= a
+			x = apply(6, c, a)
 			save()
+			y = c <= a
 			c = c <= a
 		case 29 then
-			x = a <= c
+			x = apply(6, a, c)
 			save()
+			y = a <= c
 			c = a <= c
 		case 30 then
-			x = c <= c
+			x = apply(6, c, c)
 			save()
+			y = c <= c
 			c = c <= c
 		case 31 then
-			x = c >= d
+			x = apply(7, c, d)
 			save()
+			y = c >= d
 			c = c >= d
 		case 32 then
-			x = d >= c
+			x = apply(7, d, c)
 			save()
+			y = d >= c
 			c = d >= c
 		case 33 then
-			x = c >= a
+			x = apply(7, c, a)
 			save()
+			y = c >= a
 			c = c >= a
 		case 34 then
-			x = a >= c
+			x = apply(7, a, c)
 			save()
+			y = a >= c
 			c = a >= c
 		case 35 then
-			x = c >= c
+			x = apply(7, c, c)
 			save()
+			y = c >= c
 			c = c >= c
 		case 36 then
-			x = c = d
+			x = apply(8, c, d)
 			save()
+			y = c = d
 			c = c = d
 		case 37 then
-			x = d = c
+			x = apply(8, d, c)
 			save()
+			y = d = c
 			c = d = c
 		case 38 then
-			x = c = a
+			x = apply(8, c, a)
 			save()
+			y = c = a
 			c = c = a
 		case 39 then
-			x = a = c
+			x = apply(8, a, c)
 			save()
+			y = a = c
 			c = a = c
 		case 40 then
-			x = c = c
+			x = apply(8, c, c)
 			save()
+			y = c = c
 			c = c = c
 		case 41 then
-			x = c != d
+			x = apply(9, c, d)
 			save()
+			y = c != d
 			c = c != d
 		case 42 then
-			x = d != c
+			x = apply(9, d, c)
 			save()
+			y = d != c
 			c = d != c
 		case 43 then
-			x = c != a
+			x = apply(9, c, a)
 			save()
+			y = c != a
 			c = c != a
 		case 44 then
-			x = a != c
+			x = apply(9, a, c)
 			save()
+			y = a != c
 			c = a != c
 		case 45 then
-			x = c != c
+			x = apply(9, c, c)
 			save()
+			y = c != c
 			c = c != c
 		case 46 then
-			x = c + a
+			x = apply(1, c, a)
 			save()
+			y = c + a
 			c += a
 		case 47 then
-			x = c - a
+			x = apply(2, c, a)
 			save()
+			y = c - a
 			c -= a
 		case 48 then
-			x = c * a
+			x = apply(3, c, a)
 			save()
+			y = c * a
 			c *= a
 		case 49 then
-			x = c + 1
+			x = apply(1, c, 1)
 			save()
+			y = c + 1
 			c = c + 1
 	end switch
 	ran += 1
-	if not equal(c, x) or not equal(d, before_d) or (share = 1 and not equal(keep, before_c))
+	if not equal(c, x) or not equal(y, x) or not equal(d, before_d) or (share = 1 and not equal(keep, before_c))
 	   or (share = 2 and not equal(kept_elem, before_elem)) then
 		failures += 1
 		if failures <= 5 then
@@ -344,7 +426,7 @@ for round = 1 to 60 do
 		one(form, 1000 + rand(100))
 	end for
 end for
-test_equal("in-place sequence arithmetic agrees with a new sequence", 0, failures)
+test_equal("sequence arithmetic agrees with working element by element", 0, failures)
 test_true("every case ran", ran > 100000)
 
 -- a sequence with a delete_routine is cleaned up exactly once

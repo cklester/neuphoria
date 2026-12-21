@@ -2388,7 +2388,10 @@ object binary_op(int fn, object a, object b)
 	if (IS_MAP(a) || IS_MAP(b))
 		MapInExpression();
 
-	/* result is a sequence */
+	/* result is a sequence: quickly, when every element is a number */
+	x = seq_op_new(fn, a, b);
+	if (x != NOVALUE)
+		return x;
 	int_fn = optable[fn].intfn;
 	if (IS_ATOM(a)) {
 		/* b must be a sequence */
@@ -2600,9 +2603,11 @@ compared:
 	return result;
 }
 
-/* cp[i] = xp[i] fn (yp ? yp[i] : yb), where cp is xp or yp. All are atoms. */
-static ALWAYS_INLINE void op_over(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
-                    object yb, intptr_t n)
+/* cp[i] = xp[i] fn (yp ? yp[i] : yb). When fresh, cp is a new sequence to fill,
+   and an element may be a sequence. Otherwise cp is xp or yp, its old values
+   are replaced, and every element is an atom. */
+static ALWAYS_INLINE void op_over(int fn, int fresh, object_ptr cp, object_ptr xp,
+                    object_ptr yp, object yb, intptr_t n)
 {
 	object (*int_fn)() = optable[fn].intfn;
 	intptr_t i = 0;
@@ -2617,8 +2622,10 @@ static ALWAYS_INLINE void op_over(int fn, object_ptr cp, object_ptr xp, object_p
 			object x = xp[i], y = yp ? yp[i] : yb;
 			if (IS_ATOM_INT(x) && IS_ATOM_INT(y))
 				cp[i] = int_op(fn, int_fn, INT_VAL(x), INT_VAL(y));
+			else if (fresh && !(IS_ATOM(x) && IS_ATOM(y)))
+				cp[i] = binary_op(fn, x, y);  /* as it always was, in order */
 			else
-				cp[i] = atom_op_over(fn, x, y, cp[i]);
+				cp[i] = atom_op_over(fn, x, y, fresh ? 0 : cp[i]);
 		}
 	}
 }
@@ -2627,16 +2634,70 @@ static ALWAYS_INLINE void op_over(int fn, object_ptr cp, object_ptr xp, object_p
    lets go of it afterwards. When old is a or b, and nothing else refers to it,
    the result is written over it, and returned with one more reference, which
    the caller then lets go of. */
-#define OP_OVER(cp, xp, yp, yb, n) do { switch (fn) {                \
-	case PLUS:      op_over(PLUS, cp, xp, yp, yb, n); break;             \
-	case MINUS:     op_over(MINUS, cp, xp, yp, yb, n); break;            \
-	case MULTIPLY:  op_over(MULTIPLY, cp, xp, yp, yb, n); break;         \
-	case LESS:      op_over(LESS, cp, xp, yp, yb, n); break;             \
-	case GREATEREQ: op_over(GREATEREQ, cp, xp, yp, yb, n); break;        \
-	case EQUALS:    op_over(EQUALS, cp, xp, yp, yb, n); break;           \
-	case NOTEQ:     op_over(NOTEQ, cp, xp, yp, yb, n); break;            \
-	case LESSEQ:    op_over(LESSEQ, cp, xp, yp, yb, n); break;           \
-	default:        op_over(GREATER, cp, xp, yp, yb, n); } } while (0)
+#define OP_OVER(f, fresh, cp, xp, yp, yb, n) do { switch (f) {                 \
+	case PLUS:      op_over(PLUS, fresh, cp, xp, yp, yb, n); break;              \
+	case MINUS:     op_over(MINUS, fresh, cp, xp, yp, yb, n); break;             \
+	case MULTIPLY:  op_over(MULTIPLY, fresh, cp, xp, yp, yb, n); break;          \
+	case LESS:      op_over(LESS, fresh, cp, xp, yp, yb, n); break;              \
+	case GREATEREQ: op_over(GREATEREQ, fresh, cp, xp, yp, yb, n); break;         \
+	case EQUALS:    op_over(EQUALS, fresh, cp, xp, yp, yb, n); break;            \
+	case NOTEQ:     op_over(NOTEQ, fresh, cp, xp, yp, yb, n); break;             \
+	case LESSEQ:    op_over(LESSEQ, fresh, cp, xp, yp, yb, n); break;            \
+	default:        op_over(GREATER, fresh, cp, xp, yp, yb, n); } } while (0)
+
+/* the operation with its sides swapped (a < b is b > a), or -1 if there is none */
+static int swapped_op(int fn)
+{
+	switch (fn) {
+		case LESS:      return GREATER;
+		case GREATER:   return LESS;
+		case LESSEQ:    return GREATEREQ;
+		case GREATEREQ: return LESSEQ;
+		case MINUS:     return -1;
+	}
+	return fn;
+}
+
+/* binary_op() for a sequence and a sequence or an atom, into a new sequence.
+   Returns NOVALUE when it cannot: for other operations, a - s, or sequences
+   of different lengths, which binary_op() reports. */
+object seq_op_new(int fn, object a, object b)
+{
+	object_ptr xp, yp = NULL;
+	object yb = 0;
+	intptr_t n;
+	s1_ptr r;
+
+	if (!reusable_op(fn))
+		return NOVALUE;
+	if (IS_SEQUENCE(a)) {
+		n = SEQ_PTR(a)->length;
+		xp = SEQ_PTR(a)->base + 1;
+		if (IS_SEQUENCE(b)) {
+			if (SEQ_PTR(b)->length != n)
+				return NOVALUE;
+			yp = SEQ_PTR(b)->base + 1;
+		}
+		else if (IS_ATOM(b))
+			yb = b;
+		else
+			return NOVALUE;
+	}
+	else if (IS_ATOM(a) && IS_SEQUENCE(b)) {
+		/* a fn b[i] is b[i] (swapped fn) a */
+		fn = swapped_op(fn);
+		if (fn < 0)
+			return NOVALUE;
+		n = SEQ_PTR(b)->length;
+		xp = SEQ_PTR(b)->base + 1;
+		yb = a;
+	}
+	else
+		return NOVALUE;
+	r = NewS1(n);
+	OP_OVER(fn, 1, r->base + 1, xp, yp, yb, n);
+	return MAKE_SEQ(r);
+}
 
 object binary_op_to(int fn, object a, object b, object old)
 {
@@ -2655,10 +2716,10 @@ object binary_op_to(int fn, object a, object b, object old)
 		if (IS_SEQUENCE(b)) {
 			if (SEQ_PTR(b)->length != n || !all_atoms(SEQ_PTR(b)->base + 1, n))
 				return binary_op(fn, a, b);
-			OP_OVER(s->base + 1, s->base + 1, SEQ_PTR(b)->base + 1, 0, n);
+			OP_OVER(fn, 0, s->base + 1, s->base + 1, SEQ_PTR(b)->base + 1, 0, n);
 		}
 		else if (IS_ATOM(b))
-			OP_OVER(s->base + 1, s->base + 1, NULL, b, n);
+			OP_OVER(fn, 0, s->base + 1, s->base + 1, NULL, b, n);
 		else
 			return binary_op(fn, a, b);
 	}
@@ -2666,10 +2727,15 @@ object binary_op_to(int fn, object a, object b, object old)
 		if (IS_SEQUENCE(a)) {
 			if (SEQ_PTR(a)->length != n || !all_atoms(SEQ_PTR(a)->base + 1, n))
 				return binary_op(fn, a, b);
-			OP_OVER(s->base + 1, SEQ_PTR(a)->base + 1, s->base + 1, 0, n);
+			OP_OVER(fn, 0, s->base + 1, SEQ_PTR(a)->base + 1, s->base + 1, 0, n);
+		}
+		else if (IS_ATOM(a) && swapped_op(fn) >= 0) {
+			/* a fn c[i] is c[i] (swapped fn) a */
+			int sw = swapped_op(fn);
+			OP_OVER(sw, 0, s->base + 1, s->base + 1, NULL, a, n);
 		}
 		else if (IS_ATOM(a)) {
-			/* a fn c[i] */
+			/* a - c[i] */
 			object_ptr p = s->base + 1;
 			intptr_t i;
 			for (i = 0; i < n; i++) {
