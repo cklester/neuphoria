@@ -1,5 +1,5 @@
 --****
--- === net/wget.ex
+-- === net/wget.neu
 --
 -- WGet clone, a URL downloaded.
 --
@@ -26,7 +26,7 @@ procedure main(sequence args = command_line())
 		ifdef WINDOWS and GUI then
 		    puts(1, "This program must be run from the command-line:\n\n")
 		end ifdef
-		puts(1, "Usage: eui wget.ex URL\n")
+		puts(1, "Usage: eui wget.neu URL\n")
 		abort(1)
 	end if
 

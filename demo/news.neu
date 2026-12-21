@@ -1,5 +1,5 @@
 --****
--- === news.ex
+-- === news.neu
 --
 -- Search news pages
 --
@@ -9,13 +9,13 @@
 --
 -- ==== Usage
 -- {{{
--- eui news.ex string
+-- eui news.neu string
 -- }}}
 --
 -- or:
 --
 -- {{{
--- eui news.ex "a multi-word phrase"
+-- eui news.neu "a multi-word phrase"
 -- }}}
 --
 -- Search is case insensitive.
@@ -87,7 +87,7 @@ if length(cmds) >= 3 then
 	search_phrase = cmds[3]
 else
 	puts(1, "Usage:\n")
-	puts(1, "    eui news.ex search-phrase\n")
+	puts(1, "    eui news.neu search-phrase\n")
 	maybe_any_key()
 	abort(1)
 end if

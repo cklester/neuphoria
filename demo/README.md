@@ -1,0 +1,83 @@
+# Demos
+
+Run a demo from this folder with `eui`, for example `eui buzz.ex`.
+
+Each file's extension tells you where it runs:
+
+- **`.ex` and `.exw`** run in Neuphoria and in Euphoria 4.x. They are
+  Euphoria's own demos, kept working as they were.
+- **`.neu`** needs Neuphoria. It uses something Euphoria 4.x doesn't have.
+
+Give the whole name when there are two files of the same name. `eui hash`
+looks for `hash.neu` first, so it runs the Neuphoria version. `eui hash.ex`
+runs the other one.
+
+## Demos with a Neuphoria version
+
+Each pair does the same job, so you can compare the two. The `.neu` file
+only exists where Neuphoria makes the program shorter, clearer or faster.
+Its first lines say what is different.
+
+| Demo | What the `.neu` version shows |
+| --- | --- |
+| `hash.ex` / `hash.neu` | Counts the words in a file. The `.ex` version builds its own hash table. The `.neu` version uses the built-in `map` type and lists the words from most to least frequent. |
+| `net/chat_server.ex` / `net/chat_server.neu` | A chat server for `net/chat_client.ex`. The `.ex` version keeps track of every socket in one loop. The `.neu` version uses `std/async.e` and gives each person a job of their own. |
+
+## Demos that need Neuphoria
+
+These five used to be `.ex` demos. They read Web pages, which Euphoria 4.x
+does with its HTTP client, `std/net/http.e`. That client only speaks plain
+`http://`, and nearly every site now requires `https://`, so the demos had
+stopped working. Neuphoria replaced it with `std/net/webclient.e`, which also
+speaks `https://` (through the system's libcurl) and WebSockets. The demos
+were rewritten for the new client, so they no longer run in Euphoria 4.x. In
+Neuphoria, a program that still includes `std/net/http.e` stops with a message
+telling you what to use instead.
+
+| Demo | What it does |
+| --- | --- |
+| `news.neu` | Counts a word on several news sites, reading all the pages at the same time with `std/async.e`. |
+| `net/wget.neu` | Downloads a Web page. |
+| `net/webget.neu` | Downloads a page, or listens to a WebSocket. |
+| `net/pastey.neu` | Sends a file to OpenEuphoria's pastebin. |
+| `net/google_tts.neu` | Turns a sentence into speech, saved as an MP3 file. |
+
+The `raylib` folder has more demos that need Neuphoria: games, graphics and
+an application with buttons. Its own README lists them.
+
+## The other demos
+
+All of these run in Neuphoria and in Euphoria 4.x.
+
+| Demo | What it does |
+| --- | --- |
+| `allsorts.ex` | Compares several sorting algorithms. |
+| `animal.ex` | Guess the animal: a game that learns as you play. |
+| `ascii.ex` | Shows the ASCII chart. |
+| `bench/sieve8k.ex` | A prime sieve, used as a benchmark. |
+| `buzz.ex` | Makes up business buzzwords. |
+| `callmach.ex` | Calls machine code from Euphoria. |
+| `color.ex` | Tests the terminal's colors. |
+| `csort.ex` | Sorts with `custom_sort()` and `routine_id()`. |
+| `dsearch.ex` | Finds which DLL has a given routine. |
+| `eprint.ex` | Prints a Euphoria program. |
+| `eused.ex` | A `sed`-like tool. |
+| `guru.ex` | Finds the documentation that best matches some words. |
+| `key.ex` | Shows the code of each key you press. |
+| `langwar/lw.ex` | Language War, a space game in the console. |
+| `loaddb.ex`, `mydata.ex` | Euphoria's database system (EDS). |
+| `net/chat_client.ex` | The client for either chat server. |
+| `net/httpd.ex` | A small Web server. |
+| `net/sock_client.ex`, `net/sock_server.ex` | A socket client and server. |
+| `net/udp_client.ex`, `net/udp_server.ex` | The same over UDP. |
+| `pipes.ex` | Talks to another program through pipes. |
+| `preproc/` | Preprocessors, which change a program before it runs. |
+| `queens.ex` | Solves the N queens problem. |
+| `regexps.ex` | Regular expressions. |
+| `sanity.ex` | A quick test of hundreds of the language's features. |
+| `search.ex` | Searches files for a string. |
+| `tree.ex` | Counts words with a binary tree. |
+| `unix/` | Calls C from Euphoria, and Euphoria from C, on Linux and macOS. |
+| `where.ex` | Finds a file on the `PATH`. |
+| `dep.exw` | Tests Data Execution Prevention on Windows. |
+| `win32/` | Windows programs that open their own windows. |

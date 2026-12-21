@@ -109,10 +109,11 @@ ifdef HTML
 ../demo/eused.ex
 ../demo/guru.ex
 ../demo/hash.ex
+../demo/hash.neu
 ../demo/key.ex
 ../demo/loaddb.ex
 ../demo/mydata.ex
-../demo/news.ex
+../demo/news.neu
 ../demo/pipes.ex
 ../demo/queens.ex
 ../demo/regexps.ex
@@ -129,14 +130,15 @@ ifdef HTML
 ../demo/unix/qsort.ex
 ../demo/net/chat_client.ex
 ../demo/net/chat_server.ex
-../demo/net/google_tts.ex
+../demo/net/chat_server.neu
+../demo/net/google_tts.neu
 ../demo/net/httpd.ex
-../demo/net/pastey.ex
+../demo/net/pastey.neu
 ../demo/net/sock_client.ex
 ../demo/net/sock_server.ex
 ../demo/net/udp_client.ex
 ../demo/net/udp_server.ex
-../demo/net/wget.ex
+../demo/net/wget.neu
 end ifdef
 
 ../docs/debug.txt

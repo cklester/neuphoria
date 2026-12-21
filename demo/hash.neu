@@ -1,0 +1,77 @@
+--****
+-- === hash.neu
+--
+-- Counts the words of a text file, as hash.ex does, with Neuphoria's built-in
+-- map in place of a hash table built by hand.
+--
+-- hash.ex shows how a hash table works inside: buckets, a hash function, and
+-- the cost of a search. Here the map does all of that, so the program only says
+-- what it wants: "add one to this word's count". It also reads the file in one
+-- piece instead of a character at a time, and lists the words by how often
+-- they occur. It needs Neuphoria.
+--
+-- ==== Example
+-- {{{
+-- eui hash.neu ..\docs\refman_2.txt
+-- }}}
+--
+
+include std/console.e
+include std/data.e
+include std/io.e
+include std/math.e
+include std/sort.e
+include std/types.e
+
+without warning
+--**
+--@nodoc@
+override procedure abort(integer errcode)
+	maybe_any_key("\nPress Any Key to Continue...")
+	eu:abort(errcode)
+end procedure
+
+sequence cmd = command_line()
+if length(cmd) != 3 then
+	puts(2, "Give the name of one text file: eui hash.neu file.txt\n")
+	abort(1)
+end if
+object text = read_file(cmd[3])
+if atom(text) then
+	puts(2, "Cannot open the file " & cmd[3] & "\n")
+	abort(1)
+end if
+
+atom t = time()
+map counts = {=>}
+integer total = 0, first = 0 -- first: where the word being read starts
+for i = 1 to length(text) + 1 do
+	if i <= length(text) and t_alpha(text[i]) then
+		if first = 0 then
+			first = i
+		end if
+	elsif first then
+		sequence word = text[first .. i - 1]
+		counts[word] = get(counts, word, 0) + 1
+		total += 1
+		first = 0
+	end if
+end for
+t = time() - t
+
+-- the most frequent first, and words with the same count in alphabetical order
+sequence by_count = sort_columns(pairs(counts), {-2, 1})
+
+integer out = open("hash.out", "w")
+printf(out, "%d words, %d of them different, counted in %.2f seconds\n\n", {total, length(counts), t})
+for i = 1 to length(by_count) do
+	printf(out, "%8d  %s\n", {by_count[i][2], by_count[i][1]})
+end for
+close(out)
+
+printf(1, "%d words, %d of them different, counted in %.2f seconds\n", {total, length(counts), t})
+puts(1, "The most frequent:\n")
+for i = 1 to min({10, length(by_count)}) do
+	printf(1, "%8d  %s\n", {by_count[i][2], by_count[i][1]})
+end for
+puts(1, "See hash.out for all of them\n")

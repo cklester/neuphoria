@@ -55,8 +55,16 @@ procedure main(sequence args)
 		-- get socket states
 		object sock_data = sock:select({ server } & clients, {}, {})
 
+		-- select() sorts the sockets, so find each one by its value, not its place
+		integer at_server = 0
+		for i = 1 to length(sock_data) do
+			if equal(sock_data[i][SELECT_SOCKET], server) then
+				at_server = i
+			end if
+		end for
+
 		-- check for new incoming connects on server socket
-		if sock_data[1][SELECT_IS_READABLE] = 1 then
+		if sock_data[at_server][SELECT_IS_READABLE] = 1 then
 			object client = sock:accept(server)
 			printf(1, "Connection from %s (client count now %d)\n",  { client[2], length(clients) + 1 })
 
@@ -77,7 +85,14 @@ procedure main(sequence args)
 		end if
 
 		-- check for any activity on the client sockets
-		for i = 2 to length(sock_data) do
+		for i = 1 to length(sock_data) do
+			if i = at_server then
+				continue
+			end if
+			integer who = find(sock_data[i][SELECT_SOCKET], clients)
+			if who = 0 then
+				continue -- removed above, or joined just now
+			end if
 			if sock_data[i][SELECT_IS_READABLE] then
 				object got_data = sock:receive(sock_data[i][SELECT_SOCKET], 0)
 				if atom(got_data) then
@@ -86,14 +101,14 @@ procedure main(sequence args)
 				end if
 
 				printf(1, "Client %d of %d sent %s\n", {
-					i - 1, length(clients), trim(got_data)
+					who, length(clients), trim(got_data)
 				})
 
 				-- Send the message out to everyone
-				send_to_all(got_data, i-1)
+				send_to_all(got_data, who)
 			elsif sock_data[i][SELECT_IS_ERROR] then
 				printf(1, "Client %d of %d is in an error state, disconnecting\n", {
-					i - 1, length(clients)
+					who, length(clients)
 				})
 				remove_sockets &= sock_data[i][SELECT_SOCKET]
 			end if
