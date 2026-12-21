@@ -2664,6 +2664,13 @@ void do_exec(intptr_t *start_pc)
 					tpc = pc;
 					a = DoubleToInt(top);
 					if (IS_ATOM_INT(a)) {
+						/* Store a whole number as an integer: code that uses it is
+						   slower when it is a double. One with a delete routine has
+						   to stay a double, because an integer cannot hold it. */
+						if (DBL_PTR(top)->cleanup == 0) {
+							*(object_ptr)pc[-1] = a;
+							DeRefDS(top);
+						}
 						BREAK;
 					}
 				}
