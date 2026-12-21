@@ -13,7 +13,7 @@
 -- Then open in your MP3 player the resulting ##google_tts.mp3## file.
 --
 
-include std/net/http.e
+include std/net/http_deprecated.e
 include std/net/url.e
 include std/sequence.e
 include std/io.e

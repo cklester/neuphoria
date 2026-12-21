@@ -23,9 +23,9 @@
 -- out. [[:ws_available]] tells.
 --
 -- This file's ##http_get## and ##http_post## are not those of
--- ##std/net/http.e##, which speaks plain HTTP only and returns other values.
--- A program that includes both files has to say which it means:
--- ##web:http_get## or ##http:http_get##.
+-- ##std/net/http_deprecated.e## (Euphoria 4's ##std/net/http.e##), which speaks
+-- plain HTTP only and returns other values. A program that includes both files
+-- has to say which it means: ##web:http_get## or ##http:http_get##.
 --
 -- === Errors
 --

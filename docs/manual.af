@@ -220,7 +220,7 @@ end ifdef
 ../include/std/socket.e
 ../include/std/net/common.e
 ../include/std/net/dns.e
-../include/std/net/http.e
+../include/std/net/http_deprecated.e
 ../include/std/net/webclient.e
 ../include/std/net/url.e
 

@@ -34,7 +34,7 @@
 include std/console.e  -- for maybe_any_key()
 include std/graphics.e -- for all the pretty screen formatting and colors
 include std/io.e       -- for write_file()
-include std/net/http.e -- for get_url()
+include std/net/http_deprecated.e -- for get_url()
 include std/search.e   -- for match_all()
 include std/text.e	   -- for upper()
 

@@ -11,7 +11,7 @@
 --
 
 include std/console.e
-include std/net/http.e
+include std/net/http_deprecated.e
 without warning
 
 --**

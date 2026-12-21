@@ -8,7 +8,7 @@ include std/filesys.e
 include std/io.e
 include std/machine.e
 include std/net/curl.e
-include std/net/http.e as old_http
+include std/net/http_deprecated.e as old_http
 include std/net/webclient.e as web
 include std/os.e
 include std/pipeio.e as pipe
