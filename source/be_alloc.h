@@ -27,6 +27,11 @@
 	#define MAX_CACHED_SIZE 1024     /* this size (in bytes) or less are cached
 									Note: other vars must change if this does */
 #endif
+/* 64-bit programs have be_pool.h for small blocks, and malloc() for the others */
+#if INTPTR_MAX == INT64_MAX && !defined(HEAP_CHECK) && !defined(NO_POOL) && !defined(ESIMPLE_MALLOC)
+#define ESIMPLE_MALLOC
+#endif
+
 #if defined(EALIGN4)
 #undef ESIMPLE_MALLOC
 
@@ -161,10 +166,13 @@ typedef struct block_list * block_list_ptr;
 #endif
 #if defined( ESIMPLE_MALLOC )
 
-	#define EFree(ptr) free(ptr)
+	/* memory of the system, for what code outside of the runtime may free */
+	extern char *SysMalloc(uintptr_t size);
 #else
-	extern void EFree(char *ptr);
+	#define SysMalloc(size) EMalloc(size)
 #endif
+extern void EFree(char *ptr);
+extern void share_pool(void); /* call this before loading a DLL */
 extern char *EMalloc(uintptr_t size);
 extern char *ERealloc(char *orig, uintptr_t newsize);
 

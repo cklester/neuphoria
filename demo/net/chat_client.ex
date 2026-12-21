@@ -44,7 +44,7 @@ procedure main(sequence args)
 
 	printf(1, "Connecting to %s\n", { addr })
 
-	if slib:connect(sock, "127.0.0.1:5000") != slib:OK then
+	if slib:connect(sock, addr) != slib:OK then
 		printf(1, "Could not connect to server %s, is it running?\nError = %d\n", { addr, slib:error_code() })
 		puts(1, "Maybe try connecting to a different IP/Port?\n")
 		puts(1, "   Usage: eui chat_client.ex [IP:PORT]\n")

@@ -172,6 +172,7 @@ end ifdef
 
 # General Routines
 ../include/std/cmdline.e
+../include/std/async.e
 ../include/std/console.e
 ../include/std/datetime.e
 ../include/std/filesys.e
@@ -212,6 +213,8 @@ end ifdef
 ../include/std/primes.e
 ../include/std/flags.e
 ../include/std/hash.e
+../include/std/json.e
+../include/std/data.e
 ../include/std/map.e
 ../include/std/stack.e
 ../include/std/scinot.e
@@ -220,7 +223,7 @@ end ifdef
 ../include/std/socket.e
 ../include/std/net/common.e
 ../include/std/net/dns.e
-../include/std/net/http.e
+../include/std/net/webclient.e
 ../include/std/net/url.e
 
 # Low Level Routines

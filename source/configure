@@ -136,7 +136,7 @@ fi
 if [ -x "$BUILDDIR"/euc ]; then
 	EC="${BUILDDIR}/euc"
 else
-	EC="eui ${SOURCEDIR}/euc.ex"
+	EC="eui -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 fi
 
  XLTTARGETCC=gcc
@@ -227,7 +227,7 @@ while [ "$1" != "" ]; do
 		fi
 		EUBIN=$VAL
 		if [ -x "${EUBIN}/eui" ]; then
-			EC="${EUBIN}/eui ${SOURCEDIR}/euc.ex"
+			EC="${EUBIN}/eui -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 		fi
 		;;
 
@@ -268,9 +268,9 @@ while [ "$1" != "" ]; do
 		if [ -x "${BUILDDIR}"/eui ]; then
 			EC="${BUILDDIR}/eui ${SOURCEDIR}/euc.ex"
 		elif [ -x "${EUBIN}"/eui ]; then
-			EC="${EUBIN}/eui ${SOURCEDIR}/euc.ex"
+			EC="${EUBIN}/eui -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 		else
-			EC="eui ${SOURCEDIR}/euc.ex"
+			EC="eui -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 		fi
 		;;
 

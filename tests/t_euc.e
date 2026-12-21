@@ -1,0 +1,182 @@
+-- Runs the translator that was built next to this interpreter. Needs zig cc,
+-- and does nothing when either is missing.
+
+include std/cmdline.e
+include std/filesys.e
+include std/io.e
+include std/unittest.e
+
+ifdef EUI then
+
+ifdef WINDOWS then
+	constant EXE = ".exe"
+elsedef
+	constant EXE = ""
+end ifdef
+
+constant
+	cl  = command_line(),
+	bin = dirname(canonical_path(cl[1])),
+	euc = bin & SLASH & "euc" & EXE,
+	start_dir = current_dir(),
+	work = start_dir & SLASH & "euc_test_dir"
+
+-- Runs a command; returns its exit status and what it wrote to stdout and stderr.
+-- Each command gets its own output files: when a compile fails, zig exits while
+-- its other compiles still hold theirs, and Windows would refuse to reuse them.
+integer runs = 0
+function run(sequence cmd)
+	runs += 1
+	sequence out = sprintf("out%d.txt", runs), err = sprintf("err%d.txt", runs)
+	cmd &= " > " & out & " 2> " & err
+	ifdef WINDOWS then
+		-- system_exec does not use a shell here
+		write_file("run.bat", "@" & cmd & "\r\n")
+		cmd = `cmd /c .\run.bat`
+	end ifdef
+	integer status = system_exec(cmd, 2)
+	return { status, read_file(out, TEXT_MODE), read_file(err, TEXT_MODE) }
+end function
+
+function translate(sequence args)
+	return run(`"` & euc & `" -batch -silent ` & args)
+end function
+
+if file_exists(work) then
+	remove_directory(work, 1)
+end if
+create_directory(work)
+chdir(work)
+
+object r = run("zig version")
+if file_exists(euc) and r[1] = 0 then
+	write_file("hello.ex", `puts(1, "hello\n")`)
+
+	r = translate("-con hello.ex")
+	test_equal("euc succeeds", 0, r[1])
+	r = run("." & SLASH & "hello" & EXE)
+	test_equal("the program runs", {0, "hello\n"}, r[1..2])
+
+	write_file("fresh.neu", `puts(1, "fresh\n")`)
+	r = translate("-con fresh")
+	test_equal("euc finds a .neu file", 0, r[1])
+	r = run("." & SLASH & "fresh" & EXE)
+	test_equal("that program runs", {0, "fresh\n"}, r[1..2])
+
+	create_directory("a b")
+	for i = 1 to 2 do -- the second time, the file exists
+		r = translate(`-con -o "a b/my prog` & EXE & `" hello.ex`)
+		test_equal("euc -o with spaces", 0, r[1])
+		r = run(sprintf(`"a b%smy prog%s"`, {SLASH, EXE}))
+		test_equal("the program with spaces runs", {0, "hello\n"}, r[1..2])
+	end for
+	object files = dir("a b")
+	sequence programs = {}
+	for i = 1 to length(files) do
+		-- on Windows the linker also leaves a .pdb file
+		if not find(files[i][D_NAME], {".", ".."}) and not equal(fileext(files[i][D_NAME]), "pdb") then
+			programs = append(programs, files[i][D_NAME])
+		end if
+	end for
+	test_equal("only the named program is there", {"my prog" & EXE}, programs)
+
+	-- a source name with spaces, and an include whose C file would get the same name
+	create_directory("spaces")
+	chdir("spaces")
+	write_file("my src.ex", `
+include my_src.e
+include "my lib.e"
+puts(1, one() & two())
+`)
+	write_file("my_src.e", `export function one() return "one " end function`)
+	write_file("my lib.e", `export function two() return "two\n" end function`)
+	sequence my_src = `"` & "." & SLASH & "my src" & EXE & `"`
+
+	r = translate(`-con "my src.ex"`)
+	test_equal("euc with spaces in the source name", 0, r[1])
+	r = run(my_src)
+	test_equal("the program gets the source's name", {0, "one two\n"}, r[1..2])
+
+	r = translate(`-con -o other` & EXE & ` "my src.ex"`)
+	test_equal("euc -o with spaces in the source name", 0, r[1])
+	r = run("." & SLASH & "other" & EXE)
+	test_equal("the program named by -o runs", {0, "one two\n"}, r[1..2])
+
+	r = translate(`-con -makefile-partial "my src.ex"`)
+	test_equal("euc -makefile-partial with spaces in the source name", 0, r[1])
+	sequence makefile = "" & read_file("my_src.mak", TEXT_MODE)
+	test_true("the partial makefile's variables have no spaces",
+		match("MY_SRC_SOURCES =", makefile))
+
+	delete_file("my src" & EXE)
+	r = translate(`-con -makefile "my src.ex"`)
+	test_equal("euc -makefile with spaces in the source name", 0, r[1])
+	r = run("make --version")
+	if r[1] = 0 then
+		r = run("make -f my_src.mak")
+		test_equal("make builds it", 0, r[1])
+		r = run(my_src)
+		test_equal("the program from the makefile runs", {0, "one two\n"}, r[1..2])
+	end if
+	chdir(work)
+
+	r = translate(`-con -o broken -extra-cflags "-DNewS1=" hello.ex`)
+	test_equal("euc fails when the C compiler does", 1, r[1])
+	r = translate(`-con -o broken -extra-lflags no_such_file.o hello.ex`)
+	test_equal("euc fails when the linker does", 1, r[1])
+
+	write_file("mylib.ex", `
+include std/dll.e
+sequence log = {}
+export function addone(object x)
+	log = append(log, x)
+	return x + 1
+end function
+public function weigh(object a, object b, object c, object d, object e, object f)
+	return 100000 * a + 10000 * b + 1000 * c + 100 * d + 10 * e + f
+end function
+export procedure reset()
+	log = {}
+end procedure
+global function count()
+	return length(log)
+end function
+`)
+	r = translate("-dll -o mylib." & SHARED_LIB_EXT & " mylib.ex")
+	ifdef WINDOWS then
+		integer have_library = 1 -- a DLL uses the ordinary one
+	elsedef
+		integer have_library = file_exists(bin & SLASH & "euso.a")
+	end ifdef
+	if have_library then
+		test_equal("euc -dll succeeds", 0, r[1])
+		-- in another process, so that this one does not keep a DLL's file open
+		write_file("use.ex", `
+include std/dll.e
+sequence cl = command_line()
+atom lib = open_dll(cl[$])
+? lib != 0
+? c_func(define_c_func(lib, "addone", {E_INTEGER}, E_INTEGER), {41})
+? c_func(define_c_func(lib, "addone", {E_OBJECT}, E_OBJECT), {{1, 2.5}})
+? c_func(define_c_func(lib, "weigh", repeat(E_OBJECT, 6), E_OBJECT), {1, 2, 3, 4, 5, 6})
+integer count = define_c_func(lib, "count", {}, E_INTEGER)
+? c_func(count, {})
+c_proc(define_c_proc(lib, "reset", {}), {})
+? c_func(count, {})
+`)
+		r = run(sprintf(`"%s" -batch use.ex "%s"`,
+			{ canonical_path(cl[1]), work & SLASH & "mylib." & SHARED_LIB_EXT }))
+		test_equal("a program can use the library", {0, "1\n42\n{2,3.5}\n123456\n2\n0\n"}, r[1..2])
+	else
+		test_equal("euc -dll fails without euso.a", 1, r[1])
+		test_true("euc -dll names the missing library", match("euso.a", r[3]))
+	end if
+
+end if
+
+chdir(start_dir)
+remove_directory(work, 1)
+
+end ifdef
+
+test_report()

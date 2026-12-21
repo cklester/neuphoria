@@ -62,6 +62,7 @@
 
 #define DBL_MASK     (uintptr_t)INT64_C( 0xA000000000000000 )
 #define SEQ_MASK     (uintptr_t)INT64_C( 0x8000000000000000 )
+#define MAP_MASK     (uintptr_t)INT64_C( 0x9000000000000000 )
 #define DS_MASK      (uintptr_t)INT64_C( 0xE000000000000000 )
 #define MININT       (intptr_t) INT64_C( 0xC000000000000000 )
 #define MAXINT       (intptr_t) INT64_C( 0x3FFFFFFFFFFFFFFF )
@@ -101,10 +102,22 @@ typedef unsigned int uint128_t __attribute__((mode(TI)));
 #define IS_ATOM_DBL(ob)         (((object)(ob)) >= (object)DBL_MASK)
 
 #define IS_ATOM(ob)             (((object)(ob)) >= (object)DBL_MASK)
-#define IS_SEQUENCE(ob)         (((object)(ob))  < (object)DBL_MASK)
 
-#define ASEQ(s) (((uintptr_t)s & (uintptr_t)DS_MASK) == (uintptr_t)SEQ_MASK)
+/* A map is neither an atom nor a sequence. In a 64-bit object there is a tag bit
+   to spare for them. In a 32-bit one there is not, so there a map has the tag
+   of a sequence, and a mark in its header that no sequence has. */
+#if INTPTR_MAX == INT32_MAX
+#define MAP_MARK                -1      /* in postfill */
+#define IS_MAP(ob)              (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill == MAP_MARK)
+#define IS_SEQUENCE(ob)         (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill != MAP_MARK)
+#else
+#define IS_MAP(ob)              ((uintptr_t)(ob) - MAP_MASK < DBL_MASK - MAP_MASK)
+#define IS_SEQUENCE(ob)         (((object)(ob))  < (object)MAP_MASK)
+#endif
 
+#define ASEQ(s) (((uintptr_t)(s) & (uintptr_t)DS_MASK) == (uintptr_t)SEQ_MASK && !IS_MAP(s))
+
+/* true for maps too: anything that has a reference count */
 #define IS_DBL_OR_SEQUENCE(ob)  (((object)(ob)) < NOVALUE)
 
 
@@ -146,6 +159,7 @@ struct routine_list {
 	short int num_args;
 	short int convention;
 	char scope;
+	char is_proc;  /* 1 for a procedure, 0 for a function or a type */
 	cleanup_ptr cleanup;
 };
 
@@ -188,13 +202,22 @@ struct replace_block {
 
 
 /* MACROS */
+/* The tag is the top 3 bits of an object, or 4 if it is a map; addresses on
+   64-bit systems never need the 4th. DBL_PTR drops only 3, so it is just for
+   doubles. SEQ_PTR is right for doubles, sequences and maps: where the
+   reference count and the clean-up are is the same in all of them. */
+#if INTPTR_MAX == INT32_MAX
+#define OBJ_ADDRESS(ob) ( ((uintptr_t)(ob)) << 3 )
+#else
+#define OBJ_ADDRESS(ob) ( (((uintptr_t)(ob)) << 4) >> 1 )
+#endif
 #define MAKE_DBL(x) ( (object) (((uintptr_t)(x) >> 3) | DBL_MASK) )
 #define DBL_PTR(ob) ( (d_ptr)  (((uintptr_t)(ob)) << 3) )
 #define MAKE_SEQ(x) ( (object) (((uintptr_t)(x) >> 3) | SEQ_MASK) )
-#define SEQ_PTR(ob) ( (s1_ptr) (((uintptr_t)(ob)) << 3) )
+#define SEQ_PTR(ob) ( (s1_ptr) OBJ_ADDRESS(ob) )
 
 /* ref a double or a sequence (both need same 3 bit shift) */
-#define RefDS(a) ++(DBL_PTR(a)->ref)
+#define RefDS(a) ++(SEQ_PTR(a)->ref)
 
 /* ref a general object */
 #define Ref(a) if (IS_DBL_OR_SEQUENCE(a)) { RefDS(a); }
@@ -513,6 +536,15 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_C_TYPE_INFO        109
 #define M_PEEK_C             110
 #define M_POKE_C             111
+/* be_map.c (112 and 113 are std/json.e's) */
+#define M_MAP                115
+/* be_json.c */
+#define M_JSON_PARSE         112
+#define M_JSON_TEXT          113
+
+#define M_ROUTINE_INFO       114
+/* be_seqops.c */
+#define M_SEQOPS             116
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

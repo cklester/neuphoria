@@ -605,7 +605,7 @@ void task_schedule(object task, object sparams)
 		}
 		min = *(((s1_ptr)sparams)->base+1);
 		max = *(((s1_ptr)sparams)->base+2);
-		if (IS_SEQUENCE(min) || IS_SEQUENCE(max)) {
+		if (!IS_ATOM(min) || !IS_ATOM(max)) {
 			RTFatal("min and max times must be atoms");
 		}
 		if (IS_ATOM_INT(min))

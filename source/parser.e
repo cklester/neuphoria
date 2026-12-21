@@ -728,24 +728,54 @@ end function
 
 integer forward_expr
 
-function Expr_list()
--- parse a (possibly empty) list of expressions
-	token tok
-	integer n
+integer is_map_literal -- what the last Expr_list() found
 
+function List_item()
+-- parse an item of a list; return 0 if it is the $ that can end one
+	integer found
+
+	gListItem &= 1
+	Expr()
+	found = gListItem[$]
+	gListItem = gListItem[1 .. $-1]
+	return found
+end function
+
+function Expr_list()
+-- parse a (possibly empty) list of expressions, or of key => value pairs;
+-- => alone is an empty list of pairs
+	token tok
+	integer n, item, is_map
+
+	is_map = FALSE
 	tok = next_token()
+	if tok[T_ID] = MAP_ARROW then
+		is_map_literal = TRUE
+		return 0
+	end if
 	putback(tok)
 	if tok[T_ID] = RIGHT_BRACE then
+		is_map_literal = FALSE
 		return 0
 	else
 		n = 0
 		short_circuit -= 1
 		while TRUE do
-			gListItem &= 1
-			Expr()
-			n += gListItem[$]
-			gListItem = gListItem[1 .. $-1]
+			item = List_item()
+			n += item
 			tok = next_token()
+			if n = 1 and item and tok[T_ID] = MAP_ARROW then
+				is_map = TRUE
+			end if
+			if is_map and item then
+				putback(tok)
+				tok_match(MAP_ARROW)
+				if not List_item() then
+					CompileErr(MSG__MUST_ONLY_APPEAR_BETWEEN__AND__OR_AS_THE_LAST_ITEM_IN_A_SEQUENCE_LITERAL)
+				end if
+				n += 1
+				tok = next_token()
+			end if
 			if tok[T_ID] != COMMA then
 				exit
 			end if
@@ -753,6 +783,7 @@ function Expr_list()
 		short_circuit += 1
 	end if
 	putback(tok)
+	is_map_literal = is_map
 	return n
 end function
 
@@ -1339,7 +1370,11 @@ procedure Factor()
 			n = Expr_list()
 			tok_match(RIGHT_BRACE)
 			op_info1 = n
+			n = is_map_literal
 			emit_op(RIGHT_BRACE_N)
+			if n then
+				emit_op(MAP_LITERAL) -- from {key, value, key, value, ...}
+			end if
 
 		case STRING then
 			emit_opnd(tok[T_SYM])
@@ -1541,7 +1576,7 @@ procedure TypeCheck(symtab_index var)
 	if TRANSLATE then
 		if OpTypeCheck then
 			switch which_type do
-				case object_type, sequence_type, atom_type then
+				case object_type, sequence_type, atom_type, map_type then
 					-- do nothing
 				case integer_type then
 					-- need to do this to coerce atoms to integers
@@ -1569,6 +1604,10 @@ procedure TypeCheck(symtab_index var)
 				elsif which_type = sequence_type then
 						op_info1 = var
 						emit_op(SEQUENCE_CHECK)
+
+				elsif which_type = map_type then
+						op_info1 = var
+						emit_op(MAP_CHECK)
 
 				elsif which_type = atom_type then
 						op_info1 = var
@@ -3254,6 +3293,148 @@ function SetPrivateScope(symtab_index s, symtab_index type_sym, integer n)
 	return 0
 end function
 
+function new_loop_var( symtab_index sym )
+-- one of the two variables that a program names in a loop over a map
+	if CurrentSub = TopLevelSub then
+		DefinedYet( sym )
+		if SymTab[sym][S_SCOPE] != SC_UNDEFINED then
+			-- the other one keeps its own symbol
+			integer hashval = SymTab[sym][S_HASHVAL]
+			sym = NewEntry( SymTab[sym][S_NAME], 0, SC_GLOOP_VAR,
+							VARIABLE, hashval, buckets[hashval], object_type )
+			buckets[hashval] = sym
+		end if
+		SymTab[sym][S_SCOPE] = SC_GLOOP_VAR
+		SymTab[sym][S_VTYPE] = object_type
+		Block_var( sym )
+	else
+		sym = SetPrivateScope( sym, object_type, param_num )
+		param_num += 1
+		SymTab[sym][S_SCOPE] = SC_LOOP_VAR -- so it cannot be assigned to
+	end if
+	SymTab[sym][S_USAGE] = or_bits( SymTab[sym][S_USAGE], U_USED )
+	return sym
+end function
+
+function hidden_var( sequence name )
+-- a variable that the program cannot refer to
+	symtab_index sym
+	if CurrentSub = TopLevelSub then
+		sym = NewEntry( name, 0, SC_LOCAL, VARIABLE, NBUCKETS + 1, 0, object_type )
+	else
+		sym = NewEntry( name, param_num, SC_PRIVATE, VARIABLE, NBUCKETS + 1, 0, object_type )
+		param_num += 1
+	end if
+	SymTab[sym][S_USAGE] = U_USED
+	Block_var( sym )
+	if BIND then
+		add_ref( {VARIABLE, sym} )
+	end if
+	return sym
+end function
+
+procedure Map_loop( token key_var )
+-- Parse for key => value in map do ... end for, from after the =>
+--
+-- The loop goes through the map as it was at the start: a hidden variable keeps
+-- that, and another says how far the loop is. The variables are in a block of
+-- their own, around the loop's, because the loop's is left with each round.
+	token value_var, tok
+	symtab_index map_sym, row_sym, key_sym, value_sym
+	integer top, end_addr, exit_base, next_base
+
+	value_var = next_token()
+	if not find( value_var[T_ID], ADDR_TOKS ) then
+		CompileErr( A_LOOP_VARIABLE_NAME_IS_EXPECTED_HERE )
+	end if
+	if equal( SymTab[key_var[T_SYM]][S_NAME], SymTab[value_var[T_SYM]][S_NAME] ) then
+		CompileErr( ATTEMPT_TO_REDEFINE_1, {SymTab[value_var[T_SYM]][S_NAME]} )
+	end if
+	if BIND then
+		add_ref( value_var )
+	end if
+
+	-- "in" is not a reserved word: programs may use it as a name
+	tok = next_token()
+	if not find( tok[T_ID], ADDR_TOKS ) or not equal( SymTab[tok[T_SYM]][S_NAME], "in" ) then
+		CompileErr( SYNTAX_ERROR__EXPECTED_TO_SEE_POSSIBLY_1_NOT_2, {"in", LexName( tok[T_ID] )} )
+	end if
+
+	Start_block( EXIT_BLOCK, "map loop" )
+	map_sym = hidden_var( "loop_map" )
+	row_sym = hidden_var( "loop_row" )
+
+	emit_opnd( map_sym )
+	Expr()
+	emit_op( ASSIGN )
+	emit_opnd( row_sym )
+	emit_opnd( NewIntSym( 0 ) )
+	emit_op( ASSIGN )
+	flush_temps()
+
+	key_sym = new_loop_var( key_var[T_SYM] )
+	value_sym = new_loop_var( value_var[T_SYM] )
+
+	Start_block( FOR )
+	exit_base = length( exit_list )
+	next_base = length( continue_list )
+	if TRANSLATE then
+		emit_op( NOPWHILE )
+	end if
+	top = length( Code ) + 1
+	continue_addr &= top
+	emit_op( MAP_NEXT )
+	emit_addr( map_sym )
+	emit_addr( row_sym )
+	emit_addr( key_sym )
+	emit_addr( value_sym )
+	end_addr = length( Code ) + 1
+	emit_forward_addr()
+	if finish_block_header( FOR ) then
+		CompileErr( ENTRY_IS_NOT_SUPPORTED_IN_FOR_LOOPS )
+	end if
+	entry_addr &= 0
+	retry_addr &= length( Code ) + 1
+	loop_stack &= WHILE -- to exit, continue and retry it is like one
+
+	if not TRANSLATE and OpTrace then
+		emit_op( DISPLAY_VAR )
+		emit_addr( key_sym )
+		emit_op( DISPLAY_VAR )
+		emit_addr( value_sym )
+	end if
+
+	Statement_list()
+	PatchNList( next_base )
+	tok_match( END )
+	tok_match( FOR, END )
+	End_block( FOR )
+
+	StartSourceLine( TRUE )
+	emit_op( ENDWHILE )
+	emit_addr( top )
+	if TRANSLATE then
+		emit_op( NOP1 )
+	end if
+	backpatch( end_addr, length( Code ) + 1 )
+	exit_loop( exit_base )
+
+	if not TRANSLATE and OpTrace then
+		emit_op( ERASE_SYMBOL )
+		emit_addr( key_sym )
+		emit_op( ERASE_SYMBOL )
+		emit_addr( value_sym )
+	end if
+	End_block( EXIT_BLOCK )
+	-- from here on they are like any other variable
+	integer scope = SC_PRIVATE
+	if CurrentSub = TopLevelSub then
+		scope = SC_LOCAL
+	end if
+	SymTab[key_sym][S_SCOPE] = scope
+	SymTab[value_sym][S_SCOPE] = scope
+end procedure
+
 procedure For_statement()
 -- Parse a for statement
 	integer bp1, bp2
@@ -3262,7 +3443,6 @@ procedure For_statement()
 	symtab_index loop_var_sym
 	sequence save_syms
 
-	Start_block( FOR )
 	loop_var = next_token()
 	if not find(loop_var[T_ID], ADDR_TOKS) then
 		CompileErr(A_LOOP_VARIABLE_NAME_IS_EXPECTED_HERE)
@@ -3272,6 +3452,14 @@ procedure For_statement()
 		add_ref(loop_var)
 	end if
 
+	tok = next_token()
+	if tok[T_ID] = MAP_ARROW then
+		Map_loop( loop_var )
+		return
+	end if
+	putback( tok )
+
+	Start_block( FOR )
 	tok_match(EQUALS)
 	exit_base = length(exit_list)
 	next_base = length(continue_list)
@@ -3293,6 +3481,13 @@ procedure For_statement()
 	loop_var_sym = loop_var[T_SYM]
 	if CurrentSub = TopLevelSub then
 		DefinedYet(loop_var_sym)
+		if SymTab[loop_var_sym][S_SCOPE] = SC_PREDEF then
+			-- the built-in keeps its own symbol
+			integer hashval = SymTab[loop_var_sym][S_HASHVAL]
+			loop_var_sym = NewEntry(SymTab[loop_var_sym][S_NAME], 0, SC_GLOOP_VAR,
+									VARIABLE, hashval, buckets[hashval], object_type)
+			buckets[hashval] = loop_var_sym
+		end if
 		SymTab[loop_var_sym][S_SCOPE] = SC_GLOOP_VAR
 		SymTab[loop_var_sym][S_VTYPE] = object_type
 	else
@@ -3380,7 +3575,7 @@ export function CompileType(symtab_index type_ptr)
 	elsif type_ptr = sequence_type then
 		return TYPE_SEQUENCE
 
-	elsif type_ptr = object_type then
+	elsif type_ptr = object_type or type_ptr = map_type then
 		return TYPE_OBJECT
 
 	else
@@ -4707,11 +4902,14 @@ function undefined_var( token tok, integer scope )
 			case LEFT_ROUND then
 				StartSourceLine( TRUE )
 				Forward_call( tok )
+				-- clean up here, or the code for it lands in the next routine
+				flush_temps()
 				return 1
 
 			case VARIABLE then
 				putback( forward )
 				Global_declaration( tok[T_SYM], scope )
+				flush_temps()
 				return 1
 
 			case else
@@ -4815,6 +5013,7 @@ export procedure real_parser(integer nested)
 				Global_declaration( tok[T_SYM], SC_LOCAL )
 
 			end if
+			flush_temps()
 			continue
 
 		elsif id = CONSTANT then

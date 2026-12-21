@@ -9,7 +9,7 @@ name: raylib demos
 # The runners have no GPU: Linux draws with Mesa's software OpenGL under
 # Xvfb, and Windows, whose own OpenGL is 1.1, with Mesa's opengl32.dll.
 # macOS runners have no OpenGL at all (GLFW finds no pixel format), so there
-# check_headless.ex tests the binding without a window instead.
+# check_headless.neu tests the binding without a window instead.
 #
 # The setup and build steps follow neuphoria.yml's; keep them in step.
 
@@ -21,6 +21,11 @@ on:
       - include/raylib/**
       - bench/ffi/**
       - include/std/dll.e
+      - include/std/async.e
+      - include/std/net/webclient.e
+      - include/std/json.e
+      - tests/curl_server.e
+      - tests/t_crypto_feed.e
       - source/be_*.c
       - source/*.h
       - source/Makefile.gnu
@@ -32,6 +37,11 @@ on:
       - include/raylib/**
       - bench/ffi/**
       - include/std/dll.e
+      - include/std/async.e
+      - include/std/net/webclient.e
+      - include/std/json.e
+      - tests/curl_server.e
+      - tests/t_crypto_feed.e
       - source/be_*.c
       - source/*.h
       - source/Makefile.gnu
@@ -39,10 +49,17 @@ on:
       - .github/workflows/raylib-demos.yml
   workflow_dispatch:
 
+# A new push to a branch cancels that branch's older run. Runs on main all
+# finish: each one's group is its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 env:
   ZIG_VERSION: 0.17.1
   BOOTSTRAP_URL: https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0
   RAYLIB_URL: https://github.com/raysan5/raylib/releases/download/6.2
+  RAYGUI_URL: https://raw.githubusercontent.com/raysan5/raygui/5.0/src/raygui.h
   MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2
   MESA_ARCHIVE: mesa3d-26.3.2-release-mingw.7z
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -178,6 +195,21 @@ jobs:
               cp "$lib/raylib.dll" "$GITHUB_WORKSPACE/demo/raylib/"
               cp "$lib/raylib.dll" "$GITHUB_WORKSPACE/bench/ffi/" ;;
           esac
+          echo "RAYLIB_DIR=$(dirname "$lib")" >> "$GITHUB_ENV"
+
+      - name: Build raygui
+        run: |
+          mkdir -p "$RUNNER_TEMP/raygui"
+          cd "$RUNNER_TEMP/raygui"
+          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors "$RAYGUI_URL"
+          R=$GITHUB_WORKSPACE; L=$RAYLIB_DIR
+          if [ "$RUNNER_OS" = Windows ]; then R=$(cygpath -m "$R"); L=$(cygpath -m "$L"); fi
+          bash "$R/demo/raylib/build-raygui.sh" "$L" raygui.h .
+          case "$RUNNER_OS" in
+            Linux)   sudo cp libraygui.so /usr/local/lib/ && sudo ldconfig ;;
+            macOS)   sudo cp libraygui.dylib /usr/local/lib/ ;;
+            Windows) cp raygui.dll "$R/demo/raylib/" ;;
+          esac
 
       # For bench/ffi/raylib_ffi.ex: the same raylib calls from Python
       - uses: actions/setup-python@v6
@@ -227,7 +259,10 @@ jobs:
         working-directory: demo/raylib
         run: |
           "$GITHUB_WORKSPACE/source/build/eui" -batch -i "$GITHUB_WORKSPACE/include" \
-            check_headless.ex -all
+            check_headless.neu -all
+          # raygui draws nothing without a window, but its library must load
+          printf 'include raylib/raygui.e\nGuiLock()\nif not GuiIsLocked() then abort(1) end if\nputs(1, "raygui " & RAYGUI_VERSION & "\\n")\n' > "$RUNNER_TEMP/gui.ex"
+          "$GITHUB_WORKSPACE/source/build/eui" -batch -i "$GITHUB_WORKSPACE/include" "$RUNNER_TEMP/gui.ex"
 
       # No window: runs on every platform. Informational; a slow result does
       # not fail the job, but a wrong result (a check that differs) does.
@@ -260,3 +295,10 @@ jobs:
           name: raylib-demos-${{ matrix.name }}
           path: ${{ runner.temp }}/raylib-shots
           if-no-files-found: ignore
+
+      # setup-zig saves its cache even when a run is stopped partway, and later
+      # runs then fail on the files missing from it. It saves nothing when the
+      # folder is gone. (Windows may hold a file open for a moment.)
+      - name: Drop the zig cache of an unfinished run
+        if: failure() || cancelled()
+        run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }

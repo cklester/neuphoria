@@ -268,13 +268,11 @@ end ifdef
 	end for
 
 	-- validate user supplied libraries (if necessary)
-	if dll_option then
-		if TX86_64  then
-			-- special fPIC library used
-			user_pic_library = check_library( user_pic_library )
-		else
-			user_library = check_library( user_library )
-		end if
+	if dll_option and not TWINDOWS and length( user_pic_library ) then
+		-- special fPIC library used
+		user_pic_library = check_library( user_pic_library,
+			"\nTranslating to a shared library needs it. In a Euphoria source tree,\n" &
+			"\"make shared-library\" in the source directory builds it." )
 	else
 		user_library = check_library( user_library )
 	end if
@@ -384,13 +382,13 @@ procedure CheckPlatform()
 end procedure
 mode:set_check_platform( routine_id("CheckPlatform") )
 
-function check_library( sequence lib )
+function check_library( sequence lib, sequence hint = "" )
 	if equal( lib, "" ) then
 		return ""
 	end if
 	
 	if not file_exists( lib ) then
-		ShowMsg(2, USER_SUPPLIED_LIBRARY_DOES_NOT_EXIST__1, { lib })
+		ShowMsg(2, USER_SUPPLIED_LIBRARY_DOES_NOT_EXIST__1, { lib & hint })
 		if force_build or build_system_type = BUILD_DIRECT then
 			abort(1)
 		end if

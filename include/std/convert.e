@@ -8,6 +8,7 @@ namespace convert
 
 include std/types.e
 include std/search.e
+include std/seqops.e
 include std/text.e
 include std/machine.e
 
@@ -640,6 +641,14 @@ end function
 
 public function to_number( sequence text_in, integer return_bad_pos = 0)
 	-- get the numeric result of text_in
+	object plain = seqops:plain_number(text_in, decimal_mark)
+	if atom(plain) then
+		if return_bad_pos > 0 or return_bad_pos < -1 then
+			return {plain, 0}
+		end if
+		return plain
+	end if
+
 	integer lDotFound = 0
 	integer lSignFound = 2
 	integer lCharValue

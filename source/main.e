@@ -97,7 +97,7 @@ function GetSourceName()
 			return -1
 		end if
 	end if
-	known_files[$] = canonical_path(real_name,,CORRECT)
+	known_files[$] = corrected_path(real_name)
 	known_files_hash &= hash(known_files[$], stdhash:HSIEH32)
 	finished_files &= 0
 	file_include_depend = append( file_include_depend, { length( known_files ) } )
@@ -180,8 +180,8 @@ procedure main()
 	InitParser()
 	
 
-	-- sets up the internal namespace
-	eu_namespace()
+	-- sets up the internal namespaces
+	builtin_namespaces()
 
 	ifdef TRANSLATOR then
 		if keep and build_system_type = BUILD_DIRECT then

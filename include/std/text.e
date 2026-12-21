@@ -14,8 +14,11 @@ include std/io.e
 include std/math.e
 include std/pretty.e
 include std/search.e
+include std/seqops.e
 include std/sequence.e
 include std/serialize.e
+
+constant M_MAP = 115, MAP_PAIRS = 5
 
 --****
 -- === Routines
@@ -92,6 +95,18 @@ public function sprint(object x)
 
 	if atom(x) then
 		return sprintf("%.10g", x)
+	elsif not sequence(x) then
+		-- a map
+		x = machine_func(M_MAP, {MAP_PAIRS, x})
+		if length(x) = 0 then
+			return "{=>}"
+		end if
+		s = "{"
+		for i = 1 to length(x) do
+			s &= sprint(x[i][1]) & "=>" & sprint(x[i][2]) & ','
+		end for
+		s[$] = '}'
+		return s
 	else
 		s = "{"
 		for i = 1 to length(x) do
@@ -139,24 +154,11 @@ end function
 --   [[:trim_tail]], [[:trim]], [[:pad_head]]
 
 public function trim_head(sequence source, object what=" \t\r\n", integer ret_index = 0)
-	integer lpos
-	if atom(what) then
-		what = {what}
-	end if
-
-	lpos = 1
-	while lpos <= length(source) do
-		if not find(source[lpos], what) then
-			exit
-		end if
-		lpos += 1
-	end while
-
 	if ret_index then
-		return lpos
-	else
-		return source[lpos .. $]
+		sequence part = seqops:trimmed_part(source, what, AT_HEAD)
+		return part[1]
 	end if
+	return seqops:trim_ends(source, what, AT_HEAD)
 end function
 
 --**
@@ -186,25 +188,11 @@ end function
 --   [[:trim_head]], [[:trim]], [[:pad_tail]]
 
 public function trim_tail(sequence source, object what=" \t\r\n", integer ret_index = 0)
-	integer rpos
-
-	if atom(what) then
-		what = {what}
-	end if
-
-	rpos = length(source)
-	while rpos > 0 do
-		if not find(source[rpos], what) then
-			exit
-		end if
-		rpos -= 1
-	end while
-
 	if ret_index then
-		return rpos
-	else
-		return source[1..rpos]
+		sequence part = seqops:trimmed_part(source, what, AT_TAIL)
+		return part[2]
 	end if
+	return seqops:trim_ends(source, what, AT_TAIL)
 end function
 
 --**
@@ -237,42 +225,10 @@ end function
 --   [[:trim_head]], [[:trim_tail]]
 
 public function trim(sequence source, object what=" \t\r\n", integer ret_index = 0)
-	integer rpos
-	integer lpos
-
-	if atom(what) then
-		what = {what}
-	end if
-
-	lpos = 1
-	while lpos <= length(source) do
-		if not find(source[lpos], what) then
-			exit
-		end if
-		lpos += 1
-	end while
-
-	rpos = length(source)
-	while rpos > lpos do
-		if not find(source[rpos], what) then
-			exit
-		end if
-		rpos -= 1
-	end while
-
 	if ret_index then
-		return {lpos, rpos}
-	else
-		if lpos = 1 then
-			if rpos = length(source) then
-				return source
-			end if
-		end if
-		if lpos > length(source) then
-			return {}
-		end if
-		return source[lpos..rpos]
+		return seqops:trimmed_part(source, what, AT_HEAD + AT_TAIL)
 	end if
+	return seqops:trim_ends(source, what, AT_HEAD + AT_TAIL)
 end function
 
 ifdef UNIX then
@@ -535,6 +491,12 @@ public function lower(object x)
 	if length(lower_case_SET) != 0 then
 		return stdseq:mapping(x, upper_case_SET, lower_case_SET)
 	end if
+	if sequence(x) then
+		object changed = seqops:lower_ascii(x)
+		if sequence(changed) then
+			return changed
+		end if
+	end if
 	
 	ifdef WINDOWS then
 		return change_case(x, api_CharLowerBuff)
@@ -580,6 +542,12 @@ end function
 public function upper(object x)
 	if length(upper_case_SET) != 0 then
 		return stdseq:mapping(x, lower_case_SET, upper_case_SET)
+	end if
+	if sequence(x) then
+		object changed = seqops:upper_ascii(x)
+		if sequence(changed) then
+			return changed
+		end if
 	end if
 	ifdef WINDOWS then
 		return change_case(x, api_CharUpperBuff)

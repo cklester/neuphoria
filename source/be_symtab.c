@@ -35,7 +35,7 @@ symtab_ptr TopLevelSub;   /* symbol table pointer of top level procedure. */
 
 symtab_ptr *e_routine = NULL;  /* array of symbol table pointers */
 cleanup_ptr *e_cleanup = NULL; /* array of cleanup_ptr pointers */ 
-int e_routine_next = 0;       /* index of next available element */
+intptr_t e_routine_next = 0;       /* index of next available element */
 
 /*******************/
 /* Local variables */
@@ -206,7 +206,8 @@ symtab_ptr RTLookup(char *name, int file, intptr_t *pc, symtab_ptr routine, int 
 		/* step 1: look up NAMESPACE symbol */
 		for (s = TopLevelSub->next; s != NULL; s = s->next) {
 			if ( (fe.includes[file][s->file_no] & DIRECT_OR_PUBLIC_INCLUDE) && 
-				s->token == NAMESPACE && strcmp(ns, s->name) == 0) {
+				s->token == NAMESPACE && strcmp(ns, s->name) == 0 &&
+				s->obj != 0 /* not the one for what is built in */) {
 				did_find = 1;
 				break;
 			}

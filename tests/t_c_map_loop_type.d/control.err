@@ -1,0 +1,6 @@
+tests/t_c_map_loop_type.e:6
+a for loop with => goes through a map, not a sequence 
+
+
+Public & Export & Global & Local Variables
+

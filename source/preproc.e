@@ -138,15 +138,15 @@ public function maybe_preprocess(sequence fname)
 		sequence public_cmd_args = {pp[PP_COMMAND]}
 		sequence cmd_args = {canonical_path(pp[PP_COMMAND],,TO_SHORT)}
 		
-		if equal(fileext(pp[PP_COMMAND]), "ex") then
+		if find(fileext(pp[PP_COMMAND]), {"ex", "neu"}) then
 			public_cmd_args = { "eui" } & public_cmd_args
 			cmd_args = { "eui" } & cmd_args
 		end if
 
 		cmd_args &= { "-i", canonical_path(fname,,TO_SHORT), "-o", canonical_path(post_fname,,TO_SHORT) }
 		public_cmd_args &= { "-i", fname, "-o", post_fname }
-		sequence cmd = build_commandline( cmd_args ) & pp[PP_PARAMS]
-		sequence pcmd = build_commandline(public_cmd_args) & pp[PP_PARAMS]
+		sequence cmd = build_commandline( cmd_args ) & " " & pp[PP_PARAMS]
+		sequence pcmd = build_commandline(public_cmd_args) & " " & pp[PP_PARAMS]
 		integer result = system_exec(cmd, 2)
 		if result != 0 then
 			CompileErr(sprintf("Preprocessor command failed (%d): %s\n", { result, pcmd } ),,1)

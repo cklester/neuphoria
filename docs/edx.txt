@@ -33,7 +33,7 @@ are immediately inserted into the file.
 
 In Windows, you can //associate// various types of files with ##edx.bat##. You
 will then be put into **edx** when you //double-click// on these types of files
-~-- such as. ##.e, .pro, .doc## etc.  Main Euphoria files ending in ##.ex##, ##.exd##
+~-- such as. ##.e, .neu, .pro, .doc## etc.  Main Euphoria files ending in ##.ex##, ##.exd##
 or ##.exw## might better be associated with ##eui.exe##, ##euid.exe##, or
 ##euiw.exe##, respectively.
 

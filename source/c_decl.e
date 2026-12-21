@@ -952,11 +952,8 @@ export procedure DeclareFileVars()
 			c_stmt0( sprintf( "for( i = 0; i < %d; ++i ){\n", cleanup_vars ) )
 				c_stmt0( "x = *_0var_cleanup[i];\n" )
 				c_stmt0( "if( x >= NOVALUE ) /* do nothing */;\n" )
-				c_stmt0( "else if ( IS_ATOM_DBL( x ) && DBL_PTR( x )->cleanup != 0) {\n")
-					c_stmt0( "cleanup_double( DBL_PTR( x ) );\n")
-				c_stmt0( "}\n" )
-					c_stmt0( "else if (IS_SEQUENCE( x ) && SEQ_PTR( x )->cleanup != 0 ) {\n")
-					c_stmt0( "cleanup_sequence( SEQ_PTR( x ) );\n")
+				c_stmt0( "else if ( SEQ_PTR( x )->cleanup != 0 ) {\n")
+					c_stmt0( "cleanup_object( x );\n")
 				c_stmt0( "}\n" )
 			c_stmt0( "}\n" )
 			c_stmt0( sprintf( "for( i = 0; i < %d; ++i ){\n", cleanup_vars ) )
@@ -1154,7 +1151,8 @@ procedure add_to_routine_list( symtab_index s, integer seq_num, integer first )
 		c_puts(", 0")  -- default: call with normal or __cdecl convention
 	end if
 
-	c_printf(", %d, 0", SymTab[s][S_SCOPE] )
+	c_printf(", %d", SymTab[s][S_SCOPE])
+	c_printf(", %d, 0", SymTab[s][S_TOKEN] = PROC)
 	c_puts("}")
 
 	if SymTab[s][S_NREFS] < 2 then
@@ -1216,7 +1214,7 @@ export procedure DeclareRoutineList()
 	if not first then
 		c_puts(",\n")
 	end if
-	c_puts("  {\"\", 0, 999999999, 0, 0, 0, 0}\n};\n\n")  -- end marker
+	c_puts("  {\"\", 0, 999999999, 0, 0, 0, 0, 0}\n};\n\n")  -- end marker
 
 	c_hputs("extern char ** _02;\n")
 	c_puts("char ** _02;\n")
@@ -1443,7 +1441,30 @@ function any_code(integer file_no)
 	return FALSE
 end function
 
+--**
+-- Base name of the main source file, as build_file_name() returns it. It names
+-- the .mak and .bld files, and the makefile's variables and targets.
 export sequence file0
+
+--**
+-- Base name of the main source file, unchanged. It names the program.
+export sequence program_name
+
+--**
+-- Characters that make or a shell would split a file name at, or expand.
+constant unsafe_file_chars = " \t!\"#$%&'()*:;<=>?[\\]^`{|}"
+
+--**
+-- Change a source file's base name into one that needs no quoting in a command,
+-- a makefile or a make variable's name: "my prog" becomes "my_prog".
+export function build_file_name(sequence name)
+	for i = 1 to length(name) do
+		if find(name[i], unsafe_file_chars) then
+			name[i] = '_'
+		end if
+	end for
+	return name
+end function
 
 type legaldos_filename_char( integer i )
 	if ('A' <= i and i <= 'Z') or
@@ -1602,6 +1623,10 @@ export procedure GenerateUserRoutines()
 				CompileErr(MSG_1_CONFLICTS_WITH_A_FILE_NAME_USED_INTERNALLY_BY_THE_TRANSLATOR, {base_name})
 			end if
 
+			if file_no = 1 then
+				program_name = c_file
+			end if
+			c_file = build_file_name(c_file)
 			long_c_file = c_file
 			if LAST_PASS = TRUE then
 				c_file = unique_c_name(c_file)
@@ -1832,7 +1857,7 @@ export procedure GenerateUserRoutines()
 							
 							sp = SymTab[s][S_NEXT]
 							for p = 1 to SymTab[s][S_NUM_ARGS] do
-								c_puts("int _")
+								c_puts("object _")
 								c_puts(SymTab[sp][S_NAME])
 								if p != SymTab[s][S_NUM_ARGS] then
 									c_puts(", ")
@@ -1854,16 +1879,16 @@ export procedure GenerateUserRoutines()
 
 							c_puts( ");\n}\n" )
 						elsif TWINDOWS then
-							-- Since we export stuff as stdcall, we have to add the standard 
-							-- @#bytes decoration to the alias. Since @ is used in c_stmt,
-							-- we have to do some direct output here to make it work:
+							-- On 32-bit Windows we export stuff as stdcall, so we have to add
+							-- the standard @#bytes decoration to the alias. 64-bit Windows has
+							-- only one calling convention, and plain names. Since @ is used in
+							-- c_stmt, we have to do some direct output here to make it work:
+							m_stmtln("#if INTPTR_MAX == INT32_MAX")
 							c_stmt0( ret_type & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"" )
 							CName( s )
-							c_puts("\n")
-							m_stmtln("#if INTPTR_MAX == INT32_MAX")
 							c_puts( sprintf( "@%d\")));\n", SymTab[s][S_NUM_ARGS] * 4 ) )
 							m_stmtln("#else")
-							c_puts( sprintf( "@%d\")));\n", SymTab[s][S_NUM_ARGS] * 8 ) )
+							c_stmt( ret_type & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"@\")));\n", s )
 							m_stmtln("#endif")
 						else
 							c_stmt( ret_type & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"@\")));\n", s )

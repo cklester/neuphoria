@@ -552,7 +552,7 @@ void DisplayVar(symtab_ptr s_ptr, int user_requested)
 		set_bk_color(_BLUE);
 
 	val = s_ptr->obj;
-	if (IS_SEQUENCE(val)) {
+	if (!IS_ATOM(val)) {
 		inc = vp.vars_per_line;
 	}
 	else {
@@ -642,7 +642,7 @@ void DisplayVar(symtab_ptr s_ptr, int user_requested)
 	}
 	display_list[found].value_on_screen = val; 
 	
-	if (IS_SEQUENCE(val)) {
+	if (!IS_ATOM(val)) {
 		Print(NULL, val, 1, (vp.vars_per_line * VAR_WIDTH) - 3, 
 			  strlen(s_ptr->name)+1, FALSE);
 		screen_blank(NULL, vp.columns);
@@ -1525,8 +1525,8 @@ void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
 		if (msgtext) {
 		    buf = msgtext;
 			i = vsnprintf(msgtext, CUE_bufflen - 1, msg, ap);
-			if (i < 0 ) {
-				i = CUE_bufflen - 1;
+			if (i < 0 || i > CUE_bufflen - 1) {
+				i = CUE_bufflen - 1; // it did not all fit
 			}
 			msgtext[i] = 0;
 		}
@@ -1579,6 +1579,20 @@ void CleanUpError(char *msg, symtab_ptr s_ptr, ...)
 	va_start(ap, s_ptr);
 	CleanUpError_va(msg, s_ptr, ap);
 	va_end(ap);
+}
+
+void explain_map_type(object value, symtab_ptr type)
+/* A map that fails the check of a type named map is most likely in a file that has
+   std/map.e's type of that name, and was meant to have the built-in one. */
+{
+	static char msg[TPTEMP_BUFF_SIZE];
+
+	if (!IS_MAP(value) || type == NULL || type->name == NULL || strcmp(type->name, "map") != 0)
+		return;
+	snprintf(msg, sizeof msg,
+		"\nthe type map here is the one from %s. For a built-in map, write neu:map"
+		"\ntype_check failure, ", name_ext(file_name[type->file_no]));
+	type_error_msg = msg;
 }
 
 void RTFatalType(intptr_t *pc)

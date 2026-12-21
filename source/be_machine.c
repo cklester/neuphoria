@@ -40,6 +40,8 @@
 #include "be_pcre.h"
 #include "be_task.h"
 #include "be_alloc.h"
+#include "be_map.h"
+#include "be_seqops.h"
 #include "be_execute.h"
 #include "be_socket.h"
 #include "be_coverage.h"
@@ -856,7 +858,7 @@ static object user_allocate(object x)
 	char *addr;
 
 	nbytes = get_int(x);
-	addr = EMalloc(nbytes);
+	addr = SysMalloc(nbytes);
 
 	return MAKE_UINT(addr);
 }
@@ -2098,10 +2100,12 @@ object OpenDll(object x)
 		RTFatal(message);
 	}
 #ifdef _WIN32
+	share_pool();
 	lib = (HINSTANCE)LoadLibrary(dll_string);
 #else
 	// Linux
 
+	share_pool();
 	lib = dlopen(dll_string, RTLD_LAZY | RTLD_GLOBAL);
 #endif
 	// add to dll list so we can close it at end of execution
@@ -2874,6 +2878,43 @@ int *crash_list = NULL;    // list of routines to call when there's a crash
 int crash_routines = 0;    // number of routines
 int crash_size = 0;        // space allocated for crash_list
 
+static object routine_info(object x)
+/* what a routine id stands for: {is it a procedure, number of parameters,
+   name}, or 0 if it is not the id of a routine */
+{
+	s1_ptr s;
+	object_ptr obj;
+	int r = get_int(x);
+#ifdef ERUNTIME
+	int i;
+#endif
+
+	if (r < 0)
+		return ATOM_0;
+#ifdef ERUNTIME
+	/* the list ends with an entry that has no routine */
+	for (i = 0; i <= r; i++) {
+		if (rt00[i].addr == NULL)
+			return ATOM_0;
+	}
+#else
+	if (r >= e_routine_next)
+		return ATOM_0;
+#endif
+	s = NewS1(3);
+	obj = s->base;
+#ifdef ERUNTIME
+	obj[1] = rt00[r].is_proc;
+	obj[2] = rt00[r].num_args;
+	obj[3] = NewString(rt00[r].name);
+#else
+	obj[1] = e_routine[r]->token == PROC;
+	obj[2] = e_routine[r]->u.subp.num_args;
+	obj[3] = NewString(e_routine[r]->name);
+#endif
+	return MAKE_SEQ(s);
+}
+
 static object crash_routine(object x)
 /* add a new routine id to the list to be called if there's a crash */
 {
@@ -3264,6 +3305,19 @@ object machine(object opcode, object x)
 				neu_ffi_poke(x);
 				return ATOM_0;
 #endif
+
+			case M_SEQOPS:
+				return neu_seqops(x);
+			case M_MAP:
+				return neu_map_machine(x);
+			case M_JSON_PARSE:
+				return neu_json_parse(x);
+
+			case M_JSON_TEXT:
+				return neu_json_text(x);
+
+			case M_ROUTINE_INFO:
+				return routine_info(x);
 
 			case M_PLATFORM:
 				/* obsolete, but keep it */

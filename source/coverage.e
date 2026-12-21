@@ -170,7 +170,7 @@ export function coverage_on()
 	return file_coverage[current_file_no]
 end function
 
-regex eu_file = regex:new( `(?:\.e|\.eu|\.ew|\.exu|\.ex|\.exw)\s*$`, CASELESS )
+regex eu_file = regex:new( `(?:\.e|\.eu|\.ew|\.exu|\.ex|\.exw|\.neu)\s*$`, CASELESS )
 
 procedure new_covered_path(sequence name)
 	covered_files = append( covered_files, name )

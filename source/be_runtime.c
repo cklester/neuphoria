@@ -66,6 +66,7 @@
 #include "be_w.h"
 #include "be_callc.h"
 #include "be_task.h"
+#include "be_map.h"
 
 #ifndef ERUNTIME
 #include "be_rterror.h"
@@ -649,7 +650,7 @@ static char doChar(object elem)
 	if (IS_ATOM(elem))
 		return (char)(DBL_PTR(elem)->dbl);
 	else {
-		RTFatal("sequence found inside character string");
+		RTFatal("%s found inside character string", IS_MAP(elem) ? "map" : "sequence");
 	}
 }
 
@@ -664,6 +665,8 @@ void Prepend(object_ptr target, object s1, object a)
 	int len, new_len;
 	object temp;
 
+	if (IS_MAP(s1))
+		RTFatal("a map cannot be appended to, as if it were a sequence");
 	t = (s1_ptr)*target;
 	s1p = SEQ_PTR(s1);
 	len = s1p->length;
@@ -711,6 +714,8 @@ void Append(object_ptr target, object s1, object a)
 	object_ptr base, last;
 	object temp;
 
+	if (IS_MAP(s1))
+		RTFatal("a map cannot be appended to, as if it were a sequence");
 	t = (s1_ptr)*target;
 	s1p = SEQ_PTR(s1);
 	len = s1p->length;
@@ -1063,7 +1068,7 @@ void AssignElement(object what, int place, object_ptr target)
 void Concat(object_ptr target, object a_obj, object b_obj)
 /* concatenate a & b, put result in new object c */
 /* new object created - no copy needed to avoid circularity */
-/* only handles seq & seq and atom & atom */
+/* only handles seq & seq and non-seq & non-seq */
 /* seq & atom done by append, atom & seq done by prepend */
 {
 	object_ptr p, q;
@@ -1071,9 +1076,9 @@ void Concat(object_ptr target, object a_obj, object b_obj)
 	long na, nb;
 	object temp;
 
-	if (IS_ATOM(a_obj)) {
+	if (!IS_SEQUENCE(a_obj)) {
 		c = NewS1(2);
-		/* both are atoms */
+		/* neither is a sequence */
 		*(c->base+1) = a_obj;
 		Ref(a_obj);
 		*(c->base+2) = b_obj;
@@ -1160,7 +1165,7 @@ void Concat_N(object_ptr target, object_ptr  source, int n)
 	size = 0;
 	for (i = 1; i <= n; i++) {
 		s_obj = *source++;
-		if (IS_ATOM(s_obj))
+		if (!IS_SEQUENCE(s_obj))
 			size += 1;
 		else
 			size += SEQ_PTR(s_obj)->length;
@@ -1174,7 +1179,7 @@ void Concat_N(object_ptr target, object_ptr  source, int n)
 	p = result->base+1;
 	for (i = 1; i <= n; i++) {
 		s_obj = *(--source);
-		if (IS_ATOM(s_obj)) {
+		if (!IS_SEQUENCE(s_obj)) {
 			*p++ = s_obj;
 			Ref(s_obj);
 		}
@@ -1213,7 +1218,7 @@ void Concat_Ni(object_ptr target, object_ptr *source, int n)
 	size = 0;
 	for (i = 1; i <= n; i++) {
 		s_obj = **source++;
-		if (IS_ATOM(s_obj))
+		if (!IS_SEQUENCE(s_obj))
 			size += 1;
 		else
 			size += SEQ_PTR(s_obj)->length;
@@ -1227,7 +1232,7 @@ void Concat_Ni(object_ptr target, object_ptr *source, int n)
 	p = result->base+1;
 	for (i = 1; i <= n; i++) {
 		s_obj = **(--source);
-		if (IS_ATOM(s_obj)) {
+		if (!IS_SEQUENCE(s_obj)) {
 			*p++ = s_obj;
 			Ref(s_obj);
 		}
@@ -1256,7 +1261,7 @@ void RepeatElem(object *addr, object item, int repcount)
 /* repcount will be at least 10 */
 {
 	if (IS_DBL_OR_SEQUENCE(item)) {
-		(DBL_PTR(item)->ref) += repcount;
+		(SEQ_PTR(item)->ref) += repcount;
 	}
 	while (repcount-- > 0) {
 		*addr++ = item;
@@ -1292,7 +1297,7 @@ object Repeat(object item, object repcount)
 	obj_ptr = s1->base+1;
 
 	if (! IS_ATOM_INT(item)) {
-		(DBL_PTR(item)->ref) += count;
+		(SEQ_PTR(item)->ref) += count;
 	}
 
 	while (count >= 10) {
@@ -1342,8 +1347,9 @@ void udt_clean_rt( object o, int rid ){
 		(*(int ( *)())rt00[rid].addr)( o );
 	}
 
+	/* The routine has let go of its parameter, which was one of the references. */
 	if( pre_ref == 0 ){
-		SEQ_PTR( o )->ref -= 2;
+		SEQ_PTR( o )->ref -= 1;
 	}
 }
 
@@ -1408,15 +1414,17 @@ void udt_clean( object o, uintptr_t rid ){
 }
 #endif
 
-void cleanup_sequence( s1_ptr seq ){
+/* Run x's clean-up routines, and forget them. x is not an integer. */
+void cleanup_object( object x ){
 	cleanup_ptr cp, next;
 
-	cp = seq->cleanup;
+	/* every kind of object has cleanup at the same offset */
+	cp = SEQ_PTR(x)->cleanup;
 	while( cp ){
 		next = cp->next;
 #ifndef ERUNTIME
 		if( cp->type == CLEAN_UDT ){
-			udt_clean( MAKE_SEQ(seq), cp->func.rid );
+			udt_clean( x, cp->func.rid );
 			if( next ){
 				EFree( (char *)cp );
 			}
@@ -1424,48 +1432,26 @@ void cleanup_sequence( s1_ptr seq ){
 		else
 #endif
 		if( cp->type == CLEAN_UDT_RT ){
-			udt_clean_rt( MAKE_SEQ(seq), cp->func.rid );
+			udt_clean_rt( x, cp->func.rid );
 			if( next ){
 				EFree( (char *)cp );
 			}
 		}
 		else{
-			(cp->func.builtin)( MAKE_SEQ( seq ) );
+			(cp->func.builtin)( x );
 			EFree( (char *)cp );
 		}
 		cp = next;
 	}
-	seq->cleanup = 0;
+	SEQ_PTR(x)->cleanup = 0;
+}
+
+void cleanup_sequence( s1_ptr seq ){
+	cleanup_object( MAKE_SEQ(seq) );
 }
 
 void cleanup_double( d_ptr dbl ){
-	cleanup_ptr cp, next;
-	cp = dbl->cleanup;
-	while( cp ){
-		next = cp->next;
-#ifndef ERUNTIME
-		if( cp->type == CLEAN_UDT ){
-			udt_clean( MAKE_DBL(dbl), cp->func.rid );
-			if( next ){
-				EFree( (char *)cp );
-			}
-		}
-		else
-#endif
-		if( cp->type == CLEAN_UDT_RT ){
-			udt_clean_rt( MAKE_DBL(dbl), cp->func.rid );
-			if( next ){
-				EFree( (char *)cp );
-			}
-		}
-		else{
-			(cp->func.builtin)( MAKE_DBL( dbl ) );
-			EFree( (char *)cp );
-		}
-
-		cp = next;
-	}
-	dbl->cleanup = 0;
+	cleanup_object( MAKE_DBL(dbl) );
 }
 
 /* non-recursive - no chance of stack overflow */
@@ -1482,7 +1468,7 @@ void de_reference(s1_ptr a)
 
 	if ((object)a == NOVALUE || IS_ATOM_INT(a))
 		RTInternal("bad object passed to de_reference");
-	if (DBL_PTR(a)->ref > 1000)
+	if (SEQ_PTR(a)->ref > 1000)
 		RTInternal("more than 1000 refs");
 #endif
 	if (IS_ATOM_DBL(a)) {
@@ -1502,6 +1488,10 @@ void de_reference(s1_ptr a)
 			}
 		}
 		FreeD((unsigned char *)a);
+	}
+
+	else if (IS_MAP(a)) {
+		neu_map_free((map_ptr)SEQ_PTR(a));
 	}
 
 	else { /* SEQUENCE */
@@ -1542,7 +1532,7 @@ void de_reference(s1_ptr a)
 					if ((((intptr_t) a) & ((intptr_t) 0xffffffff)) == 0)
 						break;  // it's the top-level sequence - quit
 				}
-				else if (--(DBL_PTR(t)->ref) == 0) {
+				else if (--(SEQ_PTR(t)->ref) == 0) {
 					if (IS_ATOM_DBL(t)) {
 						if( DBL_PTR(t)->cleanup != 0 ){
 							cleanup_double( DBL_PTR(t) );
@@ -1552,6 +1542,9 @@ void de_reference(s1_ptr a)
 							}
 						}
 						FreeD((unsigned char *)DBL_PTR(t));
+					}
+					else if (IS_MAP(t)) {
+						neu_map_free((map_ptr)SEQ_PTR(t));
 					}
 					else {
 						// switch to subsequence
@@ -1604,7 +1597,7 @@ void de_reference_i(s1_ptr a)
 
 	if ((object)a == NOVALUE || IS_ATOM_INT(a))
 		RTInternal("bad object passed to de_reference");
-	if (DBL_PTR(a)->ref > 1000)
+	if (SEQ_PTR(a)->ref > 1000)
 		RTInternal("more than 1000 refs");
 #endif
 	if (IS_ATOM_DBL(a)) {
@@ -1623,6 +1616,10 @@ void de_reference_i(s1_ptr a)
 			}
 		}
 		FreeD((unsigned char *)a);
+	}
+
+	else if (IS_MAP(a)) {
+		neu_map_free((map_ptr)SEQ_PTR(a));
 	}
 
 	else { /* SEQUENCE */
@@ -2283,6 +2280,8 @@ object unary_op(int fn, object a)
 		return (*optable[fn].dblfn)(DBL_PTR(a));
 
 	else {
+		if (IS_MAP(a))
+			MapInExpression();
 		/* a must be a SEQUENCE */
 		a = (object)SEQ_PTR(a);
 		length = ((s1_ptr)a)->length;
@@ -2366,7 +2365,7 @@ object binary_op(int fn, object a, object b)
 	object x;
 
 	/* handle all ATOM:ATOM cases except INT:INT - not allowed
-	   n.b. IS_ATOM_DBL actually only distinguishes ATOMS from SEQUENCES */
+	   n.b. IS_ATOM_DBL actually only distinguishes ATOMS from the rest */
 	if (IS_ATOM_INT(a) && IS_ATOM_DBL(b)) {
 		/* in test above b can't be an int if a is */
 		temp_d.dbl = (eudouble)INT_VAL(a);
@@ -2382,6 +2381,9 @@ object binary_op(int fn, object a, object b)
 			return (*optable[fn].dblfn)(DBL_PTR(a), DBL_PTR(b));
 		}
 	}
+
+	if (IS_MAP(a) || IS_MAP(b))
+		MapInExpression();
 
 	/* result is a sequence */
 	int_fn = optable[fn].intfn;
@@ -3153,7 +3155,8 @@ object calc_hash(object a, object b)
 
 object compare(object a, object b)
 /* Compare general objects a and b. Return 0 if they are identical,
-   1 if a > b, -1 if a < b. All atoms are less than all sequences.
+   1 if a > b, -1 if a < b. All atoms are less than all sequences, and
+   those are less than all maps.
    The INT-INT case *must* be taken care of by the caller */
 {
 	object_ptr ap, bp;
@@ -3180,10 +3183,13 @@ object compare(object a, object b)
 		return (da < db) ? -1: (da == db) ? 0: 1;
 	}
 
+	else if (!IS_SEQUENCE(a)) {
+		return IS_MAP(b) ? neu_map_compare(MAP_PTR(a), MAP_PTR(b)) : 1;
+	}
 	else {
 		/* a must be a SEQUENCE */
 		if (!IS_SEQUENCE(b))
-			return 1;
+			return IS_MAP(b) ? -1 : 1;
 		a = (object)SEQ_PTR(a);
 		b = (object)SEQ_PTR(b);
 		ap = ((s1_ptr)a)->base;
@@ -3239,7 +3245,7 @@ object find(object a, s1_ptr b)
 				if (a == bv)
 					return bp - (object_ptr)b->base;
 			}
-			else if (IS_SEQUENCE(bv)) {
+			else if (!IS_ATOM(bv)) {
 				continue;  // can't be equal so skip it.
 			}
 			else if (bv == NOVALUE) {
@@ -3265,7 +3271,7 @@ object find(object a, s1_ptr b)
 					return bp - (object_ptr)b->base;
 				}
 			}
-			else if (IS_SEQUENCE(bv)) {
+			else if (!IS_ATOM(bv)) {
 				continue;  // can't be equal so skip it.
 			}
 			else if (bv == NOVALUE) {
@@ -3277,7 +3283,7 @@ object find(object a, s1_ptr b)
 			}
 		}
 	}
-	else { // IS_SEQUENCE(a)
+	else { // a sequence or a map (which has a length of 0 in its s1)
 
 		int a_len;
 
@@ -3288,10 +3294,10 @@ object find(object a, s1_ptr b)
 				break;  // we hit the end marker
 			}
 
-			if (IS_SEQUENCE(bv)) {
+			if (!IS_ATOM(bv)) {
 				if (a_len == SEQ_PTR(bv)->length) {
 					/* a is SEQUENCE => not INT-INT case */
-					if (compare(a, bv) == 0)
+					if (equal_objects(a, bv))
 						return bp - (object_ptr)b->base;
 				}
 			}
@@ -3340,7 +3346,7 @@ object e_match(s1_ptr a, s1_ptr b)
 					bp++;
 					break;
 				}
-				else if (compare(av, bv) != 0) {
+				else if (!equal_objects(av, bv)) {
 					bp++;
 					break;
 				}
@@ -3407,6 +3413,9 @@ void RHS_Slice( object a, object start, object end)
 	object temp;
 	object_ptr p, q, sentinel;
 	object save;
+
+	if (IS_MAP(a))
+		RTFatal("attempt to slice a map");
 
 	if (IS_ATOM_INT(start))
 		startval = INT_VAL(start);
@@ -3493,6 +3502,8 @@ void AssignSlice(object start, object end, object val)
 	object_ptr v_elem;
 
 	seq_ptr = assign_slice_seq; /* "4th" arg */
+	if (IS_MAP(*seq_ptr))
+		RTFatal("attempt to assign to a slice of a map");
 
 	if (IS_ATOM_INT(start))
 		startval = INT_VAL(start);
@@ -3522,9 +3533,9 @@ void AssignSlice(object start, object end, object val)
 		*seq_ptr = (s1_ptr)MAKE_SEQ(sp);
 	}
 	s_elem = sp->base + startval;
-	if (IS_ATOM(val)) {
+	if (!IS_SEQUENCE(val)) {
 		if (!IS_ATOM_INT(val))
-			(DBL_PTR(val)->ref) += length;
+			(SEQ_PTR(val)->ref) += length;
 
 		while (--length >= 0) {
 			DeRef(*s_elem);
@@ -3803,6 +3814,50 @@ object EOpen(object filename, object mode_obj, object cleanup)
 }
 
 
+/* Read characters without locking the file for each one, which takes much longer
+   than the reading. */
+#ifdef _WIN32
+#define lock_file(f)   _lock_file(f)
+#define unlock_file(f) _unlock_file(f)
+#define next_char(f)   _getc_nolock(f)
+#else
+#define lock_file(f)   flockfile(f)
+#define unlock_file(f) funlockfile(f)
+#define next_char(f)   getc_unlocked(f)
+#endif
+
+static object read_line(IFILE f)
+/* EGets() for a file that is not the keyboard */
+{
+	static char *buffer = NULL;     /* kept for the next line */
+	static size_t size = 0;
+	size_t n = 0;
+	int c;
+
+	lock_file(f);
+	while ((c = next_char(f)) != EOF && c != '\n') {
+		if (n + 1 >= size) {
+			size = size ? 2 * size : 256;
+			buffer = buffer ? ERealloc(buffer, size) : EMalloc(size);
+		}
+		buffer[n++] = (char)c;
+	}
+	unlock_file(f);
+
+	if (c == EOF) {
+		if (n == 0)
+			return (object)ATOM_M1;
+		if (buffer[n - 1] == '\r')
+			n--;    /* a CR at the end of the file */
+	}
+	if (buffer == NULL) {
+		size = 256;
+		buffer = EMalloc(size);
+	}
+	buffer[n++] = '\n';     /* there is always room for this */
+	return NewSequence(buffer, n);
+}
+
 object EGets(object file_no)
 /* reads a line of text from a file for the user (GETS) */
 {
@@ -3831,6 +3886,9 @@ object EGets(object file_no)
 	if (current_screen != MAIN_SCREEN && might_go_screen(last_r_file_no))
 		MainScreen();
 
+	if (!(f == stdin && in_from_keyb))
+		return read_line(f);
+
 	line = (s1_ptr)EMalloc(bufsize * sizeof(object) + sizeof( struct s1 ));
 	line_ptr = (object_ptr)(line + 1);
 	next_char_ptr = line_ptr - 1; // Point to the [-1] object.
@@ -3838,76 +3896,39 @@ object EGets(object file_no)
 	i = 0;
 	oldc = EOF;
 
-	if ((f == stdin) && in_from_keyb) {
+	while (1)
+	{
+		// Move to next location to receive the next input character.
+		next_char_ptr++;
 
-		while (1)
-		{
-			// Move to next location to receive the next input character.
-			next_char_ptr++;
-	
-			if (next_char_ptr == last_char_ptr) {
-				// No room in current buffer, so expand it.
-				bufsize = 64;	// Expansions use this value.
-				i = last_char_ptr - line_ptr;
-				line = (s1_ptr)ERealloc((char *)line, (i + bufsize + 2) * sizeof(object) + sizeof( struct s1) );
-				line_ptr = (object_ptr)(line + 1);
-				next_char_ptr = line_ptr + i;
-				last_char_ptr = next_char_ptr + bufsize; // Leave room for final NL and NOVALUE
-			}
-			
-			/* read a character */
-			c = getKBchar();
-			if (c == EOF) {
-				break;
-			}
-	
-			// Save the current character.
-			oldc = c;
-			
-			if (c == '\n') {
-				screen_col = 1;
-				break;
-			}
-						
-				
-			*next_char_ptr = c;
-
-		}	// end while
-	}
-	else {
-		do
-		{
-			// Move to next location to receive the next input character.
-			next_char_ptr++;
-
-			if (next_char_ptr == last_char_ptr) {
-				// No room in current buffer, so expand it.
-				bufsize = 64;	// Expansions use this value.
-				i = last_char_ptr - line_ptr;
-				line = (s1_ptr)ERealloc((char *)line, (i + bufsize + 2) * sizeof(object) + sizeof( struct s1 ) );
-				line_ptr = (object_ptr)(line + 1);
-				next_char_ptr = line_ptr + i;
-				last_char_ptr = next_char_ptr + bufsize;
-			}
-
-			/* read a character */
-			c = getc(f);
-
-			if (c == EOF) {
-				break;
-			}	
-			// Save the current character.
-			oldc = c;
-
-			if (c == '\n') {
-				break;
-			}
-
-			*next_char_ptr = c;
-
-		} while(TRUE);
+		if (next_char_ptr == last_char_ptr) {
+			// No room in current buffer, so expand it.
+			bufsize = 64;	// Expansions use this value.
+			i = last_char_ptr - line_ptr;
+			line = (s1_ptr)ERealloc((char *)line, (i + bufsize + 2) * sizeof(object) + sizeof( struct s1) );
+			line_ptr = (object_ptr)(line + 1);
+			next_char_ptr = line_ptr + i;
+			last_char_ptr = next_char_ptr + bufsize; // Leave room for final NL and NOVALUE
+		}
 		
-	} // end if
+		/* read a character */
+		c = getKBchar();
+		if (c == EOF) {
+			break;
+		}
+
+		// Save the current character.
+		oldc = c;
+		
+		if (c == '\n') {
+			screen_col = 1;
+			break;
+		}
+					
+			
+		*next_char_ptr = c;
+
+	}	// end while
 	
 	
 	if (oldc == EOF) {
@@ -4062,6 +4083,97 @@ static void indent()
 }
 
 
+static void rPrint(object a);
+
+static int is_text(object a)
+{
+	object_ptr p;
+	if (!IS_SEQUENCE(a) || SEQ_PTR(a)->length == 0)
+		return FALSE;
+	for (p = SEQ_PTR(a)->base + 1; *p != NOVALUE; p++) {
+		if (!IS_ATOM_INT(*p) || *p < ' ' || *p > '~')
+			return FALSE;
+	}
+	return TRUE;
+}
+
+static void print_in_map(object a)
+/* print a key or a value of a map; if it can be a string, print it as one */
+{
+	if (!is_text(a))
+		rPrint(a);
+	else {
+		object_ptr p;
+		char c[3];
+		screen_output(print_file, "\"");
+		for (p = SEQ_PTR(a)->base + 1; *p != NOVALUE; p++) {
+			int n = 0;
+			if (*p == '"' || *p == '\\')
+				c[n++] = '\\';
+			c[n++] = (char)*p;
+			c[n] = '\0';
+			cut_line(3);
+			if (print_chars == -1)
+				return;
+			screen_output(print_file, c);
+			print_chars += n;
+		}
+		screen_output(print_file, "\"");
+		print_chars += 2;
+	}
+}
+
+static void print_map(map_ptr m)
+/* print {key=>value,...}, or {=>} if it is empty */
+{
+	uint32_t pos = 0;
+	struct map_row *row;
+	int first = TRUE, multi_line = FALSE;
+
+	cut_line(1);
+	if (print_chars == -1)
+		return;
+	if (print_pretty) {
+		/* put each entry on a line of its own if any holds a structure */
+		while ((row = neu_map_next(m, &pos)) != NULL) {
+			object v = row->value;
+			if (IS_MAP(v) || (IS_SEQUENCE(v) && SEQ_PTR(v)->length > 0 && !is_text(v))) {
+				multi_line = TRUE;
+				break;
+			}
+		}
+		pos = 0;
+	}
+	screen_output(print_file, "{");
+	print_chars++;
+	print_level++;
+	while ((row = neu_map_next(m, &pos)) != NULL) {
+		if (!first) {
+			screen_output(print_file, ",");
+			print_chars++;
+			cut_line(6);
+			if (print_chars == -1)
+				return;
+		}
+		first = FALSE;
+		if (multi_line)
+			indent();
+		print_in_map(row->key);
+		if (print_chars == -1)
+			return;
+		screen_output(print_file, "=>");
+		print_chars += 2;
+		print_in_map(row->value);
+		if (print_chars == -1)
+			return;
+	}
+	print_level--;
+	if (multi_line)
+		indent();
+	screen_output(print_file, first ? "=>}" : "}");
+	print_chars += first ? 3 : 1;
+}
+
 static void rPrint(object a)
 /* print any object in default numeric format */
 {
@@ -4102,6 +4214,9 @@ static void rPrint(object a)
 			print_chars += strlen(sbuff);
 		}
 	}
+	else if (IS_MAP(a)) {
+		print_map(MAP_PTR(a));
+	}
 	else {
 		/* a is a SEQUENCE */
 		a = (object)SEQ_PTR(a);
@@ -4116,7 +4231,7 @@ static void rPrint(object a)
 			length = ((s1_ptr)a)->length;
 			while (length > 0) {
 				elem++;
-				if (IS_SEQUENCE(*elem) && SEQ_PTR(*elem)->length > 0) {
+				if (IS_MAP(*elem) || (IS_SEQUENCE(*elem) && SEQ_PTR(*elem)->length > 0)) {
 					multi_line = TRUE;
 					break;
 				}
@@ -4232,7 +4347,7 @@ void EPuts(object file_no, object obj)
 			last_w_file_no = NOVALUE;
 		last_w_file_ptr = f;
 	}
-	if (IS_ATOM(obj)) {
+	if (!IS_SEQUENCE(obj)) {
 		c = Char(obj);
 		if (f == stdout || f == stderr || f == NULL) {
 			/* might be going to screen, won't be binary mode */
@@ -4295,6 +4410,9 @@ object_ptr v_elem;
 	char quick_alloc1[LOCAL_SPACE];
 	int free_sv;
 	int free_sb;
+
+	if (IS_MAP(*v_elem))
+		RTFatal("a map cannot be printed with printf() or sprintf()");
 
 	c = '%';
 	flen = 0;
@@ -4475,7 +4593,7 @@ object EPrintf(object file_no, object format_obj, object values)
 	}
 	free_cs = FALSE;
 	buffer_screen();
-	if (IS_ATOM(format_obj)) {
+	if (!IS_SEQUENCE(format_obj)) {
 		out_string[0] = doChar(format_obj);
 		out_string[1] = '\0';
 		screen_output(f, out_string);
@@ -4496,7 +4614,7 @@ object EPrintf(object file_no, object format_obj, object values)
 			}
 			else
 				cstring = quick_alloc;
-			if (IS_ATOM(values))
+			if (!IS_SEQUENCE(values))
 				v_elem = &values;
 			else {
 				v_elem = SEQ_PTR(values)->base;
@@ -4730,7 +4848,8 @@ int CRoutineId(int seq_num, int current_file_no, object name)
 				return ATOM_M1; // ignore symbols defined after this point
 			}
 			if (rt02[current_file_no][rt01[i].file_num] & DIRECT_OR_PUBLIC_INCLUDE &&
-				strcmp(ns, rt01[i].name) == 0) {
+				strcmp(ns, rt01[i].name) == 0 &&
+				rt01[i].ns_num != 0 /* not the one for what is built in */) {
 				ns_file = rt01[i].ns_num;
 				break;
 			}
@@ -5878,14 +5997,15 @@ void Cleanup(int status)
 #endif
 
 
+#ifdef _WIN32
 	// Note: ExitProcess() - frees all the dlls but won't flush the regular files
 	for (i = 0; i < open_dll_count; i++) {
-#ifdef _WIN32
 		FreeLibrary(open_dll_list[i]);
-#else
-		dlclose( open_dll_list[i] );
-#endif // _WIN32
 	}
+#else
+	// exit() runs the exit code of the libraries, as in translated programs. On
+	// macOS it can call into a library that is not there after dlclose().
+#endif // _WIN32
 #if 0
 	{
 		symtab_ptr sym;
@@ -6152,7 +6272,7 @@ object find_from(object a, object bobj, object c)
 					return bp - (object_ptr)b->base;
 				}
 			}
-			else if (IS_SEQUENCE(bv)) {
+			else if (!IS_ATOM(bv)) {
 				continue;  // can't be equal so skip it.
 			}
 			else if (bv == NOVALUE) {
@@ -6178,7 +6298,7 @@ object find_from(object a, object bobj, object c)
 					return bp - (object_ptr)b->base;
 				}
 			}
-			else if (IS_SEQUENCE(bv)) {
+			else if (!IS_ATOM(bv)) {
 				continue;  // can't be equal so skip it.
 			}
 			else if (bv == NOVALUE) {
@@ -6190,7 +6310,7 @@ object find_from(object a, object bobj, object c)
 			}
 		}
 	}
-	else { // IS_SEQUENCE(a)
+	else { // a sequence or a map (which has a length of 0 in its s1)
 		int a_len;
 
 		length -= c - 1;
@@ -6201,10 +6321,10 @@ object find_from(object a, object bobj, object c)
 				break;  // we hit the end marker
 			}
 
-			if (IS_SEQUENCE(bv)) {
+			if (!IS_ATOM(bv)) {
 				if (a_len == SEQ_PTR(bv)->length) {
 					/* a is SEQUENCE => not INT-INT case */
-					if (compare(a, bv) == 0)
+					if (equal_objects(a, bv))
 						return bp - (object_ptr)b->base;
 				}
 			}
@@ -6275,7 +6395,7 @@ object e_match_from(object aobj, object bobj, object c)
 					bp++;
 					break;
 				}
-				else if (compare(av, bv) != 0) {
+				else if (!equal_objects(av, bv)) {
 					bp++;
 					break;
 				}

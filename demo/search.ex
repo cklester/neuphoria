@@ -61,11 +61,9 @@ procedure get_real_text_starting_position()
                 bb = value(sss[find(';', sss)+1..$]) 
                 position(aa[2], bb[2]) 
 end procedure 
-ifdef LINUX then 
-	get_real_text_starting_position() 
-end ifdef 
-
-get_real_text_starting_position()
+ifdef LINUX then
+	get_real_text_starting_position()
+end ifdef
 
 
 sequence skip_list 
@@ -485,7 +483,9 @@ end if
 
 if alphabetic(orig_string) then
     puts(SCREEN, "match case? (n)")
-    get_real_text_starting_position()
+    ifdef LINUX then
+    	get_real_text_starting_position()
+    end ifdef
     pos = get_position()
     position(pos[1], pos[2] - 2)
     match_case = find('y', gets(KEYB))
@@ -520,7 +520,9 @@ for i = 1 to length(d) do
     if find('d', d[i][D_ATTRIBUTES]) then
 	if not find(d[i][D_NAME], {".", ".."}) then
 	    puts(SCREEN, "scan subdirectories? (y)")
-	    get_real_text_starting_position()
+	    ifdef LINUX then
+	    	get_real_text_starting_position()
+	    end ifdef
 	    pos = get_position()
 	    position(pos[1], pos[2] - 2)
 	    scan_subdirs = not match("n", gets(KEYB))

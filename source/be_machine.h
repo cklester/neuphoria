@@ -118,5 +118,9 @@ object neu_ffi_define_struct(object members);
 object neu_ffi_type_info(object type);
 object neu_ffi_peek(object x);
 void neu_ffi_poke(object x);
+
+/* be_json.c: std/json.e */
+object neu_json_parse(object text);
+object neu_json_text(object x);
 #endif
 #endif

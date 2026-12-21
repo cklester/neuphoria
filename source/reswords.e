@@ -228,7 +228,13 @@ export constant
 	PEEK_POINTER        = 216,
 	SIZEOF              = 217,
 	STARTLINE_BREAK     = 218,
-	MAX_OPCODE          = 218
+	MAP_LITERAL         = 219,  -- a map from {key, value, key, value, ...}
+	IS_A_MAP            = 220,
+	MAP_CHECK           = 221,
+	MAP_GET             = 222,  -- m[k], or another value if there is no k
+	MAP_HAS             = 223,
+	MAP_NEXT            = 224,  -- the top of a loop over a map
+	MAX_OPCODE          = 224
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),
@@ -253,7 +259,8 @@ export constant
 	LEFT_SQUARE   = -28,
 	RIGHT_SQUARE  = -29,
 	COMMA         = -30,
-	QUESTION_MARK = -31
+	QUESTION_MARK = -31,
+	MAP_ARROW     = -32  -- =>
 
 -- codes for classes of characters that the scanner
 -- has to process in some way
@@ -373,6 +380,7 @@ export constant token_category = {
 	{DOLLAR, TC_PUNC},
 	{COLON, TC_PUNC},
 	{LEFT_BRACE, TC_PUNC},
+	{MAP_ARROW, TC_PUNC},
 	{RIGHT_BRACE, TC_PUNC},
 	{LEFT_ROUND, TC_PUNC},
 	{RIGHT_ROUND, TC_PUNC},

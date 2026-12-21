@@ -1,0 +1,7 @@
+tests/t_c_map_old_type.e:3
+the type map here is the one from map.e. For a built-in map, write neu:map
+type_check failure, m is {"a"=>1} 
+
+
+Public & Export & Global & Local Variables
+

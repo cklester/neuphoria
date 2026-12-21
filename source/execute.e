@@ -52,6 +52,7 @@ without inline
 
 constant M_CALL_BACK = 52,
 		 M_CRASH_ROUTINE = 66,
+		 M_ROUTINE_INFO = 114,
 		 M_CRASH_MESSAGE = 37,
 		 M_CRASH_FILE = 57,
 		 M_TICK_RATE = 38,
@@ -334,6 +335,12 @@ procedure restore_privates(symtab_index this_routine)
 	sequence private_block
 	integer base
 
+	-- The values that this overwrites. One of them may be the last reference
+	-- to an object with a delete routine, which runs Euphoria code at once:
+	-- keep them until all is in place, or that code would find the private
+	-- data half restored, and try to load it again.
+	sequence old = {}
+
 	if SymTab[this_routine][S_RESIDENT_TASK] != current_task then
 		-- get new private data
 
@@ -379,6 +386,7 @@ procedure restore_privates(symtab_index this_routine)
 			or SymTab[arg][S_SCOPE] = SC_UNDEFINED) do
 			
 			if SymTab[arg][S_SCOPE] != SC_UNDEFINED then
+				old = append(old, val[arg])
 				val[arg] = private_block[base]
 				base += 1
 			end if
@@ -388,12 +396,14 @@ procedure restore_privates(symtab_index this_routine)
 		-- temps
 		arg = SymTab[this_routine][S_TEMPS]
 		while arg != 0 do
+			old = append(old, val[arg])
 			val[arg] = private_block[base]
 			base += 1
 			arg = SymTab[arg][S_NEXT]
 		end while
 
 		SymTab[this_routine][S_RESIDENT_TASK] = current_task
+		old = {}
 	end if
 end procedure
 
@@ -732,6 +742,12 @@ procedure RTFatalType(integer x)
 		vname = "inlined variable"
 	end if
 	msg = sprintf("type_check failure, %s is ", {vname})
+	if is_map(val[a]) and x > 2 and Code[x-2] = PROC
+	and equal(SymTab[Code[x-1]][S_NAME], "map") then
+		-- see explain_map_type() in be_rterror.c
+		msg = sprintf("the type map here is the one from %s. For a built-in map, write neu:map\n",
+			{name_ext(known_files[SymTab[Code[x-1]][S_FILE_NO]])}) & msg
+	end if
 	v = sprint(val[a])
 	if length(v) > 70 - length(vname) then
 		v = v[1..70 - length(vname)]
@@ -1493,6 +1509,75 @@ procedure opRETURNT()
 	end if
 end procedure
 
+constant
+	M_MAP = 115,
+	DATA_HAS = 1,
+	DATA_GET = 2,
+	MAP_FROM_LIST = 7,
+	MAP_NEXT_ENTRY = 10
+
+function is_map(object x)
+-- (this file must also run on an interpreter that has no maps)
+	return not atom(x) and not sequence(x)
+end function
+
+procedure map_check_key(object m, object key)
+	if not machine_func(M_MAP, {DATA_HAS, m, key}) then
+		RTFatal("a key is not in the map")
+	end if
+end procedure
+
+procedure opMAP_LITERAL()
+	a = Code[pc+1]
+	target = Code[pc+2]
+	val[target] = machine_func(M_MAP, {MAP_FROM_LIST, val[a]})
+	pc += 3
+end procedure
+
+procedure opIS_A_MAP()
+	a = Code[pc+1]
+	target = Code[pc+2]
+	val[target] = is_map(val[a])
+	kill_temp( a )
+	pc += 3
+end procedure
+
+procedure opMAP_GET()
+	target = Code[pc+4]
+	val[target] = machine_func(M_MAP, {DATA_GET, val[Code[pc+1]], val[Code[pc+2]], val[Code[pc+3]]})
+	pc += 5
+end procedure
+
+procedure opMAP_HAS()
+	target = Code[pc+3]
+	val[target] = machine_func(M_MAP, {DATA_HAS, val[Code[pc+1]], val[Code[pc+2]]})
+	pc += 4
+end procedure
+
+procedure opMAP_NEXT()
+	object found
+	if not is_map(val[Code[pc+1]]) then
+		RTFatal("a for loop with => goes through a map")
+	end if
+	found = machine_func(M_MAP, {MAP_NEXT_ENTRY, val[Code[pc+1]], val[Code[pc+2]]})
+	if atom(found) then
+		pc = Code[pc+5]
+	else
+		val[Code[pc+3]] = found[1]
+		val[Code[pc+4]] = found[2]
+		val[Code[pc+2]] = found[3]
+		pc += 6
+	end if
+end procedure
+
+procedure opMAP_CHECK()
+	a = Code[pc+1]
+	if not is_map(val[a]) then
+		RTFatalType(pc+1)
+	end if
+	pc += 2
+end procedure
+
 procedure opRHS_SUBS()
 -- subscript a sequence to get the value of the element
 -- RHS_SUBS_CHECK, RHS_SUBS, RHS_SUBS_I
@@ -1506,7 +1591,13 @@ procedure opRHS_SUBS()
 	if atom(x) then
 		RTFatal("attempt to subscript an atom\n(reading from it)")
 	end if
-	if sequence(sub) then
+	if is_map(x) then
+		map_check_key(x, sub)
+		val[target] = x[sub]
+		pc += 4
+		return
+	end if
+	if not atom(sub) then
 		RTFatal("subscript must be an atom\n(reading an element of a sequence)")
 	end if
 	sub = floor(sub)
@@ -1748,14 +1839,18 @@ function var_subs(object x, sequence subs)
 	end if
 	for i = 1 to length(subs) do
 		si = subs[i]
-		if sequence(si) then
-			RTFatal("A subscript must be an atom")
-		end if
-		si = floor(si)
-		if si > length(x) or si < 1 then
-			RTFatal(
-			sprintf("subscript value %d is out of bounds, reading from a sequence of length %d",
-				{si, length(x)}))
+		if is_map(x) then
+			map_check_key(x, si)
+		else
+			if not atom(si) then
+				RTFatal("A subscript must be an atom")
+			end if
+			si = floor(si)
+			if si > length(x) or si < 1 then
+				RTFatal(
+				sprintf("subscript value %d is out of bounds, reading from a sequence of length %d",
+					{si, length(x)}))
+			end if
 		end if
 		x = x[subs[i]]
 	end for
@@ -1837,7 +1932,10 @@ procedure lhs_check_subs(object seq, object subs)
 	if atom(seq) then
 		RTFatal("attempt to subscript an atom\n(assigning to it)")
 	end if
-	if sequence(subs) then
+	if is_map(seq) then
+		return
+	end if
+	if not atom(subs) then
 		RTFatal(
 		sprintf(
 		"subscript must be an atom\n(assigning to a sequence of length %d)",
@@ -1928,18 +2026,21 @@ function var_slice(object x, sequence subs, atom lower, atom upper)
 	return x[lower..upper]
 end function
 
-function assign_subs(sequence x, sequence subs, object rhs_val)
--- assign a value to a subscripted sequence (any number of subscripts >= 1)
+function assign_subs(object x, sequence subs, object rhs_val)
+-- assign a value to a subscripted sequence or map (any number of subscripts >= 1)
 	lhs_check_subs(x, subs[1])
 	if length(subs) = 1 then
 		x[subs[1]] = rhs_val
 	else
+		if is_map(x) then
+			map_check_key(x, subs[1])
+		end if
 		x[subs[1]] = assign_subs(x[subs[1]], subs[2..$], rhs_val)
 	end if
 	return x
 end function
 
-function assign_slice(sequence x, sequence subs, atom lower, atom upper, object rhs_val)
+function assign_slice(object x, sequence subs, atom lower, atom upper, object rhs_val)
 -- assign a value to a subscripted/sliced sequence
 -- (any number of subscripts >= 1, then one slice)
 	-- should check slice too
@@ -1959,9 +2060,6 @@ procedure opASSIGN_SUBS() -- also ASSIGN_SUBS_CHECK, ASSIGN_SUBS_I
 
 	a = Code[pc+1]  -- the sequence
 	b = Code[pc+2]  -- the subscript
-	if sequence(val[b]) then
-		RTFatal("subscript must be an atom\n(assigning to subscript of a sequence)")
-	end if
 
 	c = Code[pc+3]  -- the RHS value
 	x = val[a] -- avoid lingering ref count on val[a]
@@ -1977,16 +2075,13 @@ procedure opPASSIGN_SUBS()
 
 	a = Code[pc+1]
 	b = Code[pc+2]  -- subscript
-	if sequence(val[b]) then
-		RTFatal("subscript must be an atom\n(assigning to subscript of a sequence)")
-	end if
 	c = Code[pc+3]  -- RHS value
 
 	-- multiple LHS subscript case
 	lhs_seq_index = val[a][1]
 	lhs_subs = val[a][2..$]
 	val[lhs_seq_index] = assign_subs(val[lhs_seq_index],
-										 lhs_subs & val[b],
+										 append(lhs_subs, val[b]),
 										 val[c])
 	lhs_subs = {}
 	pc += 4
@@ -2002,7 +2097,7 @@ procedure opASSIGN_OP_SUBS()
 	-- var with one subscript
 	lhs_subs = {}
 	x = val[a]
-	val[target] = var_subs(x, lhs_subs & val[b])
+	val[target] = var_subs(x, {val[b]})
 	pc += 4
 end procedure
 
@@ -2015,7 +2110,7 @@ procedure opPASSIGN_OP_SUBS()
 	lhs_seq_index = val[a][1]
 	lhs_subs = val[a][2..$]
 	Code[pc+9] = Code[pc+1] -- patch upcoming op
-	val[target] = var_subs(val[lhs_seq_index], lhs_subs & val[b])
+	val[target] = var_subs(val[lhs_seq_index], append(lhs_subs, val[b]))
 	lhs_subs = {}
 	pc += 4
 end procedure
@@ -2704,7 +2799,8 @@ function RTLookup(sequence name, integer file, symtab_index proc, integer stlen 
 		while s != 0 do
 			if file = SymTab[s][S_FILE_NO] and
 				SymTab[s][S_TOKEN] = NAMESPACE and
-				equal(ns, SymTab[s][S_NAME]) then
+				equal(ns, SymTab[s][S_NAME]) and
+				not equal(val[s], 0) then -- not the one for what is built in
 				exit
 			end if
 			s = SymTab[s][S_NEXT]
@@ -2837,11 +2933,17 @@ procedure do_call_proc( symtab_index sub, sequence args, integer advance )
 			arg = SymTab[arg][S_NEXT]
 		end for
 
-		-- save the privates
-		while arg != 0 and SymTab[arg][S_SCOPE] <= SC_PRIVATE do
-			private_block[p] = val[arg]
-			p += 1
-			val[arg] = NOVALUE -- necessary?
+		-- save the privates, the same ones as opPROC() and restore_privates()
+		while arg != 0
+		and (SymTab[arg][S_SCOPE] <= SC_PRIVATE
+			or SymTab[arg][S_SCOPE] = SC_LOOP_VAR
+			or SymTab[arg][S_SCOPE] = SC_UNDEFINED) do
+
+			if SymTab[arg][S_SCOPE] != SC_UNDEFINED then
+				private_block[p] = val[arg]
+				p += 1
+				val[arg] = NOVALUE -- necessary?
+			end if
 			arg = SymTab[arg][S_NEXT]
 		end while
 
@@ -3730,6 +3832,16 @@ procedure opTAIL()
 	pc += 4
 end procedure
 
+procedure do_routine_info(integer b)
+-- what a routine id stands for: {is a procedure, number of parameters, name}
+	object r = val[b]
+	val[target] = 0
+	if integer(r) and r >= 0 and r < length(e_routine) then
+		symtab_index s = e_routine[r + 1]
+		val[target] = {SymTab[s][S_TOKEN] = PROC, SymTab[s][S_NUM_ARGS], SymTab[s][S_NAME]}
+	end if
+end procedure
+
 procedure opMACHINE_FUNC()
 	a = Code[pc+1]
 	b = Code[pc+2]
@@ -3740,6 +3852,8 @@ procedure opMACHINE_FUNC()
 	if val[a] = M_CALL_BACK then
 		-- routine id's must be handled at our level
 		do_callback(b)
+	elsif val[a] = M_ROUTINE_INFO then
+		do_routine_info(b)
 	else
 		val[target] = machine_func(val[a], val[b])
 	end if
@@ -4419,6 +4533,24 @@ procedure do_exec()
 
 			case SEQUENCE_CHECK then
 				opSEQUENCE_CHECK()
+
+			case MAP_CHECK then
+				opMAP_CHECK()
+
+			case MAP_GET then
+				opMAP_GET()
+
+			case MAP_HAS then
+				opMAP_HAS()
+
+			case MAP_NEXT then
+				opMAP_NEXT()
+
+			case MAP_LITERAL then
+				opMAP_LITERAL()
+
+			case IS_A_MAP then
+				opIS_A_MAP()
 
 			case SIN then
 				opSIN()

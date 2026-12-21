@@ -5,6 +5,7 @@
 
 namespace stddebug
 
+include std/async.e
 include std/cmdline.e
 include std/console.e
 include std/convert.e
@@ -29,7 +30,7 @@ include std/math.e
 include std/memory.e
 include std/net/common.e
 include std/net/dns.e
-include std/net/http.e
+include std/net/webclient.e
 include std/os.e
 include std/pipeio.e
 include std/pretty.e

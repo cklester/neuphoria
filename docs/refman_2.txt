@@ -1982,18 +1982,21 @@ identifier has local scope. It is known only within the file that declares it,
 i.e. the file that contains the include statement.  Different files might
 define different namespace identifiers to refer to the same included file.
 
-There is a special, reserved namespace, ##**eu**## for referring to built-in
-Euphoria routines.  This can be useful when a built-in routine has been
-overridden:
+There is a special namespace, ##**neu**##, for referring to what is built in. It has a
+second name, ##**eu**##, which programs for Euphoria 4 use. The two mean the same. This
+can be useful when a built-in routine has been overridden:
 
 <eucode>
 procedure puts( integer fn, object text )
-    eu:puts(fn, "Overloaded puts says: "& text )
+    neu:puts(fn, "Overloaded puts says: "& text )
 end procedure
 
 puts(1, "Hello, world!\n")
-eu:puts(1, "Hello, world!\n")
+neu:puts(1, "Hello, world!\n")
 </eucode>
+
+It is also how to name the built-in ##map## type in a file that includes
+[[:std/map.e]], which has an older type of that name: ##neu:map##.
 
 Files can also declare a default namespace to be used with the file.  When a
 file with a default namespace is included, if the include statement did not
@@ -3216,6 +3219,23 @@ variable. The initial value, loop limit and increment must all be atoms. If no
 increment is specified then +1 is assumed. The limit and increment values are
 established only on entering the loop, and are not affected by anything that
 happens during the execution of the loop.
+
+A **for** statement can also go through the entries of a map (see [[:std/data.e]]):
+>##**for** **key** ~=> **value** **in** **map** **do**##
+>>##//statements//##
+>##end for##
+
+<eucode>
+map ages = {"Ann" => 31, "Bob" => 27}
+for name => age in ages do
+    printf(1, "%s is %d\n", {name, age})
+end for
+</eucode>
+
+The entries come in the order in which their keys were added. Both variables are
+loop variables, as above. The loop goes through the map as it was on entering the
+loop, even if the statements change it. ##exit##, ##continue##, ##retry## and loop
+labels work as they do in other loops.
 
 %%output=lang_flow
 == Flow control statements

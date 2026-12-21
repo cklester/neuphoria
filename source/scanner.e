@@ -596,7 +596,9 @@ function NameSpace_declaration(symtab_index sym)
 -- Similar to adding a local constant.
 	integer h
 
-	DefinedYet(sym)
+	if SymTab[sym][S_TOKEN] != NAMESPACE or not equal(SymTab[sym][S_OBJ], 0) then
+		DefinedYet(sym)
+	end if -- else it is from builtin_namespaces(), and this replaces it
 	if find(SymTab[sym][S_SCOPE], {SC_GLOBAL, SC_PUBLIC, SC_EXPORT, SC_PREDEF}) then
 		-- override the global or predefined symbol
 		h = SymTab[sym][S_HASHVAL]
@@ -624,13 +626,15 @@ procedure default_namespace( )
 	if tok[T_ID] = VARIABLE and equal( SymTab[tok[T_SYM]][S_NAME], "namespace" ) then
 		-- add the default namespace
 		tok = call_func( scanner_rid, {} )
-		if tok[T_ID] != VARIABLE then
+		if tok[T_ID] != VARIABLE and not equal( tok[T_SYM], map_type ) then
 			CompileErr(MISSING_DEFAULT_NAMESPACE_QUALIFIER)
 		end if
 
 		sym = tok[T_SYM]
 
-		SymTab[sym][S_FILE_NO] = current_file_no
+		if sym != map_type then
+			SymTab[sym][S_FILE_NO] = current_file_no
+		end if
 		sym  = NameSpace_declaration( sym )
 		SymTab[sym][S_OBJ] = current_file_no
 		SymTab[sym][S_SCOPE] = SC_PUBLIC
@@ -794,7 +798,7 @@ procedure IncludePush()
 
 	new_file_handle = path_open() -- sets new_include_name to full path
 
-	new_hash = hash(canonical_path(new_include_name,,CORRECT), stdhash:HSIEH32)
+	new_hash = hash(corrected_path(new_include_name), stdhash:HSIEH32)
 
 	idx = find(new_hash, known_files_hash)
 	if idx then
@@ -1710,7 +1714,12 @@ export function Scanner()
 
 
 		elsif class = EQUALS then
-			return {class, 0}
+			if getch() = '>' then
+				return {MAP_ARROW, 0}
+			else
+				ungetch()
+				return {class, 0}
+			end if
 
 		elsif class = DOT or class = DIGIT then
 			integer basetype
@@ -2103,16 +2112,19 @@ export function Scanner()
 end function
 scanner_rid = routine_id("Scanner")
 
-export procedure eu_namespace()
--- add the "eu" namespace
-	token eu_tok
-	symtab_index eu_ns
-	eu_tok = keyfind("eu", -1, , 1)
+export procedure builtin_namespaces()
+-- Add the namespaces of what is built in: "neu", and "eu", its name in Euphoria 4,
+-- which programs and libraries for that use. They mean the same. A program that has
+-- a namespace of its own with one of these names gets that.
+	sequence names = {"eu", "neu"}
+	for i = 1 to length(names) do
+		token tok = keyfind(names[i], -1, , 1)
 
-	-- create a new entry at beginning of this hash chain
-	eu_ns  = NameSpace_declaration(eu_tok[T_SYM])
-	SymTab[eu_ns][S_OBJ] = 0
-	SymTab[eu_ns][S_SCOPE] = SC_GLOBAL
+		-- create a new entry at beginning of this hash chain
+		symtab_index ns = NameSpace_declaration(tok[T_SYM])
+		SymTab[ns][S_OBJ] = 0
+		SymTab[ns][S_SCOPE] = SC_GLOBAL
+	end for
 end procedure
 
 export function StringToken(sequence pDelims = "")

@@ -73,11 +73,39 @@ This produces `eui` (the interpreter), `euc` (the translator) and the runtime
 library in `source/build`. On Windows, give `configure` paths like `C:/...`,
 not `/c/...`.
 
+Builds run on any CPU of their architecture. For a build tuned to your own machine,
+set `ZIG_MCPU=native` when running `make`. The translator does the same for the
+programs it compiles; `euc -extra-cflags -mcpu=native` tunes one for your machine.
+
 Add `ELTO=1` to the `make` command for a link-time-optimized `eui`, `euc` and
 `eub`. It is off by default because the results are mixed. In the benchmark suite,
 string, map and call-heavy code runs 3–6% faster, but floating-point and
-sequence arithmetic run 6–12% slower. Profile-guided optimization is not
-available yet, because zig cc does not include LLVM's profiling runtime.
+sequence arithmetic run 6–12% slower.
+
+On Linux, `make pgo` builds profile-guided copies of `eui` and `euc` in
+`source/build/pgo`, using clang, because zig cc lacks LLVM's profiling runtime. It
+builds instrumented copies, runs them on the translator and some library tests, and
+rebuilds with what they recorded. In the benchmark suite they run about 5–8% faster
+than the normal build. Name the tools if they carry a version:
+
+```sh
+CLANG=clang-18 make pgo HOSTCC=zig-cc PGO_PROFDATA=llvm-profdata-18
+```
+
+### Windows release
+
+After building, this packages the result as a zip that runs from any folder, with
+libcurl (HTTPS and WebSockets), raylib (graphics) and raygui (buttons and lists)
+next to `eui.exe`:
+
+```sh
+packaging/win32/release.sh --version 1.0.0
+```
+
+It needs Zig on `PATH`. It downloads the libraries listed in
+[`packaging/win32/libraries.txt`](packaging/win32/libraries.txt), checks their
+SHA-256, and tries the zip out before it reports success. The zip lands in
+`source/build/release`. Zig itself is not in it, so `euc` needs Zig installed.
 
 ### Tests and benchmarks
 
@@ -103,13 +131,23 @@ the known list carried over from Euphoria 4.2.
   `not_bits` return signed 64-bit values, so `not_bits(0)` is `-1`. Their old
   unsigned results could not be held exactly in a double. 32-bit builds are
   unchanged.
+- **`std/net/http.e` is gone.** `std/net/webclient.e` takes its place. It has
+  HTTPS and WebSockets (through the system's libcurl) but returns other values;
+  its documentation lists the differences. A program that includes the old name
+  stops with a message.
+- **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
+  waits for a job, a timer or an event while the rest of the program goes on.
+  `http_get()` holds up only the task that calls it.
+- **`.neu` is a new file extension**, for programs and include files that need
+  Neuphoria. `eui prog` looks for `prog.neu` first, then `prog.ex` and `prog.exw`.
+  The old extensions stay valid, and the standard library keeps `.e`.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
   been removed.
 
 ## Roadmap
 
 1. **Foundations:** zig cc builds, native CI, benchmarks, coverage, and
-   optional link-time optimization. Profile-guided optimization is still to come.
+   optional link-time and profile-guided optimization.
 2. **Runtime internals:** data-oriented layouts for sequences, symbols and the
    interpreter's hot paths.
 3. **A modern C interface:** libffi for calling C, replacing the hand-written

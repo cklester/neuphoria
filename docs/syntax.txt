@@ -206,6 +206,7 @@ SLICEEND   ==: ']'
 {{{
  FORSTMT ==: 'for' FORIDX [ LABEL ] 'do' [STMTBLK] 'end' 'for'
  FORIDX  ==: IDENTIFIER '=' NUMEXPR 'to' NUMEXPR ['by' NUMEXPR]
+             | IDENTIFIER '=>' IDENTIFIER 'in' EXPRESSION
 }}}
     See Also: [[:for statement]]
 

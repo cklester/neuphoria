@@ -96,8 +96,12 @@ export procedure free(atom mem_p)
 		if mem_p < 1 then return end if
 		if mem_p > length(ram_space) then return end if
 
+		mem_p = floor(mem_p)
+		-- What was there goes away at the very end, as that may free other blocks,
+		-- such as the maps in a map, and so change ram_free_list.
+		object contents = ram_space[mem_p]
 		ram_space[mem_p] = ram_free_list
-		ram_free_list = floor(mem_p)
+		ram_free_list = mem_p
 	end if
 end procedure
 free_rid = routine_id("free")

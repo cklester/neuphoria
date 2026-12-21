@@ -17,6 +17,7 @@ extern int color_trace;        /* display trace screen in multiple colors */
 extern int file_trace;         /* log statements to ctrace.out */
 extern int trace_enabled;      /* flag to disable tracing */
 extern char *type_error_msg;   /* changeable message */
+void explain_map_type(object value, symtab_ptr type);
 
 void InitTraceWindow();
 void InitDebug();

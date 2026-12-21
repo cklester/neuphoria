@@ -217,5 +217,12 @@ static char *opnames[] = {
 	"PEEK8U",
 	"POKE_POINTER",
 	"PEEK_POINTER",
-	"SIZEOF"
+	"SIZEOF",
+	"STARTLINE_BREAK",
+	"MAP_LITERAL",
+	"IS_A_MAP",
+	"MAP_CHECK",
+	"MAP_GET",
+	"MAP_HAS",
+	"MAP_NEXT"
 };

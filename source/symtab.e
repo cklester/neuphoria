@@ -29,6 +29,7 @@ export symtab_index object_type       -- s.t. index of object type
 export symtab_index atom_type         -- s.t. index of atom type
 export symtab_index sequence_type     -- s.t. index of sequence type
 export symtab_index integer_type      -- s.t. index of integer type
+export symtab_index map_type          -- s.t. index of map type
 
 ifdef EUDIS then
 export sequence bucket_hits = repeat( 0, NBUCKETS ) -- count how many times we look at each bucket
@@ -480,6 +481,8 @@ export procedure InitSymTab()
 				integer_type = st_index
 			elsif equal(kname, "sequence") then
 				sequence_type = st_index
+			elsif equal(kname, "map") then
+				map_type = st_index
 			end if
 		end if
 		if buckets[hashval] = 0 then
@@ -753,6 +756,14 @@ export function get_resolve_unincluded_globals()
 	return Resolve_unincluded_globals
 end function
 
+function include_kinds( integer scope )
+-- how a file must be included for its symbols with this scope to be visible
+	if scope = SC_PUBLIC then
+		return DIRECT_OR_PUBLIC_INCLUDE
+	end if
+	return DIRECT_INCLUDE
+end function
+
 export integer No_new_entry = 0
 export function keyfind(sequence word, integer file_no, integer scanning_file = current_file_no, integer namespace_ok = 0, 
 						integer hashval = hashfn( word ) )
@@ -769,7 +780,8 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
 
 	sequence msg, b_name
 	integer scope, defined, ix
-	symtab_index st_ptr, st_builtin
+	symtab_index st_ptr, st_builtin, st_map
+	integer map_included
 	token tok, gtok
 	
 	dup_globals = {}
@@ -777,6 +789,8 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
 	in_include_path = {}
 	symbol_resolution_warning = ""
 	st_builtin = 0
+	st_map = 0
+	map_included = FALSE
 
 	ifdef EUDIS then
 		bucket_hits[hashval] += 1
@@ -792,6 +806,15 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
   	        st_ptr = SymTab[st_ptr][S_SAMEHASH]
 	   end while
 	   st_ptr = buckets[hashval]   
+	   if st_builtin = map_type and map_type != 0 then
+			-- Programs have long had things of their own named map, such as the type
+			-- in std/map.e. Those are what the name means wherever they are visible;
+			-- the built-in type comes last. (neu:map is always the built-in one.)
+			st_builtin = 0
+			if namespace_ok != 1 then
+				st_map = map_type
+			end if
+	   end if
     end if
 	
 	while st_ptr do
@@ -829,6 +852,9 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
 					end if
 					
 					-- found global in another file
+					if include_matrix[scanning_file][SymTab[st_ptr][S_FILE_NO]] then
+						map_included = TRUE
+					end if
                     if Resolve_unincluded_globals 
                     or st_builtin
                     or finished_files[scanning_file] -- everything this file needs has been read in
@@ -848,6 +874,10 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
 
 						return tok
 					end if
+
+                   if st_map and and_bits( include_kinds( scope ), include_matrix[scanning_file][SymTab[st_ptr][S_FILE_NO]] ) then
+						map_included = TRUE
+                   end if
 
                    if (finished_files[scanning_file] -- everything this file needs has been read in
                        or (namespace_ok and SymTab[st_ptr][S_TOKEN] = NAMESPACE) or st_builtin) -- resolve name spaces..probably shouldn't, but not sure how to get around this
@@ -1054,7 +1084,7 @@ ifdef STDDEBUG then
 	end if
 end ifdef
 
-	if length(dup_globals) = 1 and st_builtin = 0 then
+	if length(dup_globals) = 1 then
 		-- matched exactly one global
 
 		if BIND then
@@ -1088,6 +1118,14 @@ end ifdef
 
 	-- couldn't find unique one
 	if length(dup_globals) = 0 then
+		if st_map and not map_included then
+			tok = {TYPE, st_map}
+			if BIND then
+				add_ref(tok)
+			end if
+			return tok
+		end if
+
 		defined = SC_UNDEFINED
 		
 		if fwd_line_number then
