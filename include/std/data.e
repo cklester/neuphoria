@@ -23,6 +23,9 @@
 --   might not be.
 -- * Entries stay in the order in which their keys were first added.
 -- * Maps with the same keys and values are ##equal##, whatever the order.
+-- * ##for key => value in m do ... end for## goes through the entries, in order. It is
+--   the fastest way to do that. The loop sees the map as it was at the start, even if
+--   the program changes it on the way.
 -- * ##map(x)## tells whether ##x## is a map. A map is not an atom or a sequence.
 --
 -- The routines in this file do the rest. None of them changes the map it is given.
@@ -33,8 +36,17 @@
 
 namespace data
 
-constant M_MAP = 114
-enum HAS, GET, KEYS, VALUES, PAIRS, FROM_PAIRS
+-- The compiler recognizes the first two operations: see map_opcode() in
+-- source/emit.e, which knows the values of these constants, but not of an enum.
+constant
+	M_MAP = 114,
+	HAS = 1,
+	GET = 2,
+	KEYS = 3,
+	VALUES = 4,
+	PAIRS = 5,
+	FROM_PAIRS = 6,
+	WITH_ROOM = 9
 
 --****
 -- === Routines
@@ -138,4 +150,29 @@ end function
 
 public function from_pairs(sequence entries)
 	return machine_func(M_MAP, {FROM_PAIRS, entries})
+end function
+
+--**
+-- makes an empty map that has room for some number of entries.
+--
+-- Parameters:
+--   # ##size## : how many entries to make room for
+--
+-- Returns:
+--   A **map**, equal to ##{=>}##.
+--
+-- Comments:
+--   A map grows by itself, so this is never needed. But filling a large map is about
+--   twice as fast if there is room for all of it from the start.
+--
+-- Example 1:
+-- <eucode>
+-- map squares = data:with_room(100000)
+-- for i = 1 to 100000 do
+--     squares[i] = i * i
+-- end for
+-- </eucode>
+
+public function with_room(integer size)
+	return machine_func(M_MAP, {WITH_ROOM, size})
 end function

@@ -1495,8 +1495,10 @@ end procedure
 
 constant
 	M_MAP = 114,
-	MAP_HAS = 1,
-	MAP_FROM_LIST = 7
+	DATA_HAS = 1,
+	DATA_GET = 2,
+	MAP_FROM_LIST = 7,
+	MAP_NEXT_ENTRY = 10
 
 function is_map(object x)
 -- (this file must also run on an interpreter that has no maps)
@@ -1504,7 +1506,7 @@ function is_map(object x)
 end function
 
 procedure map_check_key(object m, object key)
-	if not machine_func(M_MAP, {MAP_HAS, m, key}) then
+	if not machine_func(M_MAP, {DATA_HAS, m, key}) then
 		RTFatal("a key is not in the map")
 	end if
 end procedure
@@ -1522,6 +1524,34 @@ procedure opIS_A_MAP()
 	val[target] = is_map(val[a])
 	kill_temp( a )
 	pc += 3
+end procedure
+
+procedure opMAP_GET()
+	target = Code[pc+4]
+	val[target] = machine_func(M_MAP, {DATA_GET, val[Code[pc+1]], val[Code[pc+2]], val[Code[pc+3]]})
+	pc += 5
+end procedure
+
+procedure opMAP_HAS()
+	target = Code[pc+3]
+	val[target] = machine_func(M_MAP, {DATA_HAS, val[Code[pc+1]], val[Code[pc+2]]})
+	pc += 4
+end procedure
+
+procedure opMAP_NEXT()
+	object found
+	if not is_map(val[Code[pc+1]]) then
+		RTFatal("a for loop with => goes through a map")
+	end if
+	found = machine_func(M_MAP, {MAP_NEXT_ENTRY, val[Code[pc+1]], val[Code[pc+2]]})
+	if atom(found) then
+		pc = Code[pc+5]
+	else
+		val[Code[pc+3]] = found[1]
+		val[Code[pc+4]] = found[2]
+		val[Code[pc+2]] = found[3]
+		pc += 6
+	end if
 end procedure
 
 procedure opMAP_CHECK()
@@ -4471,6 +4501,15 @@ procedure do_exec()
 
 			case MAP_CHECK then
 				opMAP_CHECK()
+
+			case MAP_GET then
+				opMAP_GET()
+
+			case MAP_HAS then
+				opMAP_HAS()
+
+			case MAP_NEXT then
+				opMAP_NEXT()
 
 			case MAP_LITERAL then
 				opMAP_LITERAL()

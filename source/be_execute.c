@@ -1102,6 +1102,7 @@ void code_set_pointers(intptr_t **code)
 			case PRINTF:
 			case SPRINTF:
 			case MACHINE_FUNC:
+			case MAP_HAS:
 			case CALL_FUNC:
 			case C_PROC:
 			case TASK_CREATE:
@@ -1201,6 +1202,25 @@ void code_set_pointers(intptr_t **code)
 				code[i+3] = SET_OPERAND(code[i+3]);
 				code[i+4] = SET_OPERAND(code[i+4]);
 				i += 5;
+				break;
+
+			case MAP_GET:
+				// 4 operands follow
+				code[i+1] = SET_OPERAND(code[i+1]);
+				code[i+2] = SET_OPERAND(code[i+2]);
+				code[i+3] = SET_OPERAND(code[i+3]);
+				code[i+4] = SET_OPERAND(code[i+4]);
+				i += 5;
+				break;
+
+			case MAP_NEXT:
+				// 5 operands follow
+				code[i+1] = SET_OPERAND(code[i+1]);
+				code[i+2] = SET_OPERAND(code[i+2]);
+				code[i+3] = SET_OPERAND(code[i+3]);
+				code[i+4] = SET_OPERAND(code[i+4]);
+				code[i+5] = SET_JUMP(code[i+5]);
+				i += 6;
 				break;
 
 			case FOR:
@@ -1931,7 +1951,9 @@ void do_exec(intptr_t *start_pc)
 /* 214 (previous) */
   &&L_POKE_POINTER, &&L_PEEK_POINTER,
 /* 215 (previous) */
-  &&L_SIZEOF, &&L_STARTLINE_BREAK, &&L_MAP_LITERAL, &&L_IS_A_MAP, &&L_MAP_CHECK
+  &&L_SIZEOF, &&L_STARTLINE_BREAK, &&L_MAP_LITERAL, &&L_IS_A_MAP, &&L_MAP_CHECK,
+/* 221 (previous) */
+  &&L_MAP_GET, &&L_MAP_HAS, &&L_MAP_NEXT
   };
 #endif
 	if (start_pc == NULL) {
@@ -2807,6 +2829,37 @@ void do_exec(intptr_t *start_pc)
 					BREAK;
 				}
 				RTFatalType(pc-1);
+				BREAK;
+
+			case L_MAP_GET: /* map, key, value if key is missing => target */
+			deprintf("case L_MAP_GET:");
+				tpc = pc;
+				top = MapFind(*(object_ptr)pc[1], *(object_ptr)pc[2], *(object_ptr)pc[3]);
+				a = *(object_ptr)pc[4];
+				*(object_ptr)pc[4] = top;
+				DeRef(a);
+				pc += 5;
+				thread();
+				BREAK;
+
+			case L_MAP_HAS: /* map, key => target */
+			deprintf("case L_MAP_HAS:");
+				tpc = pc;
+				top = MapHas(*(object_ptr)pc[1], *(object_ptr)pc[2]);
+				DeRefx(*(object_ptr)pc[3]);
+				*(object_ptr)pc[3] = top;
+				pc += 4;
+				thread();
+				BREAK;
+
+			case L_MAP_NEXT: /* map, row, key, value, where to go at the end */
+			deprintf("case L_MAP_NEXT:");
+				tpc = pc;
+				if (MapNext(*(object_ptr)pc[1], (object_ptr)pc[2], (object_ptr)pc[3], (object_ptr)pc[4]))
+					pc += 6;
+				else
+					pc = (intptr_t *)pc[5];
+				thread();
 				BREAK;
 
 			case L_MAP_LITERAL: /* form a map from {key, value, key, value, ...} */

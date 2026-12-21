@@ -231,7 +231,10 @@ export constant
 	MAP_LITERAL         = 219,  -- a map from {key, value, key, value, ...}
 	IS_A_MAP            = 220,
 	MAP_CHECK           = 221,
-	MAX_OPCODE          = 221
+	MAP_GET             = 222,  -- m[k], or another value if there is no k
+	MAP_HAS             = 223,
+	MAP_NEXT            = 224,  -- the top of a loop over a map
+	MAX_OPCODE          = 224
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),

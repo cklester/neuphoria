@@ -753,6 +753,50 @@ object MapGet(object m, object key)
 	return *value;
 }
 
+static map_ptr need_map(object m)
+{
+	if (!IS_MAP(m))
+		RTFatal("%s was passed where a map is required", IS_ATOM(m) ? "an atom" : "a sequence");
+	return MAP_PTR(m);
+}
+
+object MapFind(object m, object key, object otherwise)
+{
+	object_ptr value = neu_map_find(need_map(m), key);
+	if (value != NULL)
+		otherwise = *value;
+	Ref(otherwise);
+	return otherwise;
+}
+
+int MapHas(object m, object key)
+{
+	return neu_map_find(need_map(m), key) != NULL;
+}
+
+int MapNext(object m, object_ptr row, object_ptr key, object_ptr value)
+{
+	uint32_t pos = (uint32_t)*row;
+	struct map_row *r;
+	object old_key, old_value;
+
+	if (!IS_MAP(m))
+		RTFatal("a for loop with => goes through a map, not %s", IS_ATOM(m) ? "an atom" : "a sequence");
+	r = neu_map_next(MAP_PTR(m), &pos);
+	if (r == NULL)
+		return 0;
+	*row = pos;
+	old_key = *key;
+	old_value = *value;
+	*key = r->key;
+	Ref(*key);
+	*value = r->value;
+	Ref(*value);
+	DeRef(old_key);         /* last, as this can run a clean-up routine */
+	DeRef(old_value);
+	return 1;
+}
+
 object MapOwn(object m)
 {
 	map_ptr p = MAP_PTR(m);
@@ -806,17 +850,19 @@ object CopyObject(object x)
 	return MAKE_MAP(c);
 }
 
-/* machine_func(M_MAP, {operation, map, ...}): std/data.e is made of these, and
-   tests/t_map_type.e uses the last one. */
+/* machine_func(M_MAP, {operation, map, ...}): std/data.e is made of these. (The
+   compiler has instructions for the first two: see map_opcode() in emit.e.) */
 enum {
-	MAP_HAS = 1,            /* {map, key} */
-	MAP_GET,                /* {map, key, default} */
+	DATA_HAS = 1,            /* {map, key} */
+	DATA_GET,                /* {map, key, default} */
 	MAP_KEYS,               /* {map} */
 	MAP_VALUES,             /* {map} */
 	MAP_PAIRS,              /* {map} */
 	MAP_FROM_PAIRS,         /* {{{key, value}, ...}} */
 	MAP_FROM_LIST,          /* {{key, value, ...}} */
-	MAP_CHECK_STORAGE       /* {map}  -> 0, or what is wrong with it */
+	MAP_CHECK_STORAGE,      /* {map}  -> 0, or what is wrong with it */
+	MAP_WITH_ROOM,          /* {size} -> an empty map with room for that many */
+	MAP_NEXT_ENTRY          /* {map, row}  -> {key, value, next row}, or 0; for eu.ex */
 };
 
 static int check_map(map_ptr m)
@@ -872,25 +918,29 @@ static object from_pairs(object pairs)
 object neu_map_machine(object x)
 {
 	object_ptr arg = SEQ_PTR(x)->base + 1;
-	object_ptr value;
 	map_ptr m;
 
 	if (arg[0] == MAP_FROM_PAIRS)
 		return from_pairs(arg[1]);
 	if (arg[0] == MAP_FROM_LIST)
 		return MapLiteral(arg[1]);
-	if (!IS_MAP(arg[1]))
-		RTFatal("%s was passed where a map is required", IS_ATOM(arg[1]) ? "an atom" : "a sequence");
-	m = MAP_PTR(arg[1]);
+	if (arg[0] == MAP_WITH_ROOM)
+		return MAKE_MAP(neu_map_new(IS_ATOM_INT(arg[1]) ? arg[1] : 0));
+	if (arg[0] == MAP_NEXT_ENTRY) {
+		s1_ptr entry = NewS1(3);
+		entry->base[1] = entry->base[2] = ATOM_0;
+		entry->base[3] = arg[2];
+		if (MapNext(arg[1], &entry->base[3], &entry->base[1], &entry->base[2]))
+			return MAKE_SEQ(entry);
+		DeRefDS(MAKE_SEQ(entry));
+		return ATOM_0;
+	}
+	m = need_map(arg[1]);
 	switch (arg[0]) {
-		case MAP_HAS:
-			return neu_map_find(m, arg[2]) != NULL;
-		case MAP_GET:
-			value = neu_map_find(m, arg[2]);
-			if (value == NULL)
-				value = &arg[3];
-			Ref(*value);
-			return *value;
+		case DATA_HAS:
+			return MapHas(arg[1], arg[2]);
+		case DATA_GET:
+			return MapFind(arg[1], arg[2], arg[3]);
 		case MAP_KEYS:
 			return neu_map_keys(m);
 		case MAP_VALUES:

@@ -760,6 +760,19 @@ procedure opMAP_CHECK()
 	check()
 end procedure
 
+procedure opMAP_GET()
+	trinary()
+end procedure
+
+procedure opMAP_HAS()
+	binary()
+end procedure
+
+procedure opMAP_NEXT()
+	il( sprintf( "MAP_NEXT: %s, %s => %s, %s else goto %04d", names(Code[pc+1..pc+4]) & Code[pc+5] ), 5 )
+	pc += 6
+end procedure
+
 --	-- ---------- start of unary ops -----------------
 --
 procedure opSQRT()

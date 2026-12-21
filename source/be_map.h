@@ -87,6 +87,15 @@ void MapSet(object_ptr m, object key, object value);
 /* m, or a copy to replace it with before changing it, if it has other references. */
 object MapOwn(object m);
 
+/* m[key], or otherwise if key is missing, with a new reference. */
+object MapFind(object m, object key, object otherwise);
+
+int MapHas(object m, object key);
+
+/* The top of a loop over m, whose row the loop has got to is *row, 0 at first. Put
+   the next entry in *key and *value and return 1, or return 0 if that was all. */
+int MapNext(object m, object_ptr row, object_ptr key, object_ptr value);
+
 /* m[key] as the target of further subscripts, after MapOwn(m): where the value
    is. A run-time error if key is missing. */
 object_ptr MapElement(object m, object key);

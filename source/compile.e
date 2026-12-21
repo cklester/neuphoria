@@ -3841,6 +3841,44 @@ procedure opMAP_LITERAL()
 	pc += 3
 end procedure
 
+procedure opMAP_GET()
+-- map, key, value if key is missing => target
+	CSaveStr("_0", Code[pc+4], Code[pc+1], Code[pc+2], Code[pc+3])
+	SymTab[Code[pc+3]][S_ONE_REF] = FALSE
+	c_stmt("@ = MapFind(@, @, @);\n", {Code[pc+4], Code[pc+1], Code[pc+2], Code[pc+3]})
+	SymTab[Code[pc+4]][S_ONE_REF] = FALSE
+	CDeRefStr("_0")
+	SetBBType(Code[pc+4], TYPE_OBJECT, novalue, TYPE_OBJECT, 1)
+	dispose_temps( pc+1, 3, DISCARD_TEMP, REMOVE_FROM_MAP )
+	create_temp( Code[pc+4], NEW_REFERENCE )
+	pc += 5
+end procedure
+
+procedure opMAP_HAS()
+-- map, key => target
+	CSaveStr("_0", Code[pc+3], Code[pc+1], Code[pc+2], 0)
+	c_stmt("@ = MapHas(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
+	CDeRefStr("_0")
+	target = {0, 1}
+	SetBBType(Code[pc+3], TYPE_INTEGER, target, TYPE_OBJECT, 0)
+	dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
+	pc += 4
+end procedure
+
+procedure opMAP_NEXT()
+-- the top of a loop over a map: map, row, key, value, where to go at the end
+	c_stmt("if (!MapNext(@, &@, &@, &@)) {\n", Code[pc+1..pc+4], Code[pc+3])
+	SymTab[Code[pc+3]][S_ONE_REF] = FALSE
+	SymTab[Code[pc+4]][S_ONE_REF] = FALSE
+	SetBBType(Code[pc+2], TYPE_INTEGER, novalue, TYPE_OBJECT, 0)
+	SetBBType(Code[pc+3], TYPE_OBJECT, novalue, TYPE_OBJECT, 1)
+	SetBBType(Code[pc+4], TYPE_OBJECT, novalue, TYPE_OBJECT, 1)
+	Goto(Code[pc+5])
+	c_stmt0("}\n")
+	pc += 6
+	Label(pc) -- for retry
+end procedure
+
 procedure opIS_AN_OBJECT()
 	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
 	-- check
@@ -7105,6 +7143,15 @@ export procedure init_opcodes()
 
 			case "MAP_LITERAL" then
 				operation[i] = routine_id("opMAP_LITERAL")
+
+			case "MAP_GET" then
+				operation[i] = routine_id("opMAP_GET")
+
+			case "MAP_HAS" then
+				operation[i] = routine_id("opMAP_HAS")
+
+			case "MAP_NEXT" then
+				operation[i] = routine_id("opMAP_NEXT")
 
 			case "IS_A_MAP" then
 				operation[i] = routine_id("opIS_A_MAP")

@@ -213,3 +213,6 @@
 #define L_MAP_LITERAL   MAP_LITERAL
 #define L_IS_A_MAP      IS_A_MAP
 #define L_MAP_CHECK     MAP_CHECK
+#define L_MAP_GET       MAP_GET
+#define L_MAP_HAS       MAP_HAS
+#define L_MAP_NEXT      MAP_NEXT

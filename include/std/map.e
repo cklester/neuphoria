@@ -68,7 +68,8 @@ constant
 	GET = 2,
 	KEYS = 3,
 	VALUES = 4,
-	PAIRS = 5
+	PAIRS = 5,
+	WITH_ROOM = 9
 
 
 --****
@@ -190,8 +191,8 @@ end procedure
 -- creates a new map data structure.
 --
 -- Parameters:
---		# ##initial_size_p## : unused. It was an estimate of how many elements will be
---   stored in the map.
+--		# ##initial_size_p## : An estimate of how many elements will be stored in the
+--   map, which can grow beyond it. A good one makes filling a large map faster.
 --
 -- Returns:
 --		An empty **map**.
@@ -209,7 +210,7 @@ end procedure
 --   </eucode>
 
 public function new( integer initial_size_p = 0 )
-	return eumem:malloc( {=>} )
+	return eumem:malloc( machine_func( M_MAP, { WITH_ROOM, initial_size_p } ) )
 end function
 
 
