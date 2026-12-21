@@ -284,10 +284,8 @@ constant space_pattern = regex:new(" ")
 --
 -- If the path passed in doesn't exist but an ancestor directory does,
 -- that ancestor is adjusted in the return value and the non-existent
--- version is left unchanged.
---
--- If the path passed in doesn't exist and the only ancestor directory that
--- does is a root directory, then his routine returns 0.
+-- version is left unchanged. That part, and any part without a short name,
+-- can still contain spaces, so pass the result through quote_argument().
 --
 -- Examples:
 --
@@ -302,7 +300,8 @@ constant space_pattern = regex:new(" ")
 -- string will allow access to the same as the passed path.
 --
 -- Suppose this is run on a Spanish distribution of Windows where 
--- 'C:\Program Files' does not exist.  x will be 0.
+-- 'C:\Program Files' does not exist.  x will be the path unchanged, except
+-- for its slashes.
 --
 -- 
 export function adjust_for_command_line_passing(sequence long_path)
@@ -342,11 +341,7 @@ export function adjust_for_command_line_passing(sequence long_path)
 				end if
 				short_path &= slash
 			else
-				if not eu:find(' ',longs[i]) then
-					short_path &= longs[i] & slash
-					continue
-				end if
-				return 0
+				short_path &= longs[i] & slash
 			end if
 		end for -- i
 		if short_path[$] = slash then
@@ -356,11 +351,22 @@ export function adjust_for_command_line_passing(sequence long_path)
 	end ifdef
 end function
 
+--**
+-- Quote a command-line argument if it contains a space.
+function quote_argument(sequence arg)
+	if not eu:find(' ', arg) then
+		return arg
+	end if
+	ifdef UNIX then
+		-- system_exec() runs a shell
+		return "'" & search:match_replace("'", arg, `'\''`) & "'"
+	elsedef
+		return '"' & arg & '"'
+	end ifdef
+end function
+
 function adjust_for_build_file(sequence long_path)
-    object short_path = adjust_for_command_line_passing(long_path)
-    if atom(short_path) then
-    	return short_path
-    end if
+	sequence short_path = adjust_for_command_line_passing(long_path)
 	if compiler_type = COMPILER_GCC and build_system_type != BUILD_DIRECT and TWINDOWS then
 		return windows_to_mingw_path(short_path)
 	else
@@ -516,11 +522,11 @@ function setup_build()
 			if use_zig then
 				-- no -ffast-math: clang then assumes no infinities or NaNs,
 				-- which Euphoria's inf/nan handling depends on
-				c_flags &= sprintf(" -c -w -fsigned-char -O2 %s -I%s%s",
-						{ m_flag, adjust_for_build_file(get_eucompiledir()), ZIG_CFLAGS })
+				c_flags &= sprintf(" -c -w -fsigned-char -O2 %s %s%s",
+						{ m_flag, quote_argument("-I" & adjust_for_build_file(get_eucompiledir())), ZIG_CFLAGS })
 			else
-				c_flags &= sprintf(" -c -w -fsigned-char -O2 %s -I%s -ffast-math",
-						{ m_flag, adjust_for_build_file(get_eucompiledir()) })
+				c_flags &= sprintf(" -c -w -fsigned-char -O2 %s %s -ffast-math",
+						{ m_flag, quote_argument("-I" & adjust_for_build_file(get_eucompiledir())) })
 			end if
 			
 			if TWINDOWS and mno_cygwin then
@@ -533,7 +539,7 @@ function setup_build()
 				l_flags = sprintf( " $(RUNTIME_LIBRARY) %s", { m_flag })
 			else
 				l_flags = sprintf( " %s %s",
-								   { adjust_for_command_line_passing( user_library ), m_flag })
+								   { quote_argument(adjust_for_command_line_passing( user_library )), m_flag })
 			end if
 
 			if dll_option then
@@ -597,6 +603,17 @@ procedure ensure_exename(sequence ext)
 		exe_name[D_ALTNAME] = adjust_for_command_line_passing(exe_name[D_NAME])
 	end if
 end procedure
+
+-- The output file's path for the linker, unquoted. This is not the short name:
+-- linking to that would replace "my prog.exe" by a file called MYPROG~1.EXE.
+function linker_exename()
+	ifdef WINDOWS then
+		-- MINGW requires forward slashes
+		return search:match_replace(`\`, exe_name[D_NAME], "/")
+	elsedef
+		return exe_name[D_NAME]
+	end ifdef
+end function
 
 constant CONTCHAR = '\\'
 procedure write_makefile_srcobj_list(integer fh)
@@ -674,12 +691,13 @@ procedure write_makefile_full()
 	puts(fh, HOSTNL)
 
 	printf(fh, "RUNTIME_LIBRARY=%s\n", { settings[SETUP_RUNTIME_LIBRARY] } )
-	printf(fh, "%s: $(%s_OBJECTS) $(RUNTIME_LIBRARY) %s " & HOSTNL, { adjust_for_build_file(exe_name[D_ALTNAME]), upper(file0), rc_file[D_ALTNAME] })
+	printf(fh, "%s: $(%s_OBJECTS) $(RUNTIME_LIBRARY) %s " & HOSTNL, {
+		search:match_replace(" ", linker_exename(), `\ `), upper(file0), rc_file[D_ALTNAME] })
 	if length(rc_file[D_ALTNAME]) then
 		writef(fh, "\t" & settings[SETUP_RC_COMPILER] & HOSTNL, { rc_file[D_ALTNAME], res_file[D_ALTNAME] })
 	end if
 	printf(fh, "\t$(LINKER) -o %s $(%s_OBJECTS) %s $(LFLAGS)" & HOSTNL, {
-		exe_name[D_ALTNAME], upper(file0), iif(length(res_file[D_ALTNAME]), res_file[D_ALTNAME], "") })
+		quote_argument(linker_exename()), upper(file0), iif(length(res_file[D_ALTNAME]), res_file[D_ALTNAME], "") })
 	puts(fh, HOSTNL)
 	printf(fh, ".PHONY: %s-clean %s-clean-all" & HOSTNL, { file0, file0 })
 	puts(fh, HOSTNL)
@@ -687,7 +705,7 @@ procedure write_makefile_full()
 	printf(fh, "\trm -rf $(%s_OBJECTS) %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME] })
 	puts(fh, HOSTNL)
 	printf(fh, "%s-clean-all: %s-clean" & HOSTNL, { file0, file0 })
-	printf(fh, "\trm -rf $(%s_SOURCES) %s %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME], exe_name[D_ALTNAME] })
+	printf(fh, "\trm -rf $(%s_SOURCES) %s %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME], quote_argument(linker_exename()) })
 	puts(fh, HOSTNL)
 	puts(fh, "%.o: %.c" & HOSTNL)
 	puts(fh, "\t$(CC) $(CFLAGS) $*.c -o $*.o" & HOSTNL)
@@ -786,7 +804,8 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 
 	-- For MinGW the RC file gets compiled to a .res file and then put in the normal link line
 	if length(rc_file[D_ALTNAME]) and length(settings[SETUP_RC_COMPILER]) and compiler_type = COMPILER_GCC then
-		cmd = text:format(settings[SETUP_RC_COMPILER], { rc_file[D_ALTNAME], res_file[D_ALTNAME] })
+		cmd = text:format(settings[SETUP_RC_COMPILER], {
+			quote_argument(rc_file[D_ALTNAME]), quote_argument(res_file[D_ALTNAME]) })
 		status = system_exec(cmd, 0)
 		if status != 0 then
 			ShowMsg(2, UNABLE_TO_COMPILE_RESOURCE_FILE_1, { rc_file[D_NAME] })
@@ -800,10 +819,9 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 		case COMPILER_GCC then
 			cmd = sprintf("%s -o %s %s %s %s", { 
 				settings[SETUP_LEXE],
-				-- MINGW requires forward slashes 
-				adjust_for_build_file( exe_name[D_ALTNAME] ),
+				quote_argument(linker_exename()),
 				objs, 
-				res_file[D_ALTNAME],
+				quote_argument(res_file[D_ALTNAME]),
 				settings[SETUP_LFLAGS]
 			})
 			

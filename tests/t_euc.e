@@ -52,6 +52,23 @@ if file_exists(euc) and r[1] = 0 then
 	r = run("." & SLASH & "hello" & EXE)
 	test_equal("the program runs", {0, "hello\n"}, r[1..2])
 
+	create_directory("a b")
+	for i = 1 to 2 do -- the second time, the file exists
+		r = translate(`-con -o "a b/my prog` & EXE & `" hello.ex`)
+		test_equal("euc -o with spaces", 0, r[1])
+		r = run(sprintf(`"a b%smy prog%s"`, {SLASH, EXE}))
+		test_equal("the program with spaces runs", {0, "hello\n"}, r[1..2])
+	end for
+	object files = dir("a b")
+	sequence programs = {}
+	for i = 1 to length(files) do
+		-- on Windows the linker also leaves a .pdb file
+		if not find(files[i][D_NAME], {".", ".."}) and not equal(fileext(files[i][D_NAME]), "pdb") then
+			programs = append(programs, files[i][D_NAME])
+		end if
+	end for
+	test_equal("only the named program is there", {"my prog" & EXE}, programs)
+
 	r = translate(`-con -o broken -extra-cflags "-DNewS1=" hello.ex`)
 	test_equal("euc fails when the C compiler does", 1, r[1])
 	r = translate(`-con -o broken -extra-lflags no_such_file.o hello.ex`)
