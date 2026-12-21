@@ -830,8 +830,9 @@ end function
 
 -- One element for each open WebSocket. S_KIND and S_DATA are the message that
 -- is arriving, S_CONTROL the ping, pong or close frame that is. S_CLOSED is 0,
--- or what ws_recv() returns from now on.
-enum S_ID, S_EASY, S_ERROR, S_KIND, S_DATA, S_CONTROL, S_CLOSED
+-- or what ws_recv() returns from now on. S_ANSWER tells whether to answer pings
+-- here, and S_PONG is an answer that is still to be sent, or 0.
+enum S_ID, S_EASY, S_ERROR, S_KIND, S_DATA, S_CONTROL, S_CLOSED, S_ANSWER, S_PONG
 sequence sockets = {}
 integer next_id = 1
 atom receive_buffer = 0, count_out = 0, frame_out = 0
@@ -907,6 +908,15 @@ public function ws_connect(sequence url, sequence headers = {}, atom timeout = 3
 	if rc = CURLE_OK then
 		rc = curl_setopt(h, CURLOPT_PROTOCOLS_STR, "ws,wss")
 	end if
+	-- libcurl can answer pings by itself, but some versions keep the answer
+	-- until the program sends something, and a server hangs up on a client
+	-- that does not answer. Where that can be turned off, from 8.14 on,
+	-- ws_recv() answers.
+	integer answer = c_struct_get(curl_version_info(CURLVERSION_FIRST),
+		curl_version_info_data, "version_num") >= #080E00
+	if rc = CURLE_OK and answer then
+		rc = curl_setopt(h, CURLOPT_WS_OPTIONS, CURLWS_NOAUTOPONG)
+	end if
 	if rc = CURLE_OK then
 		-- 2: do the WebSocket handshake too, then leave the connection to
 		-- curl_ws_send() and curl_ws_recv()
@@ -933,7 +943,7 @@ public function ws_connect(sequence url, sequence headers = {}, atom timeout = 3
 	end if
 	integer id = next_id
 	next_id += 1
-	sockets = append(sockets, {id, h, buffer, 0, "", "", 0})
+	sockets = append(sockets, {id, h, buffer, 0, "", "", 0, answer, 0})
 	return id
 end function
 
@@ -971,6 +981,23 @@ function send_frame(integer s, sequence data, integer flags, atom timeout)
 	return 0
 end function
 
+-- Send the answer to a ping, if there is one to send, trying for timeout
+-- seconds. When the network is too busy to take it, it stays for the next
+-- time. libcurl may have a part of it by then, so nothing else can be sent
+-- before the rest.
+procedure send_pong(integer s, atom timeout)
+	if sequence(sockets[s][S_PONG]) then
+		object result = send_frame(s, sockets[s][S_PONG], CURLWS_PONG, timeout)
+		if is_error(result) then
+			if result[1] = -CURLE_OPERATION_TIMEDOUT then
+				return
+			end if
+			-- ws_recv() will find out what is wrong with the connection
+		end if
+		sockets[s][S_PONG] = 0
+	end if
+end procedure
+
 --**
 -- receives a message from a WebSocket, if one has arrived. It never waits.
 --
@@ -992,8 +1019,9 @@ end function
 --   returns 0, because several messages may have arrived since the last time.
 --
 --   A message in several parts is returned as one, when its last part is
---   there. libcurl answers a server's pings while this function runs, which
---   is one more reason to call it often.
+--   there. A server's pings are answered while this function runs, which is
+--   one more reason to call it often: a server may hang up on a client that
+--   does not answer.
 --
 --   After ##WS_CLOSE## or an error, call [[:ws_close]] to free the WebSocket.
 --
@@ -1021,6 +1049,7 @@ public function ws_recv(integer ws)
 	if sequence(sockets[s][S_CLOSED]) then
 		return sockets[s][S_CLOSED]
 	end if
+	send_pong(s, 0)
 	while 1 do
 		poke(sockets[s][S_ERROR], 0)
 		integer rc = curl_ws_recv(sockets[s][S_EASY], receive_buffer, BUFFER_SIZE,
@@ -1055,6 +1084,9 @@ public function ws_recv(integer ws)
 					-- the answer to a close frame is one with the same code
 					object ignored = send_frame(s, data, CURLWS_CLOSE, 0)
 					return sockets[s][S_CLOSED]
+				elsif and_bits(flags, CURLWS_PING) and sockets[s][S_ANSWER] then
+					sockets[s][S_PONG] = data
+					send_pong(s, 0)
 				end if
 			end if
 		else
@@ -1121,7 +1153,13 @@ public function ws_send(integer ws, sequence data, integer kind = WS_TEXT, atom 
 	else
 		return {WEB_ERR_BAD_ARGUMENT, "the kind of message is not WS_TEXT or WS_BINARY"}
 	end if
-	object result = send_frame(s, data, flags, timeout)
+	send_pong(s, timeout)
+	object result
+	if sequence(sockets[s][S_PONG]) then
+		result = {-CURLE_OPERATION_TIMEDOUT, curl_easy_strerror(CURLE_OPERATION_TIMEDOUT)}
+	else
+		result = send_frame(s, data, flags, timeout)
+	end if
 	if is_error(result) then
 		sockets[s][S_CLOSED] = result
 	end if
@@ -1152,6 +1190,7 @@ public procedure ws_close(integer ws, integer code = 1000, sequence reason = "",
 		return
 	end if
 	if atom(sockets[s][S_CLOSED]) then
+		send_pong(s, timeout)
 		object m = send_frame(s, floor(code / 256) & remainder(code, 256) &
 			head(reason, 123), CURLWS_CLOSE, timeout)
 		-- To hang up with data still unread can lose the frame just sent, so

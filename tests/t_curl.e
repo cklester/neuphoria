@@ -255,7 +255,18 @@ function asked(object ws, sequence text)
 	if sequence(e) then
 		return e
 	end if
-	return next_message(ws)
+	return short(next_message(ws))
+end function
+
+-- a long message as its length: printing 2 MB, should a test fail, takes
+-- longer than all the tests
+function short(object m)
+	if sequence(m) and length(m) = 2 then
+		if sequence(m[2]) and length(m[2]) > 300 then
+			return {m[1], sprintf("(%d bytes)", length(m[2]))}
+		end if
+	end if
+	return m
 end function
 
 if not ws_available(0) then
@@ -270,13 +281,13 @@ else
 	test_true("and no waiting for it", time() - t0 < 0.2)
 	test_equal("text", {WS_TEXT, "hello"}, asked(ws, "hello"))
 	test_equal("binary", 0, ws_send(ws, bytes, WS_BINARY))
-	test_equal("binary, back", {WS_BINARY, bytes}, next_message(ws))
+	test_equal("binary, back", {WS_BINARY, bytes}, short(next_message(ws)))
 	test_equal("an empty message", {WS_TEXT, ""}, asked(ws, "empty"))
 	test_equal("a ping is answered", {WS_TEXT, "pong: are you there"}, asked(ws, "ping"))
 	test_equal("fragments with a ping between", {WS_TEXT, "one two three"}, asked(ws, "fragments"))
-	test_equal("the answer to that ping", {WS_TEXT, "pong: p"}, next_message(ws))
+	test_equal("the answer to that ping", {WS_TEXT, "pong: p"}, short(next_message(ws)))
 	test_equal("two messages", {WS_TEXT, "a"}, asked(ws, "two"))
-	test_equal("the second", {WS_BINARY, {0, 255}}, next_message(ws))
+	test_equal("the second", {WS_BINARY, {0, 255}}, short(next_message(ws)))
 
 	-- a frame that arrives in two parts must not make ws_recv() wait
 	test_equal("ask for half a frame", 0, ws_send(ws, "half"))
@@ -306,11 +317,11 @@ else
 	-- two at once, and HTTP between
 	object other = ws_connect(ws_base & "/greeting", {{"X-Token", "secret"}}, 5)
 	test_equal("a header, and a message sent with the handshake", {WS_TEXT, "x-token=secret"},
-		next_message(other))
+		short(next_message(other)))
 	test_equal("ws_send() to one", 0, ws_send(ws, "for one"))
 	test_equal("HTTP meanwhile", "hello", http_body(base & "/hello"))
 	test_equal("and to the other", {WS_TEXT, "for the other"}, asked(other, "for the other"))
-	test_equal("ws_recv() from the first", {WS_TEXT, "for one"}, next_message(ws))
+	test_equal("ws_recv() from the first", {WS_TEXT, "for one"}, short(next_message(ws)))
 
 	test_equal("the server closes", {WS_CLOSE, {4001, "bye"}}, asked(ws, "close"))
 	test_equal("and stays closed", {WS_CLOSE, {4001, "bye"}}, ws_recv(ws))
