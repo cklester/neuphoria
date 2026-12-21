@@ -515,6 +515,9 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_POKE_C             111
 /* be_map.c (112 and 113 are std/json.e's) */
 #define M_MAP_ENGINE         114
+/* be_json.c */
+#define M_JSON_PARSE         112
+#define M_JSON_TEXT          113
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,
