@@ -154,11 +154,17 @@ union pc_t {
 						  DeRef(a);                  \
 					  }
 
+/* Keeps the two ways out of a comparison apart. Without it, clang picks the next
+   pc with a conditional move and shares one jump, so the CPU cannot predict the
+   branch: about 10 cycles more for each "if". */
+#define KEEP_BRANCH() __asm__ volatile("")
+
 #define END_BIN_OP_IFW(x)  {                          \
 								;                     \
 						   }                          \
 						   else {                     \
-							   pc = (intptr_t *)pc[3];     \
+							   pc = (intptr_t *)pc[3]; \
+							   KEEP_BRANCH();         \
 							   BREAK;                 \
 						   }                          \
 						   thread4();             \
@@ -175,7 +181,8 @@ union pc_t {
 								;                     \
 						   }                          \
 						   else {                     \
-							   pc = (intptr_t *)pc[3];     \
+							   pc = (intptr_t *)pc[3]; \
+							   KEEP_BRANCH();         \
 							   BREAK;                 \
 						   }                          \
 						   thread4();             \
