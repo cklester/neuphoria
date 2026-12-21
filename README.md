@@ -139,7 +139,7 @@ the known list carried over from Euphoria 4.2.
   waits for a job, a timer or an event while the rest of the program goes on.
   `http_get()` holds up only the task that calls it.
 - **`.neu` is a new file extension**, for programs and include files that need
-  Neuphoria. `eui prog` finds `prog.neu` when there is no `prog.ex` or `prog.exw`.
+  Neuphoria. `eui prog` looks for `prog.neu` first, then `prog.ex` and `prog.exw`.
   The old extensions stay valid, and the standard library keeps `.e`.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
   been removed.

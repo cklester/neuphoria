@@ -49,12 +49,18 @@ test_equal("without its extension", {0, "neu\n"}, run("prog"))
 write_program("prog", "no extension")
 test_equal(".neu comes before no extension", {0, "neu\n"}, run("prog"))
 
--- what Euphoria finds, Neuphoria finds too
-write_program("prog.exw", "exw")
-test_equal(".exw comes before .neu", {0, "exw\n"}, run("prog"))
+-- a program can have a version for Neuphoria and one for Euphoria
 write_program("prog.ex", "ex")
-test_equal(".ex comes first", {0, "ex\n"}, run("prog"))
-test_equal("and .neu still runs", {0, "neu\n"}, run("prog.neu"))
+write_program("prog.exw", "exw")
+test_equal(".neu comes first", {0, "neu\n"}, run("prog"))
+test_equal("and .ex still runs", {0, "ex\n"}, run("prog.ex"))
+
+-- the older extensions are found as before
+write_program("old.exw", "exw")
+write_program("old", "no extension")
+test_equal(".exw", {0, "exw\n"}, run("old"))
+write_program("old.ex", "ex")
+test_equal(".ex comes before .exw", {0, "ex\n"}, run("old"))
 write_program("plain", "plain")
 test_equal("no extension at all", {0, "plain\n"}, run("plain"))
 
@@ -71,7 +77,10 @@ test_equal("includes", {0, "1 2\n"}, run("both"))
 
 -- an error names the file
 write_file("wrong.neu", "puts(1, no_such_thing)\n")
-object r = run("wrong")
+object r = run("missing")
+test_equal("nothing to run", 1, r[1])
+test_true("and it says what it looked for", match("missing.neu", r[2]))
+r = run("wrong")
 test_equal("an error stops it", 1, r[1])
 test_true("and names the file", match("wrong.neu:1", r[2]))
 

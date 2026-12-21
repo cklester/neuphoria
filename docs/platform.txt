@@ -49,7 +49,7 @@ It is convenient to use these file extensions, but they are not
 mandatory. 
 
 When the name on the command line has no extension, ##eui## and ##euc## look
-for it with ##.ex##, then ##.exw##, then ##.neu##, and then as it is.
+for it with ##.neu##, then ##.ex##, then ##.exw##, and then as it is.
 
 
 The Euphoria for //Windows// installation file contains **eui.exe**. It runs
