@@ -716,7 +716,7 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 		file0 = filebase(the_file0)
 	end if
 	sequence cmd, objs = "", settings = setup_build(), cwd = current_dir()
-	integer status
+	integer status = 0
 
 	ensure_exename(settings[SETUP_EXE_EXT])
 
@@ -808,7 +808,7 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 			
 		case else
 			ShowMsg(2, UNKNOWN_COMPILER_TYPE_1, { compiler_type })
-			
+			status = 1
 			goto "build_direct_cleanup"
 	end switch
 
@@ -852,6 +852,11 @@ label "build_direct_cleanup"
 	end if
 
 	chdir(cwd)
+
+	if status != 0 then
+		-- let a script or makefile that runs euc know that there is no program
+		abort(1)
+	end if
 end procedure
 
 --**

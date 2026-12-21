@@ -7513,7 +7513,6 @@ void _0cleanup_vars();
 	m_stmtln("#if defined(_WIN32)")
 		c_stmt0("\nvoid EuUninit(){\n")
 	m_stmtln("#else")
-		c_stmt0("#define EFree free\n" )
 		c_stmt0("\nvoid __attribute__ ((destructor)) eu_uninit(){\n")
 	m_stmtln("#endif")
 
@@ -7544,14 +7543,15 @@ end procedure
 -- Creates the initialize / uninitialize code for a translated dynamic library
 procedure init_dll()
 	m_stmtln("#if defined(_WIN32)")
-		-- Lcc and WATCOM seem to need this instead
-		-- (Lcc had __declspec(dllexport))
-		c_stmt0("int __stdcall LibMain(int hDLL, int Reason, void *Reserved)\n")
+		c_stmt0("int EuInit();\n")
+		c_stmt0("void EuUninit();\n")
+		c_stmt0("int __stdcall DllMain(void *hDLL, unsigned long Reason, void *Reserved)\n")
 		c_stmt0("{\n")
 		c_stmt0("if (Reason == DLL_PROCESS_ATTACH){\n")
 		c_stmt0("EuInit();\n")
 		c_stmt0("}\n")
-		c_stmt0("else if (Reason == DLL_PROCESS_DETACH ){\n")
+		-- if Reserved is not 0, the program is ending, and there is no need
+		c_stmt0("else if (Reason == DLL_PROCESS_DETACH && Reserved == 0){\n")
 		c_stmt0("EuUninit();\n" )
 		c_stmt0("}\n")
 		c_stmt0("return 1;\n")

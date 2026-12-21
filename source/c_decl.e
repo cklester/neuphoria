@@ -1763,17 +1763,8 @@ export procedure GenerateUserRoutines()
 
 							c_puts( ");\n}\n" )
 						elsif TWINDOWS then
-							-- Since we export stuff as stdcall, we have to add the standard 
-							-- @#bytes decoration to the alias. Since @ is used in c_stmt,
-							-- we have to do some direct output here to make it work:
-							c_stmt0( ret_type & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"" )
-							CName( s )
-							c_puts("\n")
-							m_stmtln("#if INTPTR_MAX == INT32_MAX")
-							c_puts( sprintf( "@%d\")));\n", SymTab[s][S_NUM_ARGS] * 4 ) )
-							m_stmtln("#else")
-							c_puts( sprintf( "@%d\")));\n", SymTab[s][S_NUM_ARGS] * 8 ) )
-							m_stmtln("#endif")
+							-- the name for users of the DLL is exported as well
+							c_stmt( ret_type & "__declspec(dllexport) " & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"@\")));\n", s )
 						else
 							c_stmt( ret_type & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"@\")));\n", s )
 						end if

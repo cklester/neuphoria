@@ -268,15 +268,10 @@ end ifdef
 	end for
 
 	-- validate user supplied libraries (if necessary)
-	if dll_option then
-		if TX86_64  then
-			-- special fPIC library used
-			user_pic_library = check_library( user_pic_library )
-		else
-			user_library = check_library( user_library )
-		end if
-	else
-		user_library = check_library( user_library )
+	user_library = check_library( user_library )
+	if dll_option and not TWINDOWS then
+		-- shared libraries need a library that was compiled with -fPIC, except on Windows
+		user_pic_library = check_library( user_pic_library )
 	end if
 	
 	if length(exe_name[D_NAME]) and not absolute_path(exe_name[D_NAME]) then
