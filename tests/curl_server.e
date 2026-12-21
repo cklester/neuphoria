@@ -11,7 +11,8 @@ include std/convert.e
 include std/os.e
 
 -- a connection's state
-enum C_SOCK, C_IN, C_OUT, C_WS, C_LATER, C_LATER_AT, C_CLOSING, C_FRAGMENTS
+enum C_SOCK, C_IN, C_OUT, C_WS, C_LATER, C_LATER_AT, C_CLOSING, C_FRAGMENTS,
+	C_DEAF_UNTIL
 sequence conns = {}
 
 ifdef WINDOWS then
@@ -132,12 +133,21 @@ function handle_request(integer c, sequence head, sequence body)
 			reply(c, "403 Forbidden", "", "no")
 			return 1
 		end if
-		conns[c][C_OUT] &= "HTTP/1.1 101 Switching Protocols" & CRLF &
+		if equal(path, "/slow") then
+			return 1 -- no answer at all
+		end if
+		sequence answer = "HTTP/1.1 101 Switching Protocols" & CRLF &
 			"Upgrade: websocket" & CRLF & "Connection: Upgrade" & CRLF &
 			"Sec-WebSocket-Accept: " &
 			base64:encode(sha1(header_value(head, "Sec-WebSocket-Key") &
 				"258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) & CRLF & CRLF
 		conns[c][C_WS] = 1
+		if equal(path, "/later") then
+			conns[c][C_LATER] = answer
+			conns[c][C_LATER_AT] = time() + 0.5
+			return 1
+		end if
+		conns[c][C_OUT] &= answer
 		if equal(path, "/greeting") then
 			-- with the handshake, in the same packet
 			conns[c][C_OUT] &= ws_frame(#81, "x-token=" & header_value(head, "X-Token"))
@@ -217,6 +227,10 @@ procedure handle_message(integer c, integer opcode, sequence data)
 				conns[c][C_LATER] = f[13 .. $]
 				conns[c][C_LATER_AT] = time() + 0.5
 				return
+			case "deaf" then
+				-- read nothing for a while, so that the client cannot send
+				conns[c][C_DEAF_UNTIL] = time() + 0.7
+				return
 			case "two" then
 				conns[c][C_OUT] &= ws_frame(#81, "a") & ws_frame(#82, {0, 255})
 				return
@@ -230,6 +244,12 @@ procedure handle_message(integer c, integer opcode, sequence data)
 				conns[c][C_CLOSING] = 1
 				return
 		end switch
+	end if
+	if length(data) > 5_000_000 then
+		-- too much to send back: tell what it was
+		conns[c][C_OUT] &= ws_frame(#81, sprintf("%d of '%s', and only that: %d",
+			{length(data), data[1], equal(data, repeat(data[1], length(data)))}))
+		return
 	end if
 	conns[c][C_OUT] &= ws_frame(#80 + opcode, data)
 end procedure
@@ -335,7 +355,9 @@ public procedure run_server(sequence port)
 	while time() < stop_at do
 		sequence reads = {listener}, writes = {}
 		for i = 1 to length(conns) do
-			reads = append(reads, conns[i][C_SOCK])
+			if time() >= conns[i][C_DEAF_UNTIL] then
+				reads = append(reads, conns[i][C_SOCK])
+			end if
 			if conns[i][C_LATER_AT] and time() >= conns[i][C_LATER_AT] then
 				conns[i][C_OUT] &= conns[i][C_LATER]
 				conns[i][C_LATER_AT] = 0
@@ -350,7 +372,7 @@ public procedure run_server(sequence port)
 				if ready[i][2] then
 					object client = sock:accept(listener)
 					if sequence(client) then
-						conns = append(conns, {client[1], "", "", 0, "", 0, 0, {0, ""}})
+						conns = append(conns, {client[1], "", "", 0, "", 0, 0, {0, ""}, 0})
 					end if
 				end if
 				continue
@@ -371,7 +393,12 @@ public procedure run_server(sequence port)
 					drop(c)
 					continue
 				end if
-				conns[c][C_IN] &= data
+				-- take it out while it grows, or each time would copy it all
+				sequence input = conns[c][C_IN]
+				conns[c][C_IN] = 0
+				input &= data
+				conns[c][C_IN] = input
+				input = ""
 				if not handle_input(c) then
 					return
 				end if

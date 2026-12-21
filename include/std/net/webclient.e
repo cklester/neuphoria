@@ -54,8 +54,10 @@
 -- sequence answers = wait_all({a, b})
 -- </eucode>
 --
--- [[:ws_connect]], [[:ws_send]] and [[:ws_close]] are different: they hold up
--- the whole program, for a short time as a rule.
+-- The same goes for WebSockets: [[:ws_connect]], [[:ws_send]] and
+-- [[:ws_close]] let the other tasks go on while they wait, and [[:ws_recv]]
+-- never waits. Several tasks can use one WebSocket: a message is sent whole
+-- before the next one starts.
 --
 -- === Errors
 --
@@ -694,8 +696,12 @@ constant MOVE_ON = routine_id("move_on")
 -- seconds between two calls of a progress routine
 constant PROGRESS_STEP = 0.1
 
--- do the request, and return a CURLE_ code or CANCELLED
-function perform(integer t, integer progress)
+-- Do the request, and return a CURLE_ code or CANCELLED. With keep, a handle
+-- that succeeds stays in the multi handle: taking it out would close the
+-- connection of a WebSocket. And with stop_at it ends at that time, 0 for
+-- none: once connected, libcurl has no time limit for the handshake of a
+-- WebSocket.
+function perform(integer t, integer progress, integer keep = 0, atom stop_at = 0)
 	atom h = transfers[t][T_EASY], event = transfers[t][T_EVENT]
 	integer rc = curl_multi_add_handle(multi, h)
 	if rc != CURLM_OK then
@@ -704,6 +710,10 @@ function perform(integer t, integer progress)
 	object result = 0
 	atom told = time()
 	while transfers[t][T_RESULT] = -1 do
+		if stop_at and time() >= stop_at then
+			transfers[t][T_RESULT] = CURLE_OPERATION_TIMEDOUT
+			exit
+		end if
 		if is_alone() then
 			-- no other task would run, so wait right here
 			integer busy = move_on(PROGRESS_STEP)
@@ -711,6 +721,11 @@ function perform(integer t, integer progress)
 			atom limit = 0
 			if progress != -1 then
 				limit = PROGRESS_STEP
+			elsif stop_at then
+				limit = stop_at - time()
+				if limit <= 0 then
+					limit = 0.001
+				end if
 			end if
 			add_poller(MOVE_ON)
 			result = wait_for(event, limit)
@@ -724,7 +739,9 @@ function perform(integer t, integer progress)
 				curl_getinfo(h, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T)})
 		end if
 	end while
-	rc = curl_multi_remove_handle(multi, h)
+	if not keep or transfers[t][T_RESULT] != CURLE_OK then
+		rc = curl_multi_remove_handle(multi, h)
+	end if
 	if transfers[t][T_RESULT] = -1 then
 		return CANCELLED
 	end if
@@ -1087,8 +1104,13 @@ end function
 -- One element for each open WebSocket. S_KIND and S_DATA are the message that
 -- is arriving, S_CONTROL the ping, pong or close frame that is. S_CLOSED is 0,
 -- or what ws_recv() returns from now on. S_ANSWER tells whether to answer pings
--- here, and S_PONG is an answer that is still to be sent, or 0.
-enum S_ID, S_EASY, S_ERROR, S_KIND, S_DATA, S_CONTROL, S_CLOSED, S_ANSWER, S_PONG
+-- here, and S_PONG is an answer that is still to be sent, or 0. S_BUSY is 1
+-- while a task sends, and S_CLOSING once one is in ws_close().
+--
+-- While a task waits, another may close a WebSocket or open one, so an index
+-- in here is good only until the next wait. The id always is.
+enum S_ID, S_EASY, S_ERROR, S_KIND, S_DATA, S_CONTROL, S_CLOSED, S_ANSWER, S_PONG,
+	S_BUSY, S_CLOSING
 sequence sockets = {}
 integer next_id = 1
 atom receive_buffer = 0, count_out = 0, frame_out = 0
@@ -1100,6 +1122,18 @@ function socket_index(integer ws)
 		end if
 	end for
 	return 0
+end function
+
+constant IS_CLOSED = {WEB_ERR_CLOSED, "this WebSocket was closed"}
+
+-- Let the other tasks run for a moment. Returns 1 if the job that waits was
+-- cancelled.
+function pause_for(atom seconds)
+	if is_alone() then
+		os:sleep(seconds)
+		return 0
+	end if
+	return was_cancelled(wait_for(after(seconds)))
 end function
 
 --**
@@ -1116,8 +1150,8 @@ end function
 --   ##WEB_ERR_NO_WEBSOCKETS## when libcurl was built without them.
 --
 -- Comments:
---   This function waits for the connection. After that, [[:ws_recv]] never
---   waits.
+--   Only the current task waits for the connection. To connect without
+--   holding up a window, do it in a job: see //Waiting// above.
 --
 -- Example 1:
 -- <eucode>
@@ -1154,12 +1188,15 @@ public function ws_connect(sequence url, sequence headers = {}, atom timeout = 3
 	if sequence(list) then
 		return list
 	end if
-	atom h = curl_easy_init()
-	if h = 0 then
+	integer t = 0
+	if start_multi() then
+		t = new_transfer(0)
+	end if
+	if t = 0 then
 		curl_slist_free_all(list)
 		return {WEB_ERR_NO_LIBRARY, "curl_easy_init failed"}
 	end if
-	atom buffer = machine:allocate(CURL_ERROR_SIZE)
+	atom h = transfers[t][T_EASY], buffer = transfers[t][T_ERROR]
 	integer rc = set_common(h, buffer, url, list, timeout)
 	if rc = CURLE_OK then
 		rc = curl_setopt(h, CURLOPT_PROTOCOLS_STR, "ws,wss")
@@ -1178,16 +1215,24 @@ public function ws_connect(sequence url, sequence headers = {}, atom timeout = 3
 		-- curl_ws_send() and curl_ws_recv()
 		rc = curl_setopt(h, CURLOPT_CONNECT_ONLY, 2)
 	end if
+	object outcome = rc
 	if rc = CURLE_OK then
-		rc = curl_easy_perform(h)
+		atom stop_at = 0
+		if timeout then
+			stop_at = time() + timeout
+		end if
+		outcome = perform(t, -1, 1, stop_at)
 	end if
-	if rc != CURLE_OK then
-		sequence result = failure(rc, buffer)
-		curl_easy_cleanup(h)
+	if not equal(outcome, CURLE_OK) then
+		if atom(outcome) then
+			outcome = failure(outcome, buffer)
+		end if
+		free_transfer(t)
 		curl_slist_free_all(list)
-		machine:free(buffer)
-		return result
+		return outcome
 	end if
+	-- the handle is the WebSocket's from now on
+	transfers[t] = 0
 	-- the time limit was for connecting only, and the list is sent
 	rc = curl_setopt(h, CURLOPT_TIMEOUT_MS, 0)
 	rc = curl_setopt(h, CURLOPT_HTTPHEADER, 0)
@@ -1199,20 +1244,58 @@ public function ws_connect(sequence url, sequence headers = {}, atom timeout = 3
 	end if
 	integer id = next_id
 	next_id += 1
-	sockets = append(sockets, {id, h, buffer, 0, "", "", 0, answer, 0})
+	sockets = append(sockets, {id, h, buffer, 0, "", "", 0, answer, 0, 0, 0})
 	return id
 end function
 
+-- Have a WebSocket to send with, for this task alone. Returns 0 or an error
+-- value. closing is for ws_close(), the only one that may still send then.
+function take_turn(integer ws, atom stop_at, integer closing = 0)
+	while 1 do
+		integer s = socket_index(ws)
+		if s = 0 then
+			return IS_CLOSED
+		end if
+		if sequence(sockets[s][S_CLOSED]) or (sockets[s][S_CLOSING] and not closing) then
+			return IS_CLOSED
+		end if
+		if not sockets[s][S_BUSY] then
+			sockets[s][S_BUSY] = 1
+			return 0
+		end if
+		if time() >= stop_at then
+			return {-CURLE_OPERATION_TIMEDOUT, curl_easy_strerror(CURLE_OPERATION_TIMEDOUT)}
+		end if
+		if pause_for(0.001) then
+			return CANCELLED
+		end if
+	end while
+end function
+
+procedure end_turn(integer ws)
+	integer s = socket_index(ws)
+	if s then
+		sockets[s][S_BUSY] = 0
+	end if
+end procedure
+
 -- Send a frame. The connection does not block, so libcurl may take only a
--- part of it, or none while the network is busy: try for timeout seconds.
--- Returns 0 or an error value.
-function send_frame(integer s, sequence data, integer flags, atom timeout)
+-- part of it, or none while the network is busy: try until stop_at, or just
+-- once if that is 0. Returns 0 or an error value. It must be this task's turn,
+-- unless stop_at is 0 and it is nobody's.
+function send_frame(integer ws, sequence data, integer flags, atom stop_at)
 	integer n = length(data), at = 0, rc
 	atom memory = machine:allocate(n + 1)
 	poke(memory, data)
-	poke(sockets[s][S_ERROR], 0)
-	atom stop_at = time() + timeout
+	object result = 0
 	while 1 do
+		integer s = socket_index(ws)
+		if s = 0 or sequence(sockets[s][S_CLOSED]) then
+			-- closed during the wait below
+			result = IS_CLOSED
+			exit
+		end if
+		poke(sockets[s][S_ERROR], 0)
 		poke_c(count_out, C_SIZE_T, 0)
 		rc = curl_ws_send(sockets[s][S_EASY], memory + at, n - at, count_out, 0, flags)
 		at += peek_c(count_out, C_SIZE_T)
@@ -1220,39 +1303,46 @@ function send_frame(integer s, sequence data, integer flags, atom timeout)
 			exit
 		end if
 		if rc != CURLE_OK and rc != CURLE_AGAIN then
+			result = failure(rc, sockets[s][S_ERROR])
 			exit
 		end if
 		if time() >= stop_at then
-			rc = CURLE_OPERATION_TIMEDOUT
+			result = failure(CURLE_OPERATION_TIMEDOUT, sockets[s][S_ERROR])
 			exit
 		end if
 		if rc = CURLE_AGAIN then
-			os:sleep(0.001)
+			if pause_for(0.001) then
+				result = CANCELLED
+				exit
+			end if
 		end if
 	end while
 	machine:free(memory)
-	if rc != CURLE_OK then
-		return failure(rc, sockets[s][S_ERROR])
+	return result
+end function
+
+-- Send the answer to a ping, if there is one to send, trying until stop_at.
+-- When the network is too busy to take it, it stays for the next time. libcurl
+-- may have a part of it by then, so nothing else can be sent before the rest.
+-- Returns 0 or an error value: then it was not sent.
+function send_pong(integer ws, atom stop_at)
+	integer s = socket_index(ws)
+	if s = 0 or atom(sockets[s][S_PONG]) then
+		return 0
+	end if
+	object result = send_frame(ws, sockets[s][S_PONG], CURLWS_PONG, stop_at)
+	if is_error(result) then
+		if result[1] = -CURLE_OPERATION_TIMEDOUT or was_cancelled(result) then
+			return result
+		end if
+		-- ws_recv() will find out what is wrong with the connection
+	end if
+	s = socket_index(ws)
+	if s then
+		sockets[s][S_PONG] = 0
 	end if
 	return 0
 end function
-
--- Send the answer to a ping, if there is one to send, trying for timeout
--- seconds. When the network is too busy to take it, it stays for the next
--- time. libcurl may have a part of it by then, so nothing else can be sent
--- before the rest.
-procedure send_pong(integer s, atom timeout)
-	if sequence(sockets[s][S_PONG]) then
-		object result = send_frame(s, sockets[s][S_PONG], CURLWS_PONG, timeout)
-		if is_error(result) then
-			if result[1] = -CURLE_OPERATION_TIMEDOUT then
-				return
-			end if
-			-- ws_recv() will find out what is wrong with the connection
-		end if
-		sockets[s][S_PONG] = 0
-	end if
-end procedure
 
 --**
 -- receives a message from a WebSocket, if one has arrived. It never waits.
@@ -1302,10 +1392,23 @@ public function ws_recv(integer ws)
 	if s = 0 then
 		return {WEB_ERR_CLOSED, "this WebSocket is not open"}
 	end if
+	if sockets[s][S_CLOSING] then
+		return IS_CLOSED
+	end if
+	return receive(ws)
+end function
+
+-- ws_recv(), for ws_close() too. No other task runs during this, so the index
+-- stays good.
+function receive(integer ws)
+	integer s = socket_index(ws)
 	if sequence(sockets[s][S_CLOSED]) then
 		return sockets[s][S_CLOSED]
 	end if
-	send_pong(s, 0)
+	object ignored
+	if not sockets[s][S_BUSY] then
+		ignored = send_pong(ws, 0)
+	end if
 	while 1 do
 		poke(sockets[s][S_ERROR], 0)
 		integer rc = curl_ws_recv(sockets[s][S_EASY], receive_buffer, BUFFER_SIZE,
@@ -1336,13 +1439,19 @@ public function ws_recv(integer ws)
 						reason = {data[1] * 256 + data[2], data[3 .. $]}
 						data = data[1 .. 2]
 					end if
+					if not sockets[s][S_BUSY] then
+						-- the answer to a close frame is one with the
+						-- same code; it cannot go into the middle of a
+						-- message that another task is sending
+						ignored = send_frame(ws, data, CURLWS_CLOSE, 0)
+					end if
 					sockets[s][S_CLOSED] = {WS_CLOSE, reason}
-					-- the answer to a close frame is one with the same code
-					object ignored = send_frame(s, data, CURLWS_CLOSE, 0)
 					return sockets[s][S_CLOSED]
 				elsif and_bits(flags, CURLWS_PING) and sockets[s][S_ANSWER] then
 					sockets[s][S_PONG] = data
-					send_pong(s, 0)
+					if not sockets[s][S_BUSY] then
+						ignored = send_pong(ws, 0)
+					end if
 				end if
 			end if
 		else
@@ -1372,12 +1481,17 @@ end function
 --   # ##data## : a sequence of bytes. Text must be in UTF-8.
 --   # ##kind## : an integer, ##WS_TEXT## (the default) or ##WS_BINARY##
 --   # ##timeout## : an atom, the seconds to wait for a network that is too
---     busy to take the message
+--     busy to take the message, and for messages that other tasks are sending
 --
 -- Returns:
 --   An **object**, 0 if the message was sent or an error value (see
 --   [[:is_error]]). The WebSocket is of no more use after an error from
 --   libcurl, since a part of the message may have been sent.
+--
+-- Comments:
+--   Most often the message goes at once. When it cannot, only the current task
+--   waits. If that is a job, and it is cancelled while a part of the message
+--   may have been sent, the WebSocket is of no more use either.
 --
 -- Example 1:
 -- <eucode>
@@ -1409,16 +1523,24 @@ public function ws_send(integer ws, sequence data, integer kind = WS_TEXT, atom 
 	else
 		return {WEB_ERR_BAD_ARGUMENT, "the kind of message is not WS_TEXT or WS_BINARY"}
 	end if
-	send_pong(s, timeout)
-	object result
-	if sequence(sockets[s][S_PONG]) then
-		result = {-CURLE_OPERATION_TIMEDOUT, curl_easy_strerror(CURLE_OPERATION_TIMEDOUT)}
-	else
-		result = send_frame(s, data, flags, timeout)
-	end if
+	atom stop_at = time() + timeout
+	object result = take_turn(ws, stop_at)
 	if is_error(result) then
-		sockets[s][S_CLOSED] = result
+		return result -- nothing was sent
 	end if
+	result = send_pong(ws, stop_at)
+	if not is_error(result) then
+		result = send_frame(ws, data, flags, stop_at)
+	end if
+	s = socket_index(ws)
+	if s and is_error(result) and atom(sockets[s][S_CLOSED]) then
+		if was_cancelled(result) then
+			sockets[s][S_CLOSED] = {WEB_ERR_CLOSED, "a message was cancelled half-way"}
+		else
+			sockets[s][S_CLOSED] = result
+		end if
+	end if
+	end_turn(ws)
 	return result
 end function
 
@@ -1436,31 +1558,45 @@ end function
 -- Comments:
 --   Nothing happens if ##ws## was closed with this procedure before.
 --
+--   Only the current task waits. For the others the WebSocket is closed as
+--   soon as this is called. A message that one of them is sending may still be
+--   finished within ##timeout##.
+--
+--   A job that was cancelled does not wait: it hangs up.
+--
 -- See Also:
 --   [[:ws_connect]]
 
 public procedure ws_close(integer ws, integer code = 1000, sequence reason = "",
 		atom timeout = 1)
 	integer s = socket_index(ws)
-	if s = 0 then
+	if s = 0 or sockets[s][S_CLOSING] then
 		return
 	end if
-	if atom(sockets[s][S_CLOSED]) then
-		send_pong(s, timeout)
-		object m = send_frame(s, floor(code / 256) & remainder(code, 256) &
-			head(reason, 123), CURLWS_CLOSE, timeout)
+	sockets[s][S_CLOSING] = 1
+	atom stop_at = time() + timeout
+	object m = take_turn(ws, stop_at, 1)
+	if not is_error(m) then
+		m = send_pong(ws, stop_at)
+		if not is_error(m) then
+			m = send_frame(ws, floor(code / 256) & remainder(code, 256) &
+				head(reason, 123), CURLWS_CLOSE, stop_at)
+		end if
 		-- To hang up with data still unread can lose the frame just sent, so
 		-- read until the server's close frame.
-		atom stop_at = time() + timeout
 		while not is_error(m) and time() < stop_at do
-			m = ws_recv(ws)
+			m = receive(ws)
 			if atom(m) then
-				os:sleep(0.005)
+				if pause_for(0.005) then
+					exit
+				end if
 			elsif m[1] = WS_CLOSE then
 				exit
 			end if
 		end while
 	end if
+	s = socket_index(ws)
+	integer rc = curl_multi_remove_handle(multi, sockets[s][S_EASY])
 	curl_easy_cleanup(sockets[s][S_EASY])
 	machine:free(sockets[s][S_ERROR])
 	sockets = remove(sockets, s)

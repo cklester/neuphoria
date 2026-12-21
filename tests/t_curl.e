@@ -438,6 +438,82 @@ else
 	if integer(r) then
 		ws_close(r)
 	end if
+
+	-- beside other tasks
+	integer connecting = routine_id("ws_connect"), sending = routine_id("ws_send")
+	turns = 0
+	turning = 1
+	task_schedule(task_create(routine_id("turn"), {}), {0.01, 0.01})
+	ws = ws_connect(ws_base & "/later", {}, 10)
+	test_true("ws_connect() beside a task", integer(ws))
+	test_true("which had its turns", turns >= 2)
+	test_equal("requests while a WebSocket is open", {"hello", "later"},
+		{body_of(web:http_get(base & "/hello")), body_of(web:http_get(base & "/later"))})
+	test_equal("do not harm it", {WS_TEXT, "x"}, asked(ws, "x"))
+	test_equal("a time limit for connecting", -CURLE_OPERATION_TIMEDOUT,
+		first_of(ws_connect(ws_base & "/slow", {}, 0.3)))
+
+	job = async(connecting, {ws_base & "/slow", {}, 20})
+	wait_for(after(0.1))
+	cancel(job)
+	test_true("cancel connecting", was_cancelled(wait_for(job)))
+	sequence both = wait_all({async(connecting, {ws_base & "/later", {}, 10}),
+		async(connecting, {ws_base & "/greeting", {{"X-Token", "t"}}, 10})})
+	test_true("two at once", integer(both[1]) and integer(both[2]))
+	test_equal("the first", {WS_TEXT, "1"}, asked(both[1], "1"))
+	test_equal("the second one", {WS_TEXT, "x-token=t"}, short(next_message(both[2])))
+
+	-- Two tasks send while the server does not read. This is more than a
+	-- connection takes without a reader.
+	sequence huge = repeat('h', 12_000_000)
+	test_equal("ask the server not to read", 0, ws_send(ws, "deaf"))
+	job = async(sending, {ws, huge, WS_BINARY, 30})
+	wait_for(after(0.02))
+	atom second_job = async(sending, {ws, "small", WS_TEXT, 30})
+	turns = 0
+	wait_for(after(0.3))
+	test_false("a message has to wait", is_done(job))
+	test_false("and one behind it", is_done(second_job))
+	test_true("other tasks do not", turns >= 1)
+	test_equal("ws_recv() does not either", 0, ws_recv(ws))
+	test_equal("both are sent", {0, 0}, wait_all({job, second_job}))
+	test_equal("one after the other", {WS_TEXT, "12000000 of 'h', and only that: 1"},
+		short(next_message(ws, 30)))
+	test_equal("whole", {WS_TEXT, "small"}, short(next_message(ws)))
+
+	-- one task closes it while others send
+	test_equal("again", 0, ws_send(ws, "deaf"))
+	job = async(sending, {ws, huge, WS_BINARY, 30})
+	wait_for(after(0.02))
+	second_job = async(sending, {ws, "small", WS_TEXT, 30})
+	wait_for(after(0.1))
+	atom close_job = async(routine_id("ws_close"), {ws, 1000, "", 0.2})
+	wait_for(after(0.05))
+	test_equal("closed for the others at once", {WEB_ERR_CLOSED, WEB_ERR_CLOSED},
+		{first_of(ws_recv(ws)), first_of(ws_send(ws, "x"))})
+	ws_close(ws) -- nothing to do
+	wait_for(close_job)
+	r = wait_all({job, second_job})
+	test_equal("their messages fail", {WEB_ERR_CLOSED, WEB_ERR_CLOSED},
+		{first_of(r[1]), first_of(r[2])})
+	test_equal("another WebSocket goes on", {WS_TEXT, "2"}, asked(both[1], "2"))
+
+	-- a message that is cancelled half-way
+	test_equal("and again", 0, ws_send(both[1], "deaf"))
+	job = async(sending, {both[1], huge, WS_BINARY, 30})
+	wait_for(after(0.1))
+	cancel(job)
+	test_true("cancel sending", was_cancelled(wait_for(job)))
+	wait_for(after(0.05))
+	test_equal("leaves nothing to send with", WEB_ERR_CLOSED, first_of(ws_send(both[1], "x")))
+	ws_close(both[1])
+	test_equal("the last one goes on", {WS_TEXT, "3"}, asked(both[2], "3"))
+	t0 = time()
+	ws_close(both[2])
+	test_true("and is closed quickly", time() - t0 < 0.9)
+	turning = 0
+	wait_for(after(0.05))
+	test_true("nothing is left running", is_alone())
 end if
 
 function http_body(sequence url)
