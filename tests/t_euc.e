@@ -2,7 +2,6 @@
 -- and does nothing when either is missing.
 
 include std/cmdline.e
-include std/dll.e
 include std/filesys.e
 include std/io.e
 include std/unittest.e
@@ -57,6 +56,53 @@ if file_exists(euc) and r[1] = 0 then
 	test_equal("euc fails when the C compiler does", 1, r[1])
 	r = translate(`-con -o broken -extra-lflags no_such_file.o hello.ex`)
 	test_equal("euc fails when the linker does", 1, r[1])
+
+	write_file("mylib.ex", `
+include std/dll.e
+sequence log = {}
+export function addone(object x)
+	log = append(log, x)
+	return x + 1
+end function
+public function weigh(object a, object b, object c, object d, object e, object f)
+	return 100000 * a + 10000 * b + 1000 * c + 100 * d + 10 * e + f
+end function
+export procedure reset()
+	log = {}
+end procedure
+global function count()
+	return length(log)
+end function
+`)
+	r = translate("-dll -o mylib." & SHARED_LIB_EXT & " mylib.ex")
+	ifdef WINDOWS then
+		integer have_library = 1 -- a DLL uses the ordinary one
+	elsedef
+		integer have_library = file_exists(bin & SLASH & "euso.a")
+	end ifdef
+	if have_library then
+		test_equal("euc -dll succeeds", 0, r[1])
+		-- in another process, so that this one does not keep a DLL's file open
+		write_file("use.ex", `
+include std/dll.e
+sequence cl = command_line()
+atom lib = open_dll(cl[$])
+? lib != 0
+? c_func(define_c_func(lib, "addone", {E_INTEGER}, E_INTEGER), {41})
+? c_func(define_c_func(lib, "addone", {E_OBJECT}, E_OBJECT), {{1, 2.5}})
+? c_func(define_c_func(lib, "weigh", repeat(E_OBJECT, 6), E_OBJECT), {1, 2, 3, 4, 5, 6})
+integer count = define_c_func(lib, "count", {}, E_INTEGER)
+? c_func(count, {})
+c_proc(define_c_proc(lib, "reset", {}), {})
+? c_func(count, {})
+`)
+		r = run(sprintf(`"%s" -batch use.ex "%s"`,
+			{ canonical_path(cl[1]), work & SLASH & "mylib." & SHARED_LIB_EXT }))
+		test_equal("a program can use the library", {0, "1\n42\n{2,3.5}\n123456\n2\n0\n"}, r[1..2])
+	else
+		test_equal("euc -dll fails without euso.a", 1, r[1])
+		test_true("euc -dll names the missing library", match("euso.a", r[3]))
+	end if
 
 end if
 

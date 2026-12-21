@@ -7544,14 +7544,15 @@ end procedure
 -- Creates the initialize / uninitialize code for a translated dynamic library
 procedure init_dll()
 	m_stmtln("#if defined(_WIN32)")
-		-- Lcc and WATCOM seem to need this instead
-		-- (Lcc had __declspec(dllexport))
-		c_stmt0("int __stdcall LibMain(int hDLL, int Reason, void *Reserved)\n")
+		c_stmt0("int EuInit();\n")
+		c_stmt0("void EuUninit();\n")
+		c_stmt0("BOOL WINAPI DllMain(HINSTANCE hDLL, DWORD Reason, LPVOID Reserved)\n")
 		c_stmt0("{\n")
 		c_stmt0("if (Reason == DLL_PROCESS_ATTACH){\n")
 		c_stmt0("EuInit();\n")
 		c_stmt0("}\n")
-		c_stmt0("else if (Reason == DLL_PROCESS_DETACH ){\n")
+		-- Reserved is not null when the whole process ends: Windows frees everything then
+		c_stmt0("else if (Reason == DLL_PROCESS_DETACH && Reserved == NULL){\n")
 		c_stmt0("EuUninit();\n" )
 		c_stmt0("}\n")
 		c_stmt0("return 1;\n")
