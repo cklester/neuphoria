@@ -2482,6 +2482,14 @@ object binary_op(int fn, object a, object b)
    This is done only for operations that cannot fail on numbers, and only when
    every element is a number. So if anything goes wrong, nothing has changed. */
 
+/* op_over() and what it calls are built once for each operation, so that no
+   loop has to look at which operation it does */
+#if defined(__GNUC__) || defined(__clang__)
+#	define ALWAYS_INLINE inline __attribute__((always_inline))
+#else
+#	define ALWAYS_INLINE inline
+#endif
+
 /* the top bit is set if x is not an integer: a pointer has 10 in its top two bits */
 #define NOT_INT(x) ((uintptr_t)(x) & ~((uintptr_t)(x) << 1))
 #define TOP_BIT ((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1))
@@ -2535,7 +2543,7 @@ static int all_atoms(object_ptr p, intptr_t n)
 	if (yp) { GROUP_LOOP(yp[i + k], EXPR, CHECK) }                           \
 	else    { GROUP_LOOP(yb, EXPR, CHECK) }
 
-static intptr_t int_groups(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
+static ALWAYS_INLINE intptr_t int_groups(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
                            object yb, intptr_t n)
 {
 	intptr_t i = 0;
@@ -2562,7 +2570,7 @@ static intptr_t int_groups(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
 
 /* fn of two atoms, at least one not an integer. old is the element that the
    result replaces: it is reused if it is a fraction that nothing else uses. */
-static object atom_op_over(int fn, object x, object y, object old)
+static ALWAYS_INLINE object atom_op_over(int fn, object x, object y, object old)
 {
 	eudouble a = IS_ATOM_INT(x) ? (eudouble)x : DBL_PTR(x)->dbl;
 	eudouble b = IS_ATOM_INT(y) ? (eudouble)y : DBL_PTR(y)->dbl;
@@ -2593,7 +2601,7 @@ compared:
 }
 
 /* cp[i] = xp[i] fn (yp ? yp[i] : yb), where cp is xp or yp. All are atoms. */
-static void op_over(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
+static ALWAYS_INLINE void op_over(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
                     object yb, intptr_t n)
 {
 	object (*int_fn)() = optable[fn].intfn;
@@ -2619,6 +2627,17 @@ static void op_over(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
    lets go of it afterwards. When old is a or b, and nothing else refers to it,
    the result is written over it, and returned with one more reference, which
    the caller then lets go of. */
+#define OP_OVER(cp, xp, yp, yb, n) do { switch (fn) {                \
+	case PLUS:      op_over(PLUS, cp, xp, yp, yb, n); break;             \
+	case MINUS:     op_over(MINUS, cp, xp, yp, yb, n); break;            \
+	case MULTIPLY:  op_over(MULTIPLY, cp, xp, yp, yb, n); break;         \
+	case LESS:      op_over(LESS, cp, xp, yp, yb, n); break;             \
+	case GREATEREQ: op_over(GREATEREQ, cp, xp, yp, yb, n); break;        \
+	case EQUALS:    op_over(EQUALS, cp, xp, yp, yb, n); break;           \
+	case NOTEQ:     op_over(NOTEQ, cp, xp, yp, yb, n); break;            \
+	case LESSEQ:    op_over(LESSEQ, cp, xp, yp, yb, n); break;           \
+	default:        op_over(GREATER, cp, xp, yp, yb, n); } } while (0)
+
 object binary_op_to(int fn, object a, object b, object old)
 {
 	s1_ptr s;
@@ -2636,10 +2655,10 @@ object binary_op_to(int fn, object a, object b, object old)
 		if (IS_SEQUENCE(b)) {
 			if (SEQ_PTR(b)->length != n || !all_atoms(SEQ_PTR(b)->base + 1, n))
 				return binary_op(fn, a, b);
-			op_over(fn, s->base + 1, s->base + 1, SEQ_PTR(b)->base + 1, 0, n);
+			OP_OVER(s->base + 1, s->base + 1, SEQ_PTR(b)->base + 1, 0, n);
 		}
 		else if (IS_ATOM(b))
-			op_over(fn, s->base + 1, s->base + 1, NULL, b, n);
+			OP_OVER(s->base + 1, s->base + 1, NULL, b, n);
 		else
 			return binary_op(fn, a, b);
 	}
@@ -2647,7 +2666,7 @@ object binary_op_to(int fn, object a, object b, object old)
 		if (IS_SEQUENCE(a)) {
 			if (SEQ_PTR(a)->length != n || !all_atoms(SEQ_PTR(a)->base + 1, n))
 				return binary_op(fn, a, b);
-			op_over(fn, s->base + 1, SEQ_PTR(a)->base + 1, s->base + 1, 0, n);
+			OP_OVER(s->base + 1, SEQ_PTR(a)->base + 1, s->base + 1, 0, n);
 		}
 		else if (IS_ATOM(a)) {
 			/* a fn c[i] */
@@ -2667,6 +2686,8 @@ object binary_op_to(int fn, object a, object b, object old)
 	s->ref = 2;
 	return old;
 }
+#undef OP_OVER
+#undef ALWAYS_INLINE
 
 /* When hashing, we treat doubles differently from integers.  But if a 
  * double can be represented as an integer, we want to use that.
