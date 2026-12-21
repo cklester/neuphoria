@@ -3,10 +3,9 @@
 --
 -- Search news pages
 --
--- All this demo does is read several Web pages in parallel
--- and report on the number of occurrences of a word or phrase.
--- Each page is handled by a separate Euphoria task running
--- in parallel with several other tasks.
+-- All this demo does is read several Web pages and report on
+-- the number of occurrences of a word or phrase.
+-- Each page is handled by a separate Euphoria task.
 --
 -- ==== Usage
 -- {{{
@@ -24,37 +23,34 @@
 -- This demo uses Euphoria's multitasking feature. It can run without change on all
 -- platforms supported by OpenEuphoria.
 --
--- A Euphoria task is assigned to each instance URL query, searching the
--- Web page text as it arrives. In this way, when a task is blocked due
--- to a delayed response from a particular server, the program can easily
--- switch to another task that is not blocked. The program quits after a
--- period of 10-15 seconds with no progress made on any page.
+-- The tasks take turns: http_get() does not let other tasks run while it waits,
+-- so the pages arrive one after the other. The program quits when 45 seconds
+-- have gone by.
 --
 
 include std/console.e  -- for maybe_any_key()
 include std/graphics.e -- for all the pretty screen formatting and colors
-include std/io.e       -- for write_file()
-include std/net/http_deprecated.e -- for get_url()
+include std/net/webclient.e -- for http_get()
 include std/search.e   -- for match_all()
 include std/text.e	   -- for upper()
 
 -- news sources
 constant URLs = { -- feel free to add or delete your own. They need not be news.
-	"http://www.cbc.ca/news/",
-	"http://www.juancole.com/",
-	"http://www.abc.net.au/",
-	"http://abcnews.go.com/",
-	"http://www.aljazeera.com/",
-	"http://www.bbc.co.uk/news/",
-	"http://www.cbsnews.com/",
-	"http://www.cnn.com/",
-	"http://www.democracynow.org/",
-	"http://www.foxnews.com/",
-	"http://www.guardiannews.com/",
-	"http://www.nbcnews.com/",
-	"http://www.reuters.com/",
-	"http://whatreallyhappened.com/",
-	"http://news.yahoo.com/"
+	"https://www.cbc.ca/news/",
+	"https://www.juancole.com/",
+	"https://www.abc.net.au/",
+	"https://abcnews.go.com/",
+	"https://www.aljazeera.com/",
+	"https://www.bbc.co.uk/news/",
+	"https://www.cbsnews.com/",
+	"https://www.cnn.com/",
+	"https://www.democracynow.org/",
+	"https://www.foxnews.com/",
+	"https://www.theguardian.com/",
+	"https://www.nbcnews.com/",
+	"https://www.reuters.com/",
+	"https://whatreallyhappened.com/",
+	"https://news.yahoo.com/"
 }
 
 -- Download a web page and search if for a string
@@ -66,46 +62,26 @@ procedure search_url(sequence url, sequence search_term)
 	puts(1, "        waiting for the internet...        ")
 	text_color(WHITE)
 
-	object mytemp = http_get(url) -- go get the url
-
-	while equal(mytemp,"") do
-		-- get_url hasn't returned yet but it has yielded to the task system.
-		if quit then
-			return
-		end if
-
-		-- give some time to other tasks
-		task_yield()
-	end while
-
-	if atom(mytemp) then
-		-- an error code, such as a site that only answers https:
-		position(task_self() * 2 + 2, 1)
-		text_color(BRIGHT_RED)
-		printf(1, "        could not get the page (error %d)   ", { mytemp })
-		return
-	end if
-
-	write_file(sprintf("newstemp%.0f.html", task_self()), mytemp[2])
-
-	position(task_self() * 2 + 2, 1)
-	text_color(BRIGHT_RED)
-	puts(1, "    !! Timed Out !!                    ")
-
-	integer line_count = 0
-
- 	if quit then
+	if quit then
 		return -- we've been told to quit by timeout below
 	end if
 
-	object found = match_all(upper(search_term), upper(mytemp[2]))
+	sequence page = http_get(url, {}, 10)
+
+	if is_error(page) then
+		position(task_self() * 2 + 2, 1)
+		text_color(BRIGHT_RED)
+		printf(1, "        %-40s", { page[2] })
+		return
+	end if
+
+	object found = match_all(upper(search_term), upper(page[HTTP_BODY]))
 	if sequence(found) then
 		found = length(found) -- found what we were searching for!
 	else
 		found = 0
 	end if
 
-	line_count += 1
 	position(task_self() * 2 + 2, 1)
 	text_color(BRIGHT_GREEN)
 	printf(1, "        found %d instances    ", { found })

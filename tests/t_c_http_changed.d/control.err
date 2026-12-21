@@ -1,6 +1,6 @@
 include/std/net/http.e:8
 <0117>:: Not expecting to see 'a character string' here
-"std/net/http.e has changed in Neuphoria. To keep your program as it is, include std/net/http_deprecated.e instead. For HTTPS and WebSockets, use std/net/webclient.e."
-                                                                                                                                                                      ^
+"Neuphoria has no std/net/http.e. Use std/net/webclient.e, which also has HTTPS. Its functions return other values: that file lists the differences."
+                                                                                                                                                    ^
 
 
