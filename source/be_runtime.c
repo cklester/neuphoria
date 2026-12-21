@@ -4848,7 +4848,8 @@ int CRoutineId(int seq_num, int current_file_no, object name)
 				return ATOM_M1; // ignore symbols defined after this point
 			}
 			if (rt02[current_file_no][rt01[i].file_num] & DIRECT_OR_PUBLIC_INCLUDE &&
-				strcmp(ns, rt01[i].name) == 0) {
+				strcmp(ns, rt01[i].name) == 0 &&
+				rt01[i].ns_num != 0 /* not the one for what is built in */) {
 				ns_file = rt01[i].ns_num;
 				break;
 			}

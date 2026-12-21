@@ -180,8 +180,8 @@ procedure main()
 	InitParser()
 	
 
-	-- sets up the internal namespace
-	eu_namespace()
+	-- sets up the internal namespaces
+	builtin_namespaces()
 
 	ifdef TRANSLATOR then
 		if keep and build_system_type = BUILD_DIRECT then

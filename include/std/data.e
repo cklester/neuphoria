@@ -32,7 +32,7 @@
 --
 -- [[:std/map.e]] has a type named ##map## as well, an older one, whose maps are
 -- shared rather than copied. In a file that includes it, ##map## means that one,
--- and ##eu:map## the one described here.
+-- and ##neu:map## the one described here.
 
 namespace data
 
@@ -62,7 +62,7 @@ constant
 -- See Also:
 --   [[:get]]
 
-public function has(eu:map m, object key)
+public function has(neu:map m, object key)
 	return machine_func(M_MAP, {HAS, m, key})
 end function
 
@@ -88,7 +88,7 @@ end function
 -- See Also:
 --   [[:has]]
 
-public function get(eu:map m, object key, object otherwise)
+public function get(neu:map m, object key, object otherwise)
 	return machine_func(M_MAP, {GET, m, key, otherwise})
 end function
 
@@ -101,7 +101,7 @@ end function
 -- See Also:
 --   [[:values]], [[:pairs]]
 
-public function keys(eu:map m)
+public function keys(neu:map m)
 	return machine_func(M_MAP, {KEYS, m})
 end function
 
@@ -114,7 +114,7 @@ end function
 -- See Also:
 --   [[:keys]], [[:pairs]]
 
-public function values(eu:map m)
+public function values(neu:map m)
 	return machine_func(M_MAP, {VALUES, m})
 end function
 
@@ -133,7 +133,7 @@ end function
 -- See Also:
 --   [[:from_pairs]], [[:keys]], [[:values]]
 
-public function pairs(eu:map m)
+public function pairs(neu:map m)
 	return machine_func(M_MAP, {PAIRS, m})
 end function
 
@@ -220,7 +220,7 @@ end function
 public function has_in(object x, sequence path)
 	for i = 1 to length(path) do
 		object key = path[i]
-		if eu:map(x) then
+		if neu:map(x) then
 			if not has(x, key) then
 				return 0
 			end if
@@ -257,7 +257,7 @@ end function
 public function get_in(object x, sequence path, object otherwise)
 	for i = 1 to length(path) do
 		object key = path[i]
-		if eu:map(x) then
+		if neu:map(x) then
 			if not has(x, key) then
 				return otherwise
 			end if
@@ -275,7 +275,7 @@ function set_from(object x, sequence path, integer i, object value)
 	end if
 	object key = path[i]
 	object inner = {=>}
-	if eu:map(x) then
+	if neu:map(x) then
 		if i < length(path) and has(x, key) then
 			inner = x[key]
 		end if
@@ -390,7 +390,7 @@ end function
 -- See Also:
 --   [[:merge_deep]]
 
-public function merge(eu:map a, eu:map b)
+public function merge(neu:map a, neu:map b)
 	for key => value in b do
 		a[key] = value
 	end for
@@ -410,10 +410,10 @@ end function
 -- -- {"sound" => {"on" => 1, "volume" => 3}}
 -- </eucode>
 
-public function merge_deep(eu:map a, eu:map b)
+public function merge_deep(neu:map a, neu:map b)
 	for key => value in b do
 		object old = get(a, key, 0)
-		if eu:map(old) and eu:map(value) then
+		if neu:map(old) and neu:map(value) then
 			a[key] = merge_deep(old, value)
 		else
 			a[key] = value
@@ -435,8 +435,8 @@ end function
 -- -- {"name" => "Ann", "level" => 3}
 -- </eucode>
 
-public function pick(eu:map m, sequence wanted)
-	eu:map found = {=>}
+public function pick(neu:map m, sequence wanted)
+	neu:map found = {=>}
 	for i = 1 to length(wanted) do
 		if has(m, wanted[i]) then
 			found[wanted[i]] = m[wanted[i]]
@@ -466,7 +466,7 @@ end function
 -- </eucode>
 
 public function group_by(sequence items, integer fn)
-	eu:map groups = {=>}
+	neu:map groups = {=>}
 	for i = 1 to length(items) do
 		object key = call_func(fn, {items[i]})
 		if not has(groups, key) then
@@ -487,11 +487,11 @@ function is_nested(sequence s)
 	return 0
 end function
 
-function find_changes(eu:map found, sequence path, object old, object new)
+function find_changes(neu:map found, sequence path, object old, object new)
 	if equal(old, new) then
 		return found
 	end if
-	if eu:map(old) and eu:map(new) then
+	if neu:map(old) and neu:map(new) then
 		for key => value in old do
 			if has(new, key) then
 				if not equal(value, new[key]) then
@@ -568,7 +568,7 @@ end function
 -- object both = data:apply_changes(yours, data:changes(start, mine))
 -- </eucode>
 
-public function apply_changes(object x, eu:map found)
+public function apply_changes(object x, neu:map found)
 	for path => change in found do
 		if has(change, "to") then
 			x = set_in(x, path, change["to"])

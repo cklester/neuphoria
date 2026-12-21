@@ -809,7 +809,7 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
 	   if st_builtin = map_type and map_type != 0 then
 			-- Programs have long had things of their own named map, such as the type
 			-- in std/map.e. Those are what the name means wherever they are visible;
-			-- the built-in type comes last. (eu:map is always the built-in one.)
+			-- the built-in type comes last. (neu:map is always the built-in one.)
 			st_builtin = 0
 			if namespace_ok != 1 then
 				st_map = map_type

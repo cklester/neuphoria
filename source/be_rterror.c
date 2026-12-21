@@ -1581,6 +1581,20 @@ void CleanUpError(char *msg, symtab_ptr s_ptr, ...)
 	va_end(ap);
 }
 
+void explain_map_type(object value, symtab_ptr type)
+/* A map that fails the check of a type named map is most likely in a file that has
+   std/map.e's type of that name, and was meant to have the built-in one. */
+{
+	static char msg[TPTEMP_BUFF_SIZE];
+
+	if (!IS_MAP(value) || type == NULL || type->name == NULL || strcmp(type->name, "map") != 0)
+		return;
+	snprintf(msg, sizeof msg,
+		"\nthe type map here is the one from %s. For a built-in map, write neu:map"
+		"\ntype_check failure, ", name_ext(file_name[type->file_no]));
+	type_error_msg = msg;
+}
+
 void RTFatalType(intptr_t *pc)
 /* handle type-check failures */
 /* pc points to variable in instruction stream */ 
