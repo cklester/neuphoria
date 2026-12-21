@@ -709,7 +709,8 @@ procedure write_makefile_partial()
 end procedure
 
 --**
--- Build the translated code directly from this process
+-- Build the translated code directly from this process. If the compiler or the
+-- linker fails, this ends the translator with exit status 1.
 
 export procedure build_direct(integer link_only=0, sequence the_file0="")
 	if length(the_file0) then
@@ -808,6 +809,7 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 			
 		case else
 			ShowMsg(2, UNKNOWN_COMPILER_TYPE_1, { compiler_type })
+			status = 1
 			
 			goto "build_direct_cleanup"
 	end switch
@@ -852,6 +854,10 @@ label "build_direct_cleanup"
 	end if
 
 	chdir(cwd)
+
+	if status != 0 then
+		Cleanup(1)
+	end if
 end procedure
 
 --**
