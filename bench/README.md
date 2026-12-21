@@ -1,6 +1,6 @@
 # Neuphoria benchmark suite
 
-Ten small programs that time the paths Neuphoria plans to change, plus a driver
+Twelve small programs that time the paths Neuphoria plans to change, plus a driver
 that records median times per commit.
 
 | Benchmark | Measures |
@@ -15,6 +15,7 @@ that records median times per commit.
 | `b_tasks` | 1,000 cooperative tasks yielding to one another |
 | `b_file_io` | Writing and reading a text file |
 | `b_c_calls` | `c_func` calls into the C library; `allocate`/`poke`/`peek`/`free` |
+| `b_json` | `std/json.e`: parsing, reading and writing an array of 2,000 records |
 
 Each benchmark warms up, times its own work with `time()` (so startup is not
 counted), and appends `name,mode,iterations,seconds,check` to the file named on
