@@ -210,7 +210,8 @@ ifdef EDEBUG
   EC_DEBUG=-D DEBUG
   EUC_DEBUG_FLAG=-debug
 else
-  DEBUG_FLAGS=-fomit-frame-pointer $(EOSMING)
+  # zig cc defines NDEBUG itself when optimizing; other compilers do not
+  DEBUG_FLAGS=-fomit-frame-pointer -DNDEBUG $(EOSMING)
 endif
 
 ifdef EPROFILE
