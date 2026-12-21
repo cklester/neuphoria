@@ -476,6 +476,7 @@ else
 	test_false("and one behind it", is_done(second_job))
 	test_true("other tasks do not", turns >= 1)
 	test_equal("ws_recv() does not either", 0, ws_recv(ws))
+	test_equal("the server reads again", "", body_of(web:http_get(base & "/hear")))
 	test_equal("both are sent", {0, 0}, wait_all({job, second_job}))
 	test_equal("one after the other", {WS_TEXT, "12000000 of 'h', and only that: 1"},
 		short(next_message(ws, 30)))
@@ -514,6 +515,7 @@ else
 	turning = 0
 	wait_for(after(0.05))
 	test_true("nothing is left running", is_alone())
+	r = web:http_get(base & "/hear")
 end if
 
 function http_body(sequence url)
