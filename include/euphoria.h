@@ -348,6 +348,7 @@ double floor(double);
 double fabs(double);
 object binary_op_a(int, object, object);
 object binary_op(int, object, object);
+object binary_op_to(int, object, object, object);
 void *which_file(object, int);
 object unary_op(int, object);
 object NewS1(intptr_t);

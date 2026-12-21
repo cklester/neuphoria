@@ -147,6 +147,7 @@ object unary_op(int fn, object a);
 // Binary Ops
 object binary_op_a(int fn, object a, object b);
 object binary_op(int fn, object a, object b);
+object binary_op_to(int fn, object a, object b, object old);
 object x();
 object minus(object a, object b);
 object multiply(object a, object b);

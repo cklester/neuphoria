@@ -2472,6 +2472,202 @@ object binary_op(int fn, object a, object b)
 	return MAKE_SEQ(c);
 }
 
+/* Sequence arithmetic that writes the result over an operand.
+
+   c = c + d makes a new sequence for the result and then lets go of the old c.
+   When nothing else refers to the old c, binary_op_to() writes the result over
+   it instead. It also changes a fraction where it is, when nothing else refers
+   to it, rather than make a new one.
+
+   This is done only for operations that cannot fail on numbers, and only when
+   every element is a number. So if anything goes wrong, nothing has changed. */
+
+/* the top bit is set if x is not an integer: a pointer has 10 in its top two bits */
+#define NOT_INT(x) ((uintptr_t)(x) & ~((uintptr_t)(x) << 1))
+#define TOP_BIT ((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1))
+#if INTPTR_MAX == INT32_MAX
+#	define MUL_LIMIT ((uintptr_t)0x4000)      /* 2^14 * 2^14 is below 2^30 */
+#else
+#	define MUL_LIMIT ((uintptr_t)0x40000000)  /* 2^30 * 2^30 is below 2^62 */
+#endif
+
+static int reusable_op(int fn)
+{
+	switch (fn) {
+		case PLUS: case MINUS: case MULTIPLY:
+		case LESS: case GREATEREQ: case EQUALS: case NOTEQ: case LESSEQ: case GREATER:
+			return 1;
+	}
+	return 0;
+}
+
+/* 1 if every element is an atom. A sequence or a map has 100 in its top three
+   bits; the test is in bits only, so that the compiler can do several at once. */
+static int all_atoms(object_ptr p, intptr_t n)
+{
+	uintptr_t found = 0;
+	intptr_t i;
+
+	for (i = 0; i < n; i++) {
+		uintptr_t x = (uintptr_t)p[i];
+		found |= x & ~(x << 1) & ~(x << 2);
+	}
+	return (intptr_t)found >= 0;
+}
+
+/* Does whole numbers 16 at a time. Returns how many elements it did; it stops
+   at a group with something else in it, before it has changed anything there. */
+#define GROUP_LOOP(Y, EXPR, CHECK)                                       \
+	for (i = 0; i + 16 <= n; i += 16) {                                      \
+		uintptr_t bad = 0, t[16];                                            \
+		int k;                                                               \
+		for (k = 0; k < 16; k++) {                                           \
+			uintptr_t x = xp[i + k], y = Y, c = EXPR;                        \
+			bad |= NOT_INT(x) | NOT_INT(y) | (CHECK);                        \
+			t[k] = c;                                                        \
+		}                                                                    \
+		if ((intptr_t)bad < 0)                                               \
+			break;                                                           \
+		memcpy(cp + i, t, sizeof t);                                         \
+	}
+/* a loop for each kind of right side, so that the compiler can do several at once */
+#define GROUPS(EXPR, CHECK)                                                  \
+	if (yp) { GROUP_LOOP(yp[i + k], EXPR, CHECK) }                           \
+	else    { GROUP_LOOP(yb, EXPR, CHECK) }
+
+static intptr_t int_groups(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
+                           object yb, intptr_t n)
+{
+	intptr_t i = 0;
+
+	switch (fn) {
+		/* c is out of range when its top two bits differ */
+		case PLUS:      GROUPS(x + y, c ^ (c << 1)) break;
+		case MINUS:     GROUPS(x - y, c ^ (c << 1)) break;
+		/* the product is in range when both are within MUL_LIMIT of 0 */
+		case MULTIPLY:  GROUPS(x * y, -(uintptr_t)(((x + MUL_LIMIT) | (y + MUL_LIMIT)) >= 2 * MUL_LIMIT) & TOP_BIT) break;
+		case LESS:      GROUPS((intptr_t)x <  (intptr_t)y, 0) break;
+		case GREATEREQ: GROUPS((intptr_t)x >= (intptr_t)y, 0) break;
+		case EQUALS:    GROUPS(x == y, 0) break;
+		case NOTEQ:     GROUPS(x != y, 0) break;
+		case LESSEQ:    GROUPS((intptr_t)x <= (intptr_t)y, 0) break;
+		case GREATER:   GROUPS((intptr_t)x >  (intptr_t)y, 0) break;
+	}
+	return i;
+}
+#undef GROUPS
+#undef GROUP_LOOP
+#undef MUL_LIMIT
+#undef TOP_BIT
+
+/* fn of two atoms, at least one not an integer. old is the element that the
+   result replaces: it is reused if it is a fraction that nothing else uses. */
+static object atom_op_over(int fn, object x, object y, object old)
+{
+	eudouble a = IS_ATOM_INT(x) ? (eudouble)x : DBL_PTR(x)->dbl;
+	eudouble b = IS_ATOM_INT(y) ? (eudouble)y : DBL_PTR(y)->dbl;
+	eudouble r;
+	object result;
+
+	switch (fn) {
+		case PLUS:      r = a + b; break;
+		case MINUS:     r = a - b; break;
+		case MULTIPLY:  r = a * b; break;
+		case LESS:      result = a <  b; goto compared;
+		case GREATEREQ: result = a >= b; goto compared;
+		case EQUALS:    result = a == b; goto compared;
+		case NOTEQ:     result = a != b; goto compared;
+		case LESSEQ:    result = a <= b; goto compared;
+		default:        result = a >  b; goto compared;
+	}
+	if (!IS_ATOM_INT(old) && DBL_PTR(old)->ref == 1 && DBL_PTR(old)->cleanup == 0) {
+		DBL_PTR(old)->dbl = r;
+		return old;
+	}
+	result = NewDouble(r);
+	DeRef(old);
+	return result;
+compared:
+	DeRef(old);
+	return result;
+}
+
+/* cp[i] = xp[i] fn (yp ? yp[i] : yb), where cp is xp or yp. All are atoms. */
+static void op_over(int fn, object_ptr cp, object_ptr xp, object_ptr yp,
+                    object yb, intptr_t n)
+{
+	object (*int_fn)() = optable[fn].intfn;
+	intptr_t i = 0;
+
+	while (i < n) {
+		intptr_t stop;
+
+		i += int_groups(fn, cp + i, xp + i, yp ? yp + i : NULL, yb, n - i);
+		/* the group that held something else, or what is left */
+		stop = i + 16 < n ? i + 16 : n;
+		for (; i < stop; i++) {
+			object x = xp[i], y = yp ? yp[i] : yb;
+			if (IS_ATOM_INT(x) && IS_ATOM_INT(y))
+				cp[i] = int_op(fn, int_fn, INT_VAL(x), INT_VAL(y));
+			else
+				cp[i] = atom_op_over(fn, x, y, cp[i]);
+		}
+	}
+}
+
+/* As binary_op(). old is the value that the result will replace; the caller
+   lets go of it afterwards. When old is a or b, and nothing else refers to it,
+   the result is written over it, and returned with one more reference, which
+   the caller then lets go of. */
+object binary_op_to(int fn, object a, object b, object old)
+{
+	s1_ptr s;
+	intptr_t n;
+
+	if ((old != a && old != b) || a == b || !IS_SEQUENCE(old) || !reusable_op(fn))
+		return binary_op(fn, a, b);
+	s = SEQ_PTR(old);
+	if (s->ref != 1 || s->cleanup != 0)
+		return binary_op(fn, a, b);
+	n = s->length;
+	if (!all_atoms(s->base + 1, n))
+		return binary_op(fn, a, b);
+	if (old == a) {
+		if (IS_SEQUENCE(b)) {
+			if (SEQ_PTR(b)->length != n || !all_atoms(SEQ_PTR(b)->base + 1, n))
+				return binary_op(fn, a, b);
+			op_over(fn, s->base + 1, s->base + 1, SEQ_PTR(b)->base + 1, 0, n);
+		}
+		else if (IS_ATOM(b))
+			op_over(fn, s->base + 1, s->base + 1, NULL, b, n);
+		else
+			return binary_op(fn, a, b);
+	}
+	else {
+		if (IS_SEQUENCE(a)) {
+			if (SEQ_PTR(a)->length != n || !all_atoms(SEQ_PTR(a)->base + 1, n))
+				return binary_op(fn, a, b);
+			op_over(fn, s->base + 1, SEQ_PTR(a)->base + 1, s->base + 1, 0, n);
+		}
+		else if (IS_ATOM(a)) {
+			/* a fn c[i] */
+			object_ptr p = s->base + 1;
+			intptr_t i;
+			for (i = 0; i < n; i++) {
+				object y = p[i];
+				if (IS_ATOM_INT(a) && IS_ATOM_INT(y))
+					p[i] = int_op(fn, optable[fn].intfn, INT_VAL(a), INT_VAL(y));
+				else
+					p[i] = atom_op_over(fn, a, y, y);
+			}
+		}
+		else
+			return binary_op(fn, a, b);
+	}
+	s->ref = 2;
+	return old;
+}
+
 /* When hashing, we treat doubles differently from integers.  But if a 
  * double can be represented as an integer, we want to use that.
  * The range check comes first: a whole number outside MININT..MAXINT is not
