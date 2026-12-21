@@ -6332,6 +6332,9 @@ procedure opDELETE_ROUTINE()
 		rid = Code[pc+2],
 		target = Code[pc+3]
 
+	-- the next pass treats routines whose id is taken as cleanups
+	delete_routine_seen = TRUE
+
 	if (sym_mode( obj ) = M_TEMP and eu:compare( sym_obj( obj ), NOVALUE ))
 	then
 		-- make a copy of a literal
@@ -7408,9 +7411,13 @@ procedure BackEnd(atom ignore)
 							-- for all symbols
 							-- sets U_DELETED, resets nrefs
 
+		-- after PromoteTypeInfo, which decides which routines are deleted
+		integer cleanups_changed = UpdateCleanupRoutines()
+
 		prev_unused_labels = unused_labels
 		unused_labels = prune_labels() -- eliminate unused goto labels
-		if updsym = prev_updsym and unused_labels = prev_unused_labels then
+		if updsym = prev_updsym and unused_labels = prev_unused_labels
+		and not cleanups_changed then
 			LAST_PASS = TRUE
 		end if
 	end while
