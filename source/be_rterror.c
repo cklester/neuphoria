@@ -1525,8 +1525,8 @@ void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
 		if (msgtext) {
 		    buf = msgtext;
 			i = vsnprintf(msgtext, CUE_bufflen - 1, msg, ap);
-			if (i < 0 ) {
-				i = CUE_bufflen - 1;
+			if (i < 0 || i > CUE_bufflen - 1) {
+				i = CUE_bufflen - 1; // it did not all fit
 			}
 			msgtext[i] = 0;
 		}

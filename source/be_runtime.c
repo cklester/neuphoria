@@ -5997,14 +5997,15 @@ void Cleanup(int status)
 #endif
 
 
+#ifdef _WIN32
 	// Note: ExitProcess() - frees all the dlls but won't flush the regular files
 	for (i = 0; i < open_dll_count; i++) {
-#ifdef _WIN32
 		FreeLibrary(open_dll_list[i]);
-#else
-		dlclose( open_dll_list[i] );
-#endif // _WIN32
 	}
+#else
+	// exit() runs the exit code of the libraries, as in translated programs. On
+	// macOS it can call into a library that is not there after dlclose().
+#endif // _WIN32
 #if 0
 	{
 		symtab_ptr sym;
