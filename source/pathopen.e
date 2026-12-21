@@ -204,6 +204,58 @@ export procedure add_include_directory( sequence path )
 	end if
 end procedure
 
+sequence
+	corrected_from = {},   -- paths already corrected by corrected_path()
+	corrected_to = {},     -- and what they were corrected to
+	listed_from = {},      -- directories already listed, as they were given
+	listed_to = {},        -- their corrected paths
+	listed_names = {}      -- the names of the files in them
+
+-- The same as canonical_path(path,, CORRECT), but remembers what it has seen.
+-- That function lists every directory along the path to find how each name is
+-- spelled on disk, which took most of the time to load a program: it was
+-- called for each include statement, and those name few files in few
+-- directories.
+export function corrected_path(sequence path)
+	integer n = find(path, corrected_from)
+	if n then
+		return corrected_to[n]
+	end if
+
+	sequence full = canonical_path(path)
+	sequence dirname = strip_file_from_path(full)
+	sequence name = full[length(dirname)+1..$]
+	sequence corrected = ""
+
+	if length(name) and length(dirname) then
+		n = find(dirname, listed_from)
+		if not n then
+			object files = dir(dirname)
+			if sequence(files) then
+				for i = 1 to length(files) do
+					files[i] = files[i][D_NAME]
+				end for
+				listed_from = append(listed_from, dirname)
+				listed_to = append(listed_to, canonical_path(dirname,, CORRECT))
+				listed_names = append(listed_names, files)
+				n = length(listed_from)
+			end if
+		end if
+		if n and find(name, listed_names[n]) then
+			corrected = listed_to[n] & name
+		end if
+	end if
+
+	if length(corrected) = 0 then
+		-- spelled in another case, or made since the directory was listed
+		corrected = canonical_path(path,, CORRECT)
+	end if
+
+	corrected_from = append(corrected_from, path)
+	corrected_to = append(corrected_to, corrected)
+	return corrected
+end function
+
 sequence seen_conf = {}
 export function load_euphoria_config( sequence file )
 	integer fn
@@ -223,7 +275,12 @@ export function load_euphoria_config( sequence file )
 		file &= "eu.cfg"
 	end if
 	
-	conf_path = canonical_path( file,,CORRECT )
+	-- most of the places looked in have no configuration file
+	if not file_exists(canonical_path(file)) then
+		return {}
+	end if
+
+	conf_path = corrected_path( file )
 	
 	-- Prevent recursive configuration loads.
 	if find(conf_path, seen_conf) != 0 then
