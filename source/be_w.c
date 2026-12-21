@@ -284,7 +284,7 @@ int VK_to_EuKBCode[256] = {
 /* Local variables */
 /*******************/
 static int out_to_screen;  /* stdout is going to screen */
-static int err_to_screen;  /* stderr is going to screen (always TRUE) */
+static int err_to_screen;  /* stderr is going to screen */
 #ifdef _WIN32
 static CHAR_INFO* line_buffer = 0;
 static int line_buffer_size = 0;
@@ -532,13 +532,11 @@ void show_console()
                                 NULL);
     }
 
-    if (EuConsole){
-	/* when this is set, allow stderr to be redirected so rxvt (which redirects it to a pipe) will work */
-    	stderr_cons = GetStdHandle(STD_ERROR_HANDLE);
-    	err_to_screen = GetConsoleScreenBufferInfo(stderr_cons, &info);
-    } else {
-    	err_to_screen = TRUE;  /* stderr always goes to screen in WIN32 */
-    }
+    /* stderr goes to the screen unless it was redirected to a file, pipe or
+       device. A GUI program may have no stderr at all: use the screen then. */
+    stderr_cons = GetStdHandle(STD_ERROR_HANDLE);
+    err_to_screen = GetConsoleScreenBufferInfo(stderr_cons, &info)
+        || GetFileType(stderr_cons) == FILE_TYPE_UNKNOWN;
 
     console_input = GetStdHandle(STD_INPUT_HANDLE);	// get console keyboard handle
     GetConsoleMode(console_input, &orig_console_mode);	// save initial modes.
@@ -1007,7 +1005,7 @@ void screen_output(IFILE f, char *out_string)
 #endif
             if (current_screen != MAIN_SCREEN)
                 MainScreen();
-            if (out_to_screen || ((f == stderr) && err_to_screen)) {  //stderr always goes to screen if stdout is not being redirected
+            if ((f == stdout) ? out_to_screen : err_to_screen) {
                 expand_tabs(out_string);
                 return;
             }
@@ -1020,8 +1018,8 @@ void screen_output(IFILE f, char *out_string)
         }
 
         iputs(out_string, f);
-        if ((f == stdout || f == stderr) &&	EuConsole) {
-		// for rxvt
+        if (f == stderr || (f == stdout && EuConsole)) {
+		// stderr is not buffered; EuConsole: for rxvt
 		iflush(f);
         }
     }
