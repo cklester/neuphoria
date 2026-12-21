@@ -111,6 +111,9 @@ the known list carried over from Euphoria 4.2.
   HTTPS and WebSockets (through the system's libcurl) but returns other values;
   its documentation lists the differences. A program that includes the old name
   stops with a message.
+- **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
+  waits for a job, a timer or an event while the rest of the program goes on.
+  `http_get()` holds up only the task that calls it.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
   been removed.
 

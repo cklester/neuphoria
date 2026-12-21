@@ -2,6 +2,7 @@
 -- server is curl_server.e, on 127.0.0.1: this program starts itself again to
 -- run it. Nothing here goes to the internet. Without libcurl, or without its
 -- WebSockets, the tests that need them are left out.
+include std/async.e
 include std/cmdline.e
 include std/dll.e
 include std/filesys.e
@@ -214,6 +215,94 @@ test_equal("a body that is not bytes", WEB_ERR_BAD_ARGUMENT,
 	first_of(web:http_post(base & "/echo", {65, 256})))
 r = web:http_get(base & "/hello")
 test_equal("a good request after bad ones", "hello", r[HTTP_BODY])
+
+-- Requests and tasks -------------------------------------------------------
+
+constant GET = routine_id("http_get"), DOWNLOAD = routine_id("http_download")
+
+-- an answer's body, or the message of an error value
+function body_of(object response)
+	if web:is_error(response) then
+		return response[2]
+	end if
+	return response[HTTP_BODY]
+end function
+
+function bodies_of(sequence responses)
+	for i = 1 to length(responses) do
+		responses[i] = body_of(responses[i])
+	end for
+	return responses
+end function
+
+-- the server takes half a second for each of these
+t0 = time()
+sequence gets = {}
+for i = 1 to 8 do
+	gets = append(gets, async(GET, {base & "/later", {}, 10}))
+end for
+test_equal("eight requests at once", repeat("later", 8), bodies_of(wait_all(gets)))
+test_true("take as long as one", time() - t0 < 2.5)
+gets = {async(GET, {base & "/later", {}, 10}), async(GET, {base & "/hello", {}, 10}),
+	async(GET, {base & "/missing", {}, 10}), async(GET, {base & "/drop", {}, 10}),
+	async(GET, {base & "/bytes", {}, 10})}
+r = wait_all(gets)
+test_equal("each gets its own answer", {"later", "hello", "nothing here"}, bodies_of(r[1 .. 3]))
+test_equal("and its own headers", {{"content-length", "5"}}, r[1][HTTP_HEADERS])
+test_equal("or its own error", -CURLE_GOT_NOTHING, first_of(r[4]))
+test_equal("a long one", 256000, length(r[5][HTTP_BODY]))
+
+-- another task goes on during a plain http_get()
+integer turns = 0, turning = 1
+procedure turn()
+	while turning do
+		turns += 1
+		task_yield()
+	end while
+end procedure
+task_schedule(task_create(routine_id("turn"), {}), {0.01, 0.01})
+test_equal("a request beside a task", "later", body_of(web:http_get(base & "/later")))
+turning = 0
+test_true("the task had its turns", turns >= 5)
+wait_for(after(0.03))
+
+-- cancelling
+atom job = async(GET, {base & "/slow", {}, 20})
+wait_for(after(0.1))
+t0 = time()
+cancel(job)
+test_true("a cancelled request", was_cancelled(wait_for(job)))
+wait_for(after(0.05))
+test_true("ends at once", is_alone() and time() - t0 < 2)
+test_equal("the next one is not harmed", "hello", body_of(web:http_get(base & "/hello")))
+
+-- downloads
+sequence steps = {}
+procedure step(atom received, atom total)
+	steps = append(steps, {received, total})
+end procedure
+constant file = temp_file("", "t_curl-", "bin")
+r = http_download(base & "/half", file, routine_id("step"), {}, 10)
+test_equal("a download", {200, 100000}, {r[1], r[$]})
+test_equal("the file", repeat('a', 50000) & repeat('b', 50000), read_file(file, BINARY_MODE))
+test_true("progress", find({50000, 100000}, steps) > 0)
+test_false("no part is left", file_exists(file & ".part"))
+steps = {}
+job = async(DOWNLOAD, {base & "/half", file, routine_id("step"), {}, 10})
+test_equal("a download as a job", 100000, body_of(wait_for(job)))
+test_true("its progress", length(steps) > 0)
+r = http_download(base & "/missing", file)
+test_equal("a download that is not there", {404, 0}, {r[1], r[$]})
+test_equal("leaves the file alone", 100000, file_length(file))
+test_false("and no part", file_exists(file & ".part"))
+job = async(DOWNLOAD, {base & "/half", file, -1, {}, 10})
+wait_for(after(0.1))
+cancel(job)
+wait_for(after(0.1))
+test_false("nor does a cancelled one", file_exists(file & ".part"))
+test_equal("a file that cannot be written", WEB_ERR_FILE,
+	first_of(http_download(base & "/hello", dirname(file) & SLASH & "no such dir" & SLASH & "x")))
+integer deleted = delete_file(file)
 
 -- libcurl's options, by hand: each C type
 atom h = curl_easy_init()
