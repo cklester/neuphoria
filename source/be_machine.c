@@ -3265,6 +3265,12 @@ object machine(object opcode, object x)
 				return ATOM_0;
 #endif
 
+			case M_JSON_PARSE:
+				return neu_json_parse(x);
+
+			case M_JSON_TEXT:
+				return neu_json_text(x);
+
 			case M_PLATFORM:
 				/* obsolete, but keep it */
 #ifdef __NetBSD__
