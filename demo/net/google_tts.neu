@@ -1,13 +1,13 @@
 #!/usr/bin/env eui
 --****
--- === net/google_tts.ex
+-- === net/google_tts.neu
 --
 -- Use the Google TTS service to create an MP3 file
 -- of the text given on the command line
 --
 -- ==== Usage
 -- {{{
--- eui google_tts.ex Hello World
+-- eui google_tts.neu Hello World
 -- }}}
 --
 -- Then open in your MP3 player the resulting ##google_tts.mp3## file.
@@ -20,7 +20,7 @@ include std/io.e
 
 sequence cmds = command_line()
 if length(cmds) < 3 then
-	puts(1, "usage: google_tts.ex what to convert to mp3\n")
+	puts(1, "usage: google_tts.neu what to convert to mp3\n")
 	abort(1)
 end if
 
