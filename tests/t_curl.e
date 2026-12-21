@@ -352,6 +352,11 @@ r = web:http_get(base & "/quit", {}, 5)
 -- Certificates: openssl, where there is one, makes a certificate that nobody
 -- trusts, and serves it. -----------------------------------------------------
 
+-- the status and the body, or the code and the message
+function status_and_end(sequence response)
+	return {response[1], response[$]}
+end function
+
 constant dir = temp_file("", "t_curl-", "d")
 function quiet(sequence command)
 	ifdef WINDOWS then
@@ -376,9 +381,17 @@ else
 		test_fail("openssl made no certificate")
 	else
 		sequence tls_port = sprintf("%d", 40001 + rand(8000))
-		object tls = pipe:exec("openssl s_server -quiet -www -accept 127.0.0.1:" & tls_port &
+		-- -HTTP sends a file as it is, headers included, so that the answer has a
+		-- length. The page that -www makes has none, and some versions hang up
+		-- after it in a way that libcurl has to take for a truncated answer.
+		w = 1 = write_file(dir & SLASH & "page", "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n" &
+			"Connection: close\r\n\r\nhello", BINARY_MODE)
+		sequence old_dir = current_dir()
+		integer moved = chdir(dir)
+		object tls = pipe:exec("openssl s_server -quiet -HTTP -accept 127.0.0.1:" & tls_port &
 			" -cert \"" & cert & "\" -key \"" & key & "\"", pipe:create())
-		sequence tls_base = "https://127.0.0.1:" & tls_port & "/"
+		moved = chdir(old_dir)
+		sequence tls_base = "https://127.0.0.1:" & tls_port & "/page"
 		for i = 1 to 50 do
 			r = web:http_get(tls_base, {}, 5)
 			if first_of(r) != -CURLE_COULDNT_CONNECT then
@@ -394,13 +407,13 @@ else
 		end if
 		set_ca_file(cert)
 		r = web:http_get(tls_base, {}, 5)
-		test_equal("set_ca_file()", 200, first_of(r))
-		r = web:http_get("https://localhost:" & tls_port & "/", {}, 5)
+		test_equal("set_ca_file()", {200, "hello"}, status_and_end(r))
+		r = web:http_get("https://localhost:" & tls_port & "/page", {}, 5)
 		test_equal("the wrong host name is refused", -CURLE_PEER_FAILED_VERIFICATION, first_of(r))
 		set_ca_file("")
 		set_verify_certificates(0)
 		r = web:http_get(tls_base, {}, 5)
-		test_equal("set_verify_certificates(0)", 200, first_of(r))
+		test_equal("set_verify_certificates(0)", {200, "hello"}, status_and_end(r))
 		set_verify_certificates(1)
 		r = web:http_get(tls_base, {}, 5)
 		test_equal("the check is on again", -CURLE_PEER_FAILED_VERIFICATION, first_of(r))
