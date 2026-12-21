@@ -145,7 +145,7 @@ jobs:
             *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
             *)     tar -xzf "${{ matrix.bootstrap }}" ;;
           esac
-          bin=$(dirname "$(find "$PWD" -name "neu${{ matrix.exe }}" -path '*bin*' | head -1)")
+          bin=$(dirname "$(find "$PWD" -name "eui${{ matrix.exe }}" -path '*bin*' | head -1)")
           [ "$RUNNER_OS" = Windows ] && bin=$(cygpath -m "$bin")
           echo "EU410_BIN=$bin" >> "$GITHUB_ENV"
 
