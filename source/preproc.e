@@ -138,7 +138,7 @@ public function maybe_preprocess(sequence fname)
 		sequence public_cmd_args = {pp[PP_COMMAND]}
 		sequence cmd_args = {canonical_path(pp[PP_COMMAND],,TO_SHORT)}
 		
-		if equal(fileext(pp[PP_COMMAND]), "ex") then
+		if find(fileext(pp[PP_COMMAND]), {"ex", "neu"}) then
 			public_cmd_args = { "eui" } & public_cmd_args
 			cmd_args = { "eui" } & cmd_args
 		end if

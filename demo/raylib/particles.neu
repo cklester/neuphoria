@@ -1,8 +1,8 @@
--- particles.ex: a fountain of particles that follows the mouse. Each
+-- particles.neu: a fountain of particles that follows the mouse. Each
 -- step moves every particle at once with sequence arithmetic (x += vx);
 -- only the drawing is one call per particle.
 --
---   eui particles.ex [frames]
+--   eui particles.neu [frames]
 --
 -- With a number of frames, it saves particles.png after that many and
 -- stops. Hold the left button to spray more.

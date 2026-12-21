@@ -13,7 +13,7 @@ frames=${4:-150}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 cd "$(dirname "$0")"
-# crypto.ex gets an exchange that is made up on this machine, so that it needs
+# crypto.neu gets an exchange that is made up on this machine, so that it needs
 # no internet and its picture has the same kind of prices each time
 fake=
 start_exchange() {
@@ -28,9 +28,9 @@ stop_exchange() {
 trap stop_exchange EXIT
 
 failed=0
-for demo in *.ex; do
-	case $demo in check_*) continue ;; esac   # checks, not demos
-	name=${demo%.ex}
+for demo in *.neu; do
+	case $demo in check_*|crypto_feed.neu) continue ;; esac   # not demos
+	name=${demo%.neu}
 	rm -f "$name.png" ex.err
 	[ "$name" = crypto ] && start_exchange
 	if "$eui" -batch -i "$inc" "$demo" "$frames" > "$out/$name.log" 2>&1 && [ -s "$name.png" ]; then

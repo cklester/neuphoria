@@ -1,10 +1,10 @@
--- terrain.ex: a landscape made from Perlin noise. raylib makes the noise
+-- terrain.neu: a landscape made from Perlin noise. raylib makes the noise
 -- image and the mesh; the colours (water, sand, grass, rock, snow) are
 -- worked out here, poked into memory and wrapped in an Image struct built
 -- as a sequence. The Model, a struct of more than 100 bytes, is passed to
 -- DrawModel() by value each frame. Space makes a new landscape.
 --
---   eui terrain.ex [frames]
+--   eui terrain.neu [frames]
 --
 -- With a number of frames, it saves terrain.png after that many and stops.
 include std/convert.e

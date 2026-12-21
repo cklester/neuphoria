@@ -137,6 +137,9 @@ the known list carried over from Euphoria 4.2.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
   waits for a job, a timer or an event while the rest of the program goes on.
   `http_get()` holds up only the task that calls it.
+- **`.neu` is a new file extension**, for programs and include files that need
+  Neuphoria. `eui prog` finds `prog.neu` when there is no `prog.ex` or `prog.exw`.
+  The old extensions stay valid, and the standard library keeps `.e`.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
   been removed.
 

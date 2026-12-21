@@ -43,9 +43,13 @@ extensions are:
 | .ex | Console main program file \\or any executable program |
 | .exw | Windowed (GUI) main program file\\or a //Windows// specific program |
 | .exu | Unix specific program |
+| .neu | Neuphoria program or include file. It may use what Euphoria does not have |
 
 It is convenient to use these file extensions, but they are not
 mandatory. 
+
+When the name on the command line has no extension, ##eui## and ##euc## look
+for it with ##.ex##, then ##.exw##, then ##.neu##, and then as it is.
 
 
 The Euphoria for //Windows// installation file contains **eui.exe**. It runs

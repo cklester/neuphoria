@@ -9,7 +9,7 @@ name: raylib demos
 # The runners have no GPU: Linux draws with Mesa's software OpenGL under
 # Xvfb, and Windows, whose own OpenGL is 1.1, with Mesa's opengl32.dll.
 # macOS runners have no OpenGL at all (GLFW finds no pixel format), so there
-# check_headless.ex tests the binding without a window instead.
+# check_headless.neu tests the binding without a window instead.
 #
 # The setup and build steps follow neuphoria.yml's; keep them in step.
 
@@ -253,7 +253,7 @@ jobs:
         working-directory: demo/raylib
         run: |
           "$GITHUB_WORKSPACE/source/build/eui" -batch -i "$GITHUB_WORKSPACE/include" \
-            check_headless.ex -all
+            check_headless.neu -all
           # raygui draws nothing without a window, but its library must load
           printf 'include raylib/raygui.e\nGuiLock()\nif not GuiIsLocked() then abort(1) end if\nputs(1, "raygui " & RAYGUI_VERSION & "\\n")\n' > "$RUNNER_TEMP/gui.ex"
           "$GITHUB_WORKSPACE/source/build/eui" -batch -i "$GITHUB_WORKSPACE/include" "$RUNNER_TEMP/gui.ex"

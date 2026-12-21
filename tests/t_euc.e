@@ -57,6 +57,12 @@ if file_exists(euc) and r[1] = 0 then
 	r = run("." & SLASH & "hello" & EXE)
 	test_equal("the program runs", {0, "hello\n"}, r[1..2])
 
+	write_file("fresh.neu", `puts(1, "fresh\n")`)
+	r = translate("-con fresh")
+	test_equal("euc finds a .neu file", 0, r[1])
+	r = run("." & SLASH & "fresh" & EXE)
+	test_equal("that program runs", {0, "fresh\n"}, r[1..2])
+
 	create_directory("a b")
 	for i = 1 to 2 do -- the second time, the file exists
 		r = translate(`-con -o "a b/my prog` & EXE & `" hello.ex`)

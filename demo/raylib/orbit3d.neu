@@ -1,8 +1,8 @@
--- orbit3d.ex: a 3D scene with a camera that orbits it. UpdateCamera()
+-- orbit3d.neu: a 3D scene with a camera that orbits it. UpdateCamera()
 -- takes a pointer to the camera, so the Camera3D lives in memory that
 -- poke_c() and peek_c() move to and from a sequence.
 --
---   eui orbit3d.ex [frames]
+--   eui orbit3d.neu [frames]
 --
 -- With a number of frames, it saves orbit3d.png after that many and stops.
 include std/convert.e

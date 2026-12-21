@@ -37,7 +37,7 @@ can specify it with ##-ec##.
 
 If you don't specify unit tests on the command line eutest
 will scan the directory for unit test files using the pattern
-##t_*.e##.  If you specify a pattern it will interpret the pattern, as
+##t_*.e## and ##t_*.neu##.  If you specify a pattern it will interpret the pattern, as
 some shells do not do this for programs.
 
 ==== Options Detail
@@ -166,7 +166,7 @@ reports into a unit-test subdirectory from your build directory.
 * ##-coverage [file|dir]## This specifies what files to gather stats for.  If 
 you supply a directory, it recurses on child directories.  Only files that are 
 obviously Euphoria are
-included ( ##.e, .ew, .eu, .ex, .exw, .exu##).
+included ( ##.e, .ew, .eu, .ex, .exw, .exu, .neu##).
 
 * ##-coverage-db <file>## This one allows you to specify a specific location and
 name for the database where coverage information is stored.  It is an EDS 

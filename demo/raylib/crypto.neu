@@ -1,5 +1,5 @@
--- crypto.ex: a live candle chart of Bitcoin, Ethereum or Solana, with the
--- trades as they are made. crypto_feed.e gets them from Bitstamp's public feed
+-- crypto.neu: a live candle chart of Bitcoin, Ethereum or Solana, with the
+-- trades as they are made. crypto_feed.neu gets them from Bitstamp's public feed
 -- while the window goes on being drawn, and connects again when it must. It
 -- only shows prices: there is no account and no trading.
 --
@@ -8,7 +8,7 @@
 -- It needs raygui for its buttons, and libcurl: see README.md. Without
 -- WebSockets in libcurl, new trades come every two seconds.
 --
---   eui crypto.ex [frames]
+--   eui crypto.neu [frames]
 
 include std/async.e
 include std/convert.e
@@ -19,7 +19,7 @@ include std/net/webclient.e
 include std/os.e
 include raylib/raylib.e
 include raylib/raygui.e
-include crypto_feed.e
+include crypto_feed.neu
 
 sequence cmd = command_line()
 integer shot_at = 0

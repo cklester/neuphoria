@@ -23,7 +23,9 @@ public constant
 	UOSX = OSX,
 	UOPENBSD = OPENBSD,
 	UNETBSD = NETBSD,
-	DEFAULT_EXTS = { ".ex", ".exw", "", ".ex" }
+	-- What "eui prog" looks for, in this order. A name without an extension comes
+	-- after all others, because on Unix that is what euc calls the program it makes.
+	DEFAULT_EXTS = { ".ex", ".exw", ".neu", "", ".ex" }
 
 -- For cross-translation:
 public integer

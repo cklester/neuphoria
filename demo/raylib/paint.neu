@@ -1,9 +1,9 @@
--- paint.ex: paint with the mouse. Left button paints, right button
+-- paint.neu: paint with the mouse. Left button paints, right button
 -- erases, the wheel changes the brush, 1 to 6 pick a colour, C clears.
 -- The picture is kept in a RenderTexture2D, a struct holding two Texture
 -- structs, passed by value like any other.
 --
---   eui paint.ex [frames]
+--   eui paint.neu [frames]
 --
 -- With a number of frames, it paints a test pattern itself, saves
 -- paint.png after that many frames and stops.

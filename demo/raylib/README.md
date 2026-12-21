@@ -8,19 +8,19 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 
 | Demo | Shows |
 | --- | --- |
-| `bounce.ex` | a window, shapes and text; structs passed by value |
-| `paint.ex` | mouse and keys; drawing into a `RenderTexture2D` |
-| `orbit3d.ex` | 3D drawing and an orbiting camera, kept in memory with `poke_c`/`peek_c` |
-| `particles.ex` | 6,000 particles moved with sequence arithmetic |
-| `bricks.ex` | a brick-breaker game: collisions, levels, lives |
-| `life.ex` | the Game of Life, each generation computed for the whole grid with sequence arithmetic and poked into a texture |
-| `fractal.ex` | the Mandelbrot set in a GPU shader; shader values set through memory |
-| `terrain.ex` | a landscape from Perlin noise: an `Image` struct built as a sequence, a `Model` passed by value |
-| `plot.ex` | a line chart with a legend and a readout that follows the mouse |
-| `uptime.ex` | an application with buttons: checks Web sites with `std/async.e` while the window goes on, and cancels a check that hangs. It needs raygui, below, and libcurl (see `std/net/webclient.e`) |
-| `crypto.ex` | live candles and trades of Bitcoin, Ethereum and Solana over a WebSocket; it connects again when the connection is lost. The feed is in `crypto_feed.e`. It needs raygui and libcurl too, and the internet |
+| `bounce.neu` | a window, shapes and text; structs passed by value |
+| `paint.neu` | mouse and keys; drawing into a `RenderTexture2D` |
+| `orbit3d.neu` | 3D drawing and an orbiting camera, kept in memory with `poke_c`/`peek_c` |
+| `particles.neu` | 6,000 particles moved with sequence arithmetic |
+| `bricks.neu` | a brick-breaker game: collisions, levels, lives |
+| `life.neu` | the Game of Life, each generation computed for the whole grid with sequence arithmetic and poked into a texture |
+| `fractal.neu` | the Mandelbrot set in a GPU shader; shader values set through memory |
+| `terrain.neu` | a landscape from Perlin noise: an `Image` struct built as a sequence, a `Model` passed by value |
+| `plot.neu` | a line chart with a legend and a readout that follows the mouse |
+| `uptime.neu` | an application with buttons: checks Web sites with `std/async.e` while the window goes on, and cancels a check that hangs. It needs raygui, below, and libcurl (see `std/net/webclient.e`) |
+| `crypto.neu` | live candles and trades of Bitcoin, Ethereum and Solana over a WebSocket; it connects again when the connection is lost. The feed is in `crypto_feed.neu`. It needs raygui and libcurl too, and the internet |
 
-`crypto.ex` reads the public price feed of [Bitstamp](https://www.bitstamp.net/api/),
+`crypto.neu` reads the public price feed of [Bitstamp](https://www.bitstamp.net/api/),
 without an account or key. It only shows prices; it cannot trade. When libcurl
 has no WebSockets, as in Ubuntu 24.04, it asks for new trades every two seconds
 instead. An exchange
@@ -63,15 +63,15 @@ as `raygui.dll`, next to raylib's.
 
 A control returns 1 when it was used, which for a button is a click. One that
 changes a value, such as a check box or a text box, takes the address of memory
-that holds it; `uptime.ex` shows both.
+that holds it; `uptime.neu` shows both.
 
 ## Running
 
 ```
-eui bounce.ex
+eui bounce.neu
 ```
 
-Each demo also takes a number of frames: `eui bounce.ex 150` saves
+Each demo also takes a number of frames: `eui bounce.neu 150` saves
 `bounce.png` after 150 frames and stops, which is how they are tested.
 
 ## Making the binding again
@@ -103,7 +103,7 @@ saves its screenshot:
 bash run-all.sh path/to/eui path/to/include shots-folder 150
 ```
 
-For `crypto.ex` it starts an exchange that is made up on the same machine, from
+For `crypto.neu` it starts an exchange that is made up on the same machine, from
 `tests/t_crypto_feed.e`, so that no test needs the internet.
 
 CI does this on Linux, macOS and Windows for each change to the demos, the
@@ -112,5 +112,5 @@ screenshots as artifacts. Its runners have no GPU, so Linux draws with
 Mesa's software OpenGL under Xvfb, and Windows with Mesa's `opengl32.dll`.
 
 macOS runners have no OpenGL, so no demo can open a window there. CI runs
-`check_headless.ex` on macOS instead: it calls raylib through the binding
+`check_headless.neu` on macOS instead: it calls raylib through the binding
 without a window (structs in and out, bools, a variadic function, images).

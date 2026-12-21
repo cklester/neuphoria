@@ -1,11 +1,11 @@
--- uptime.ex: checks whether Web sites are up, in a window that never stops for
+-- uptime.neu: checks whether Web sites are up, in a window that never stops for
 -- it. Each check is a job of std/async.e: it waits for its site in http_get()
 -- while the window goes on being drawn. "Cancel" ends the checks at once, the
 -- one that hangs too.
 --
 -- It needs raygui for its buttons, and libcurl: see README.md.
 --
---   eui uptime.ex [frames]
+--   eui uptime.neu [frames]
 
 include std/async.e
 include std/convert.e

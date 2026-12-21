@@ -5,7 +5,7 @@ There is nothing to install. Keep this folder anywhere you like, then run a
 program with bin\eui.exe:
 
     bin\eui.exe demo\sanity.ex
-    bin\eui.exe demo\raylib\bounce.ex
+    bin\eui.exe demo\raylib\bounce.neu
 
 Add the bin folder to your PATH to write just "eui" from any folder.
 

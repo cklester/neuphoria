@@ -1,9 +1,9 @@
--- check_headless.ex: raylib through its binding, without opening a window,
+-- check_headless.neu: raylib through its binding, without opening a window,
 -- for machines with no OpenGL: macOS CI runners are VMs without a GPU. It
 -- checks structs in and out by value, bools, a variadic function and image
 -- functions that run on the CPU. run-all.sh leaves it out.
 --
---   eui check_headless.ex
+--   eui check_headless.neu
 include std/unittest.e
 include raylib/raylib.e
 

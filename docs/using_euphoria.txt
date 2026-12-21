@@ -294,7 +294,8 @@ will display all the command line options available.
 Euphoria doesn't care about your choice of file extensions. By
 convention, however, console-based applications have an extension of ##.ex##,
 GUI-based applications have an extension of ##.exw## and include files have an
-extension of ##.e##. Note that a GUI application is not necessarily a
+extension of ##.e##. A program or include file that needs Neuphoria can have an
+extension of ##.neu## instead. Note that a GUI application is not necessarily a
 //Windows// program. A GUI application can exist on Linux,
 OS X, FreeBSD, and so on.
 

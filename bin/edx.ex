@@ -187,7 +187,7 @@ constant CUSTOM_KEYSTROKES = HOME & "-- " & ARROW_DOWN
 constant PROG_INDENT = 4  -- tab width for editing program source files
 						  -- (tab width is 8 for other files)
 -- Euphoria files:
-constant E_FILES = {".e", ".ex", ".exd", ".exw", ".pro", ".cgi", ".esp"}
+constant E_FILES = {".e", ".ex", ".exd", ".exw", ".neu", ".pro", ".cgi", ".esp"}
 -- program indent files:
 constant PROG_FILES = E_FILES & {".c", ".h", ".bas"} 
 
@@ -1663,7 +1663,12 @@ function get_err_line()
 		
 		if length(err_lines) > 0 then
 			if sequence(err_lines[1]) then
-				colon_pos = match(".e", lower(err_lines[1]))
+				colon_pos = match(".neu:", lower(err_lines[1]))
+				if colon_pos then
+					colon_pos += 2 -- as if it were a two-letter extension
+				else
+					colon_pos = match(".e", lower(err_lines[1]))
+				end if
 				if colon_pos then
 					if find(err_lines[1][colon_pos+2], "xXwWuU") then
 						colon_pos += 1

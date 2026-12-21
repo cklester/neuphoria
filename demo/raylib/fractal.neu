@@ -1,11 +1,11 @@
--- fractal.ex: the Mandelbrot set, drawn by a fragment shader on the GPU.
+-- fractal.neu: the Mandelbrot set, drawn by a fragment shader on the GPU.
 -- The wheel zooms where the mouse points, dragging pans, + and - change
 -- the detail, R resets.
 --
 -- Shader values go through memory: SetShaderValue() takes a pointer, so
 -- each value is poked first.
 --
---   eui fractal.ex [frames]
+--   eui fractal.neu [frames]
 --
 -- With a number of frames, it zooms into a spiral by itself, saves
 -- fractal.png after that many frames and stops.

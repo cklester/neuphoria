@@ -1,5 +1,5 @@
--- crypto_feed.e: candles and trades of a cryptocurrency, live from Bitstamp's
--- public feed, for crypto.ex. No window here, and no account or key: it only
+-- crypto_feed.neu: candles and trades of a cryptocurrency, live from Bitstamp's
+-- public feed, for crypto.neu. No window here, and no account or key: it only
 -- reads prices.
 --
 -- feed_start() starts a job of std/async.e that connects, loads the past

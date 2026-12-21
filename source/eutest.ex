@@ -453,7 +453,7 @@ function translate( sequence filename, sequence fail_list )
 	total += 1
 	sequence exename = filebase(filename) & "-translated" & dexe
 	sequence cmd
-	if ends(".ex", translator) then
+	if ends(".ex", translator) or ends(".neu", translator) then
 		cmd = sprintf("eui -batch \"%s\" %s %s %s -d UNITTEST -d EC -batch %s -o %s",
 		{ translator, library, compiler, translator_options, filename, exename })
 	else
@@ -508,7 +508,7 @@ function bind( sequence filename, sequence fail_list )
 	printf(1, "\nbinding %s:\n", {filename})
 	sequence exename = fs:filebase(filename) & "-bound" & dexe
 	sequence cmd
-	if ends(".ex", binder) then
+	if ends(".ex", binder) or ends(".neu", binder) then
 		cmd = sprintf("eui -batch \"%s\" %s %s -batch -d UNITTEST %s -out %s",
 		{ binder, eub_path, interpreter_options, filename, exename } )
 	else
@@ -1645,12 +1645,15 @@ procedure main()
 				if length( val ) then
 					files = build_file_list( val )
 				else
-					object dent_list = dir("t_*.e" )
-					if atom(dent_list) then
-						dent_list = {}
-					end if
-					for f = 1 to length( dent_list ) do
-						files = append(files, dent_list[f][D_NAME])
+					sequence patterns = {"t_*.e", "t_*.neu"}
+					for p = 1 to length( patterns ) do
+						object dent_list = dir( patterns[p] )
+						if atom(dent_list) then
+							dent_list = {}
+						end if
+						for f = 1 to length( dent_list ) do
+							files = append(files, dent_list[f][D_NAME])
+						end for
 					end for
 					files = sort( files )
 					-- put the counter tests last to do

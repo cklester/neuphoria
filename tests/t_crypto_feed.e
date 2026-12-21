@@ -1,4 +1,4 @@
--- demo/raylib/crypto_feed.e, against an exchange that is made up here, on
+-- demo/raylib/crypto_feed.neu, against an exchange that is made up here, on
 -- 127.0.0.1: this program starts itself again to run it. Nothing goes to the
 -- internet. run-all.sh in demo/raylib uses the exchange too, with "auto", which
 -- makes trades by itself.
@@ -14,7 +14,7 @@ include std/search.e
 include std/sequence.e
 include std/unittest.e
 include curl_server.e
-include ../demo/raylib/crypto_feed.e
+include ../demo/raylib/crypto_feed.neu
 
 ifdef not BITS64 then
 	test_report()
