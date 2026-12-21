@@ -12,7 +12,8 @@
 # or one whose check value differs from the last recorded one, is printed as a
 # GitHub Actions ::warning:: line. Shared CI runners are noisy, so these are
 # hints to look closer, never failures: the script exits 0 unless its input is
-# unreadable.
+# unreadable. Python rows (run.ex -python) get no "slower" warning: Python is
+# not what changes here, so their times only say how fast the runner was.
 set -euo pipefail
 
 if [ $# -lt 3 ]; then
@@ -69,8 +70,9 @@ FNR == NR {                             # HISTORY.csv
 		}
 		if (ratio > slower) {
 			status = (status ? status "; " : "") "slower"
-			printf "::warning title=Benchmark slower::%s %s (%s): %.2fs vs %.2fs median, %s\n", \
-				$3, $5, $6, $9, base, change
+			if ($6 != "python") \
+				printf "::warning title=Benchmark slower::%s %s (%s): %.2fs vs %.2fs median, %s\n", \
+					$3, $5, $6, $9, base, change
 		} else if (ratio < 1 / slower) {
 			status = (status ? status "; " : "") "faster"
 		}

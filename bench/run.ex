@@ -7,6 +7,9 @@
 --   -euc PATH   translator; when given, each benchmark is also translated,
 --               compiled and timed as an executable
 --   -euc-opts S extra translator options, e.g. "-zig -lib path/to/eu.a"
+--   -python PATH Python to time python/b_*.py with (the same work in Python), for
+--               comparison; their rows have the mode "python"
+--   -md FILE    with -python, also write the comparison as a Markdown table
 --   -runs N     timed runs per benchmark and mode (default 5); the median is kept
 --   -only NAME  run only b_NAME.ex
 --   -label TEXT free-form tag stored with each result (e.g. "zig -O3 baseline")
@@ -96,6 +99,7 @@ sequence eui = opt(args, "-eui", "eui")
 object euc = opt(args, "-euc", 0)
 integer runs = to_integer(opt(args, "-runs", "5"))
 sequence euc_opts = opt(args, "-euc-opts", "")
+object python = opt(args, "-python", 0)
 object only = opt(args, "-only", 0)
 sequence run_label = search:find_replace(',', opt(args, "-label", ""), ';')
 sequence out = opt(args, "-out", (HERE & SLASH & "results.csv"))
@@ -146,6 +150,16 @@ for b = 1 to length(benches) do
 		delete_file(HERE & SLASH & filebase(benches[b]) & ".pdb")
 		remove_directory(build, 1)
 	end if
+	if sequence(python) then
+		sequence py = (HERE & SLASH & "python" & SLASH & filebase(benches[b]) & ".py")
+		if file_exists(py) then
+			for r = 1 to runs do
+				if system_exec(shell_quote(python) & " " & shell_quote(py) & " " & shell_quote(raw), 2) != 0 then
+					printf(1, "run.ex: %s failed (python)\n", {benches[b]})
+				end if
+			end for
+		end if
+	end if
 end for
 
 -- Reduce: key "name,mode" -> {iterations, {seconds...}, check}
@@ -195,3 +209,76 @@ for i = 1 to length(order) do
 end for
 close(fn)
 printf(1, "\nAppended %d rows to %s\n", {length(order), out})
+
+-- With -python: each benchmark's modes side by side, and how many times as
+-- long Python took, on the terminal and, with -md, as a Markdown table.
+-- Python's check value must match the interpreter's, or the two did not do
+-- the same work.
+if sequence(python) then
+	sequence modes = {"interpreted", "translated", "python"}
+	sequence names = {}
+	for i = 1 to length(order) do
+		sequence f = split(order[i], ',')
+		if not find(f[1], names) then
+			names = append(names, f[1])
+		end if
+	end for
+	-- one row per benchmark: {name, 3 seconds cells, 2 ratio cells, note}
+	sequence rows = {}
+	for i = 1 to length(names) do
+		sequence secs = repeat(0, 3)
+		sequence checks = repeat(0, 3)
+		for m = 1 to 3 do
+			object rec = map:get(results, names[i] & "," & modes[m], 0)
+			if sequence(rec) then
+				secs[m] = median(rec[2])
+				checks[m] = rec[3]
+			end if
+		end for
+		sequence row = {names[i]}
+		for m = 1 to 3 do
+			if secs[m] > 0 then
+				row = append(row, sprintf("%.3f", secs[m]))
+			else
+				row = append(row, "-")
+			end if
+		end for
+		for m = 1 to 2 do
+			if secs[m] > 0 and secs[3] > 0 then
+				row = append(row, sprintf("%.1fx", secs[3] / secs[m]))
+			else
+				row = append(row, "-")
+			end if
+		end for
+		sequence note = ""
+		if sequence(checks[3]) and sequence(checks[1]) and not equal(checks[1], checks[3]) then
+			note = "check differs: " & checks[1] & " vs " & checks[3]
+		end if
+		rows = append(rows, append(row, note))
+	end for
+
+	puts(1, "\nbenchmark      interpreted  translated     python  python/interp  python/transl\n")
+	for i = 1 to length(rows) do
+		printf(1, "%-13s %12s %11s %10s %14s %14s  %s\n", rows[i])
+	end for
+	puts(1, "\nA ratio above 1 means Python took that many times as long.\n")
+
+	object md = opt(args, "-md", 0)
+	if sequence(md) then
+		integer mf = open(md, "w")
+		if mf = -1 then
+			puts(1, "run.ex: cannot write " & md & "\n")
+		else
+			printf(mf, "## Neuphoria and Python, %s\n\n", {plat})
+			puts(mf, "Median seconds for the same work (`bench/b_*.ex` and `bench/python/b_*.py`). ")
+			puts(mf, "A ratio above 1 means Python took that many times as long.\n\n")
+			puts(mf, "| Benchmark | Interpreted | Translated | Python | Python / interpreted | Python / translated | Note |\n")
+			puts(mf, "|---|---:|---:|---:|---:|---:|---|\n")
+			for i = 1 to length(rows) do
+				printf(mf, "| %s | %s | %s | %s | %s | %s | %s |\n", rows[i])
+			end for
+			puts(mf, "\n")
+			close(mf)
+		end if
+	end if
+end if
