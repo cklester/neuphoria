@@ -1347,8 +1347,9 @@ void udt_clean_rt( object o, int rid ){
 		(*(int ( *)())rt00[rid].addr)( o );
 	}
 
+	/* The routine has let go of its parameter, which was one of the references. */
 	if( pre_ref == 0 ){
-		SEQ_PTR( o )->ref -= 2;
+		SEQ_PTR( o )->ref -= 1;
 	}
 }
 

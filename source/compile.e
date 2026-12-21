@@ -4983,8 +4983,9 @@ procedure exit_block( symtab_index block, integer no_value = 1, integer except_s
 	integer deref = 1
 
 	while sym != 0 with entry do
+		-- (An unused parameter still has a value, which this routine must let go.)
 		if sym != except_sym
-		and not find( sym_usage( sym ), {U_UNUSED, U_DELETED}) then
+		and (IsParameter( sym ) or not find( sym_usage( sym ), {U_UNUSED, U_DELETED})) then
 
 			ifdef DEBUG then
 				c_puts(sprintf("\n// block var %s\n", {sym_name(sym)}))
@@ -6508,7 +6509,13 @@ procedure opDELETE_ROUTINE()
 	else
 		-- b = (pc[1] != pc[3]) && (((symtab_ptr)pc[1])->mode != M_TEMP);
 		if TypeIs( obj, TYPE_INTEGER ) then
+			if obj != target then
+				CSaveStr( "_0", target, obj, 0, 0 )
+			end if
 			promote_integer_delete( obj, target )
+			if obj != target then
+				CDeRefStr( "_0" )
+			end if
 
 		elsif TypeIs( obj, TYPE_ATOM ) and not TypeIsNot( obj, TYPE_DOUBLE ) then
 			c_stmt("if( !IS_ATOM_DBL(@) ){\n", obj )
