@@ -13,7 +13,7 @@ include std/cmdline.e
 include std/console.e
 include std/io.e
 include std/map.e
-include std/net/http.e
+include std/net/http_deprecated.e
 include std/net/url.e as url
 include std/regex.e as r
 include std/text.e

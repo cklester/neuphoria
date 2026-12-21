@@ -1,5 +1,5 @@
 include std/unittest.e
-include std/net/http.e
+include std/net/http_deprecated.e
 include std/search.e
 include std/math.e
 include std/os.e

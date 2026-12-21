@@ -27,10 +27,25 @@
 --                raylib.dll, libraylib.dylib or libraylib.so; a name with
 --                a dot or a slash is opened as it is. Give -lib more than
 --                once for other names to try.
+--   -winlib NAME, -maclib NAME, -unixlib NAME
+--                a name to open on Windows only, on macOS only, or on the
+--                other Unixes only, exactly as it is, before any -lib name.
+--                For libraries whose names do not follow one pattern:
+--                -winlib libcurl-x64.dll -unixlib libcurl.so.4
+--   -optional    do not stop the program when the library is missing. The
+--                file gets a function, HEADER_has(name), that tells whether
+--                the library was opened, or has the function called name:
+--                curl.h gives curl_has("curl_ws_recv"). Calling a function
+--                that is not there is still a fatal error.
 --   -ns NAME     start the file with "namespace NAME"
 --   -prefix P    bind only names that start with P (more than once: any)
 --   -skip NAME   do not bind NAME (more than once for more). NULL, TRUE,
 --                FALSE and PI are left out anyway: Euphoria has them.
+--   -type NAME=WINDOWS,UNIX
+--                use these Euphoria type codes for the C type NAME, which
+--                is not the same type on every platform. zig works types out
+--                for one platform only:
+--                -type curl_socket_t=C_UINTPTR,C_INT
 --   -I DIR, -D NAME[=VALUE], -target TRIPLE
 --                passed to zig translate-c
 --   -zig PATH    the zig to run (default: zig)
@@ -97,15 +112,17 @@ end for
 enum ARG, RESULT, FIELD, CB_ARG, CB_RESULT
 
 -- options
-sequence header = "", out_file = "", libs = {}, ns = "", prefixes = {},
+sequence header = "", out_file = "", libs = {}, win_libs = {}, mac_libs = {},
+	unix_libs = {}, ns = "", prefixes = {},
 	zig_args = {}, zig = "zig", from_file = ""
-integer bind_all = 0
+integer bind_all = 0, optional = 0
 
 -- what zig declared, in its order
 map records = map:new()      -- zig name -> {kind, fields {{name, type}}}
 sequence record_order = {}
 map aliases = map:new()      -- name -> zig type text (types and records)
 sequence alias_order = {}
+map type_codes = map:new()   -- name -> {on Windows, elsewhere}, from -type
 map consts = map:new()       -- name -> zig expression text
 sequence const_order = {}
 sequence fns = {}            -- {name, params {{name, type}}, variadic, result}
@@ -119,6 +136,8 @@ end procedure
 
 procedure usage()
 	puts(2, "usage: eui eubind.ex [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
+		"       [-winlib name] [-maclib name] [-unixlib name] [-optional]\n" &
+		"       [-type name=windows,unix]\n" &
 		"       [-I dir] [-D name] [-target triple] [-zig path] [-from file] [-all]\n" &
 		"       header.h\n")
 	abort(1)
@@ -130,7 +149,7 @@ procedure parse_args()
 	while i <= length(cmd) do
 		sequence a = cmd[i]
 		if find(a, {"-o", "-lib", "-ns", "-prefix", "-skip", "-I", "-D", "-target",
-				"-zig", "-from"}) then
+				"-zig", "-from", "-winlib", "-maclib", "-unixlib", "-type"}) then
 			if i = length(cmd) then
 				usage()
 			end if
@@ -139,6 +158,16 @@ procedure parse_args()
 			switch a do
 				case "-o" then out_file = v
 				case "-lib" then libs = append(libs, v)
+				case "-winlib" then win_libs = append(win_libs, v)
+				case "-maclib" then mac_libs = append(mac_libs, v)
+				case "-unixlib" then unix_libs = append(unix_libs, v)
+				case "-type" then
+					integer eq = find('=', v), comma = find(',', v)
+					if eq < 2 or comma < eq + 2 or comma = length(v) then
+						usage()
+					end if
+					map:put(type_codes, v[1 .. eq - 1],
+						{v[eq + 1 .. comma - 1], v[comma + 1 .. $]})
 				case "-ns" then ns = v
 				case "-prefix" then prefixes = append(prefixes, v)
 				case "-skip" then skip_names = append(skip_names, v)
@@ -150,6 +179,8 @@ procedure parse_args()
 			end switch
 		elsif equal(a, "-all") then
 			bind_all = 1
+		elsif equal(a, "-optional") then
+			optional = 1
 		elsif length(a) and a[1] = '-' then
 			usage()
 		elsif length(header) = 0 then
@@ -165,7 +196,7 @@ procedure parse_args()
 	if length(out_file) = 0 then
 		out_file = filebase(header) & ".e"
 	end if
-	if length(libs) = 0 then
+	if length(libs) = 0 and length(win_libs & mac_libs & unix_libs) = 0 then
 		libs = {filebase(header)}
 	end if
 end procedure
@@ -372,6 +403,10 @@ function parse_params(sequence text)
 		if equal(p, "...") then
 			variadic = 1
 		else
+			if begins("noalias ", p) then
+				-- C's restrict
+				p = p[9 .. $]
+			end if
 			-- "name: type", or just "type" when the C prototype names none;
 			-- a function pointer type has ": " of its own inside
 			integer k = match(": ", p)
@@ -525,6 +560,29 @@ procedure parse_zig(sequence lines)
 	end while
 end procedure
 
+-- zig does not declare names in the order it uses them: "a = b" was taken for
+-- a constant if b was not known as a type yet
+procedure find_aliases()
+	integer found = 1
+	while found do
+		found = 0
+		integer i = 1
+		while i <= length(const_order) do
+			sequence name = const_order[i]
+			sequence rhs = map:get(consts, name)
+			if map:has(records, rhs) or map:has(aliases, rhs) then
+				map:put(aliases, name, rhs)
+				alias_order = append(alias_order, name)
+				map:remove(consts, name)
+				const_order = remove(const_order, i)
+				found = 1
+			else
+				i += 1
+			end if
+		end while
+	end while
+end procedure
+
 function wanted(sequence name)
 	if find(name, skip_names) or begins("__", name) then
 		return 0
@@ -547,7 +605,7 @@ end function
 -- follow typedefs to a primitive, pointer, array or record
 function resolve(sequence t)
 	integer guard = 0
-	while map:has(aliases, t) and guard < 100 do
+	while map:has(aliases, t) and not map:has(type_codes, t) and guard < 100 do
 		t = map:get(aliases, t)
 		guard += 1
 	end while
@@ -593,6 +651,9 @@ end function
 -- for it: "atom", "sequence", "object", "void", or "?" with the reason
 function ctype(sequence t, integer use)
 	t = resolve(trim(t))
+	if map:has(type_codes, t) then
+		return {t, "atom"}
+	end if
 	if find(t, {"void", "noreturn"}) then
 		return {"0", "void"}
 	end if
@@ -1089,6 +1150,26 @@ function eu_const_text(sequence rhs, object v)
 	return eu_value(v)
 end function
 
+function eu_strings(sequence names)
+	for i = 1 to length(names) do
+		names[i] = eu_string(names[i])
+	end for
+	return names
+end function
+
+-- a file's base name made into an identifier: "my-lib" -> "my_lib"
+function eu_ident(sequence s)
+	for i = 1 to length(s) do
+		if not is_ident_char(s[i]) then
+			s[i] = '_'
+		end if
+	end for
+	if length(s) = 0 or not is_ident_start(s[1]) then
+		s = "_" & s
+	end if
+	return s
+end function
+
 sequence out = {}
 procedure emit(sequence line)
 	out = append(out, line)
@@ -1103,7 +1184,8 @@ end procedure
 map needed = map:new()
 procedure need_type(sequence t)
 	t = resolve(trim(t))
-	while length(t) and t[1] = '[' do
+	-- an array's elements, but not what a [*c]pointer points to
+	while begins("[", t) and not begins("[*", t) do
 		t = resolve(t[find(']', t) + 1 .. $])
 	end while
 	if map:has(records, t) and not map:has(needed, t) then
@@ -1149,7 +1231,9 @@ procedure write_bindings()
 	emit("")
 	-- public: callers need the C_ types (vartypes) and peek_c() too
 	emit("public include std/dll.e")
-	emit("include std/error.e")
+	if not optional then
+		emit("include std/error.e")
+	end if
 	emit("")
 
 	-- the library
@@ -1161,10 +1245,12 @@ procedure write_bindings()
 			plain = append(plain, libs[i])
 		end if
 	end for
-	if length(plain) = 0 then
+	if length(plain) = 0 and length(win_libs & mac_libs & unix_libs) = 0 then
 		emit("constant lib_ = open_dll({" & join(literal, ", ") & "})")
 	else
-		sequence win = literal, mac = literal, nix = literal
+		sequence win = eu_strings(win_libs) & literal,
+			mac = eu_strings(mac_libs) & literal,
+			nix = eu_strings(unix_libs) & literal
 		for i = 1 to length(plain) do
 			win = append(win, eu_string(plain[i] & ".dll"))
 			-- dlopen() of a bare name does not look in Homebrew's folders
@@ -1183,15 +1269,31 @@ procedure write_bindings()
 		emit("\tconstant lib_ = open_dll({" & join(nix, ", ") & "})")
 		emit("end ifdef")
 	end if
-	emit("if lib_ = 0 then")
-	emit("\terror:crash(\"cannot open the library for " & base & "\")")
-	emit("end if")
+	if optional then
+		sequence has = eu_ident(filebase(header)) & "_has"
+		emit("")
+		emit("-- Whether the library was opened, and has the function called name, if")
+		emit("-- one is given. Call nothing else here when it was not.")
+		emit("public function " & has & "(sequence name = \"\")")
+		emit("\tif lib_ = 0 then")
+		emit("\t\treturn 0")
+		emit("\tend if")
+		emit("\tif length(name) = 0 then")
+		emit("\t\treturn 1")
+		emit("\tend if")
+		emit("\treturn define_c_var(lib_, name) != -1")
+		emit("end function")
+	else
+		emit("if lib_ = 0 then")
+		emit("\terror:crash(\"cannot open the library for " & base & "\")")
+		emit("end if")
+	end if
 
 	-- constants
 	sequence lines = {}
 	for i = 1 to length(const_order) do
 		sequence n = const_order[i]
-		if wanted(n) then
+		if wanted(n) and not map:has(type_codes, n) then
 			sequence cv = const_value(n)
 			if not cv[1] then
 				skip(n, "not a constant expression: " & map:get(consts, n))
@@ -1210,6 +1312,24 @@ procedure write_bindings()
 			lines[i] &= ","
 		end for
 		out &= lines
+	end if
+
+	-- types from -type
+	sequence type_names = map:keys(type_codes, 1)
+	if length(type_names) then
+		emit("")
+		emit("-- types that depend on the platform")
+		emit("ifdef WINDOWS then")
+		for i = 1 to 2 do
+			for j = 1 to length(type_names) do
+				sequence codes = map:get(type_codes, type_names[j])
+				emit(sprintf("\tpublic constant %s = %s", {type_names[j], codes[i]}))
+			end for
+			if i = 1 then
+				emit("elsedef")
+			end if
+		end for
+		emit("end ifdef")
 	end if
 
 	-- which records to define: the header's, and those they use
@@ -1445,6 +1565,7 @@ end procedure
 parse_args()
 read_header_names(header)
 parse_zig(zig_output())
+find_aliases()
 name_records()
 write_bindings()
 integer fh = open(out_file, "wb")

@@ -103,6 +103,11 @@ the known list carried over from Euphoria 4.2.
   `not_bits` return signed 64-bit values, so `not_bits(0)` is `-1`. Their old
   unsigned results could not be held exactly in a double. 32-bit builds are
   unchanged.
+- **`std/net/http.e` is now `std/net/http_deprecated.e`.** A program that
+  includes the old name stops with a message. Change its include to keep it as
+  it is, or move to `std/net/webclient.e`, which has HTTPS and WebSockets
+  (through the system's libcurl) but returns other values:
+  `http_deprecated.e` lists the differences.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
   been removed.
 
