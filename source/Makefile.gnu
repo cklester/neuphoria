@@ -334,8 +334,9 @@ ifneq (,$(filter ix86_64 ARM64,$(ARCH)))
 endif
 
 # JSON (be_json.c) is parsed by yyjson, vendored in third_party/yyjson and
-# built here. JSON_MAX_DEPTH is how deeply arrays and objects may nest; yyjson
-# refuses a depth equal to its limit, so it gets one more.
+# built here. JSON_MAX_DEPTH is how deeply arrays and objects may nest. yyjson
+# does not count the outermost one, and refuses a depth equal to its limit, so
+# the same number serves as its limit.
 YYJSON_DIR = $(TRUNKDIR)/source/third_party/yyjson
 JSON_MAX_DEPTH = 1024
 YYJSON_FLAGS = -DYYJSON_READER_DEPTH_LIMIT=$(JSON_MAX_DEPTH) \
