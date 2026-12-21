@@ -124,12 +124,44 @@ static inline uint64_t hash_word(object x)
 	return hash_sequence(SEQ_PTR(x));
 }
 
+/* Mix eight words into h. If they are all small, as characters are, four of them
+   fit in one word, so that a string takes a quarter of the multiplications. */
+#define ALL_SMALL(w) \
+	((uint64_t)((w)[0] | (w)[1] | (w)[2] | (w)[3] | (w)[4] | (w)[5] | (w)[6] | (w)[7]) < 0x10000)
+
+static inline uint64_t mix8(uint64_t h, const uint64_t *w)
+{
+	if (ALL_SMALL(w))
+		return mix((w[0] | w[1] << 16 | w[2] << 32 | w[3] << 48) ^ K0 ^ h,
+				   (w[4] | w[5] << 16 | w[6] << 32 | w[7] << 48) ^ K1);
+	h = mix(w[0] ^ K0 ^ h, w[1] ^ K1);
+	h = mix(w[2] ^ K0 ^ h, w[3] ^ K1);
+	h = mix(w[4] ^ K0 ^ h, w[5] ^ K1);
+	return mix(w[6] ^ K0 ^ h, w[7] ^ K1);
+}
+
 static uint64_t hash_sequence(s1_ptr s)
 {
 	object_ptr p = s->base + 1;
 	intptr_t n = s->length;
 	uint64_t h = (uint64_t)n ^ K2;
 
+	/* What a sequence hashes to must depend only on hash_word() of its elements:
+	   {97} and {97.0} are the same key. */
+	for ( ; n >= 8; n -= 8, p += 8) {
+		uint64_t w[8];
+		int i;
+		if (ALL_SMALL(p)) {
+			/* integers: they are their own hash_word() */
+			for (i = 0; i < 8; i++)
+				w[i] = (uint64_t)p[i];
+		}
+		else {
+			for (i = 0; i < 8; i++)
+				w[i] = hash_word(p[i]);
+		}
+		h = mix8(h, w);
+	}
 	for ( ; n >= 2; n -= 2, p += 2)
 		h = mix(hash_word(p[0]) ^ K0 ^ h, hash_word(p[1]) ^ K1);
 	if (n)
@@ -191,7 +223,19 @@ static int same_key(object a, object b)
 		n = sa->length;
 		if (n != sb->length)
 			return 0;
-		for (pa = sa->base + 1, pb = sb->base + 1; n > 0; n--, pa++, pb++) {
+		pa = sa->base + 1;
+		pb = sb->base + 1;
+		/* Strings that get this far are nearly always equal: compare eight
+		   elements at a time for as long as they are. */
+		for ( ; n >= 8; n -= 8, pa += 8, pb += 8) {
+			object differ = 0;
+			int i;
+			for (i = 0; i < 8; i++)
+				differ |= pa[i] ^ pb[i];
+			if (differ)
+				break;
+		}
+		for ( ; n > 0; n--, pa++, pb++) {
 			if (*pa != *pb && !same_key(*pa, *pb))
 				return 0;
 		}

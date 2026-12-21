@@ -280,4 +280,45 @@ for r = 1 to length( ranges ) do
 	test_equal( sprintf( "agrees with the old std/map on %d keys", ranges[r] ), 0, wrong )
 end for
 
+-- Sequences are hashed and compared eight elements at a time. Equal keys must be found
+-- whatever their length and however their elements are stored.
+function long_keys()
+	eu:map m = {=>}
+	sequence keys = {}, fills = {'a', 65535, 65536, -1, 0, 1.5, {1}, "xy", 1e300}
+	for n = 0 to 33 do
+		for f = 1 to length( fills ) do
+			-- all alike, then different in one place
+			sequence key = repeat( fills[f], n )
+			keys = append( keys, key )
+			if n then
+				key[1 + remainder( n * 7, n )] = 'z'
+				keys = append( keys, key )
+				key[$] = 70000
+				keys = append( keys, key )
+			end if
+		end for
+	end for
+	for i = 1 to length( keys ) do
+		m[keys[i]] = i
+	end for
+	for i = 1 to length( keys ) do
+		sequence key = {}, was = keys[i]
+		for j = 1 to length( was ) do
+			object x = was[j]
+			if integer( x ) then
+				x = (x + 0.5) - 0.5 -- the same number, perhaps stored as a double
+			end if
+			key = append( key, x )
+		end for
+		if not data:has( m, key ) or not equal( keys[m[key]], was ) then
+			return key
+		end if
+		if data:has( m, append( key, 'q' ) ) then
+			return {"should not be there", key}
+		end if
+	end for
+	return machine_func( M_MAP, {CHECK_STORAGE, m} )
+end function
+test_equal( "long sequences as keys", 0, long_keys() )
+
 test_report()
