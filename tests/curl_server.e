@@ -12,8 +12,13 @@ include std/os.e
 
 -- a connection's state
 enum C_SOCK, C_IN, C_OUT, C_WS, C_LATER, C_LATER_AT, C_CLOSING, C_FRAGMENTS,
-	C_DEAF
+	C_DEAF, C_TAG
 sequence conns = {}
+
+-- A test can add to this server: on_request(path) returns the body of an answer,
+-- or 0 to leave the path to this file; on_message(connection, text) returns 1
+-- if it took the WebSocket message; on_tick() runs about 50 times a second.
+public integer on_request = -1, on_message = -1, on_tick = -1
 
 ifdef WINDOWS then
 	constant SEND_FLAGS = 0
@@ -155,6 +160,14 @@ function handle_request(integer c, sequence head, sequence body)
 		return 1
 	end if
 
+	if on_request >= 0 then
+		object custom = call_func(on_request, {path})
+		if sequence(custom) then
+			reply(c, "200 OK", "Content-Type: application/json" & CRLF, custom)
+			return 1
+		end if
+	end if
+
 	switch path do
 		case "/hello" then
 			reply(c, "200 OK", "Content-Type: text/plain" & CRLF & "X-Two: one" & CRLF &
@@ -213,8 +226,37 @@ end function
 
 -- WebSocket ----------------------------------------------------------------
 
+-- For the added routines: send text to one connection, or to every one with a
+-- tag; set a tag; hang up on every WebSocket.
+public procedure send_text(integer c, sequence text)
+	conns[c][C_OUT] &= ws_frame(#81, text)
+end procedure
+
+public procedure send_tagged(sequence tag, sequence text)
+	for i = 1 to length(conns) do
+		if conns[i][C_WS] and equal(conns[i][C_TAG], tag) then
+			send_text(i, text)
+		end if
+	end for
+end procedure
+
+public procedure set_tag(integer c, sequence tag)
+	conns[c][C_TAG] = tag
+end procedure
+
+public procedure hang_up()
+	for i = 1 to length(conns) do
+		if conns[i][C_WS] then
+			conns[i][C_CLOSING] = 1
+		end if
+	end for
+end procedure
+
 -- a whole message from the client
 procedure handle_message(integer c, integer opcode, sequence data)
+	if on_message >= 0 and call_func(on_message, {c, data}) then
+		return
+	end if
 	if opcode = 1 then
 		switch data do
 			case "ping" then
@@ -359,6 +401,14 @@ public procedure run_server(sequence port)
 	end if
 	atom stop_at = time() + 120
 	while time() < stop_at do
+		if on_tick >= 0 then
+			call_proc(on_tick, {})
+		end if
+		for i = length(conns) to 1 by -1 do
+			if conns[i][C_CLOSING] and length(conns[i][C_OUT]) = 0 then
+				drop(i)
+			end if
+		end for
 		sequence reads = {listener}, writes = {}
 		for i = 1 to length(conns) do
 			if not conns[i][C_DEAF] then
@@ -378,7 +428,7 @@ public procedure run_server(sequence port)
 				if ready[i][2] then
 					object client = sock:accept(listener)
 					if sequence(client) then
-						conns = append(conns, {client[1], "", "", 0, "", 0, 0, {0, ""}, 0})
+						conns = append(conns, {client[1], "", "", 0, "", 0, 0, {0, ""}, 0, ""})
 					end if
 				end if
 				continue

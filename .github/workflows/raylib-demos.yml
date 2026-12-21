@@ -23,6 +23,9 @@ on:
       - include/std/dll.e
       - include/std/async.e
       - include/std/net/webclient.e
+      - include/std/json.e
+      - tests/curl_server.e
+      - tests/t_crypto_feed.e
       - source/be_*.c
       - source/*.h
       - source/Makefile.gnu
@@ -36,6 +39,9 @@ on:
       - include/std/dll.e
       - include/std/async.e
       - include/std/net/webclient.e
+      - include/std/json.e
+      - tests/curl_server.e
+      - tests/t_crypto_feed.e
       - source/be_*.c
       - source/*.h
       - source/Makefile.gnu

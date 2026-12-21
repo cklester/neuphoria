@@ -18,6 +18,12 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `terrain.ex` | a landscape from Perlin noise: an `Image` struct built as a sequence, a `Model` passed by value |
 | `plot.ex` | a line chart with a legend and a readout that follows the mouse |
 | `uptime.ex` | an application with buttons: checks Web sites with `std/async.e` while the window goes on, and cancels a check that hangs. It needs raygui, below, and libcurl (see `std/net/webclient.e`) |
+| `crypto.ex` | live candles and trades of Bitcoin, Ethereum and Solana over a WebSocket; it connects again when the connection is lost. The feed is in `crypto_feed.e`. It needs raygui and libcurl too, and the internet |
+
+`crypto.ex` reads the public price feed of [Bitstamp](https://www.bitstamp.net/api/),
+without an account or key. It only shows prices; it cannot trade. An exchange
+has its own terms for its data: Bitstamp asks for a licence for commercial use.
+Read them before you build on this demo.
 
 ## Getting raylib
 
@@ -94,6 +100,9 @@ saves its screenshot:
 ```
 bash run-all.sh path/to/eui path/to/include shots-folder 150
 ```
+
+For `crypto.ex` it starts an exchange that is made up on the same machine, from
+`tests/t_crypto_feed.e`, so that no test needs the internet.
 
 CI does this on Linux, macOS and Windows for each change to the demos, the
 binding or the FFI (`.github/workflows/raylib-demos.yml`), and keeps the
