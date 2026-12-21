@@ -1,0 +1,45 @@
+name: PGO test (temporary)
+on:
+  push:
+    branches: [pgo-clang]
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+jobs:
+  pgo-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Tools
+        run: |
+          command -v clang-18 && ls /usr/lib/llvm-18/bin/llvm-profdata || { sudo apt-get update -q; sudo apt-get install -y -q clang-18 llvm-18; }
+          mkdir -p "$RUNNER_TEMP/eu410"
+          (cd "$RUNNER_TEMP/eu410" && curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors \
+            https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz | tar -xz)
+          echo "EU410_BIN=$(dirname "$(find "$RUNNER_TEMP/eu410" -name eui -path '*bin*' | head -1)")" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH" CLANG=clang-18
+          ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc --plat LINUX --arch x86_64 --build "$PWD/build" > /dev/null
+          m() { make -j4 HOSTCC=zig-cc "$@" > "$RUNNER_TEMP/m.log" 2>&1 || { grep -a -A8 "rror" "$RUNNER_TEMP/m.log" | cut -c1-300 | tail -40; exit 1; }; }
+          m interpreter library
+          b() { mkdir -p build/$1; cp build/eu.cfg build/$1/; n=$1; shift; m interpreter CC="$PWD/clang/clang-cc" BUILDDIR=$PWD/build/$n CYPBUILDDIR=$PWD/build/$n "$@"; }
+          b cl-Os
+          b cl-O3 EOSMING="-ffast-math -O3"
+          m pgo PGO_PROFDATA=/usr/lib/llvm-18/bin/llvm-profdata EOSMING="-ffast-math -O3"
+          cd ../tests; R=$(cd .. && pwd); export EUDIR=$R
+          for v in . cl-Os cl-O3 pgo; do for how in file pipe; do
+            echo "@@ $v $how"
+            if [ $how = file ]; then "$R/source/build/$v/eui" -batch -i "$R/include" t_io.e > "$RUNNER_TEMP/o" 2>&1 || echo "exit $?"
+            else "$R/source/build/$v/eui" -batch -i "$R/include" t_io.e 2>&1 | cat > "$RUNNER_TEMP/o" || echo "exit $?"; fi
+            grep -a "failed\|rror\|exception" "$RUNNER_TEMP/o" | cut -c1-400 || true
+          done; done
