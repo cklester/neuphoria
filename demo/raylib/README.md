@@ -20,8 +20,8 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 
 ## Getting raylib
 
-The binding needs raylib 6.2's shared library, which is not in this
-repository. Download your platform's archive from the
+The Windows release has raylib in it already. Otherwise, the binding needs
+raylib 6.2's shared library, which is not in this repository. Download your platform's archive from the
 [raylib 6.2 release](https://github.com/raysan5/raylib/releases/tag/6.2):
 
 | Platform | Archive | Library |

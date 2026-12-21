@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# Make the Windows release: a zip that runs from any folder, with the C
+# libraries in libraries.txt beside eui.exe.
+#
+#   packaging/win32/release.sh [options]      (from Git Bash)
+#
+#   --build DIR     the finished build to package     (source/build)
+#   --out DIR       where the zip goes                (source/build/release)
+#   --cache DIR     keeps downloaded libraries        (source/build/downloads)
+#   --version V     the version in the zip's name     (dev-DATE-COMMIT)
+#
+# Build interpreter, translator and library first, as README.md shows. The
+# files come from the working tree, but only those that git tracks. The zip is
+# then unpacked into a folder with a space in its name and tried out there.
+# The part that tries euc is skipped when zig is not on PATH.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+here=$root/packaging/win32
+build=$root/source/build
+out= cache= version=
+die() { echo "release.sh: $*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+	[ $# -ge 2 ] || die "$1 needs a value (or is not an option)"
+	case $1 in
+		--build)   build=$2 ;;
+		--out)     out=$2 ;;
+		--cache)   cache=$2 ;;
+		--version) version=$2 ;;
+		*) die "unknown option $1" ;;
+	esac
+	shift 2
+done
+mkdir -p "${out:=$root/source/build/release}" "${cache:=$root/source/build/downloads}"
+build=$(cd "$build" && pwd) out=$(cd "$out" && pwd) cache=$(cd "$cache" && pwd)
+[ -n "$version" ] || version=dev-$(date +%Y%m%d)-$(git -C "$root" describe --always --dirty --exclude '*')
+case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . _ and -" ;; esac
+for f in eui.exe euiw.exe euc.exe eu.a; do
+	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator and library first"
+done
+# Windows' own tar writes and reads zip files; Git's does not.
+ziptar=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe
+[ -x "$ziptar" ] || die "$ziptar is missing (it comes with Windows 10 and later)"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+name=neuphoria-$version-windows-x64
+stage=$work/$name
+mkdir -p "$stage/bin"
+
+# --- Neuphoria itself ---
+(cd "$root" && git ls-files -z bin demo include tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
+cp "$build"/{eui.exe,euiw.exe,euc.exe,eu.a} "$stage/bin/"
+cp "$here/README.txt" "$stage/"
+cat > "$stage/bin/eu.cfg" <<'CFG'
+-- $CFGDIR is the folder this file is in, so the release works from any folder.
+[all]
+-eudir $CFGDIR/..
+-i $CFGDIR/../include
+[translate]
+-plat WINDOWS
+-con
+-lib $CFGDIR/eu.a
+CFG
+
+# --- the libraries ---
+lib= lib_version= sha256= urls=() dlls=() licences=()
+
+matches=()
+match() { # PATTERN: files in the unpacked zip; there must be at least one
+	matches=()
+	while IFS= read -r f; do matches+=("$f"); done < <(cd "$work/$lib" && compgen -G "$1" || true)
+	[ ${#matches[@]} -gt 0 ] || die "$lib: nothing in the zip matches $1"
+}
+
+add_library() {
+	[ -n "$lib" ] || return 0
+	[ -n "$lib_version" ] && [ -n "$sha256" ] && [ ${#urls[@]} -gt 0 ] && [ ${#dlls[@]} -gt 0 ] && [ ${#licences[@]} -gt 0 ] ||
+		die "libraries.txt: [$lib] needs version, url, sha256, dll and licence"
+	local zip=$cache/${urls[0]##*/} url p f
+	if [ ! -f "$zip" ]; then
+		for url in "${urls[@]}"; do
+			echo "downloading $url"
+			if curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors -o "$zip.part" "$url"; then
+				mv "$zip.part" "$zip"
+				break
+			fi
+			rm -f "$zip.part"
+		done
+		[ -f "$zip" ] || die "$lib $lib_version could not be downloaded. If a newer version replaced it, update libraries.txt"
+	fi
+	echo "$sha256 *$zip" | sha256sum -c --quiet - ||
+		die "$zip is not the file libraries.txt describes. Delete it to download it again; if it still differs, find out why before changing the sha256"
+	mkdir -p "$work/$lib"
+	"$ziptar" -xf "$(cygpath -w "$zip")" -C "$(cygpath -w "$work/$lib")"
+	for p in "${dlls[@]}"; do
+		match "$p"
+		for f in "${matches[@]}"; do cp "$work/$lib/$f" "$stage/bin/"; done
+	done
+	for p in "${licences[@]}"; do
+		match "$p"
+		for f in "${matches[@]}"; do
+			mkdir -p "$(dirname "$stage/licenses/$lib/${f#*/}")"
+			cp "$work/$lib/$f" "$stage/licenses/$lib/${f#*/}"
+		done
+	done
+	echo "added $lib $lib_version"
+}
+
+while IFS= read -r line || [ -n "$line" ]; do
+	line=${line%$'\r'}
+	case $line in
+		''|'#'*) continue ;;
+		'['*']')
+			add_library
+			lib=${line#[}; lib=${lib%]}
+			lib_version= sha256= urls=() dlls=() licences=()
+			continue ;;
+	esac
+	read -r key eq value <<< "$line"
+	[ "$eq" = = ] && [ -n "$value" ] || die "libraries.txt: cannot read: $line"
+	case $key in
+		version) lib_version=$value ;;
+		sha256)  sha256=$value ;;
+		url)     urls+=("$value") ;;
+		dll)     dlls+=("$value") ;;
+		licence) licences+=("$value") ;;
+		*) die "libraries.txt: unknown word: $key" ;;
+	esac
+done < "$here/libraries.txt"
+add_library
+
+# --- the zip ---
+zip=$out/$name.zip
+rm -f "$zip"
+"$ziptar" -a -cf "$(cygpath -w "$zip")" -C "$(cygpath -w "$work")" "$name"
+
+# --- try it, as someone who just unpacked it ---
+try="$work/try it"
+mkdir -p "$try/elsewhere"
+"$ziptar" -xf "$(cygpath -w "$zip")" -C "$(cygpath -w "$try")"
+bin=$try/$name/bin
+cat > "$try/elsewhere/check.ex" <<'EX'
+include std/net/webclient.e
+include std/filesys.e
+include raylib/raylib.e
+if not web_available() or not ws_available() then
+	puts(1, "libcurl is missing or has no WebSockets\n")
+	abort(1)
+end if
+if not equal(ColorToInt({0, 0, 0, 255}), 255) then
+	puts(1, "raylib gave a wrong answer\n")
+	abort(1)
+end if
+-- the first line of the output is compared by release.sh
+puts(1, "ok\n")
+EX
+zig=$(command -v zig || true)
+windows=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")
+run() { # a command, with none of this machine's Euphoria or library folders
+	(cd "$try/elsewhere" && env -u EUINC -u EUCOMPILEDIR EUDIR='C:\no\such\folder' \
+		PATH="$windows/System32:$windows${zig:+:$(dirname "$zig")}" "$@")
+}
+expect_ok() { # WHAT COMMAND...
+	local what=$1 answer; shift
+	answer=$(run "$@" 2>&1 | tr -d '\r') || true
+	[ "$answer" = ok ] || { rm -f "$zip"; die "$what failed, so there is no release: $answer"; }
+	echo "tried $what: ok"
+}
+expect_ok "eui with libcurl and raylib" "$bin/eui.exe" -batch check.ex
+if [ -n "$zig" ]; then
+	run "$bin/euc.exe" -batch check.ex > "$try/euc.log" 2>&1 || { cat "$try/euc.log"; rm -f "$zip"; die "euc failed, so there is no release"; }
+	cp "$bin"/*.dll "$try/elsewhere/"
+	expect_ok "a program made by euc" "$try/elsewhere/check.exe"
+else
+	echo "zig is not on PATH: euc was not tried"
+fi
+
+echo "made $(cygpath -m "$zip") ($(( $(stat -c %s "$zip") / 1024 )) KB)"
+(cd "$out" && sha256sum "$name.zip")

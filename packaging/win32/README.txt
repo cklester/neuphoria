@@ -1,0 +1,46 @@
+Neuphoria for Windows (64-bit)
+==============================
+
+There is nothing to install. Keep this folder anywhere you like, then run a
+program with bin\eui.exe:
+
+    bin\eui.exe demo\sanity.ex
+    bin\eui.exe demo\raylib\bounce.ex
+
+Add the bin folder to your PATH to write just "eui" from any folder.
+
+What is in it
+-------------
+
+bin\        eui (the interpreter), euiw (the same, without a console window),
+            euc (the translator), tools, and the libraries below
+include\    the standard library
+demo\       example programs
+tutorial\   short programs that teach the language
+licenses\   the licences of the libraries below
+
+Libraries
+---------
+
+libcurl-x64.dll   HTTPS and WebSockets, for std/net/webclient.e
+raylib.dll        windows, 2D and 3D graphics, sound, for raylib/raylib.e
+
+Programs run by eui find these on their own. A program that euc made needs
+the ones it uses next to its own .exe, so copy them along when you give the
+program to someone.
+
+Making .exe files
+-----------------
+
+    bin\euc.exe myprogram.ex
+
+euc needs Zig 0.17 or later on your PATH, which is not in this folder:
+https://ziglang.org/download/
+
+If you also have Euphoria
+-------------------------
+
+This folder does not touch it. bin\eu.cfg makes eui and euc use this folder's
+files, even when EUDIR names another one.
+
+More: https://github.com/cklester/neuphoria
