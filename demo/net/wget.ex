@@ -6,12 +6,12 @@
 -- ==== Usage
 --
 -- {{{
--- eui wget http://openeuphoria.org
+-- eui wget https://openeuphoria.org
 -- }}}
 --
 
 include std/console.e
-include std/net/http_deprecated.e
+include std/net/webclient.e
 without warning
 
 --**
@@ -33,12 +33,12 @@ procedure main(sequence args = command_line())
 	sequence url = args[3]
 	object data = http_get(url)
 
-	if atom(data) or length(data) = 0 then
-		printf(1, "Could not download %s\n", { url })
+	if is_error(data) then
+		printf(1, "Could not download %s: %s\n", { url, data[2] })
 		abort(2)
 	end if
 
-	printf(1, "%s\n", { data[2] })
+	printf(1, "%s\n", { data[HTTP_BODY] })
 end procedure
 
 main()

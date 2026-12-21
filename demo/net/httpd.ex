@@ -24,6 +24,7 @@
 include std/error.e
 include std/socket.e as sock
 include std/text.e
+include std/search.e
 include std/sequence.e
 include std/io.e
 include std/filesys.e
@@ -137,9 +138,10 @@ procedure handle_request(sock:socket server, sequence client, sequence doc_root=
 	log(LOG_INFO, "%s %s %d %s", { client_addr, command, result_code,
 		path })
 
-	sock:send(client_sock, sprintf(RESPONSE_STRING, {
+	-- HTTP header lines end with \r\n
+	sock:send(client_sock, match_replace("\n", sprintf(RESPONSE_STRING, {
 			result_code, content_type, length(data)
-		}), 0)
+		}), "\r\n"), 0)
 	sock:send(client_sock, data, 0)
 end procedure
 

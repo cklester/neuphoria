@@ -49,7 +49,6 @@ procedure cmdline()
 		abort(0)
 		
 	elsif length(cmd) = 2 then
-		in = 1
 		regexes = append(regexes, regex:new(cmd[1]))
 		replacements = append(replacements, cmd[2])
 		return
@@ -58,7 +57,7 @@ procedure cmdline()
 	
 	integer ix = 1
 	while ix <= length(cmd) do
-		if not length(regexes) and compare("-e", cmd[ix]) then
+		if not length(regexes) and not equal("-e", cmd[ix]) then
 			parse_regex(cmd[ix])
 			
 		elsif equal("-e", cmd[ix]) then
@@ -102,7 +101,7 @@ procedure main()
 			process_file(open(infiles[i], "r", 1))
 		end for
 	else
-		process_file(1)
+		process_file(0)
 	end if
 end procedure
 

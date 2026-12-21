@@ -22,10 +22,22 @@
 -- version 8.11 on; before that they were an experiment that most builds left
 -- out. [[:ws_available]] tells.
 --
--- This file's ##http_get## and ##http_post## are not those of
--- ##std/net/http_deprecated.e## (Euphoria 4's ##std/net/http.e##), which speaks
--- plain HTTP only and returns other values. A program that includes both files
--- has to say which it means: ##web:http_get## or ##http:http_get##.
+-- === Coming from Euphoria 4
+--
+-- This file takes the place of Euphoria 4's ##std/net/http.e##, which had no
+-- HTTPS. To move a program to it, mind these differences:
+-- * An answer is ##{status, headers, body}##, not ##{headers, body}##. The
+--   status line is no longer the first of the headers.
+-- * A failure is ##{code, message}##, not a negative integer. Test for it with
+--   [[:is_error]].
+-- * The arguments of ##http_get## and ##http_post## after the headers are not
+--   the most redirects to follow and the timeout, but the timeout only.
+-- * To send no headers, leave them out or give ##{}##, not 0.
+-- * ##http_post## sends a form of ##{name, value}## pairs or bytes. It does not
+--   make ##multipart/form-data##.
+-- * There is no ##set_proxy_server##: libcurl reads the environment variables
+--   ##http_proxy## and ##https_proxy##.
+-- * Other tasks do not run while it waits.
 --
 -- === Errors
 --

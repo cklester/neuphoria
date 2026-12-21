@@ -13,7 +13,7 @@ include std/cmdline.e
 include std/console.e
 include std/io.e
 include std/map.e
-include std/net/http_deprecated.e
+include std/net/webclient.e
 include std/net/url.e as url
 include std/regex.e as r
 include std/text.e
@@ -107,12 +107,12 @@ sequence form_data = {
     $
 }
 
-data = http_post("http://openeuphoria.org/pastey/create.wc", form_data)
-if atom(data) then
-	abort(1, "Could not connect to pastey server")
-elsif equal(data[1], "") or equal(data[2], "") then
+data = http_post("https://openeuphoria.org/pastey/create.wc", form_data)
+if is_error(data) then
+	abort(1, "Could not connect to pastey server: %s", { data[2] })
+elsif data[HTTP_STATUS] >= 400 or length(data[HTTP_BODY]) = 0 then
     abort(1, "An error occurred while submitting your file.\n")
 end if
 
-data = data[2] -- we are only interested in the web page data, not it's header data
+data = data[HTTP_BODY] -- we are only interested in the web page data, not it's header data
 puts(1, data & "\n")

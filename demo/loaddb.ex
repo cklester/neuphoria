@@ -35,7 +35,8 @@ procedure ProcessFile(sequence pFileName)
 	tablename = ""
 	location = ""
 	
-	fh = open(pFileName, "r")
+	-- binary: where() is wrong in Windows text files with bare \n line ends
+	fh = open(pFileName, "rb")
 	if fh = -1 then
 		printf(1, "Failed to open input file : %s\n" , {pFileName})
 		abort(1)
@@ -69,7 +70,10 @@ procedure ProcessFile(sequence pFileName)
 					abort(1)
 				end if
 				
-				db_delete_record( db_find_key(recd[1]))
+				integer rec = db_find_key(recd[1])
+				if rec > 0 then
+					db_delete_record(rec)
+				end if
 				db_insert(recd[1], recd[2])
 				
 			else
