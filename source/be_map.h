@@ -3,7 +3,7 @@
 
 #include "execute.h"
 
-/* The map engine: see be_map.c. */
+/* Maps: see be_map.c. */
 
 struct map_row {
 	object key;                 /* NOVALUE if this row's entry was removed */
@@ -11,33 +11,32 @@ struct map_row {
 };
 
 struct map {
+	/* A map starts like an empty sequence, so ref and cleanup are where they are
+	   in every other object, and code that takes a map for a sequence finds no
+	   elements in it. Only ref and cleanup are used. */
+	struct s1 s;
 	struct map_row *rows;       /* the entries, in the order they were added */
-#if defined(EUDOUBLE_LONG)
-	cleanup_ptr cleanup;
-	intptr_t ref;
-#else
-	/* ref must be at the same offset as in struct s1 and struct d */
-	intptr_t ref;               /* reference count */
-	cleanup_ptr cleanup;        /* custom clean up when the map is deallocated */
-#endif
-	intptr_t length;            /* number of entries */
+	intptr_t count;             /* number of entries */
 	uint64_t *index;            /* hash table of the rows, or NULL if there are few */
 	uint32_t mask;              /* slots in index, less 1 */
 	uint32_t used;              /* rows in use, counting removed entries */
 	uint32_t capacity;          /* rows allocated */
+	object end;                 /* NOVALUE, the end marker of the empty sequence */
 };
 typedef struct map *map_ptr;
 
-_Static_assert(offsetof(struct map, ref) == offsetof(struct s1, ref),
-	"struct map and struct s1 must keep ref at the same offset");
-_Static_assert(offsetof(struct map, cleanup) == offsetof(struct s1, cleanup),
-	"struct map and struct s1 must keep cleanup at the same offset");
+#ifdef MAP_MARK
+#define MAKE_MAP(x) MAKE_SEQ(x)
+#else
+#define MAKE_MAP(x) ( (object) (((uintptr_t)(x) >> 3) | MAP_MASK) )
+#endif
+#define MAP_PTR(ob) ( (map_ptr) OBJ_ADDRESS(ob) )
 
 /* Make an empty map with one reference and room for size entries. */
 map_ptr neu_map_new(intptr_t size);
 
-/* Drop one reference, and free the map if it was the last. */
-void neu_map_release(map_ptr m);
+/* Free a map that has no references left. */
+void neu_map_free(map_ptr m);
 
 /* Where key's value is, or NULL if key is not in the map. It holds until the
    map is next changed. */
@@ -58,12 +57,54 @@ struct map_row *neu_map_next(map_ptr m, uint32_t *pos);
 /* 1 if both maps have the same keys with equal values, in any order. */
 int neu_map_equal(map_ptr a, map_ptr b);
 
+/* 1 if compare(a, b) is 0. At most one of them is an integer. */
+int equal_objects(object a, object b);
+
+/* 0 if they are equal, else -1 or 1. The map with fewer entries comes first;
+   if they have as many, the keys decide, smallest first, and then the values
+   in the order of their keys. */
+int neu_map_compare(map_ptr a, map_ptr b);
+
 /* Sequences of the keys, of the values and of {key, value} pairs, in order. */
 object neu_map_keys(map_ptr m);
 object neu_map_values(map_ptr m);
 object neu_map_pairs(map_ptr m);
 
-/* M_MAP_ENGINE: the engine by itself, for tests/t_map_engine.e */
-object neu_map_engine(object x);
+/* The rest are for the instructions on maps, and for translated programs, so
+   maps are objects here. No reference to key is taken over. */
+
+/* A map from a sequence {key, value, key, value, ...}. */
+object MapLiteral(object pairs);
+
+/* m[key]: the value, without a new reference. A run-time error if key is missing. */
+object MapGet(object m, object key);
+
+/* The next two change m, and so replace it with a copy if it has other
+   references. They return the map that the variable must now hold. */
+
+/* m[key] = value. This takes over a reference to value. */
+object MapSet(object m, object key, object value);
+
+/* Just the copying, if any. */
+object MapOwn(object m);
+
+/* m[key] as the target of further subscripts, after MapOwn(m): where the value
+   is. A run-time error if key is missing. */
+object_ptr MapElement(object m, object key);
+
+/* remove(m, key) with *target as the result. The third argument of remove() is
+   for sequences; the parser makes it the same as the second if it is left out. */
+void MapRemove(object_ptr target, object m, object key, object stop);
+
+object MapLength(object m);
+
+/* A copy of a sequence or a map, with one reference; it drops one to x. */
+object CopyObject(object x);
+
+/* Report the use of a map in arithmetic and the like. */
+void MapInExpression();
+
+/* M_MAP: what std/data.e is made of */
+object neu_map_machine(object x);
 
 #endif

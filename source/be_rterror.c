@@ -552,7 +552,7 @@ void DisplayVar(symtab_ptr s_ptr, int user_requested)
 		set_bk_color(_BLUE);
 
 	val = s_ptr->obj;
-	if (IS_SEQUENCE(val)) {
+	if (!IS_ATOM(val)) {
 		inc = vp.vars_per_line;
 	}
 	else {
@@ -642,7 +642,7 @@ void DisplayVar(symtab_ptr s_ptr, int user_requested)
 	}
 	display_list[found].value_on_screen = val; 
 	
-	if (IS_SEQUENCE(val)) {
+	if (!IS_ATOM(val)) {
 		Print(NULL, val, 1, (vp.vars_per_line * VAR_WIDTH) - 3, 
 			  strlen(s_ptr->name)+1, FALSE);
 		screen_blank(NULL, vp.columns);

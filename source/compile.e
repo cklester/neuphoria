@@ -2559,6 +2559,32 @@ procedure opPROC()
 	pc += n
 end procedure
 
+procedure dispose_subscript( symtab_index subs )
+-- The last use of a subscript. In a map it can be any object.
+	if is_temp( subs ) and TypeIsNot( subs, TYPE_INTEGER )
+	and map:get( dead_temp_walking, subs, NO_REFERENCE ) = NEW_REFERENCE then
+		dispose_temp( subs, DISCARD_TEMP, REMOVE_FROM_MAP )
+	end if
+end procedure
+
+procedure subs_assigned(symtab_index var, integer etype, integer has_delete)
+-- an element of var, which may be a sequence or a map, was given a value of type etype
+	if SymTab[var][S_MODE] != M_NORMAL then
+		SetBBType(var, TYPE_OBJECT, novalue, TYPE_OBJECT, has_delete)
+		return
+	end if
+	-- whatever type of object var held, it still does
+	integer gtype = SymTab[var][S_GTYPE_NEW]
+	integer elem = SymTab[var][S_SEQ_ELEM_NEW]
+	object seq_len = SymTab[var][S_SEQ_LEN_NEW]
+	object obj_min = SymTab[var][S_OBJ_MIN_NEW]
+	SetBBType(var, TYPE_OBJECT, novalue, TYPE_OBJECT, has_delete)
+	SymTab[var][S_GTYPE_NEW] = gtype
+	SymTab[var][S_SEQ_ELEM_NEW] = or_type(elem, etype)
+	SymTab[var][S_SEQ_LEN_NEW] = seq_len
+	SymTab[var][S_OBJ_MIN_NEW] = obj_min
+end procedure
+
 constant ALL_RHS_SUBS = { RHS_SUBS, RHS_SUBS_I, RHS_SUBS_CHECK }
 symtab_pointer prev_rhs_subs_source = 0
 procedure opRHS_SUBS()
@@ -2587,13 +2613,30 @@ procedure opRHS_SUBS()
 	CSaveStr("_0", target, subs, source, prev_opnd )
 	SymTab[target][S_ONE_REF] = FALSE
 
+	integer maybe_map = op = PASSIGN_OP_SUBS or TypeIsNot( source, TYPE_SEQUENCE )
+	if op = PASSIGN_OP_SUBS then
+		c_stmt0("if (IS_MAP(*(object_ptr)_3)) {\n")
+		c_stmt("@ = MapGet(*(object_ptr)_3, @);\n", {target, subs}, target)
+		c_stmt0("}\n")
+		c_stmt0("else {\n")
+	elsif maybe_map then
+		c_stmt("if (IS_MAP(@)) {\n", source)
+		c_stmt("@ = MapGet(@, @);\n", {target, source, subs}, target)
+		c_stmt0("}\n")
+		c_stmt0("else {\n")
+	end if
+
 	switch op do
 		case PASSIGN_OP_SUBS then
 			c_stmt0("_2 = (object)SEQ_PTR(*(intptr_t *)_3);\n")
 		case ASSIGN_OP_SUBS then
 			c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
 			-- element type of pc[1] is changed
-			SetBBType(Code[pc+1], TYPE_SEQUENCE, novalue, TYPE_OBJECT, 0 )
+			if maybe_map then
+				subs_assigned( source, TYPE_OBJECT, 0 )
+			else
+				SetBBType(Code[pc+1], TYPE_SEQUENCE, novalue, TYPE_OBJECT, 0 )
+			end if
 		case else
 			c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
 	end switch
@@ -2609,6 +2652,10 @@ procedure opRHS_SUBS()
 	c_stmt("@ = (object)*(((s1_ptr)_2)->base + @);\n", {target, subs} )
 	
 	if TypeIsNot( subs, TYPE_INTEGER) then
+		c_stmt0("}\n")
+	end if
+
+	if maybe_map then
 		c_stmt0("}\n")
 	end if
 
@@ -2664,6 +2711,9 @@ procedure opRHS_SUBS()
 		end if
 	end if
 
+	if op != ASSIGN_OP_SUBS and op != PASSIGN_OP_SUBS then
+		dispose_subscript( subs )
+	end if
 	dispose_temp( source, DISCARD_TEMP, REMOVE_FROM_MAP )
 -- 	dispose_all_temps( DISCARD_TEMP, KEEP_IN_MAP )  -- ?? Why was this here
 	create_temp( target, NO_REFERENCE )
@@ -2739,7 +2789,7 @@ procedure opSWITCH_I()
 		-- min is now a value that is not a value in cases.
 
 		-- it's possibly an atom or a sequence, so we have extra checking to do
-		c_stmt("if (IS_SEQUENCE(@) ){\n", Code[pc+1] )
+		c_stmt("if (!IS_ATOM(@) ){\n", Code[pc+1] )
 		Goto( Code[pc+4] )
 		c_stmt0("}\n")
 		c_stmt( "if(!IS_ATOM_INT(@)){\n", Code[pc+1] )
@@ -3011,6 +3061,21 @@ procedure opASSIGN_SUBS()
 		c_stmt("_0 = @;\n", rhs)
 	end if
 
+	-- a map takes over the reference to rhs, and gets its own to the subscript
+	integer maybe_map = opcode = PASSIGN_SUBS or TypeIsNot( Code[pc+1], TYPE_SEQUENCE )
+	if maybe_map then
+		SymTab[Code[pc+2]][S_ONE_REF] = FALSE
+		if opcode = PASSIGN_SUBS then
+			c_stmt0("if (IS_MAP(*(object_ptr)_3)) {\n")
+			c_stmt("*(object_ptr)_3 = MapSet(*(object_ptr)_3, @, @);\n", {Code[pc+2], rhs})
+		else
+			c_stmt("if (IS_MAP(@)) {\n", Code[pc+1])
+			c_stmt("@ = MapSet(@, @, @);\n", {Code[pc+1], Code[pc+1], Code[pc+2], rhs}, Code[pc+1])
+		end if
+		c_stmt0("}\n")
+		c_stmt0("else {\n")
+	end if
+
 	-- check for uniqueness
 	if opcode = PASSIGN_SUBS then
 		-- sequence is pointed-to from a temp
@@ -3065,6 +3130,7 @@ procedure opASSIGN_SUBS()
 		if is_temp( Code[pc+3] ) then
 			c_stmt0("}\n" )
 		end if
+		c_stmt0("}\n")
 
 	else
 		if SeqElem(Code[pc+1]) != TYPE_INTEGER then
@@ -3094,12 +3160,18 @@ procedure opASSIGN_SUBS()
 		-- we can't say that all element types are GType(Code[pc+3])
 		-- at this point, but we must adjust the global view
 		-- of the element type. We shouldn't say TYPE_OBJECT either.
-		target[MIN] = -1
-		SetBBType(Code[pc+1], TYPE_SEQUENCE, target, GType(Code[pc+3]),
-			HasDelete(Code[pc+1]) )
+		if maybe_map then
+			c_stmt0("}\n")
+			subs_assigned( Code[pc+1], GType(Code[pc+3]), HasDelete(Code[pc+1]) )
+		else
+			target[MIN] = -1
+			SetBBType(Code[pc+1], TYPE_SEQUENCE, target, GType(Code[pc+3]),
+				HasDelete(Code[pc+1]) )
+		end if
 	end if
 	dispose_temp( rhs, SAVE_TEMP, REMOVE_FROM_MAP )
 	dispose_temp( Code[pc+1], SAVE_TEMP, REMOVE_FROM_MAP )
+	dispose_subscript( Code[pc+2] )
 	pc += 4
 end procedure
 
@@ -3127,6 +3199,11 @@ procedure opLENGTH()
 				c_stmt ("if (IS_SEQUENCE(@)){\n", source_sym )
 					c_stmt ("    @ = SEQ_PTR(@)->length;\n", { target_sym, source_sym }, target_sym )
 				c_stmt0("}\n")
+				if TypeIsNot( source_sym, TYPE_SEQUENCE ) then
+					c_stmt ("else if (IS_MAP(@)){\n", source_sym )
+						c_stmt ("    @ = MapLength(@);\n", { target_sym, source_sym }, target_sym )
+					c_stmt0("}\n")
+				end if
 				c_stmt0("else {\n" )
 					c_stmt ("@ = 1;\n", Code[pc+2], Code[pc+2])
 				c_stmt0("}\n")
@@ -3145,6 +3222,9 @@ procedure opLENGTH()
 		-- we have a pointer to an argument
 		c_stmt0("if (IS_SEQUENCE(*(object_ptr)_3)){\n")
 			c_stmt ("    @ = SEQ_PTR(*(object_ptr)_3)->length;\n", target_sym )
+		c_stmt0("}\n")
+		c_stmt0("else if (IS_MAP(*(object_ptr)_3)){\n")
+			c_stmt ("    @ = MapLength(*(object_ptr)_3);\n", target_sym )
 		c_stmt0("}\n")
 		c_stmt0("else {\n" )
 			c_stmt ("@ = 1;\n", target_sym )
@@ -3485,12 +3565,28 @@ procedure opLHS_SUBS()
 -- LHS_SUBS / LHS_SUBS1 / LHS_SUBS1_COPY
 	SymTab[CurrentSub][S_LHS_SUBS2] = TRUE -- need to declare _3
 
+	integer
+		subs = Code[pc+2],
+		maybe_map = opcode = LHS_SUBS or TypeIsNot( Code[pc+1], TYPE_SEQUENCE )
+
 	if opcode = LHS_SUBS then
 		-- temp has pointer to sequence
+		c_stmt0("if (IS_MAP(*(object_ptr)_3)) {\n")
+		c_stmt0("*(object_ptr)_3 = MapOwn(*(object_ptr)_3);\n")
+		c_stmt("_3 = (object)MapElement(*(object_ptr)_3, @);\n", subs)
+		c_stmt0("}\n")
+		c_stmt0("else {\n")
 		c_stmt0("_2 = (object)SEQ_PTR(*(object_ptr)_3);\n")
 
 	elsif opcode = LHS_SUBS1 then
 		-- sequence is stored in a variable
+		if maybe_map then
+			c_stmt("if (IS_MAP(@)) {\n", Code[pc+1])
+			c_stmt("@ = MapOwn(@);\n", {Code[pc+1], Code[pc+1]}, Code[pc+1])
+			c_stmt("_3 = (object)MapElement(@, @);\n", {Code[pc+1], subs})
+			c_stmt0("}\n")
+			c_stmt0("else {\n")
+		end if
 		c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
 
 	else
@@ -3501,10 +3597,19 @@ procedure opLHS_SUBS()
 		if not is_temp( Code[pc+4] ) then
 			c_stmt("Ref(@);\n", Code[pc+4])
 		end if
-		c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+4])
 		target[MIN] = SeqLen(Code[pc+1])
 		create_temp( Code[pc+4], NEW_REFERENCE )
-		SetBBType(Code[pc+4], TYPE_SEQUENCE, target, SeqElem(Code[pc+1]), HasDelete( Code[pc+1] ) )
+		if maybe_map then
+			SetBBType(Code[pc+4], TYPE_OBJECT, novalue, TYPE_OBJECT, HasDelete( Code[pc+1] ) )
+			c_stmt("if (IS_MAP(@)) {\n", Code[pc+4])
+			c_stmt("@ = MapOwn(@);\n", {Code[pc+4], Code[pc+4]}, Code[pc+4])
+			c_stmt("_3 = (object)MapElement(@, @);\n", {Code[pc+4], subs})
+			c_stmt0("}\n")
+			c_stmt0("else {\n")
+		else
+			SetBBType(Code[pc+4], TYPE_SEQUENCE, target, SeqElem(Code[pc+1]), HasDelete( Code[pc+1] ) )
+		end if
+		c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+4])
 	end if
 
 	c_stmt0("if (!UNIQUE(_2)) {\n")
@@ -3531,8 +3636,12 @@ procedure opLHS_SUBS()
 	end if
 
 	c_stmt("_3 = (object)(@ + ((s1_ptr)_2)->base);\n", Code[pc+2])
+	if maybe_map then
+		c_stmt0("}\n")
+	end if
 	target[MIN] = -1
 	-- SetBBType(Code[pc+3], TYPE_SEQUENCE, target, TYPE_OBJECT)
+	dispose_subscript( subs )
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+3], NO_REFERENCE )
 	pc += 5
@@ -3706,6 +3815,32 @@ procedure opIS_A_SEQUENCE()
 	pc += 3
 end procedure
 
+procedure opIS_A_MAP()
+	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
+	if TypeIsIn(Code[pc+1], TYPES_IAD) or TypeIs(Code[pc+1], TYPE_SEQUENCE) then
+		c_stmt("@ = 0;\n", Code[pc+2])
+	else
+		c_stmt("@ = IS_MAP(@);\n", {Code[pc+2], Code[pc+1]})
+	end if
+	CDeRefStr("_0")
+	target = {0, 1}
+	SetBBType(Code[pc+2], TYPE_INTEGER, target, TYPE_OBJECT, 0)
+	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
+	pc += 3
+end procedure
+
+procedure opMAP_LITERAL()
+-- a map from the sequence {key, value, key, value, ...}
+	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
+	c_stmt("@ = MapLiteral(@);\n", {Code[pc+2], Code[pc+1]})
+	CDeRefStr("_0")
+	-- there is no type for maps, so all that is known is that it is an object
+	SetBBType(Code[pc+2], TYPE_OBJECT, novalue, TYPE_OBJECT, HasDelete( Code[pc+1] ))
+	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
+	create_temp( Code[pc+2], NEW_REFERENCE )
+	pc += 3
+end procedure
+
 procedure opIS_AN_OBJECT()
 	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
 	-- check
@@ -3733,7 +3868,7 @@ procedure opIS_AN_OBJECT()
 		c_stmt("} } else if (IS_SEQUENCE(@))\n", Code[pc+1])
 		c_stmt("@ = 3;\n", Code[pc+2])
 		c_stmt0("else\n")
-		c_stmt("@ = 0;\n", Code[pc+2])
+		c_stmt("@ = 4;\n", Code[pc+2]) -- a map
 	end if
 	c_stmt0("}\n")
 	CDeRefStr("_0")
@@ -5001,7 +5136,7 @@ procedure opCONCAT()
 	   TypeIs(Code[pc+2], TYPE_OBJECT)
 
 	if ones_an_object then
-		c_stmt("if (IS_SEQUENCE(@) && IS_ATOM(@)) {\n", {Code[pc+1], Code[pc+2]})
+		c_stmt("if (IS_SEQUENCE(@) && !IS_SEQUENCE(@)) {\n", {Code[pc+1], Code[pc+2]})
 	end if
 
 	if TypeIsIn(Code[pc+1], TYPES_SO) and
@@ -5012,7 +5147,7 @@ procedure opCONCAT()
 
 	if ones_an_object then
 		c_stmt0("}\n")
-		c_stmt("else if (IS_ATOM(@) && IS_SEQUENCE(@)) {\n",
+		c_stmt("else if (!IS_SEQUENCE(@) && IS_SEQUENCE(@)) {\n",
 					  {Code[pc+1], Code[pc+2]})
 	end if
 
@@ -5125,7 +5260,7 @@ procedure splins()
 	--c_stmt0("_2 = (object_ptr)pc[3];\n")
 	--c_stmt("_2 = (object_ptr)@;\n",{Code[pc+3]})
 	if not TypeIsNot(Code[pc+2],TYPE_ATOM) then
-		c_stmt("if (IS_SEQUENCE(@))\n",{Code[pc+3]})
+		c_stmt("if (!IS_ATOM(@))\n",{Code[pc+3]})
 		c_stmt0("RTFatal(\"Third argument to splice/insert() must be an atom\");\n")
 	end if
 
@@ -5321,6 +5456,13 @@ procedure opTAIL()
 end procedure
 
 procedure opREMOVE()
+	integer maybe_map = TypeIsNot( Code[pc+1], TYPE_SEQUENCE )
+	if maybe_map then
+		c_stmt("if (IS_MAP(@)) {\n", Code[pc+1])
+		c_stmt("MapRemove(&@, @, @, @);\n", {Code[pc+4], Code[pc+1], Code[pc+2], Code[pc+3]})
+		c_stmt0("}\n")
+		c_stmt0("else\n")
+	end if
 	c_stmt0("{\n")
 	c_stmt("s1_ptr assign_space = SEQ_PTR(@);\n", {Code[pc+1]})
 	c_stmt0("int len = assign_space->length;\n")
@@ -5359,8 +5501,12 @@ procedure opREMOVE()
 
 	c_stmt0("}\n")
 	c_stmt0("}\n")
-	SetBBType(Code[pc+4], TYPE_SEQUENCE, novalue, SeqElem(Code[pc+1]),
-		HasDelete(Code[pc+1]))
+	if maybe_map then
+		SetBBType(Code[pc+4], TYPE_OBJECT, novalue, TYPE_OBJECT, HasDelete(Code[pc+1]))
+	else
+		SetBBType(Code[pc+4], TYPE_SEQUENCE, novalue, SeqElem(Code[pc+1]),
+			HasDelete(Code[pc+1]))
+	end if
 	dispose_temps( pc+1, 3, DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+4], NEW_REFERENCE )
 	pc += 5
@@ -6263,7 +6409,7 @@ procedure delete_sequence( symtab_index obj )
 		c_stmt("_1 = (object) ChainDeleteRoutine( (cleanup_ptr)_1, SEQ_PTR(@)->cleanup );\n", obj )
 	c_stmt0("}\n")
 	c_stmt("else if( !UNIQUE(SEQ_PTR(@)) ){\n", obj )
-		c_stmt("@ = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", {obj, obj} )
+		c_stmt("@ = CopyObject(@);\n", {obj, obj} )
 	c_stmt0("}\n")
 	c_stmt("SEQ_PTR(@)->cleanup = (cleanup_ptr)_1;\n", obj )
 end procedure
@@ -6294,7 +6440,7 @@ procedure assign_delete_target( symtab_index target, symtab_index obj )
 			c_stmt0( "}\n")
 			c_stmt0( "else {\n" )
 				c_stmt("RefDS(@);\n", obj )
-				c_stmt( "@ = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", {target, obj} )
+				c_stmt( "@ = CopyObject(@);\n", {target, obj} )
 			c_stmt0( "}\n" )
 		end if
 	c_stmt0( "}\n")
@@ -6425,11 +6571,8 @@ procedure opDELETE_OBJECT()
 		SetBBType( obj, TYPE_DOUBLE, ObjValue(obj), TYPE_OBJECT, 0 )
 
 	elsif not TypeIs( obj, TYPE_INTEGER ) then
-		c_stmt("if( IS_SEQUENCE(@) ){\n", obj )
-			c_stmt("cleanup_sequence(SEQ_PTR(@));\n", obj )
-		c_stmt0("}\n")
-		c_stmt("if( IS_ATOM_DBL(@)){\n", obj )
-			c_stmt("cleanup_double(DBL_PTR(@));\n", obj )
+		c_stmt("if( !IS_ATOM_INT(@) ){\n", obj )
+			c_stmt("cleanup_object(@);\n", obj )
 		c_stmt0("}\n")
 	end if
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
@@ -6953,6 +7096,12 @@ export procedure init_opcodes()
 			case "SIZEOF" then
 				operation[i] = routine_id("opSIZEOF")
 
+			case "MAP_LITERAL" then
+				operation[i] = routine_id("opMAP_LITERAL")
+
+			case "IS_A_MAP" then
+				operation[i] = routine_id("opIS_A_MAP")
+
 			case "SPACE_USED" then
 				operation[i] = routine_id("opSPACE_USED")
 
@@ -7043,7 +7192,7 @@ export procedure init_opcodes()
 			case "WHILE" then
 				operation[i] = routine_id("opIF")
 
-			case "SEQUENCE_CHECK" then
+			case "SEQUENCE_CHECK", "MAP_CHECK" then
 				operation[i] = routine_id("opATOM_CHECK")
 
 			case "ASSIGN_SUBS_CHECK", "ASSIGN_SUBS_I", "PASSIGN_SUBS" then

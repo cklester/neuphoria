@@ -213,6 +213,7 @@ end ifdef
 ../include/std/flags.e
 ../include/std/hash.e
 ../include/std/json.e
+../include/std/data.e
 ../include/std/map.e
 ../include/std/stack.e
 ../include/std/scinot.e

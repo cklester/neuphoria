@@ -645,6 +645,10 @@ procedure patch_forward_type_check( token tok, integer ref )
 					insert_code( { SEQUENCE_CHECK, var }, pc, fr[FR_SUBPROG])
 					pc += 2
 					
+				elsif which_type = map_type then
+					insert_code( { MAP_CHECK, var }, pc, fr[FR_SUBPROG])
+					pc += 2
+					
 				elsif which_type = atom_type then
 					insert_code( { ATOM_CHECK, var }, pc, fr[FR_SUBPROG] )
 					pc += 2

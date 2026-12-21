@@ -23,7 +23,10 @@ constant I2B = 249,   -- 2-byte signed integer follows
 		 S1B = 254,   -- sequence, 1-byte length follows, then elements
 		 S4B = 255,   -- sequence, 4-byte length follows, then elements
 		 I8B = 0,     -- 8-byte integer, for 4.1 compatibility
-		 F10B= 1      -- 10-byte floating point, for 4.1 compatibility
+		 F10B= 1,     -- 10-byte floating point, for 4.1 compatibility
+		 MAPB= 2      -- a map: {key, value, key, value, ...} follows, serialized
+
+constant M_MAP = 114, MAP_PAIRS = 5, MAP_FROM_LIST = 7
 
 constant MIN1B = -9,
 		 MAX1B = 237,
@@ -126,6 +129,8 @@ function deserialize_file(integer fh, integer c)
 						getc(fh), getc(fh),
 						getc(fh), getc(fh),
 						getc(fh), getc(fh)})
+				elsif len = MAPB then
+					return machine_func(M_MAP, {MAP_FROM_LIST, deserialize_file(fh, 0)})
 				else
 					error:crash( "Invalid sequence serialization" )
 				end if
@@ -215,6 +220,9 @@ function deserialize_object(sequence sdata, integer pos, integer c)
 							sdata[pos+4], sdata[pos+5],
 							sdata[pos+6], sdata[pos+7],
 							sdata[pos+8], sdata[pos+9]}), pos + 10}
+				elsif len = MAPB then
+					s = deserialize_object(sdata, pos, 0)
+					return {machine_func(M_MAP, {MAP_FROM_LIST, s[1]}), s[2]}
 				else
 					error:crash( "Invalid sequence serialization" )
 				end if
@@ -446,6 +454,15 @@ public function serialize(object x)
 				return S4B & F10B & repeat( 0, 3 ) & convert:atom_to_float80( x )
 			end if
 		end if
+
+	elsif not sequence(x) then
+		-- map
+		x4 = machine_func(M_MAP, {MAP_PAIRS, x})
+		s = {}
+		for i = 1 to length(x4) do
+			s &= x4[i]
+		end for
+		return S4B & {MAPB, 0, 0, 0} & serialize(s)
 
 	else
 		-- sequence

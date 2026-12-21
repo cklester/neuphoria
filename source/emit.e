@@ -87,6 +87,7 @@ constant token_name =
 	{ILLEGAL_CHAR, "an illegal character"},
 	{INCLUDE, "include"},
 	{LEFT_BRACE, "{"},
+	{MAP_ARROW, "=>"},
 	{LEFT_ROUND, "("},
 	{LEFT_SQUARE, "["},
 	{LESS, "<"},
@@ -443,6 +444,7 @@ op_result[PLENGTH] = T_INTEGER  -- ""
 op_result[IS_AN_OBJECT] = T_INTEGER
 op_result[IS_AN_ATOM] = T_INTEGER
 op_result[IS_A_SEQUENCE] = T_INTEGER
+op_result[IS_A_MAP] = T_INTEGER
 op_result[COMPARE] = T_INTEGER
 op_result[EQUAL] = T_INTEGER
 op_result[FIND] = T_INTEGER
@@ -468,12 +470,12 @@ op_result[INSERT] = T_SEQUENCE
 op_result[HASH] = T_ATOM
 op_result[HEAD] = T_SEQUENCE
 op_result[TAIL] = T_SEQUENCE
-op_result[REMOVE] = T_SEQUENCE
 op_result[REPLACE] = T_SEQUENCE
 
 sequence op_temp_ref = repeat( NO_REFERENCE, MAX_OPCODE )
 op_temp_ref[RIGHT_BRACE_N]    = NEW_REFERENCE
 op_temp_ref[RIGHT_BRACE_2]    = NEW_REFERENCE
+op_temp_ref[MAP_LITERAL]      = NEW_REFERENCE
 op_temp_ref[PLUS1]            = NEW_REFERENCE
 op_temp_ref[ASSIGN]           = NEW_REFERENCE
 op_temp_ref[ASSIGN_OP_SLICE]  = NEW_REFERENCE
@@ -1050,6 +1052,17 @@ export procedure emit_op(integer op)
 		end if
 
 
+	case MAP_CHECK then
+		assignable = FALSE
+		if previous_op = MAP_LITERAL then
+			last_op = last_op_backup
+			last_pc = last_pc_backup
+		else
+			emit_opcode(op)
+			emit_addr(op_info1)
+			clear_temp( Code[$-1] )
+		end if
+
 	case ATOM_CHECK then
 		assignable = FALSE
 		if previous_op = ASSIGN then
@@ -1259,7 +1272,7 @@ export procedure emit_op(integer op)
 	case LENGTH, GETC, SQRT, SIN, COS, TAN, ARCTAN, LOG, GETS, GETENV then
 		cont11ii(op, FALSE)
 
-	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_AN_OBJECT then
+	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_A_MAP, IS_AN_OBJECT, MAP_LITERAL then
 		cont11ii(op, FALSE)
 -- 		clear_temp( Code[$-1] )
 

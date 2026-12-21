@@ -2,11 +2,14 @@
 /*      (c) Copyright - See License.txt       */
 /*****************************************************************************/
 /*                                                                           */
-/*                              THE MAP ENGINE                               */
+/*                                   MAPS                                    */
 /*                                                                           */
 /*****************************************************************************/
 /*
- * A map is an array of {key, value} rows in the order they were added, so
+ * A map is a value, as a sequence is: it is copied when it is changed while
+ * something else still refers to it (see make_unique).
+ *
+ * Its storage is an array of {key, value} rows in the order they were added, so
  * going through a map is a walk along an array.
  *
  * Up to SMALL_MAP entries, that is all: a lookup compares the key with each
@@ -29,12 +32,16 @@
  * doubles, not after rounding, and a NaN is the same key as any other NaN.
  */
 
+#include <inttypes.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_machine.h"
+#include "be_rterror.h"
 #include "be_runtime.h"
 #include "be_map.h"
 
@@ -60,8 +67,16 @@
 
 static inline uint64_t mix(uint64_t a, uint64_t b)
 {
+#if INTPTR_MAX == INT32_MAX
+	/* no 128-bit product: use the halves of a and b */
+	uint64_t ah = a >> 32, al = (uint32_t)a, bh = b >> 32, bl = (uint32_t)b;
+	uint64_t cross = ah * bl + (al * bl >> 32);
+	uint64_t cross2 = al * bh + (uint32_t)cross;
+	return (a * b) ^ (ah * bh + (cross >> 32) + (cross2 >> 32));
+#else
 	uint128_t r = (uint128_t)a * b;
 	return (uint64_t)r ^ (uint64_t)(r >> 64);
+#endif
 }
 
 /* If a double has an integer's value, return that integer, so that 1.0 and 1
@@ -86,6 +101,7 @@ static int is_nan(double d)
 }
 
 static uint64_t hash_sequence(s1_ptr s);
+static uint64_t hash_map(map_ptr m);
 
 /* A number to stand for x in a hash: x itself if it is an integer. */
 static inline uint64_t hash_word(object x)
@@ -103,6 +119,8 @@ static inline uint64_t hash_word(object x)
 		memcpy(&bits, &d, sizeof bits);
 		return mix(bits ^ K2, K0);
 	}
+	if (IS_MAP(x))
+		return hash_map(MAP_PTR(x));
 	return hash_sequence(SEQ_PTR(x));
 }
 
@@ -119,11 +137,25 @@ static uint64_t hash_sequence(s1_ptr s)
 	return mix(h ^ K1, K2);
 }
 
+/* A map as a key: a sum, because the order of its entries does not count. */
+static uint64_t hash_map(map_ptr m)
+{
+	uint64_t h = K1;
+	uint32_t pos = 0;
+	struct map_row *row;
+
+	while ((row = neu_map_next(m, &pos)) != NULL)
+		h += mix(hash_word(row->key) ^ K0, hash_word(row->value) ^ K1);
+	return mix(h ^ K0, (uint64_t)m->count ^ K2);
+}
+
 static inline uint32_t hash_key(object key)
 {
 	return (uint32_t)(IS_SEQUENCE(key) ? hash_sequence(SEQ_PTR(key))
 									   : mix(hash_word(key) ^ K0, K1));
 }
+
+static int same_map(map_ptr a, map_ptr b, int (*same)(object, object));
 
 static int same_key(object a, object b)
 {
@@ -144,6 +176,9 @@ static int same_key(object a, object b)
 		if (is_nan(da) || is_nan(db))
 			return is_nan(da) && is_nan(db);
 		return DBL_PTR(a)->dbl == DBL_PTR(b)->dbl;
+	}
+	else if (IS_MAP(a)) {
+		return IS_MAP(b) && same_map(MAP_PTR(a), MAP_PTR(b), same_key);
 	}
 	else {
 		s1_ptr sa, sb;
@@ -288,12 +323,26 @@ static void allocate(map_ptr m, uintptr_t size)
 	m->rows = (struct map_row *)EMalloc((size_t)m->capacity * sizeof(struct map_row));
 }
 
+/* Fill in the part that looks like an empty sequence. */
+static void start_map(map_ptr m)
+{
+	m->end = NOVALUE;
+	m->s.base = &m->end - 1;
+	m->s.length = 0;
+#ifdef MAP_MARK
+	m->s.postfill = MAP_MARK;
+#else
+	m->s.postfill = 0;
+#endif
+	m->s.cleanup = 0;
+	m->s.ref = 1;
+}
+
 map_ptr neu_map_new(intptr_t size)
 {
 	map_ptr m = (map_ptr)EMalloc(sizeof(struct map));
-	m->ref = 1;
-	m->cleanup = 0;
-	m->length = 0;
+	start_map(m);
+	m->count = 0;
 	m->used = 0;
 	allocate(m, size > 0 ? (uintptr_t)size : 0);
 	return m;
@@ -307,7 +356,7 @@ static void resize(map_ptr m, uintptr_t size)
 	uint64_t *old_index = m->index;
 	uint32_t old_mask = m->mask;
 	uint32_t old_used = m->used;
-	int moved = m->length != old_used;
+	int moved = m->count != old_used;
 	uint32_t i, n = 0;
 
 	allocate(m, size);
@@ -354,8 +403,7 @@ static map_ptr copy_map(map_ptr m)
 	uint32_t i;
 
 	*c = *m;
-	c->ref = 1;
-	c->cleanup = 0;
+	start_map(c);
 	c->rows = (struct map_row *)EMalloc(bytes);
 	memcpy(c->rows, m->rows, (size_t)m->used * sizeof(struct map_row));
 	for (i = 0; i < c->used; i++) {
@@ -375,31 +423,50 @@ static map_ptr copy_map(map_ptr m)
 static map_ptr make_unique(map_ptr *mp)
 {
 	map_ptr m = *mp;
-	if (m->ref > 1) {
+	if (m->s.ref > 1) {
 		*mp = copy_map(m);
-		m->ref--;
+		m->s.ref--;
 	}
 	return *mp;
 }
 
-void neu_map_release(map_ptr m)
+/* Freeing a map can free other maps, and so on. They wait in a list instead of
+   each being freed inside the last, which could overflow the stack. */
+static map_ptr to_free = NULL;      /* linked through s.base */
+static int freeing = 0;
+
+void neu_map_free(map_ptr m)
 {
 	uint32_t i;
 
-	if (--m->ref > 0)
+	m->s.base = (object_ptr)to_free;
+	to_free = m;
+	if (freeing)
 		return;
-	for (i = 0; i < m->used; i++) {
-		object key = m->rows[i].key;
-		if (key != NOVALUE) {
-			object value = m->rows[i].value;
-			DeRef(key);
-			DeRef(value);
+
+	while ((m = to_free) != NULL) {
+		to_free = (map_ptr)m->s.base;
+		m->s.base = &m->end - 1;
+		if (m->s.cleanup) {
+			cleanup_object(MAKE_MAP(m));
+			if (m->s.ref > 0)
+				continue;           /* the clean-up routine kept it */
 		}
+		freeing = 1;
+		for (i = 0; i < m->used; i++) {
+			object key = m->rows[i].key;
+			if (key != NOVALUE) {
+				object value = m->rows[i].value;
+				DeRef(key);
+				DeRef(value);
+			}
+		}
+		freeing = 0;
+		if (m->index)
+			EFree((char *)m->index);
+		EFree((char *)m->rows);
+		EFree((char *)m);
 	}
-	if (m->index)
-		EFree((char *)m->index);
-	EFree((char *)m->rows);
-	EFree((char *)m);
 }
 
 /************/
@@ -428,7 +495,7 @@ void neu_map_put(map_ptr *mp, object key, object value)
 		/* If a quarter of the rows are removed ones, dropping them makes
 		   enough room; if not, double the size. */
 		uintptr_t size = m->capacity;
-		if (m->used - m->length < m->used / 4)
+		if (m->used - m->count < m->used / 4)
 			size *= 2;
 		resize(m, size);
 		if (m->index) {
@@ -439,7 +506,7 @@ void neu_map_put(map_ptr *mp, object key, object value)
 	}
 
 	/* A double with a clean-up routine stays as it is, to keep it alive. */
-	if (plain != key && DBL_PTR(key)->cleanup)
+	if (plain != key && SEQ_PTR(key)->cleanup)
 		plain = key;
 	Ref(plain);
 	row = m->used++;
@@ -447,7 +514,7 @@ void neu_map_put(map_ptr *mp, object key, object value)
 	m->rows[row].value = value;
 	if (m->index)
 		m->index[slot] = SLOT(hash, row);
-	m->length++;
+	m->count++;
 }
 
 /* Empty a slot, then move back the ones after it that a search starting at
@@ -486,12 +553,12 @@ int neu_map_remove(map_ptr *mp, object key)
 	if (m->index)
 		remove_slot(m, slot);
 	m->rows[row].key = NOVALUE;
-	m->length--;
+	m->count--;
 	while (m->used && IS_REMOVED(&m->rows[m->used - 1]))
 		m->used--;
-	if (m->used > SMALL_MAP && m->length < m->used / 2) {
+	if (m->used > SMALL_MAP && m->count < m->used / 2) {
 		/* leave room to grow, so that adding does not resize it at once */
-		resize(m, m->length + m->length / 2);
+		resize(m, m->count + m->count / 2);
 	}
 	DeRef(old_key);
 	DeRef(old_value);
@@ -502,14 +569,14 @@ int neu_map_remove(map_ptr *mp, object key)
 /* Whole maps  */
 /***************/
 
-int neu_map_equal(map_ptr a, map_ptr b)
+static int same_map(map_ptr a, map_ptr b, int (*same)(object, object))
 {
 	uint32_t pos = 0;
 	struct map_row *row;
 
 	if (a == b)
 		return 1;
-	if (a->length != b->length)
+	if (a->count != b->count)
 		return 0;
 	while ((row = neu_map_next(a, &pos)) != NULL) {
 		object_ptr value = neu_map_find(b, row->key);
@@ -518,16 +585,73 @@ int neu_map_equal(map_ptr a, map_ptr b)
 		if (*value != row->value) {
 			if (IS_ATOM_INT(*value) && IS_ATOM_INT(row->value))
 				return 0;
-			if (compare(*value, row->value) != 0)
+			if (!same(*value, row->value))
 				return 0;
 		}
 	}
 	return 1;
 }
 
+int equal_objects(object a, object b)
+{
+	if (IS_MAP(a) && IS_MAP(b))
+		return neu_map_equal(MAP_PTR(a), MAP_PTR(b));
+	return compare(a, b) == 0;
+}
+
+int neu_map_equal(map_ptr a, map_ptr b)
+{
+	return same_map(a, b, equal_objects);
+}
+
+static int compare_any(object a, object b)
+{
+	if (IS_ATOM_INT(a) && IS_ATOM_INT(b))
+		return a < b ? -1 : a > b;
+	return (int)compare(a, b);
+}
+
+static int compare_rows(const void *a, const void *b)
+{
+	return compare_any((*(struct map_row *const *)a)->key, (*(struct map_row *const *)b)->key);
+}
+
+static struct map_row **sorted_rows(map_ptr m)
+{
+	struct map_row **rows = (struct map_row **)EMalloc((size_t)m->count * sizeof *rows);
+	uint32_t pos = 0;
+	intptr_t i;
+
+	for (i = 0; i < m->count; i++)
+		rows[i] = neu_map_next(m, &pos);
+	qsort(rows, (size_t)m->count, sizeof *rows, compare_rows);
+	return rows;
+}
+
+int neu_map_compare(map_ptr a, map_ptr b)
+{
+	struct map_row **ra, **rb;
+	intptr_t i, n = a->count;
+	int c = 0;
+
+	if (n != b->count)
+		return n < b->count ? -1 : 1;
+	if (neu_map_equal(a, b))
+		return 0;
+	ra = sorted_rows(a);
+	rb = sorted_rows(b);
+	for (i = 0; i < n && c == 0; i++)
+		c = compare_any(ra[i]->key, rb[i]->key);
+	for (i = 0; i < n && c == 0; i++)
+		c = compare_any(ra[i]->value, rb[i]->value);
+	EFree((char *)ra);
+	EFree((char *)rb);
+	return c;
+}
+
 object neu_map_keys(map_ptr m)
 {
-	s1_ptr s = NewS1(m->length);
+	s1_ptr s = NewS1(m->count);
 	object_ptr to = s->base;
 	uint32_t pos = 0;
 	struct map_row *row;
@@ -541,7 +665,7 @@ object neu_map_keys(map_ptr m)
 
 object neu_map_values(map_ptr m)
 {
-	s1_ptr s = NewS1(m->length);
+	s1_ptr s = NewS1(m->count);
 	object_ptr to = s->base;
 	uint32_t pos = 0;
 	struct map_row *row;
@@ -555,7 +679,7 @@ object neu_map_values(map_ptr m)
 
 object neu_map_pairs(map_ptr m)
 {
-	s1_ptr s = NewS1(m->length);
+	s1_ptr s = NewS1(m->count);
 	object_ptr to = s->base;
 	uint32_t pos = 0;
 	struct map_row *row;
@@ -571,29 +695,128 @@ object neu_map_pairs(map_ptr m)
 	return MAKE_SEQ(s);
 }
 
-/***********/
-/* Testing */
-/***********/
+/****************/
+/* Instructions */
+/****************/
 
-/* Until maps are a type of the language, tests/t_map_engine.e reaches the
-   engine through machine_func(M_MAP_ENGINE, {operation, map, ...}), where map
-   is the address of a struct map. An operation that changes a map returns its
-   address, which is a new one if the map had to be copied. Nothing here checks
-   its arguments. */
+/* Report that key is missing, and show it if it is short. */
+static void missing_key(object key)
+{
+	char text[60];
+
+	if (IS_ATOM_INT(key))
+		snprintf(text, sizeof text, "%" PRIdPTR, key);
+	else if (IS_ATOM(key))
+		snprintf(text, sizeof text, "%.10g", (double)DBL_PTR(key)->dbl);
+	else if (IS_SEQUENCE(key)) {
+		s1_ptr s = SEQ_PTR(key);
+		int i, shown = s->length > 40 ? 40 : (int)s->length;
+		text[0] = '"';
+		for (i = 1; i <= shown; i++) {
+			object c = s->base[i];
+			if (!IS_ATOM_INT(c) || c < ' ' || c > '~')
+				RTFatal("a key (a sequence of length %ld) is not in the map", (long)s->length);
+			text[i] = (char)c;
+		}
+		strcpy(text + i, s->length > shown ? "\"..." : "\"");
+	}
+	else
+		RTFatal("a key (a map) is not in the map");
+	RTFatal("key %s is not in the map", text);
+}
+
+void MapInExpression()
+{
+	RTFatal("a map cannot be used in arithmetic, or with = < > and the like\n"
+		"(use equal() or compare() to compare maps)");
+}
+
+object MapLiteral(object pairs)
+{
+	s1_ptr s = SEQ_PTR(pairs);
+	map_ptr m = neu_map_new(s->length / 2);
+	intptr_t i;
+
+	for (i = 1; i < s->length; i += 2) {
+		object value = s->base[i + 1];
+		Ref(value);
+		neu_map_put(&m, s->base[i], value);
+	}
+	return MAKE_MAP(m);
+}
+
+object MapGet(object m, object key)
+{
+	object_ptr value = neu_map_find(MAP_PTR(m), key);
+	if (value == NULL)
+		missing_key(key);
+	return *value;
+}
+
+object MapOwn(object m)
+{
+	map_ptr p = MAP_PTR(m);
+	return MAKE_MAP(make_unique(&p));
+}
+
+object MapSet(object m, object key, object value)
+{
+	map_ptr p = MAP_PTR(m);
+	neu_map_put(&p, key, value);
+	return MAKE_MAP(p);
+}
+
+object_ptr MapElement(object m, object key)
+{
+	object_ptr value = neu_map_find(MAP_PTR(m), key);
+	if (value == NULL)
+		missing_key(key);
+	return value;
+}
+
+void MapRemove(object_ptr target, object m, object key, object stop)
+{
+	map_ptr p = MAP_PTR(m);
+
+	if (key != stop && ((IS_ATOM_INT(key) && IS_ATOM_INT(stop)) || !equal_objects(key, stop)))
+		RTFatal("remove() takes one key of a map, not a range");
+	if (*target == m && p->s.ref == 1)
+		neu_map_remove(&p, key);
+	else {
+		object old = *target;
+		p->s.ref++;
+		neu_map_remove(&p, key);
+		*target = MAKE_MAP(p);
+		DeRef(old);
+	}
+}
+
+object MapLength(object m)
+{
+	return MAP_PTR(m)->count;
+}
+
+object CopyObject(object x)
+{
+	map_ptr c;
+	if (!IS_MAP(x))
+		return MAKE_SEQ(SequenceCopy(SEQ_PTR(x)));
+	c = copy_map(MAP_PTR(x));
+	DeRefDS(x);
+	return MAKE_MAP(c);
+}
+
+/* machine_func(M_MAP, {operation, map, ...}): std/data.e is made of these, and
+   tests/t_map_type.e uses the last one. */
 enum {
-	ENGINE_NEW = 1,     /* {size}           -> map */
-	ENGINE_SHARE,       /* {map}            -> map, with one more reference */
-	ENGINE_RELEASE,     /* {map} */
-	ENGINE_GET,         /* {map, key, default} */
-	ENGINE_HAS,         /* {map, key} */
-	ENGINE_PUT,         /* {map, key, value} -> map */
-	ENGINE_REMOVE,      /* {map, key}       -> map */
-	ENGINE_SIZE,        /* {map} */
-	ENGINE_KEYS,        /* {map} */
-	ENGINE_VALUES,      /* {map} */
-	ENGINE_PAIRS,       /* {map} */
-	ENGINE_EQUAL,       /* {map, map} */
-	ENGINE_CHECK        /* {map}            -> 0, or what is wrong with it */
+	MAP_HAS = 1,            /* {map, key} */
+	MAP_GET,                /* {map, key, default} */
+	MAP_KEYS,               /* {map} */
+	MAP_VALUES,             /* {map} */
+	MAP_PAIRS,              /* {map} */
+	MAP_FROM_PAIRS,         /* {{{key, value}, ...}} */
+	MAP_FROM_LIST,          /* {{key, value, ...}} */
+	MAP_CHECK_STORAGE       /* {map}  -> 0, or what is wrong with it */
 };
 
 static int check_map(map_ptr m)
@@ -609,61 +832,74 @@ static int check_map(map_ptr m)
 				return 2;
 		}
 	}
-	if (live != m->length)
+	if (live != m->count)
 		return 3;
 	if (m->used > SMALL_MAP && live < m->used / 2)
 		return 4;
+	if (m->s.length != 0 || m->s.base[1] != NOVALUE)
+		return 5;
 	if (m->index == NULL)
-		return m->capacity > SMALL_MAP ? 5 : 0;
+		return m->capacity > SMALL_MAP ? 6 : 0;
 	if (m->capacity > ROWS_FOR(m->mask + 1))
-		return 6;
+		return 7;
 	for (i = 0; i <= m->mask; i++)
 		slots += m->index[i] != 0;
-	return slots == live ? 0 : 7;
+	return slots == live ? 0 : 8;
 }
 
-object neu_map_engine(object x)
+static object from_pairs(object pairs)
+{
+	s1_ptr s;
+	map_ptr m;
+	intptr_t i;
+
+	if (!IS_SEQUENCE(pairs))
+		RTFatal("the pairs for a map must be a sequence");
+	s = SEQ_PTR(pairs);
+	for (i = 1; i <= s->length; i++) {
+		if (!IS_SEQUENCE(s->base[i]) || SEQ_PTR(s->base[i])->length != 2)
+			RTFatal("element %ld of the pairs for a map is not a {key, value} pair", (long)i);
+	}
+	m = neu_map_new(s->length);
+	for (i = 1; i <= s->length; i++) {
+		object_ptr pair = SEQ_PTR(s->base[i])->base;
+		Ref(pair[2]);
+		neu_map_put(&m, pair[1], pair[2]);
+	}
+	return MAKE_MAP(m);
+}
+
+object neu_map_machine(object x)
 {
 	object_ptr arg = SEQ_PTR(x)->base + 1;
-	map_ptr m = (map_ptr)arg[1];
 	object_ptr value;
+	map_ptr m;
 
+	if (arg[0] == MAP_FROM_PAIRS)
+		return from_pairs(arg[1]);
+	if (arg[0] == MAP_FROM_LIST)
+		return MapLiteral(arg[1]);
+	if (!IS_MAP(arg[1]))
+		RTFatal("%s was passed where a map is required", IS_ATOM(arg[1]) ? "an atom" : "a sequence");
+	m = MAP_PTR(arg[1]);
 	switch (arg[0]) {
-		case ENGINE_NEW:
-			return (object)neu_map_new(arg[1]);
-		case ENGINE_SHARE:
-			m->ref++;
-			return (object)m;
-		case ENGINE_RELEASE:
-			neu_map_release(m);
-			return ATOM_0;
-		case ENGINE_GET:
+		case MAP_HAS:
+			return neu_map_find(m, arg[2]) != NULL;
+		case MAP_GET:
 			value = neu_map_find(m, arg[2]);
 			if (value == NULL)
 				value = &arg[3];
 			Ref(*value);
 			return *value;
-		case ENGINE_HAS:
-			return neu_map_find(m, arg[2]) != NULL;
-		case ENGINE_PUT:
-			Ref(arg[3]);
-			neu_map_put(&m, arg[2], arg[3]);
-			return (object)m;
-		case ENGINE_REMOVE:
-			neu_map_remove(&m, arg[2]);
-			return (object)m;
-		case ENGINE_SIZE:
-			return m->length;
-		case ENGINE_KEYS:
+		case MAP_KEYS:
 			return neu_map_keys(m);
-		case ENGINE_VALUES:
+		case MAP_VALUES:
 			return neu_map_values(m);
-		case ENGINE_PAIRS:
+		case MAP_PAIRS:
 			return neu_map_pairs(m);
-		case ENGINE_EQUAL:
-			return neu_map_equal(m, (map_ptr)arg[2]);
-		case ENGINE_CHECK:
+		case MAP_CHECK_STORAGE:
 			return check_map(m);
 	}
-	RTFatal("unknown map engine operation");
+	RTFatal("unknown map operation");
+	return ATOM_0;
 }

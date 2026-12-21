@@ -1,0 +1,11 @@
+tests/t_c_map_arithmetic.e:3
+a map cannot be used in arithmetic, or with = < > and the like
+(use equal() or compare() to compare maps) 
+
+
+Public & Export & Global & Local Variables
+
+ tests/t_c_map_arithmetic.e:
+    m = {"a"=>1}
+
+

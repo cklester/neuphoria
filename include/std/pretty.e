@@ -6,6 +6,8 @@
 
 namespace pretty
 
+constant M_MAP = 114, MAP_PAIRS = 5
+
 -- pretty print variables
 integer pretty_end_col, pretty_chars, pretty_start_col, pretty_level, 
 		pretty_file, pretty_ascii, pretty_indent, pretty_ascii_min,
@@ -84,12 +86,59 @@ function esc_char(integer a)
 	end switch
 end function
 
+procedure print_map(object a)
+-- print a map as {key => value, ...}
+	integer multi_line = 0
+	sequence entries = machine_func(M_MAP, {MAP_PAIRS, a})
+
+	if length(entries) = 0 then
+		pretty_out("{=>}")
+		return
+	end if
+	cut_line(1)
+	for i = 1 to length(entries) do
+		if not atom(entries[i][1]) or not atom(entries[i][2]) then
+			multi_line = 1
+			exit
+		end if
+	end for
+	pretty_out('{')
+	pretty_level += 1
+	for i = 1 to length(entries) do
+		if multi_line then
+			indent()
+		end if
+		rPrint(entries[i][1])
+		pretty_out(" => ")
+		rPrint(entries[i][2])
+		if pretty_line_count >= pretty_line_max then
+			if not pretty_dots then
+				pretty_out(" ...")
+			end if
+			pretty_dots = 1
+			return
+		end if
+		if i != length(entries) then
+			pretty_out(',')
+			cut_line(6)
+		end if
+	end for
+	pretty_level -= 1
+	if multi_line then
+		indent()
+	end if
+	pretty_out('}')
+end procedure
+
 procedure rPrint(object a)
 -- recursively print a Euphoria object  
 	sequence sbuff
 	integer multi_line, all_ascii
 	
-	if atom(a) then
+	if not atom(a) and not sequence(a) then
+		print_map(a)
+
+	elsif atom(a) then
 		if integer(a) then
 			sbuff = sprintf(pretty_int_format, a)
 			if pretty_ascii then 

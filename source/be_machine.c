@@ -3266,8 +3266,8 @@ object machine(object opcode, object x)
 				return ATOM_0;
 #endif
 
-			case M_MAP_ENGINE:
-				return neu_map_engine(x);
+			case M_MAP:
+				return neu_map_machine(x);
 			case M_JSON_PARSE:
 				return neu_json_parse(x);
 

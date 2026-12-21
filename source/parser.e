@@ -728,24 +728,54 @@ end function
 
 integer forward_expr
 
-function Expr_list()
--- parse a (possibly empty) list of expressions
-	token tok
-	integer n
+integer is_map_literal -- what the last Expr_list() found
 
+function List_item()
+-- parse an item of a list; return 0 if it is the $ that can end one
+	integer found
+
+	gListItem &= 1
+	Expr()
+	found = gListItem[$]
+	gListItem = gListItem[1 .. $-1]
+	return found
+end function
+
+function Expr_list()
+-- parse a (possibly empty) list of expressions, or of key => value pairs;
+-- => alone is an empty list of pairs
+	token tok
+	integer n, item, is_map
+
+	is_map = FALSE
 	tok = next_token()
+	if tok[T_ID] = MAP_ARROW then
+		is_map_literal = TRUE
+		return 0
+	end if
 	putback(tok)
 	if tok[T_ID] = RIGHT_BRACE then
+		is_map_literal = FALSE
 		return 0
 	else
 		n = 0
 		short_circuit -= 1
 		while TRUE do
-			gListItem &= 1
-			Expr()
-			n += gListItem[$]
-			gListItem = gListItem[1 .. $-1]
+			item = List_item()
+			n += item
 			tok = next_token()
+			if n = 1 and item and tok[T_ID] = MAP_ARROW then
+				is_map = TRUE
+			end if
+			if is_map and item then
+				putback(tok)
+				tok_match(MAP_ARROW)
+				if not List_item() then
+					CompileErr(MSG__MUST_ONLY_APPEAR_BETWEEN__AND__OR_AS_THE_LAST_ITEM_IN_A_SEQUENCE_LITERAL)
+				end if
+				n += 1
+				tok = next_token()
+			end if
 			if tok[T_ID] != COMMA then
 				exit
 			end if
@@ -753,6 +783,7 @@ function Expr_list()
 		short_circuit += 1
 	end if
 	putback(tok)
+	is_map_literal = is_map
 	return n
 end function
 
@@ -1339,7 +1370,11 @@ procedure Factor()
 			n = Expr_list()
 			tok_match(RIGHT_BRACE)
 			op_info1 = n
+			n = is_map_literal
 			emit_op(RIGHT_BRACE_N)
+			if n then
+				emit_op(MAP_LITERAL) -- from {key, value, key, value, ...}
+			end if
 
 		case STRING then
 			emit_opnd(tok[T_SYM])
@@ -1541,7 +1576,7 @@ procedure TypeCheck(symtab_index var)
 	if TRANSLATE then
 		if OpTypeCheck then
 			switch which_type do
-				case object_type, sequence_type, atom_type then
+				case object_type, sequence_type, atom_type, map_type then
 					-- do nothing
 				case integer_type then
 					-- need to do this to coerce atoms to integers
@@ -1569,6 +1604,10 @@ procedure TypeCheck(symtab_index var)
 				elsif which_type = sequence_type then
 						op_info1 = var
 						emit_op(SEQUENCE_CHECK)
+
+				elsif which_type = map_type then
+						op_info1 = var
+						emit_op(MAP_CHECK)
 
 				elsif which_type = atom_type then
 						op_info1 = var
@@ -3293,6 +3332,13 @@ procedure For_statement()
 	loop_var_sym = loop_var[T_SYM]
 	if CurrentSub = TopLevelSub then
 		DefinedYet(loop_var_sym)
+		if SymTab[loop_var_sym][S_SCOPE] = SC_PREDEF then
+			-- the built-in keeps its own symbol
+			integer hashval = SymTab[loop_var_sym][S_HASHVAL]
+			loop_var_sym = NewEntry(SymTab[loop_var_sym][S_NAME], 0, SC_GLOOP_VAR,
+									VARIABLE, hashval, buckets[hashval], object_type)
+			buckets[hashval] = loop_var_sym
+		end if
 		SymTab[loop_var_sym][S_SCOPE] = SC_GLOOP_VAR
 		SymTab[loop_var_sym][S_VTYPE] = object_type
 	else
@@ -3380,7 +3426,7 @@ export function CompileType(symtab_index type_ptr)
 	elsif type_ptr = sequence_type then
 		return TYPE_SEQUENCE
 
-	elsif type_ptr = object_type then
+	elsif type_ptr = object_type or type_ptr = map_type then
 		return TYPE_OBJECT
 
 	else

@@ -61,6 +61,7 @@ typedef int int128_t __attribute__((mode(TI)));
 
 #define DBL_MASK     (uintptr_t)INT64_C( 0xA000000000000000 )
 #define SEQ_MASK     (uintptr_t)INT64_C( 0x8000000000000000 )
+#define MAP_MASK     (uintptr_t)INT64_C( 0x9000000000000000 )
 #define DS_MASK      (uintptr_t)INT64_C( 0xE000000000000000 )
 #define MININT       (intptr_t) INT64_C( 0xC000000000000000 )
 #define MAXINT       (intptr_t) INT64_C( 0x3FFFFFFFFFFFFFFF )
@@ -105,10 +106,22 @@ typedef int int128_t __attribute__((mode(TI)));
 #define IS_ATOM_DBL(ob)         (((object)(ob)) >= (object)DBL_MASK)
 
 #define IS_ATOM(ob)             (((object)(ob)) >= (object)DBL_MASK)
-#define IS_SEQUENCE(ob)         (((object)(ob))  < (object)DBL_MASK)
 
-#define ASEQ(s) (((uintptr_t)s & (uintptr_t)DS_MASK) == (uintptr_t)SEQ_MASK)
+/* A map is neither an atom nor a sequence. In a 64-bit object there is a tag bit
+   to spare for them. In a 32-bit one there is not, so there a map has the tag
+   of a sequence, and a mark in its header that no sequence has. */
+#if INTPTR_MAX == INT32_MAX
+#define MAP_MARK                -1      /* in postfill */
+#define IS_MAP(ob)              (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill == MAP_MARK)
+#define IS_SEQUENCE(ob)         (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill != MAP_MARK)
+#else
+#define IS_MAP(ob)              ((uintptr_t)(ob) - MAP_MASK < DBL_MASK - MAP_MASK)
+#define IS_SEQUENCE(ob)         (((object)(ob))  < (object)MAP_MASK)
+#endif
 
+#define ASEQ(s) (((uintptr_t)(s) & (uintptr_t)DS_MASK) == (uintptr_t)SEQ_MASK && !IS_MAP(s))
+
+/* true for maps too: anything that has a reference count */
 #define IS_DBL_OR_SEQUENCE(ob)  (((object)(ob)) < NOVALUE)
 
 
@@ -243,19 +256,28 @@ struct ns_list {
 typedef struct d  *d_ptr;
 typedef struct s1 *s1_ptr;
 
+/* The tag is the top 3 bits of an object, or 4 if it is a map; addresses on
+   64-bit systems never need the 4th. DBL_PTR drops only 3, so it is just for
+   doubles. SEQ_PTR is right for doubles, sequences and maps: where the
+   reference count and the clean-up are is the same in all of them. */
+#if INTPTR_MAX == INT32_MAX
+#define OBJ_ADDRESS(ob) ( ((uintptr_t)(ob)) << 3 )
+#else
+#define OBJ_ADDRESS(ob) ( (((uintptr_t)(ob)) << 4) >> 1 )
+#endif
 #define MAKE_DBL(x) ( (object) (((uintptr_t)(x) >> 3) + DBL_MASK) )
 #define DBL_PTR(ob) ( (d_ptr)  (((uintptr_t)(ob)) << 3) )
 #define MAKE_SEQ(x) ( (object) (((uintptr_t)(x) >> 3) + SEQ_MASK) )
-#define SEQ_PTR(ob) ( (s1_ptr) (((uintptr_t)(ob)) << 3) )
+#define SEQ_PTR(ob) ( (s1_ptr) OBJ_ADDRESS(ob) )
 
 
-#define RefDS(a) ++(DBL_PTR(a)->ref)    
-#define RefDSn(a,n) (DBL_PTR(a)->ref += n)    
+#define RefDS(a) ++(SEQ_PTR(a)->ref)    
+#define RefDSn(a,n) (SEQ_PTR(a)->ref += n)    
 #define Ref(a) if (IS_DBL_OR_SEQUENCE(a)) { RefDS(a); }
 #define Refn(a,n) if (IS_DBL_OR_SEQUENCE(a)) { RefDSn(a,n); }
 
-#define DeRefDS(a) if (--(DBL_PTR(a)->ref) == 0 ) { de_reference((s1_ptr)(a)); }
-#define DeRefDSi(a) if (--(DBL_PTR(a)->ref) == 0 ) { de_reference_i((s1_ptr)(a)); }
+#define DeRefDS(a) if (--(SEQ_PTR(a)->ref) == 0 ) { de_reference((s1_ptr)(a)); }
+#define DeRefDSi(a) if (--(SEQ_PTR(a)->ref) == 0 ) { de_reference_i((s1_ptr)(a)); }
 
 #define DeRef(a) if (IS_DBL_OR_SEQUENCE(a)) { DeRefDS(a); }
 #define DeRefi(a) if (IS_DBL_OR_SEQUENCE(a)) { DeRefDSi(a); }
@@ -351,6 +373,17 @@ object machine(object, object);
 object Repeat(object, object);
 void RepeatElem(object*, object, int);
 object SequenceCopy(s1_ptr);
+object CopyObject(object);
+void cleanup_object(object);
+
+/* maps: see source/be_map.h */
+object MapLiteral(object);
+object MapGet(object, object);
+object MapSet(object, object, object);
+object MapOwn(object);
+object_ptr MapElement(object, object);
+void MapRemove(object_ptr, object, object, object);
+object MapLength(object);
 object power(object, object);
 object EGets(object);
 void shift_args(int, char**);

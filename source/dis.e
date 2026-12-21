@@ -748,6 +748,18 @@ procedure opIS_AN_OBJECT()
     is_an()
 end procedure
 
+procedure opIS_A_MAP()
+    is_an()
+end procedure
+
+procedure opMAP_LITERAL()
+	unary()
+end procedure
+
+procedure opMAP_CHECK()
+	check()
+end procedure
+
 --	-- ---------- start of unary ops -----------------
 --
 procedure opSQRT()

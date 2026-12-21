@@ -17,6 +17,8 @@ include std/search.e
 include std/sequence.e
 include std/serialize.e
 
+constant M_MAP = 114, MAP_PAIRS = 5
+
 --****
 -- === Routines
 
@@ -92,6 +94,18 @@ public function sprint(object x)
 
 	if atom(x) then
 		return sprintf("%.10g", x)
+	elsif not sequence(x) then
+		-- a map
+		x = machine_func(M_MAP, {MAP_PAIRS, x})
+		if length(x) = 0 then
+			return "{=>}"
+		end if
+		s = "{"
+		for i = 1 to length(x) do
+			s &= sprint(x[i][1]) & "=>" & sprint(x[i][2]) & ','
+		end for
+		s[$] = '}'
+		return s
 	else
 		s = "{"
 		for i = 1 to length(x) do
