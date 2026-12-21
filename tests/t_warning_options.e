@@ -66,7 +66,7 @@ constant
        
        
 ifdef EUI then
-	if eu:find(match("neu", lower(neu)), length(neu)-{2,6}) = 0 then
+	if not equal(lower(filebase(neu)), "neu") then
 		test_fail("Interpreter could not be determined.")
 	end if
 	for j = 1 to length(configs) do
