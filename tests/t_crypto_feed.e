@@ -35,7 +35,18 @@ function server_time()
 	return clock_at_start -- stands still, so that a test knows the last candle
 end function
 
+-- the trades that /api/v2/transactions/ gives, the newest first
+integer trade_number = 0, dull = 0
+sequence made = {}
+
 procedure trade(sequence coin, atom p, atom amount, integer kind, atom at)
+	trade_number += 1
+	made = prepend(made, {coin, sprintf(
+		`{"amount":"%g","date":"%d","price":"%.2f","tid":"%d","type":"%d"}`,
+		{amount, at, p, trade_number, kind})})
+	if length(made) > 200 then
+		made = made[1 .. 200]
+	end if
 	send_tagged("live_trades_" & coin, sprintf(
 		`{"data":{"id":1,"timestamp":"%d","amount":%g,"price":%.2f,"type":%d},"channel":"live_trades_%s","event":"trade"}`,
 		{at, amount, p, kind, coin}))
@@ -61,6 +72,20 @@ function exchange_request(sequence path)
 			end if
 		end for
 		return `{"data": {"pair": "X", "ohlc": [` & rows & "]}}"
+	elsif match("/api/v2/transactions/", path) = 1 then
+		if dull then
+			dull -= 1
+			return `{"code":"no luck"}`
+		end if
+		sequence rows = {}
+		for i = 1 to length(made) do
+			if equal(made[i][1], part[5]) then
+				rows = append(rows, made[i][2])
+			end if
+		end for
+		return '[' & join(rows, ", ") & ']'
+	elsif equal(part[2], "dull") then
+		dull = to_number(part[3])
 	elsif equal(part[2], "trade") then
 		-- /trade/coin/price/amount/type/time
 		trade(part[3], to_number(part[4]), to_number(part[5]), to_number(part[6]), to_number(part[7]))
@@ -117,8 +142,8 @@ end if
 
 -- The tests ----------------------------------------------------------------
 
-if not ws_available(0) then
-	puts(1, "no libcurl with WebSockets: skipping these tests\n")
+if not web_available() then
+	puts(1, "no libcurl: skipping these tests\n")
 	test_report()
 	abort(0)
 end if
@@ -176,6 +201,40 @@ function trades_reach(integer n)
 	return length(feed_trades())
 end function
 
+function vslot(sequence s)
+	return s[1]
+end function
+
+-- without WebSockets
+feed_test_server(address, 30, 0.1, 0)
+test_equal("it does without WebSockets", 0, feed_is_streaming())
+tell("/trade/solusd/131/1/0/99") -- long ago
+feed_start("solusd", 60)
+test_true("live by asking", reaches(FEED_LIVE, 1))
+test_equal("the trades so far", 1, trades_reach(1))
+sequence asked = feed_candles()
+atom last_minute = asked[$][CANDLE_TIME]
+test_equal("all candles by asking", 300, length(asked))
+tell(sprintf("/trade/solusd/140.5/2/0/%d", last_minute + 5))
+tell(sprintf("/trade/btcusd/7/2/0/%d", last_minute + 5))
+tell(sprintf("/trade/solusd/90/0.5/1/%d", last_minute + 59))
+test_equal("new trades by asking", 3, trades_reach(3))
+wait_for(after(0.5))
+test_equal("each trade once", 3, length(feed_trades()))
+test_equal("the newest first", {last_minute + 59, 90, 0.5, 1}, vslot(feed_trades()))
+asked = feed_candles()
+test_equal("they change the last candle", {130.0, 140.5, 90, 90, 8.5}, asked[$][CANDLE_OPEN .. $])
+tell("/dull/2")
+test_true("after a bad answer it goes on", reaches(FEED_LIVE, 2))
+feed_start("ethusd", 300)
+test_true("another coin by asking", reaches(FEED_LIVE, 1))
+wait_for(after(0.3))
+test_equal("which has no trades", {}, feed_trades())
+feed_stop()
+wait_for(after(0.3))
+test_true("no job is left", is_alone())
+
+if ws_available(0) then
 feed_test_server(address, 30, 0.1)
 test_equal("stopped at first", {FEED_STOPPED, "", 0}, feed_status())
 feed_start("btcusd", 60)
@@ -201,10 +260,6 @@ c = feed_candles()
 test_equal("it lowers the last candle", {130.0, 140.5, 90, 90, 8.5}, c[$][CANDLE_OPEN .. $])
 test_equal("still 300", 300, length(c))
 test_equal("the newest is first", {t + 59, 90, 0.5, 1}, vslot(feed_trades()))
-
-function vslot(sequence s)
-	return s[1]
-end function
 
 tell(sprintf("/trade/btcusd/95/1/0/%d", t + 185))
 test_equal("a trade after a quiet time", 3, trades_reach(3))
@@ -285,6 +340,9 @@ test_true("and says why", length(status[2]) > 0)
 feed_stop()
 wait_for(after(0.3))
 test_true("nothing is left running", is_alone())
+else
+	puts(1, "no WebSockets in libcurl: skipping their tests\n")
+end if
 
 object ignored = web:http_get("http://" & address & "/quit", {}, 2)
 if sequence(child) then

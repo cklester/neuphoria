@@ -5,7 +5,8 @@
 --
 -- The mouse shows a candle's details; the wheel zooms.
 --
--- It needs raygui for its buttons, and libcurl with WebSockets: see README.md.
+-- It needs raygui for its buttons, and libcurl: see README.md. Without
+-- WebSockets in libcurl, new trades come every two seconds.
 --
 --   eui crypto.ex [frames]
 
@@ -268,6 +269,9 @@ procedure draw_status()
 	if status[1] = FEED_LIVE then
 		color = UP
 		line = "live from " & feed_source()
+		if not feed_is_streaming() then
+			line &= ", every 2 seconds"
+		end if
 	elsif status[1] = FEED_WAITING then
 		color = DOWN
 		line = sprintf("not connected: %s. Trying again in %d s", {status[2], ceil(status[3])})
