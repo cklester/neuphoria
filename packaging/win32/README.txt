@@ -9,6 +9,20 @@ program with bin\eui.exe:
 
 Add the bin folder to your PATH to write just "eui" from any folder.
 
+Opening programs with a double-click
+------------------------------------
+
+Run file-types.cmd once, and Windows opens .neu programs with this folder's
+Neuphoria when you double-click them. It does the same for .ex and .exw
+programs, unless another program (such as Euphoria) already opens them:
+"file-types /force" takes those too.
+
+A .neu or .ex program runs in a console window, which waits for a key before
+it closes. A .exw program runs with euiw, without a console window.
+
+file-types changes settings only for you and needs no administrator.
+"file-types /remove" undoes it. Run it again if you move this folder.
+
 What is in it
 -------------
 
@@ -42,6 +56,7 @@ If you also have Euphoria
 -------------------------
 
 This folder does not touch it. bin\eu.cfg makes eui and euc use this folder's
-files, even when EUDIR names another one.
+files, even when EUDIR names another one. file-types leaves .ex and .exw
+files to Euphoria, unless you use /force.
 
 More: https://github.com/cklester/neuphoria

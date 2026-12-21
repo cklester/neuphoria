@@ -107,6 +107,11 @@ It needs Zig on `PATH`. It downloads the libraries listed in
 SHA-256, and tries the zip out before it reports success. The zip lands in
 `source/build/release`. Zig itself is not in it, so `euc` needs Zig installed.
 
+In the zip, `file-types.cmd` lets Windows open `.neu`, `.ex` and `.exw` programs
+with that folder's Neuphoria when they are double-clicked. It leaves `.ex` and
+`.exw` to Euphoria, or any other program that already has them, unless given
+`/force`, and `/remove` undoes it.
+
 ### Tests and benchmarks
 
 ```sh

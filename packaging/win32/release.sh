@@ -52,7 +52,8 @@ mkdir -p "$stage/bin"
 # --- Neuphoria itself ---
 (cd "$root" && git ls-files -z bin demo include tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
 cp "$build"/{eui.exe,euiw.exe,euc.exe,eu.a} "$stage/bin/"
-cp "$here/README.txt" "$stage/"
+cp "$here/README.txt" "$here/file-types.cmd" "$stage/"
+cp "$here/file-types.ps1" "$stage/bin/"
 cat > "$stage/bin/eu.cfg" <<'CFG'
 -- $CFGDIR is the folder this file is in, so the release works from any folder.
 [all]
@@ -187,6 +188,7 @@ expect_ok "eui with libcurl, raylib and raygui" "$bin/eui.exe" -batch check.ex
 run "$bin/euc.exe" -batch check.ex > "$try/euc.log" 2>&1 || { cat "$try/euc.log"; rm -f "$zip"; die "euc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
 expect_ok "a program made by euc" "$try/elsewhere/check.exe"
+expect_ok "file-types" "$windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$here/test-file-types.ps1")" "$(cygpath -w "$bin")"
 
 echo "made $(cygpath -m "$zip") ($(( $(stat -c %s "$zip") / 1024 )) KB)"
 (cd "$out" && sha256sum "$name.zip")
