@@ -1,0 +1,9 @@
+#!/bin/sh
+# Builds Neuphoria with a regular clang, with the same flags as zig/zig-cc
+# (see there for why each is needed). CLANG names the compiler (CLANG=clang-18);
+# CLANG_EXTRA adds flags after the build's own (-g).
+exec "${CLANG:-clang}" \
+	-Wno-error=implicit-function-declaration -Wno-error=implicit-int \
+	-Wno-error=int-conversion -Wno-error=incompatible-pointer-types \
+	-Wno-error=return-type \
+	"$@" -fno-fast-math $CLANG_EXTRA
