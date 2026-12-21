@@ -6,8 +6,20 @@ name: Neuphoria
 on:
   push:
     branches: [main, 'neuphoria-*']
+    # A push that changes only these is not built: no test reads them.
+    paths-ignore: &docs
+      - '**.md'
+      - 'docs/**'
+      - LICENSE
   pull_request:
+    paths-ignore: *docs
   workflow_dispatch:
+
+# A new push to a branch cancels that branch's older run. Runs on main all
+# finish: each one's group is its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 env:
   ZIG_VERSION: 0.17.1
@@ -120,7 +132,7 @@ jobs:
         working-directory: source
         run: |
           export PATH="$PWD/zig:$PATH"
-          make -j4 HOSTCC=zig-cc interpreter translator library testaux
+          make -j4 HOSTCC=zig-cc interpreter translator library backend testaux
 
       # A library translated with euc -dll, and programs that pass sequences to it.
       - name: Check that translated shared libraries work
@@ -370,6 +382,13 @@ jobs:
           name: bench-${{ matrix.name }}
           path: ${{ runner.temp }}/bench.csv
           if-no-files-found: ignore
+
+      # setup-zig saves its cache even when a run is stopped partway, and later
+      # runs then fail on the files missing from it. It saves nothing when the
+      # folder is gone. (Windows may hold a file open for a moment.)
+      - name: Drop the zig cache of an unfinished run
+        if: failure() || cancelled()
+        run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }
 
   bench-history:
     # Appends each push to main's benchmark results to history.csv on the

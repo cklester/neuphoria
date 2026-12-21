@@ -49,6 +49,12 @@ on:
       - .github/workflows/raylib-demos.yml
   workflow_dispatch:
 
+# A new push to a branch cancels that branch's older run. Runs on main all
+# finish: each one's group is its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 env:
   ZIG_VERSION: 0.17.1
   BOOTSTRAP_URL: https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0
@@ -289,3 +295,10 @@ jobs:
           name: raylib-demos-${{ matrix.name }}
           path: ${{ runner.temp }}/raylib-shots
           if-no-files-found: ignore
+
+      # setup-zig saves its cache even when a run is stopped partway, and later
+      # runs then fail on the files missing from it. It saves nothing when the
+      # folder is gone. (Windows may hold a file open for a moment.)
+      - name: Drop the zig cache of an unfinished run
+        if: failure() || cancelled()
+        run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }
