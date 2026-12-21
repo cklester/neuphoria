@@ -249,7 +249,9 @@ gets = {async(GET, {base & "/later", {}, 10}), async(GET, {base & "/hello", {}, 
 r = wait_all(gets)
 test_equal("each gets its own answer", {"later", "hello", "nothing here"}, bodies_of(r[1 .. 3]))
 test_equal("and its own headers", {{"content-length", "5"}}, r[1][HTTP_HEADERS])
-test_equal("or its own error", -CURLE_GOT_NOTHING, first_of(r[4]))
+-- which error is a matter of whether the server hangs up before the request
+-- was sent
+test_true("or its own error", web:is_error(r[4]))
 test_equal("a long one", 256000, length(r[5][HTTP_BODY]))
 
 -- another task goes on during a plain http_get()

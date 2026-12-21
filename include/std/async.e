@@ -103,6 +103,7 @@ sequence pollers = {}         -- routine ids
 
 -- the task that wakes the others
 atom watcher = -1
+integer stuck = 0             -- nothing could wake anyone any more
 
 --****
 -- === Results
@@ -340,7 +341,9 @@ procedure watch()
 			return
 		else
 			if not polled and not due and idle and not others_active() then
-				error:crash("wait_for: nothing is left that could end the wait")
+				-- let the task that waits tell: its call stack shows where
+				stuck = 1
+				wake(1)
 			end if
 			if pause = 0 and others_active() then
 				pause = 0.002 -- or they would never have a turn
@@ -428,6 +431,9 @@ procedure park(sequence ids, atom stop_at)
 	look_soon()
 	task_suspend(me)
 	task_yield()
+	if stuck then
+		error:crash("wait_for: nothing is left that could end this wait")
+	end if
 	for w = length(waiters) to 1 by -1 do
 		-- something else than this file woke the task
 		if waiters[w][W_TASK] = me then

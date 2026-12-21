@@ -4,6 +4,20 @@ include std/os.e
 include std/task.e
 include std/unittest.e
 include std/error.e
+include std/cmdline.e
+
+-- this program starts itself again, to see what a wait without end does
+function on_crash(object ignored)
+	abort(7) -- or it would wait for a key
+	return 0
+end function
+constant cmd = command_line()
+if find("--stuck", cmd) then
+	crash_file("")
+	crash_routine(routine_id("on_crash"))
+	object never = wait_for(new_event())
+	abort(0)
+end if
 
 sequence trace_ = ""
 
@@ -218,5 +232,18 @@ test_true("a real-time task goes on", frames > 10 and frames < 60)
 wait_for(after(0.05))
 test_true("is_alone()", is_alone())
 test_equal("no tasks are left behind", 1, length(task_list()))
+
+sequence myself = {cmd[1]}
+ifdef not EUC then
+	myself &= option_switches() & {cmd[2]}
+end ifdef
+sequence stuck_command = build_commandline(myself & {"--stuck"})
+ifdef WINDOWS then
+	stuck_command = "cmd /c " & stuck_command & " > NUL 2> NUL"
+elsedef
+	stuck_command &= " > /dev/null 2> /dev/null"
+end ifdef
+-- 7 from on_crash(), or 1 with eui's -batch
+test_true("a wait that nothing can end is an error", find(system_exec(stuck_command, 2), {1, 7}) > 0)
 
 test_report()
