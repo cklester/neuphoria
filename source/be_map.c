@@ -638,6 +638,25 @@ static int same_map(map_ptr a, map_ptr b, int (*same)(object, object))
 
 int equal_objects(object a, object b)
 {
+	if (IS_SEQUENCE(a) && IS_SEQUENCE(b)) {
+		s1_ptr sa = SEQ_PTR(a), sb = SEQ_PTR(b);
+		object_ptr x = sa->base, y = sb->base;
+		intptr_t n = sa->length;
+
+		if (n != sb->length)
+			return 0;
+		while (--n >= 0) {
+			++x;
+			++y;
+			if (*x == *y)
+				continue;
+			if (IS_ATOM_INT(*x) && IS_ATOM_INT(*y))
+				return 0;
+			if (!equal_objects(*x, *y))
+				return 0;
+		}
+		return 1;
+	}
 	if (IS_MAP(a) && IS_MAP(b))
 		return neu_map_equal(MAP_PTR(a), MAP_PTR(b));
 	return compare(a, b) == 0;

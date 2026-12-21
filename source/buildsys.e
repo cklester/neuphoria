@@ -735,7 +735,7 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 		file0 = filebase(the_file0)
 	end if
 	sequence cmd, objs = "", settings = setup_build(), cwd = current_dir()
-	integer status
+	integer status = 0
 
 	ensure_exename(settings[SETUP_EXE_EXT])
 

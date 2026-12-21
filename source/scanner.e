@@ -596,7 +596,9 @@ function NameSpace_declaration(symtab_index sym)
 -- Similar to adding a local constant.
 	integer h
 
-	DefinedYet(sym)
+	if SymTab[sym][S_TOKEN] != NAMESPACE or not equal(SymTab[sym][S_OBJ], 0) then
+		DefinedYet(sym)
+	end if -- else it is from builtin_namespaces(), and this replaces it
 	if find(SymTab[sym][S_SCOPE], {SC_GLOBAL, SC_PUBLIC, SC_EXPORT, SC_PREDEF}) then
 		-- override the global or predefined symbol
 		h = SymTab[sym][S_HASHVAL]
@@ -2110,16 +2112,19 @@ export function Scanner()
 end function
 scanner_rid = routine_id("Scanner")
 
-export procedure eu_namespace()
--- add the "eu" namespace
-	token eu_tok
-	symtab_index eu_ns
-	eu_tok = keyfind("eu", -1, , 1)
+export procedure builtin_namespaces()
+-- Add the namespaces of what is built in: "neu", and "eu", its name in Euphoria 4,
+-- which programs and libraries for that use. They mean the same. A program that has
+-- a namespace of its own with one of these names gets that.
+	sequence names = {"eu", "neu"}
+	for i = 1 to length(names) do
+		token tok = keyfind(names[i], -1, , 1)
 
-	-- create a new entry at beginning of this hash chain
-	eu_ns  = NameSpace_declaration(eu_tok[T_SYM])
-	SymTab[eu_ns][S_OBJ] = 0
-	SymTab[eu_ns][S_SCOPE] = SC_GLOBAL
+		-- create a new entry at beginning of this hash chain
+		symtab_index ns = NameSpace_declaration(tok[T_SYM])
+		SymTab[ns][S_OBJ] = 0
+		SymTab[ns][S_SCOPE] = SC_GLOBAL
+	end for
 end procedure
 
 export function StringToken(sequence pDelims = "")

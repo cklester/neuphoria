@@ -42,6 +42,7 @@
 #include "alldefs.h"
 #include "be_runtime.h"
 #include "be_alloc.h"
+#include "be_pool.h"
 
 /******************/
 /* Local defines  */
@@ -170,6 +171,9 @@ void InitEMalloc()
 	if (done) return;
 	done = 1;
 	pagesize = getpagesize();
+#ifdef HAVE_POOL
+	init_pool();
+#endif
 #ifndef UNIX
 	// DJP // eu_dll_exists = (Argc == 0);  // Argc is 0 only in Euphoria .dll
 	freeblk_list[0].size = 8;
@@ -1053,7 +1057,17 @@ char *ERealloc(char *orig, uintptr_t newsize)
 {
 	char *q;
 
-	// make a smaller block
+#ifdef HAVE_POOL
+	if (in_pool(orig)) {
+		uintptr_t size = page_of(orig)->size;
+		if (newsize <= size && newsize >= size / 2)
+			return orig;
+		q = EMalloc(newsize);
+		memcpy(q, orig, newsize < size ? newsize : size);
+		pool_free(orig);
+		return q;
+	}
+#endif
 	q = realloc(orig, newsize);
 
 	if (q == NULL) {
@@ -1068,9 +1082,38 @@ char *EMalloc(uintptr_t nbytes)
 /* Always returns a pointer that has 8-byte alignment (essential for our
    internal representation of an object). */
 {
-	char * p = malloc(nbytes);
+#ifdef HAVE_POOL
+	if (nbytes <= MAX_SMALL) {
+		char *block = pool_alloc(nbytes);
+		if (block != NULL)
+			return block;
+	}
+#endif
+	return SysMalloc(nbytes);
+}
+
+char *SysMalloc(uintptr_t nbytes)
+{
+	char *p = malloc(nbytes);
 	if (p == NULL)
 		SpaceMessage();
 	return p;
+}
+
+void EFree(char *p)
+{
+#ifdef HAVE_POOL
+	if (in_pool(p)) {
+		pool_free(p);
+		return;
+	}
+#endif
+	free(p);
+}
+#endif
+
+#ifndef HAVE_POOL
+void share_pool(void)
+{
 }
 #endif

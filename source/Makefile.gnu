@@ -1280,9 +1280,9 @@ depend :
 # DO NOT DELETE
 
 
-$(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/be_pool.h
+$(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_pool.h
+$(BUILDDIR)/intobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_pool.h
 $(BUILDDIR)/intobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/intobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
 $(BUILDDIR)/intobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
@@ -1359,9 +1359,9 @@ $(BUILDDIR)/intobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/
 $(BUILDDIR)/intobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/intobj/back/echoversion.o: $(TRUNKDIR)/source/version.h
 
-$(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/be_pool.h
+$(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_pool.h
+$(BUILDDIR)/transobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_pool.h
 $(BUILDDIR)/transobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/transobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
 $(BUILDDIR)/transobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
@@ -1440,9 +1440,9 @@ $(BUILDDIR)/transobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/sourc
 $(BUILDDIR)/transobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/transobj/back/echoversion.o: $(TRUNKDIR)/source/version.h
 
-$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/be_pool.h
+$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_pool.h
+$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_pool.h
 $(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
 $(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
@@ -1519,9 +1519,9 @@ $(BUILDDIR)/backobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source
 $(BUILDDIR)/backobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/backobj/back/echoversion.o: $(TRUNKDIR)/source/version.h
 
-$(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/be_pool.h
+$(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_pool.h
+$(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_pool.h
 $(BUILDDIR)/libobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
 $(BUILDDIR)/libobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h

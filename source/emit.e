@@ -185,6 +185,13 @@ export procedure TempFree(symtab_index x)
 	end if
 end procedure
 
+function is_literal_zero(symtab_index x)
+	if x > 0 and SymTab[x][S_MODE] = M_CONSTANT and equal(SymTab[x][S_OBJ], 0) then
+		return 1
+	end if
+	return 0
+end function
+
 procedure TempInteger(symtab_index x)
 	if x > 0 and SymTab[x][S_MODE] = M_TEMP then
 		SymTab[x][S_USAGE] = T_INTEGER
@@ -1546,8 +1553,11 @@ export procedure emit_op(integer op)
 		emit_addr(Pop())
 		emit_addr(b)
 		emit_addr(c)
+		-- open() returns an integer, unless the file is to be closed by itself: then
+		-- it is an atom with a cleanup, whose references have to be counted
+		integer plain = op = FIND or op = FIND_FROM or (op = OPEN and is_literal_zero(c))
 		c = NewTempSym()
-		if op = FIND or op = FIND_FROM or op = OPEN then
+		if plain then
 			TempInteger( c )
 		else
 			emit_temp( c, NEW_REFERENCE )

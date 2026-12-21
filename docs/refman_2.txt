@@ -1982,18 +1982,21 @@ identifier has local scope. It is known only within the file that declares it,
 i.e. the file that contains the include statement.  Different files might
 define different namespace identifiers to refer to the same included file.
 
-There is a special, reserved namespace, ##**eu**## for referring to built-in
-Euphoria routines.  This can be useful when a built-in routine has been
-overridden:
+There is a special namespace, ##**neu**##, for referring to what is built in. It has a
+second name, ##**eu**##, which programs for Euphoria 4 use. The two mean the same. This
+can be useful when a built-in routine has been overridden:
 
 <eucode>
 procedure puts( integer fn, object text )
-    eu:puts(fn, "Overloaded puts says: "& text )
+    neu:puts(fn, "Overloaded puts says: "& text )
 end procedure
 
 puts(1, "Hello, world!\n")
-eu:puts(1, "Hello, world!\n")
+neu:puts(1, "Hello, world!\n")
 </eucode>
+
+It is also how to name the built-in ##map## type in a file that includes
+[[:std/map.e]], which has an older type of that name: ##neu:map##.
 
 Files can also declare a default namespace to be used with the file.  When a
 file with a default namespace is included, if the include statement did not

@@ -1741,7 +1741,7 @@ export procedure GenerateUserRoutines()
 							
 							sp = SymTab[s][S_NEXT]
 							for p = 1 to SymTab[s][S_NUM_ARGS] do
-								c_puts("int _")
+								c_puts("object _")
 								c_puts(SymTab[sp][S_NAME])
 								if p != SymTab[s][S_NUM_ARGS] then
 									c_puts(", ")

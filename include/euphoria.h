@@ -352,6 +352,8 @@ void *which_file(object, int);
 object unary_op(int, object);
 object NewS1(intptr_t);
 object compare(object, object);
+int equal_objects(object, object);
+void EFree(char *);
 intptr_t get_pos_int(char *, intptr_t);
 object memory_set(object d, object v, object n);
 object memory_copy(object d, object s, object n);

@@ -122,6 +122,24 @@ jobs:
           export PATH="$PWD/zig:$PATH"
           make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
+      # A library translated with euc -dll, and programs that pass sequences to it.
+      - name: Check that translated shared libraries work
+        run: |
+          R=$PWD
+          if [ "$RUNNER_OS" = Windows ]; then
+            R=$(cygpath -m "$R"); LIB=lib.dll; WITH="-lib $R/source/build/eu.a"
+          else
+            LIB=lib.so; WITH="-lib-pic $R/source/build/euso.a"
+            PATH="$PWD/source/zig:$PATH" make -C source -j4 HOSTCC=zig-cc "$R/source/build/euso.a"
+          fi
+          export EUDIR=$R PATH="$PWD/source/zig:$PATH"
+          mkdir "$RUNNER_TEMP/dll" && cd "$RUNNER_TEMP/dll" && cp "$R"/tests/dll/*.ex .
+          B=$R/source/build
+          "$B/euc${{ matrix.exe }}" -batch -dll -con $WITH -com "$R" -i "$R/include" -o $LIB lib.ex
+          "$B/eui${{ matrix.exe }}" -batch -i "$R/include" use.ex
+          "$B/euc${{ matrix.exe }}" -batch -con -lib "$B/eu.a" -com "$R" -i "$R/include" -o use.exe use.ex
+          ./use.exe
+
       # zig cc builds for the CPU it runs on unless told otherwise, and a
       # runner's CPU is newer than many users'. The control must be caught.
       - name: Check that the build runs on any x86-64

@@ -206,7 +206,8 @@ symtab_ptr RTLookup(char *name, int file, intptr_t *pc, symtab_ptr routine, int 
 		/* step 1: look up NAMESPACE symbol */
 		for (s = TopLevelSub->next; s != NULL; s = s->next) {
 			if ( (fe.includes[file][s->file_no] & DIRECT_OR_PUBLIC_INCLUDE) && 
-				s->token == NAMESPACE && strcmp(ns, s->name) == 0) {
+				s->token == NAMESPACE && strcmp(ns, s->name) == 0 &&
+				s->obj != 0 /* not the one for what is built in */) {
 				did_find = 1;
 				break;
 			}

@@ -742,6 +742,12 @@ procedure RTFatalType(integer x)
 		vname = "inlined variable"
 	end if
 	msg = sprintf("type_check failure, %s is ", {vname})
+	if is_map(val[a]) and x > 2 and Code[x-2] = PROC
+	and equal(SymTab[Code[x-1]][S_NAME], "map") then
+		-- see explain_map_type() in be_rterror.c
+		msg = sprintf("the type map here is the one from %s. For a built-in map, write neu:map\n",
+			{name_ext(known_files[SymTab[Code[x-1]][S_FILE_NO]])}) & msg
+	end if
 	v = sprint(val[a])
 	if length(v) > 70 - length(vname) then
 		v = v[1..70 - length(vname)]
@@ -2793,7 +2799,8 @@ function RTLookup(sequence name, integer file, symtab_index proc, integer stlen 
 		while s != 0 do
 			if file = SymTab[s][S_FILE_NO] and
 				SymTab[s][S_TOKEN] = NAMESPACE and
-				equal(ns, SymTab[s][S_NAME]) then
+				equal(ns, SymTab[s][S_NAME]) and
+				not equal(val[s], 0) then -- not the one for what is built in
 				exit
 			end if
 			s = SymTab[s][S_NEXT]

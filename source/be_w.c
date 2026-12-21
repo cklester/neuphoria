@@ -1029,9 +1029,12 @@ void screen_output_va(IFILE f, char *out_string, va_list ap)
 {
 	int nsize;
 	char * buf;
+	va_list again;
 
 	// figure out how long the string will be
-	nsize = vsnprintf(0, 0, out_string, ap);
+	va_copy(again, ap); // reading the arguments uses ap up
+	nsize = vsnprintf(0, 0, out_string, again);
+	va_end(again);
 
 	buf = EMalloc(nsize+1); // add one for the trailing '\0'
 	vsnprintf(buf, nsize+1, out_string, ap);

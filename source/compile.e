@@ -5674,7 +5674,7 @@ procedure opEQUAL()
 						 {Code[pc+1], Code[pc+2]})
 	c_stmt("@ = 0;\n", Code[pc+3])
 	c_stmt0("else\n")
-	c_stmt("@ = (compare(@, @) == 0);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
+	c_stmt("@ = equal_objects(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
 	CDeRefStr("_0")
 	target = {0, 1}
 	SetBBType(Code[pc+3], TYPE_INTEGER, target, TYPE_OBJECT, 0)
@@ -7515,7 +7515,6 @@ void _0cleanup_vars();
 	m_stmtln("#if defined(_WIN32)")
 		c_stmt0("\nvoid EuUninit(){\n")
 	m_stmtln("#else")
-		c_stmt0("#define EFree free\n" )
 		c_stmt0("\nvoid __attribute__ ((destructor)) eu_uninit(){\n")
 	m_stmtln("#endif")
 

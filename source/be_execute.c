@@ -2622,8 +2622,12 @@ void do_exec(intptr_t *start_pc)
 					BREAK;  /* usual case L_*/
 				}
 				else if (IS_ATOM_INT(top)) {
-					if (top == ATOM_0)
+					if (top == ATOM_0) {
+						/* before this is: the call, the type, its argument, the result */
+						if (pc[-5] == (intptr_t)opcode(PROC))
+							explain_map_type(((symtab_ptr)pc[-3])->obj, (symtab_ptr)pc[-4]);
 						RTFatalType(pc-3);
+					}
 				}
 				else if (IS_ATOM_DBL(top)) {
 					if (DBL_PTR(top)->dbl == 0.0)

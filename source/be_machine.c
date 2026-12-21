@@ -858,7 +858,7 @@ static object user_allocate(object x)
 	char *addr;
 
 	nbytes = get_int(x);
-	addr = EMalloc(nbytes);
+	addr = SysMalloc(nbytes);
 
 	return MAKE_UINT(addr);
 }
@@ -2100,10 +2100,12 @@ object OpenDll(object x)
 		RTFatal(message);
 	}
 #ifdef _WIN32
+	share_pool();
 	lib = (HINSTANCE)LoadLibrary(dll_string);
 #else
 	// Linux
 
+	share_pool();
 	lib = dlopen(dll_string, RTLD_LAZY | RTLD_GLOBAL);
 #endif
 	// add to dll list so we can close it at end of execution
