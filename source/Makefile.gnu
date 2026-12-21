@@ -134,7 +134,7 @@ ifeq "$(EMINGW)" "1"
 			LIBRARY_NAME=eudbg.a
 		endif
 	else
-		EOSMING=-ffast-math -Os
+		EOSMING=-ffast-math $(OPT)
 		ifdef FPIC
 			LIBRARY_NAME=euso.a
 		else
@@ -182,7 +182,7 @@ else
 			LIBRARY_NAME=eudbg.a
 		endif
 	else
-		EOSMING=-ffast-math $(OPT) -Os
+		EOSMING=-ffast-math $(OPT)
 		ifdef FPIC
 			LIBRARY_NAME=euso.a
 		else
