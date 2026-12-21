@@ -1,0 +1,132 @@
+name: PGO test (temporary)
+on:
+  push:
+    branches: [pgo-check]
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+jobs:
+  pgo-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [interpreted, translated]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Tools
+        run: |
+          command -v clang-18 && ls /usr/lib/llvm-18/bin/llvm-profdata || { sudo apt-get update -q; sudo apt-get install -y -q clang-18 llvm-18; }
+          mkdir -p "$RUNNER_TEMP/eu410"
+          (cd "$RUNNER_TEMP/eu410" && curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors \
+            https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz | tar -xz)
+          echo "EU410_BIN=$(dirname "$(find "$RUNNER_TEMP/eu410" -name eui -path '*bin*' | head -1)")" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH" CLANG=clang-18
+          ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc --plat LINUX --arch x86_64 --build "$PWD/build"
+          m() { make -j4 HOSTCC=zig-cc "$@" > "$RUNNER_TEMP/m.log" 2>&1 || { grep -a -B2 -A8 "rror" "$RUNNER_TEMP/m.log" | cut -c1-300 | tail -60; exit 1; }; }
+          m interpreter translator library
+          m testaux
+          m pgo PGO_PROFDATA=/usr/lib/llvm-18/bin/llvm-profdata
+          ls -l build/pgo
+      - name: Test
+        working-directory: tests
+        run: |
+          R=$(cd .. && pwd); B=$R/source/build; export EUDIR=$R PATH="$R/source/zig:$PATH"
+          a=; [ ${{ matrix.kind }} = translated ] && a="-ec $B/pgo/euc"
+          "$B/pgo/eui" -batch -i "$R/include" "$R/source/eutest.ex" -i "$R/include" \
+            -exe "$B/pgo/eui" $a -log -d NOINET_TESTS 2>&1 | cat > "$RUNNER_TEMP/out.txt" || echo "eutest exit $?"
+          grep -a "FAIL: \|^Files" "$RUNNER_TEMP/out.txt" | sort | uniq -c || true
+          tail -15 "$RUNNER_TEMP/out.txt"
+
+  measure:
+    name: measure ${{ matrix.rep }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Tools
+        run: |
+          command -v clang-18 && ls /usr/lib/llvm-18/bin/llvm-profdata || { sudo apt-get update -q; sudo apt-get install -y -q clang-18 llvm-18; } > /dev/null
+          /usr/lib/llvm-18/bin/llvm-profdata --version | head -3
+          lscpu | grep "Model name"
+          echo > e.c
+          echo "zig default CPU features:"; zig cc -dM -E e.c | grep -E "__AVX2__|__BMI2__|__SSE4_2__" || echo "none (baseline)"
+          rm e.c
+          mkdir -p "$RUNNER_TEMP/eu410" && cd "$RUNNER_TEMP/eu410"
+          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors \
+            https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
+          tar -xzf *.tar.gz
+          echo "EU410_BIN=$(dirname "$(find "$PWD" -name eui -path '*bin*' | head -1)")" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH" CLANG=clang-18
+          B=$PWD/build
+          ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc --plat LINUX --arch x86_64 --build "$B"
+          cat "$B/eu.cfg"
+          v() { # name, make arguments
+            n=$1; shift
+            mkdir -p "$B/$n"; cp "$B/eu.cfg" "$B/$n/"
+            make -j4 HOSTCC=zig-cc interpreter translator BUILDDIR="$B/$n" CYPBUILDDIR="$B/$n" "$@" > "$B/$n.log" 2>&1 \
+              || { tail -30 "$B/$n.log"; exit 1; }
+          }
+          P=/usr/lib/llvm-18/bin/llvm-profdata
+          v zig-O3
+          for o in O3; do
+            time make -j4 HOSTCC=zig-cc pgo PGO_PROFDATA=$P > "$B/pgo-$o.log" 2>&1 || { tail -40 "$B/pgo-$o.log"; exit 1; }
+            grep -i "profile\|warning: .*hash" "$B/pgo-$o.log" | grep -v "zig-cc\|clang-cc" | sort | uniq -c | sort -rn | head -5
+            mv "$B/pgo" "$B/clang-pgo-$o"; rm -rf "$B/pgo-gen"
+          done
+          ls -l "$B"/*/eui "$B"/*/euc
+      - name: Measure
+        run: |
+          R=$PWD; B=$R/source/build; export EUDIR=$R
+          V="zig-O3 clang-pgo-O3"
+          mkdir -p "$RUNNER_TEMP/t" "$RUNNER_TEMP/r"
+          for r in 1 2 3 4 5; do
+            for v in $V; do
+              (cd bench && "$B/zig-O3/eui" -batch -i "$R/include" run.ex -eui "$B/$v/eui" \
+                -runs 1 -out "$RUNNER_TEMP/r/$v.csv" > /dev/null)
+              # Front end: neither program is in the training set
+              for k in eui euc; do
+                [ $k = eui ] && c="$B/$v/eui -batch $R/source/euc.ex" || c="$B/$v/euc"
+                s=$(date +%s%N)
+                (cd "$RUNNER_TEMP/t" && $c -i "$R/include" -silent -nobuild -gcc "$R/bin/eucoverage.ex" > /dev/null)
+                e=$(date +%s%N)
+                awk -v s=$s -v e=$e -v k=$k 'BEGIN{printf "x,x,x,x,translate_by_%s,interpreted,1,1,%.4f,0\n",k,(e-s)/1e9}' >> "$RUNNER_TEMP/r/$v.csv"
+              done
+            done
+          done
+          cd "$RUNNER_TEMP/r"
+          gawk -F, -v V="$V" '
+            FNR>1 || $1=="x" { v=FILENAME; sub(/\.csv$/,"",v); n[v,$5]++; t[v,$5,n[v,$5]]=$9; b[$5]=1
+              if (!($5 in ck)) ck[$5]=$10; else if (ck[$5]!=$10) print "CHECK DIFFERS",v,$5,$10,ck[$5] }
+            function med(v,k,  a,i,c){ c=n[v,k]; delete a; for(i=1;i<=c;i++)a[i]=t[v,k,i]; asort(a); return a[int((c+1)/2)] }
+            END { nv=split(V,vs," "); printf "%-18s %8s","seconds / ratio",vs[1]; for(i=2;i<=nv;i++) printf " %13s",vs[i]; print ""
+              m=asorti(b,ks); for(j=1;j<=m;j++){ k=ks[j]; z=med(vs[1],k); printf "%-18s %8.3f",k,z
+                for(i=2;i<=nv;i++){ x=med(vs[i],k)/z; g[i]+=log(x); printf " %13.3f",x } print "" }
+              printf "%-18s %8s","geometric mean",""; for(i=2;i<=nv;i++) printf " %13.3f",exp(g[i]/m); print "" }' *.csv | tee "$RUNNER_TEMP/table.txt"
+          { echo '```'; cat "$RUNNER_TEMP/table.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
