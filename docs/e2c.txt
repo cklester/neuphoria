@@ -255,6 +255,11 @@ This generates a makefile that you can use to include into another makefile
 for a larger project.  This is useful for including the file dependencies
 for your code into the larger project.
 
+A space in the source file's name, or another character that is special to make
+or a shell, becomes an underscore in the names of the C files and the makefile,
+and in the makefile's variables. The program itself keeps the source file's name:
+##my prog.ex## gives ##my_prog.mak##, which builds ##my prog.exe##.
+
 ==== -maxsize NUMBER
 
 Specifies the maximum number of C statements to go into a single file before

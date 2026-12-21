@@ -56,7 +56,7 @@ function find_all_includes(sequence fname, sequence includes = {})
 end function
 
 export function quick_has_changed(sequence fname)
-	object d1 = file_timestamp(output_dir & filebase(fname) & ".bld")
+	object d1 = file_timestamp(output_dir & build_file_name(filebase(fname)) & ".bld")
 
 	if atom(d1) then
 		return 1
@@ -595,11 +595,11 @@ function setup_build()
 end function
 
 --**
--- Ensure exe_name[D_ALTNAME] contains data, if not copy file0
+-- Ensure exe_name[D_ALTNAME] contains data, if not use the source file's name
 
 procedure ensure_exename(sequence ext)
 	if length(exe_name[D_ALTNAME]) = 0 then
-		exe_name[D_NAME] = current_dir() & SLASH & file0 & ext
+		exe_name[D_NAME] = current_dir() & SLASH & program_name & ext
 		exe_name[D_ALTNAME] = adjust_for_command_line_passing(exe_name[D_NAME])
 	end if
 end procedure
@@ -732,7 +732,8 @@ end procedure
 
 export procedure build_direct(integer link_only=0, sequence the_file0="")
 	if length(the_file0) then
-		file0 = filebase(the_file0)
+		program_name = filebase(the_file0)
+		file0 = build_file_name(program_name)
 	end if
 	sequence cmd, objs = "", settings = setup_build(), cwd = current_dir()
 	integer status = 0

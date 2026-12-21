@@ -80,6 +80,46 @@ if file_exists(neuc) and r[1] = 0 then
 	end for
 	test_equal("only the named program is there", {"my prog" & EXE}, programs)
 
+	-- a source name with spaces, and an include whose C file would get the same name
+	create_directory("spaces")
+	chdir("spaces")
+	write_file("my src.ex", `
+include my_src.e
+include "my lib.e"
+puts(1, one() & two())
+`)
+	write_file("my_src.e", `export function one() return "one " end function`)
+	write_file("my lib.e", `export function two() return "two\n" end function`)
+	sequence my_src = `"` & "." & SLASH & "my src" & EXE & `"`
+
+	r = translate(`-con "my src.ex"`)
+	test_equal("euc with spaces in the source name", 0, r[1])
+	r = run(my_src)
+	test_equal("the program gets the source's name", {0, "one two\n"}, r[1..2])
+
+	r = translate(`-con -o other` & EXE & ` "my src.ex"`)
+	test_equal("euc -o with spaces in the source name", 0, r[1])
+	r = run("." & SLASH & "other" & EXE)
+	test_equal("the program named by -o runs", {0, "one two\n"}, r[1..2])
+
+	r = translate(`-con -makefile-partial "my src.ex"`)
+	test_equal("euc -makefile-partial with spaces in the source name", 0, r[1])
+	sequence makefile = "" & read_file("my_src.mak", TEXT_MODE)
+	test_true("the partial makefile's variables have no spaces",
+		match("MY_SRC_SOURCES =", makefile))
+
+	delete_file("my src" & EXE)
+	r = translate(`-con -makefile "my src.ex"`)
+	test_equal("euc -makefile with spaces in the source name", 0, r[1])
+	r = run("make --version")
+	if r[1] = 0 then
+		r = run("make -f my_src.mak")
+		test_equal("make builds it", 0, r[1])
+		r = run(my_src)
+		test_equal("the program from the makefile runs", {0, "one two\n"}, r[1..2])
+	end if
+	chdir(work)
+
 	r = translate(`-con -o broken -extra-cflags "-DNewS1=" hello.ex`)
 	test_equal("neuc fails when the C compiler does", 1, r[1])
 	r = translate(`-con -o broken -extra-lflags no_such_file.o hello.ex`)

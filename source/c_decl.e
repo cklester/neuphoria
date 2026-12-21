@@ -1352,7 +1352,30 @@ function any_code(integer file_no)
 	return FALSE
 end function
 
+--**
+-- Base name of the main source file, as build_file_name() returns it. It names
+-- the .mak and .bld files, and the makefile's variables and targets.
 export sequence file0
+
+--**
+-- Base name of the main source file, unchanged. It names the program.
+export sequence program_name
+
+--**
+-- Characters that make or a shell would split a file name at, or expand.
+constant unsafe_file_chars = " \t!\"#$%&'()*:;<=>?[\\]^`{|}"
+
+--**
+-- Change a source file's base name into one that needs no quoting in a command,
+-- a makefile or a make variable's name: "my prog" becomes "my_prog".
+export function build_file_name(sequence name)
+	for i = 1 to length(name) do
+		if find(name[i], unsafe_file_chars) then
+			name[i] = '_'
+		end if
+	end for
+	return name
+end function
 
 type legaldos_filename_char( integer i )
 	if ('A' <= i and i <= 'Z') or
@@ -1511,6 +1534,10 @@ export procedure GenerateUserRoutines()
 				CompileErr(MSG_1_CONFLICTS_WITH_A_FILE_NAME_USED_INTERNALLY_BY_THE_TRANSLATOR, {base_name})
 			end if
 
+			if file_no = 1 then
+				program_name = c_file
+			end if
+			c_file = build_file_name(c_file)
 			long_c_file = c_file
 			if LAST_PASS = TRUE then
 				c_file = unique_c_name(c_file)
