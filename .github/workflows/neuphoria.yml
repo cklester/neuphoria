@@ -256,6 +256,21 @@ jobs:
             -title "Coverage of include/" "$RUNNER_TEMP/include.edb"
           cat "$RUNNER_TEMP/include.md" >> "$GITHUB_STEP_SUMMARY"
 
+      # eu.ex has its own code for tasks and delete routines, and the coverage
+      # run below does not fail when a test does.
+      - name: Tasks in the interpreter written in Euphoria
+        if: matrix.name == 'linux-x64'
+        timeout-minutes: 5
+        working-directory: tests
+        run: |
+          R=$(cd .. && pwd)
+          export EUDIR=$R
+          for t in t_tasks t_async; do
+            echo "$t"
+            "$R/source/build/eui" -batch -i "$R/include" "$R/source/eu.ex" \
+              -batch -i "$R/include" $t.e
+          done
+
       # The same tests run through source/eu.ex, the front end interpreted,
       # to see which lines of source/ run. eutest wants -exe to name a file,
       # so a small script carries the coverage options.

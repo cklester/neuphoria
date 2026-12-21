@@ -335,6 +335,12 @@ procedure restore_privates(symtab_index this_routine)
 	sequence private_block
 	integer base
 
+	-- The values that this overwrites. One of them may be the last reference
+	-- to an object with a delete routine, which runs Euphoria code at once:
+	-- keep them until all is in place, or that code would find the private
+	-- data half restored, and try to load it again.
+	sequence old = {}
+
 	if SymTab[this_routine][S_RESIDENT_TASK] != current_task then
 		-- get new private data
 
@@ -380,6 +386,7 @@ procedure restore_privates(symtab_index this_routine)
 			or SymTab[arg][S_SCOPE] = SC_UNDEFINED) do
 			
 			if SymTab[arg][S_SCOPE] != SC_UNDEFINED then
+				old = append(old, val[arg])
 				val[arg] = private_block[base]
 				base += 1
 			end if
@@ -389,12 +396,14 @@ procedure restore_privates(symtab_index this_routine)
 		-- temps
 		arg = SymTab[this_routine][S_TEMPS]
 		while arg != 0 do
+			old = append(old, val[arg])
 			val[arg] = private_block[base]
 			base += 1
 			arg = SymTab[arg][S_NEXT]
 		end while
 
 		SymTab[this_routine][S_RESIDENT_TASK] = current_task
+		old = {}
 	end if
 end procedure
 
@@ -2838,11 +2847,17 @@ procedure do_call_proc( symtab_index sub, sequence args, integer advance )
 			arg = SymTab[arg][S_NEXT]
 		end for
 
-		-- save the privates
-		while arg != 0 and SymTab[arg][S_SCOPE] <= SC_PRIVATE do
-			private_block[p] = val[arg]
-			p += 1
-			val[arg] = NOVALUE -- necessary?
+		-- save the privates, the same ones as opPROC() and restore_privates()
+		while arg != 0
+		and (SymTab[arg][S_SCOPE] <= SC_PRIVATE
+			or SymTab[arg][S_SCOPE] = SC_LOOP_VAR
+			or SymTab[arg][S_SCOPE] = SC_UNDEFINED) do
+
+			if SymTab[arg][S_SCOPE] != SC_UNDEFINED then
+				private_block[p] = val[arg]
+				p += 1
+				val[arg] = NOVALUE -- necessary?
+			end if
 			arg = SymTab[arg][S_NEXT]
 		end while
 
