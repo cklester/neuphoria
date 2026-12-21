@@ -5,12 +5,16 @@
 # ZIG_TARGET selects a cross target, e.g. aarch64-linux-gnu; the default is
 # the host. ZIGCC_EXTRA adds flags after the build's own (e.g. -O0 -g).
 #
+# Without -mcpu, zig cc builds for the CPU it runs on, and the result crashes
+# on an older one (a CI runner has AVX2; not every x86-64 does). ZIG_MCPU picks
+# another: ZIG_MCPU=native for this machine only, ZIG_MCPU=x86_64_v3.
+#
 # The C that the 4.x translator generates still relies on implicit function
 # declarations and implicit int, which clang rejects by default; those are
 # downgraded to warnings until the translator emits prototypes.
 # -fno-fast-math comes last on purpose: the makefiles pass -ffast-math, under
 # which clang assumes there are no infinities or NaNs, and Euphoria uses both.
-exec zig cc ${ZIG_TARGET:+-target $ZIG_TARGET} \
+exec zig cc -mcpu="${ZIG_MCPU:-baseline}" ${ZIG_TARGET:+-target $ZIG_TARGET} \
 	-Wno-error=implicit-function-declaration -Wno-error=implicit-int \
 	-Wno-error=int-conversion -Wno-error=incompatible-pointer-types \
 	-Wno-error=return-type \

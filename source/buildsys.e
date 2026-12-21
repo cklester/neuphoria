@@ -477,8 +477,11 @@ function setup_build()
 	switch compiler_type do
 		case COMPILER_GCC then
 			if use_zig then
-				c_exe = "zig cc"
-				l_exe = "zig cc"
+				-- Without -mcpu, zig cc builds for the CPU it runs on, and the
+				-- program crashes on an older one. The link needs it too: zig
+				-- builds its C library then. -extra-cflags -mcpu=native undoes it.
+				c_exe = "zig cc -mcpu=baseline"
+				l_exe = c_exe
 			else
 				c_exe = compiler_prefix & "gcc"
 				l_exe = compiler_prefix & "gcc"
