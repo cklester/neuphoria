@@ -93,24 +93,24 @@ puts(1, one() & two())
 	sequence my_src = `"` & "." & SLASH & "my src" & EXE & `"`
 
 	r = translate(`-con "my src.ex"`)
-	test_equal("euc with spaces in the source name", 0, r[1])
+	test_equal("neuc with spaces in the source name", 0, r[1])
 	r = run(my_src)
 	test_equal("the program gets the source's name", {0, "one two\n"}, r[1..2])
 
 	r = translate(`-con -o other` & EXE & ` "my src.ex"`)
-	test_equal("euc -o with spaces in the source name", 0, r[1])
+	test_equal("neuc -o with spaces in the source name", 0, r[1])
 	r = run("." & SLASH & "other" & EXE)
 	test_equal("the program named by -o runs", {0, "one two\n"}, r[1..2])
 
 	r = translate(`-con -makefile-partial "my src.ex"`)
-	test_equal("euc -makefile-partial with spaces in the source name", 0, r[1])
+	test_equal("neuc -makefile-partial with spaces in the source name", 0, r[1])
 	sequence makefile = "" & read_file("my_src.mak", TEXT_MODE)
 	test_true("the partial makefile's variables have no spaces",
 		match("MY_SRC_SOURCES =", makefile))
 
 	delete_file("my src" & EXE)
 	r = translate(`-con -makefile "my src.ex"`)
-	test_equal("euc -makefile with spaces in the source name", 0, r[1])
+	test_equal("neuc -makefile with spaces in the source name", 0, r[1])
 	r = run("make --version")
 	if r[1] = 0 then
 		r = run("make -f my_src.mak")
