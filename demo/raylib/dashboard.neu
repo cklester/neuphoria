@@ -1,0 +1,498 @@
+-- dashboard.neu: weather, earthquakes and crypto prices, live, in one window.
+-- dashboard_feed.neu fetches each with a job of its own, so the window goes on
+-- being drawn whatever the network does, and a source that is slow or down
+-- holds up nothing else.
+--
+-- Type a city at the top and press Enter; it is kept in dashboard.place for
+-- next time. The mouse shows an hour of the forecast, a minute of a price, or
+-- an earthquake. Click a credit at the bottom to open its site.
+--
+-- It needs raygui for its text box and buttons, and libcurl: see README.md.
+--
+--   neu dashboard.neu [frames]
+
+include std/async.e
+include std/convert.e
+include std/datetime.e as dt
+include std/filesys.e
+include std/io.e
+include std/machine.e
+include std/math.e
+include std/sequence.e
+include std/text.e
+include std/utils.e
+include raylib/raylib.e
+include raylib/raygui.e
+include dashboard_feed.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 1280, H = 720
+constant SURFACE = {24, 26, 34, 255}, PANEL = {36, 39, 50, 255}, GRID = {60, 64, 78, 255},
+	INK = {236, 238, 244, 255}, MUTED = {150, 156, 172, 255}, LAND = {92, 100, 118, 255},
+	LINE = {255, 176, 72, 255}, RAIN = {86, 156, 236, 255},
+	UP = {84, 196, 120, 255}, DOWN = {236, 96, 96, 255}
+
+-- Where the city is kept ---------------------------------------------------------
+
+constant PLACE_FILE = dirname(canonical_path(cmd[2])) & SLASH & "dashboard.place"
+sequence place = {}  -- {name, country, country code, latitude, longitude}
+integer fahrenheit = 0
+
+procedure load_place()
+	object lines = read_lines(PLACE_FILE)
+	if sequence(lines) and length(lines) >= 1 then
+		sequence f = split(lines[1], '\t')
+		if length(f) = 6 then
+			place = {f[1], f[2], f[3], to_number(f[4]), to_number(f[5])}
+			fahrenheit = equal(f[6], "F")
+		end if
+	end if
+end procedure
+
+procedure save_place()
+	if shot_at = 0 then
+		write_lines(PLACE_FILE, {sprintf("%s\t%s\t%s\t%.4f\t%.4f\t%s", place[1 .. 3] &
+			place[4 .. 5] & {iff(fahrenheit, "F", "C")})})
+	end if
+end procedure
+
+-- The test server: run-all.sh starts one, so that CI needs no internet
+object test_server = getenv("DASHBOARD_TEST_SERVER")
+if sequence(test_server) then
+	board_test_server(test_server, 0.5)
+	place = {"Testville", "Testland", "US", 40, -100}
+	fahrenheit = 1
+else
+	load_place()
+end if
+
+-- Drawing helpers -------------------------------------------------------------------
+
+function now_utc()
+	return dt:to_unix(dt:now_gmt())
+end function
+
+-- 44884.59 -> "44,884.59"
+function money(atom x)
+	sequence s = sprintf("%.2f", x)
+	if x < 10 then
+		s = sprintf("%.4f", x)
+	end if
+	integer dot = find('.', s)
+	for i = dot - 3 to 2 by -3 do
+		s = s[1 .. i - 1] & "," & s[i .. $]
+	end for
+	return s
+end function
+
+function ago(atom seconds)
+	if seconds < 90 then
+		return sprintf("%d s ago", floor(seconds))
+	elsif seconds < 90 * 60 then
+		return sprintf("%d min ago", floor(seconds / 60))
+	end if
+	return sprintf("%d h ago", floor(seconds / 3600))
+end function
+
+function temperature(atom c)
+	if fahrenheit then
+		return sprintf("%d°F", round(c * 9 / 5 + 32))
+	end if
+	return sprintf("%d°C", round(c))
+end function
+
+function clock(atom unix, atom offset)
+	integer hour = remainder(floor((unix + offset) / 3600), 24)
+	if fahrenheit then -- the United States' way, with the °F
+		return sprintf("%d %s", {remainder(hour + 11, 12) + 1, iff(hour < 12, "am", "pm")})
+	end if
+	return sprintf("%02d:00", hour)
+end function
+
+-- text cut to fit in width pixels
+function fit(sequence s, integer size, integer width)
+	if MeasureText(s, size) <= width then
+		return s
+	end if
+	while length(s) > 1 and MeasureText(s & "...", size) > width do
+		s = s[1 .. $ - 1]
+	end while
+	return s & "..."
+end function
+
+-- a panel: its box, its title, and how fresh it is
+procedure panel(sequence box, sequence title, sequence state)
+	DrawRectangleRounded(box, 0.03, 8, PANEL)
+	DrawText(title, box[1] + 16, box[2] + 14, 22, INK)
+	sequence note
+	sequence colour = MUTED
+	switch state[P_STATE] do
+		case LOADING then
+			note = "loading..."
+		case READY then
+			note = "updated " & ago(time() - state[P_UPDATED])
+			if length(state[P_PROBLEM]) then
+				note = "can't update: " & state[P_PROBLEM]
+				colour = DOWN
+			end if
+		case FAILED then
+			note = "can't reach it: " & state[P_PROBLEM] & ". Trying again."
+			colour = DOWN
+	end switch
+	note = fit(note, 16, box[3] - 200)
+	DrawText(note, box[1] + box[3] - 16 - MeasureText(note, 16), box[2] + 18, 16, colour)
+end procedure
+
+-- a line through points in a box, scaled between lo and hi; returns the points
+function line(sequence values, sequence box, atom lo, atom hi, sequence colour)
+	sequence pts = {}
+	integer n = length(values)
+	if hi = lo then
+		hi = lo + 1
+	end if
+	for i = 1 to n do
+		pts = append(pts, {box[1] + (i - 1) * box[3] / max({1, n - 1}),
+			box[2] + box[4] - (values[i] - lo) / (hi - lo) * box[4]})
+	end for
+	for i = 2 to n do
+		DrawLineEx(pts[i - 1], pts[i], 2, colour)
+	end for
+	return pts
+end function
+
+-- which of n columns across box the mouse is over, or 0
+function hovered(sequence box, integer n)
+	sequence m = GetMousePosition()
+	if n < 2 or m[1] < box[1] - 6 or m[1] > box[1] + box[3] + 6
+			or m[2] < box[2] - 10 or m[2] > box[2] + box[4] + 10 then
+		return 0
+	end if
+	return max({1, min({n, round((m[1] - box[1]) / box[3] * (n - 1)) + 1})})
+end function
+
+procedure tooltip(sequence at, sequence text)
+	integer w = MeasureText(text, 18) + 16
+	atom x = min({at[1] + 12, W - w - 4}), y = max({at[2] - 34, 4})
+	DrawRectangleRounded({x, y, w, 28}, 0.3, 6, {16, 17, 22, 240})
+	DrawText(text, x + 8, y + 5, 18, INK)
+end procedure
+
+-- The weather ------------------------------------------------------------------------
+
+constant WEATHER_BOX = {16, 68, 616, 300}
+
+procedure draw_weather()
+	sequence box = WEATHER_BOX
+	panel(box, "Weather", weather)
+	if length(place) = 0 then
+		DrawText("Type your city at the top and press Enter.", box[1] + 16, box[2] + 70, 22, MUTED)
+		return
+	elsif weather[P_STATE] != READY then
+		DrawText(place[PLACE_NAME] & ", " & place[PLACE_COUNTRY], box[1] + 16, box[2] + 52, 20, MUTED)
+		return
+	end if
+	sequence w = weather[P_DATA]
+	DrawText(fit(place[PLACE_NAME] & ", " & place[PLACE_COUNTRY], 20, 210), box[1] + 16, box[2] + 52, 20, MUTED)
+	DrawText(temperature(w[W_TEMPERATURE]), box[1] + 16, box[2] + 82, 64, INK)
+	DrawText(describe(w[W_CODE]), box[1] + 16, box[2] + 156, 22, INK)
+	sequence wind = sprintf("wind %d km/h", round(w[W_WIND]))
+	if fahrenheit then
+		wind = sprintf("wind %d mph", round(w[W_WIND] / 1.609))
+	end if
+	DrawText(wind, box[1] + 16, box[2] + 186, 20, MUTED)
+
+	-- the next 24 hours: the temperature above, the chance of rain below
+	sequence temps = w[W_TEMPERATURES], rain = w[W_RAIN], hours = w[W_HOURS]
+	if fahrenheit then
+		temps = temps * 9 / 5 + 32
+	end if
+	sequence chart = {box[1] + 260, box[2] + 64, box[3] - 290, 130},
+		wet = {chart[1], chart[2] + chart[4] + 34, chart[3], 40}
+	atom lo = floor(min(temps)) - 1, hi = ceil(max(temps)) + 1
+	DrawText(sprintf("%d°", hi), chart[1] - 34, chart[2] - 8, 16, MUTED)
+	DrawText(sprintf("%d°", lo), chart[1] - 34, chart[2] + chart[4] - 8, 16, MUTED)
+	DrawLine(chart[1], chart[2] + chart[4], chart[1] + chart[3], chart[2] + chart[4], GRID)
+	sequence pts = line(temps, chart, lo, hi, LINE)
+	DrawText("chance of rain", wet[1], wet[2] - 20, 16, MUTED)
+	integer n = length(rain)
+	atom bar = wet[3] / n
+	for i = 1 to n do
+		atom h = rain[i] / 100 * wet[4]
+		DrawRectangleRounded({wet[1] + (i - 1) * bar + 1, wet[2] + wet[4] - h, bar - 2, max({h, 1})},
+			0.2, 4, RAIN)
+	end for
+	DrawLine(wet[1], wet[2] + wet[4], wet[1] + wet[3], wet[2] + wet[4], GRID)
+	if max(rain) = 0 then
+		DrawText("none expected", wet[1] + 130, wet[2] - 20, 16, MUTED)
+	else
+		DrawText(sprintf("up to %d%%", max(rain)), wet[1] + 130, wet[2] - 20, 16, MUTED)
+	end if
+	for i = 1 to n by 6 do
+		DrawText(clock(hours[i], w[W_OFFSET]), floor(pts[i][1]) - 14, wet[2] + wet[4] + 6, 16, MUTED)
+	end for
+	integer at = hovered({chart[1], chart[2], chart[3], wet[2] + wet[4] - chart[2]}, n)
+	if at then
+		DrawLineV({pts[at][1], chart[2]}, {pts[at][1], wet[2] + wet[4]}, {255, 255, 255, 60})
+		DrawCircleV(pts[at], 5, LINE)
+		DrawCircleLinesV(pts[at], 6, PANEL)
+		tooltip(pts[at], sprintf("%s   %s   rain %d%%",
+			{clock(hours[at], w[W_OFFSET]), temperature(w[W_TEMPERATURES][at]), rain[at]}))
+	end if
+end procedure
+
+-- The prices ---------------------------------------------------------------------------
+
+constant COIN_BOX = {16, 380, 616, 290}
+
+procedure draw_coins()
+	sequence box = COIN_BOX
+	panel(box, "Crypto prices, USD", coins)
+	if length(coins[P_DATA]) = 0 then
+		return
+	end if
+	DrawText("last hour", box[1] + 330, box[2] + 44, 16, MUTED)
+	for c = 1 to length(COINS) do
+		sequence d = coins[P_DATA][c]
+		atom y = box[2] + 70 + (c - 1) * 70
+		DrawText(COIN_NAMES[c], box[1] + 16, floor(y), 20, MUTED)
+		DrawText("$" & money(d[C_PRICE]), box[1] + 16, floor(y) + 24, 26, INK)
+		atom change = d[C_CHANGE]
+		DrawText(sprintf("%s%.2f%% today", {iff(change >= 0, "+", ""), change}), box[1] + 190,
+			floor(y) + 30, 18, iff(change >= 0, UP, DOWN))
+		sequence prices = d[C_HISTORY]
+		if length(prices) >= 2 then
+			sequence spark = {box[1] + 330, y + 4, 260, 44}
+			sequence pts = line(prices, spark, min(prices), max(prices),
+				iff(prices[$] >= prices[1], UP, DOWN))
+			integer at = hovered(spark, length(prices))
+			if at then
+				DrawCircleV(pts[at], 4, INK)
+				tooltip(pts[at], sprintf("%d min ago   $%s", {length(prices) - at, money(prices[at])}))
+			end if
+		end if
+	end for
+end procedure
+
+-- The earthquakes -----------------------------------------------------------------------
+
+constant QUAKE_BOX = {648, 68, 616, 602}
+constant MAP = {664, 116, 584, 227} -- longitude -180 to 180, latitude 80 to -60
+
+-- the continents, roughly, as {longitude, latitude} corners: drawn for this demo
+constant LANDS = {
+	{{-168,66},{-162,70},{-140,70},{-125,70},{-95,72},{-80,73},{-62,66},{-55,52},{-66,45},
+	 {-70,41},{-76,35},{-81,31},{-80,25},{-82,27},{-84,30},{-90,29},{-97,27},{-97,22},
+	 {-92,18},{-87,21},{-88,16},{-83,10},{-78,8},{-80,7},{-86,12},{-92,15},{-105,20},
+	 {-110,23},{-112,30},{-117,32},{-124,40},{-124,48},{-131,55},{-140,60},{-150,60},
+	 {-158,57},{-165,60},{-168,66}},
+	{{-78,8},{-72,12},{-62,11},{-52,5},{-50,0},{-35,-5},{-38,-13},{-40,-22},{-48,-26},
+	 {-53,-33},{-58,-38},{-65,-41},{-66,-47},{-69,-52},{-72,-54},{-75,-50},{-73,-40},
+	 {-71,-30},{-70,-18},{-76,-14},{-81,-5},{-80,0},{-77,4},{-78,8}},
+	{{-73,78},{-60,82},{-30,83},{-20,75},{-22,70},{-42,60},{-50,64},{-55,70},{-73,78}},
+	{{-10,36},{-9,43},{-2,44},{-5,48},{2,51},{8,54},{10,57},{5,58},{5,62},{15,69},
+	 {28,71},{40,67},{60,69},{70,73},{80,73},{100,77},{115,74},{140,72},{160,70},
+	 {180,68},{180,65},{170,60},{163,57},{156,51},{140,46},{135,43},{130,42},{127,38},
+	 {126,35},{122,40},{121,31},{117,24},{108,21},{106,10},{100,13},{103,1},{98,8},
+	 {98,16},{92,22},{87,21},{80,15},{77,8},{73,20},{67,25},{57,25},{56,27},{50,30},
+	 {48,29},{52,24},{59,22},{52,16},{43,13},{39,21},{34,28},{32,31},{35,36},{27,37},
+	 {26,40},{23,40},{22,37},{19,40},{14,42},{16,38},{12,38},{12,44},{8,44},{3,43},
+	 {0,39},{-6,36},{-10,36}},
+	{{-5,50},{1,51},{2,53},{-2,56},{-3,59},{-6,58},{-5,55},{-3,54},{-5,52},{-5,50}},
+	{{-17,21},{-17,15},{-15,11},{-8,4},{5,4},{9,4},{9,-1},{13,-6},{12,-17},{15,-27},
+	 {18,-34},{26,-34},{33,-26},{35,-18},{40,-15},{40,-5},{43,0},{51,12},{44,11},
+	 {43,13},{37,20},{32,30},{20,32},{10,37},{-6,36},{-10,30},{-17,21}},
+	{{44,-25},{49,-15},{50,-16},{47,-25},{44,-25}},
+	{{114,-22},{122,-17},{130,-12},{137,-12},{142,-11},{146,-19},{153,-26},{150,-37},
+	 {141,-38},{135,-35},{130,-31},{115,-34},{114,-22}},
+	{{130,31},{135,34},{141,36},{142,41},{141,45},{145,44},{140,40},{136,37},{131,34},{130,31}},
+	{{172,-35},{178,-38},{174,-41},{167,-46},{172,-41},{172,-35}},
+	{{109,1},{117,7},{119,1},{116,-4},{110,-3},{109,1}},
+	{{95,5},{106,-6},{102,-4},{95,5}}
+}
+
+function on_map(atom lon, atom lat)
+	return {MAP[1] + (lon + 180) / 360 * MAP[3], MAP[2] + (80 - lat) / 140 * MAP[4]}
+end function
+
+-- the lands' corners on the screen, worked out once
+sequence land_lines = {}
+for i = 1 to length(LANDS) do
+	sequence pts = {}
+	for j = 1 to length(LANDS[i]) do
+		pts = append(pts, on_map(LANDS[i][j][1], LANDS[i][j][2]))
+	end for
+	land_lines = append(land_lines, pts)
+end for
+
+function quake_colour(atom m)
+	if m >= 5 then
+		return {236, 96, 96, 230}
+	elsif m >= 3 then
+		return {255, 176, 72, 220}
+	end if
+	return {240, 220, 120, 170}
+end function
+
+procedure draw_quakes()
+	sequence box = QUAKE_BOX
+	panel(box, "Earthquakes, past day", quakes)
+	DrawRectangleRounded(MAP, 0.02, 6, SURFACE)
+	for i = 1 to length(land_lines) do
+		sequence pts = land_lines[i]
+		for j = 2 to length(pts) do
+			DrawLineEx(pts[j - 1], pts[j], 1.5, LAND)
+		end for
+	end for
+	sequence list = quakes[P_DATA]
+	if length(list) = 0 then
+		return
+	end if
+	-- the smallest first, so the large ones are drawn on top
+	sequence m = GetMousePosition(), hover = {}
+	atom best = 10
+	for i = length(list) to 1 by -1 do
+		sequence q = list[i], at = on_map(q[Q_LON], q[Q_LAT])
+		atom r = 2 + max({0, q[Q_MAGNITUDE]}) * 1.6
+		DrawCircleV(at, r + 1, SURFACE)
+		DrawCircleV(at, r, quake_colour(q[Q_MAGNITUDE]))
+		atom d = sqrt(power(m[1] - at[1], 2) + power(m[2] - at[2], 2))
+		if d < r + 4 and d < best then
+			best = d
+			hover = {at, q}
+		end if
+	end for
+	atom now = now_utc()
+	DrawText(sprintf("%d earthquakes. The largest:", length(list)), box[1] + 16, MAP[2] + MAP[4] + 16, 18, MUTED)
+	for i = 1 to min({8, length(list)}) do
+		sequence q = list[i]
+		atom y = MAP[2] + MAP[4] + 46 + (i - 1) * 30
+		DrawCircleV({box[1] + 26, y + 9}, 6, quake_colour(q[Q_MAGNITUDE]))
+		DrawText(sprintf("M %.1f", q[Q_MAGNITUDE]), box[1] + 42, floor(y), 20, INK)
+		DrawText(fit(q[Q_PLACE], 18, 380), box[1] + 120, floor(y) + 2, 18, INK)
+		sequence when = ago(now - q[Q_TIME])
+		DrawText(when, box[1] + box[3] - 16 - MeasureText(when, 18), floor(y) + 2, 18, MUTED)
+	end for
+	if length(hover) then
+		sequence q = hover[2]
+		tooltip(hover[1], sprintf("M %.1f   %s   %s", {q[Q_MAGNITUDE], q[Q_PLACE], ago(now - q[Q_TIME])}))
+	end if
+end procedure
+
+-- The credits, each a link -----------------------------------------------------------
+
+constant CREDITS = {
+	{"Weather data by Open-Meteo.com", "https://open-meteo.com/"},
+	{"Places from GeoNames", "https://www.geonames.org/"},
+	{"Earthquakes: U.S. Geological Survey", "https://earthquake.usgs.gov/"},
+	{"Prices: Bitstamp", "https://www.bitstamp.net/"}
+}
+
+procedure draw_credits()
+	atom x = 16
+	sequence m = GetMousePosition()
+	for i = 1 to length(CREDITS) do
+		sequence c = CREDITS[i]
+		integer w = MeasureText(c[1], 16)
+		integer over = m[1] >= x and m[1] <= x + w and m[2] >= H - 34 and m[2] <= H - 10
+		DrawText(c[1], floor(x), H - 30, 16, iff(over, INK, MUTED))
+		if over then
+			DrawLine(floor(x), H - 12, floor(x) + w, H - 12, INK)
+			SetMouseCursor(MOUSE_CURSOR_POINTING_HAND)
+			if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+				OpenURL(c[2])
+			end if
+		end if
+		x += w + 32
+	end for
+end procedure
+
+-- The window ---------------------------------------------------------------------------
+
+InitWindow(W, H, "Neuphoria + raylib: live dashboard")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+GuiSetStyle(DEFAULT, TEXT_SIZE, 20)
+
+constant TEXT_LENGTH = 100
+atom city = allocate(TEXT_LENGTH, 1)
+poke(city, 0)
+integer editing = length(place) = 0 -- ask for a city on the first run
+atom looking = 0                    -- the job that looks a city up
+sequence search_note = ""
+
+board_start(place)
+integer frames = 0
+
+while not WindowShouldClose() do
+	SetMouseCursor(MOUSE_CURSOR_DEFAULT)
+
+	-- a city looked up?
+	if looking and is_done(looking) then
+		sequence r = wait_for(looking)
+		looking = 0
+		if r[1] then
+			place = r[2][1]
+			fahrenheit = equal(place[PLACE_CODE], "US")
+			save_place()
+			set_place(place)
+			search_note = ""
+			poke(city, 0)
+		else
+			search_note = r[2]
+		end if
+	end if
+
+	BeginDrawing()
+	ClearBackground(SURFACE)
+	DrawText("Live dashboard", 16, 16, 28, INK)
+	DrawText("three sources, a task for each", 250, 24, 16, MUTED)
+
+	integer submit = 0
+	if GuiTextBox({700, 12, 260, 36}, city, TEXT_LENGTH, editing) then
+		submit = editing and IsKeyPressed(KEY_ENTER)
+		editing = not editing
+	end if
+	if GuiButton({968, 12, 80, 36}, iff(looking, "...", "Show")) then
+		submit = 1
+	end if
+	if GuiButton({1056, 12, 60, 36}, iff(fahrenheit, "°F", "°C")) then
+		fahrenheit = not fahrenheit
+		if length(place) then
+			save_place()
+		end if
+	end if
+	if submit and looking = 0 and length(peek_string(city)) then
+		looking = async(routine_id("find_place"), {peek_string(city)})
+		search_note = ""
+	end if
+	if peek(city) = 0 then
+		DrawText("type a city", 712, 22, 20, MUTED)
+	end if
+	if length(search_note) then
+		DrawText(fit(search_note, 16, 150), 1124, 22, 16, DOWN)
+	end if
+
+	draw_weather()
+	draw_coins()
+	draw_quakes()
+	draw_credits()
+	EndDrawing()
+
+	task_yield() -- the jobs' turn
+
+	frames += 1
+	if frames = shot_at then
+		TakeScreenshot("dashboard.png")
+		exit
+	end if
+end while
+board_stop()
+CloseWindow()

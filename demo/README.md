@@ -42,8 +42,9 @@ telling you what to use instead.
 | `net/pastey.neu` | Sends a file to OpenEuphoria's pastebin. |
 | `net/google_tts.neu` | Turns a sentence into speech, saved as an MP3 file. |
 
-The `raylib` folder has more demos that need Neuphoria: games, graphics and
-an application with buttons. Its own README lists them.
+The `raylib` folder has more demos that need Neuphoria: games, graphics,
+falling sand, a live dashboard of weather, earthquakes and prices, and an
+application with buttons. Its own README lists them.
 
 ## The other demos
 

@@ -19,6 +19,8 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `plot.neu` | a line chart with a legend and a readout that follows the mouse |
 | `uptime.neu` | an application with buttons: checks Web sites with `std/async.e` while the window goes on, and cancels a check that hangs. It needs raygui, below, and libcurl (see `std/net/webclient.e`) |
 | `crypto.neu` | live candles and trades of Bitcoin, Ethereum and Solana over a WebSocket; it connects again when the connection is lost. The feed is in `crypto_feed.neu`. It needs raygui and libcurl too, and the internet |
+| `sand.neu` | falling sand: paint sand, water, oil, stone, wood, fire and taps, and watch them pile up, flow and burn. The grid is one texture written row by row; rows where nothing moved are skipped. The rules are in `sand_world.neu`. `neu` moves about 5.7 million cells a second on a recent PC, enough for 60 frames a second with the screen full; a program made by `neuc` about 38 million |
+| `dashboard.neu` | weather for your city, the past day's earthquakes on a world map, and crypto prices, live in one window. Each source is fetched by a task of its own, so a slow one holds up nothing. The fetching is in `dashboard_feed.neu`. It needs raygui and libcurl, and the internet |
 
 `crypto.neu` reads the public price feed of [Bitstamp](https://www.bitstamp.net/api/),
 without an account or key. It only shows prices; it cannot trade. When libcurl
@@ -26,6 +28,14 @@ has no WebSockets, as in Ubuntu 24.04, it asks for new trades every two seconds
 instead. An exchange
 has its own terms for its data: Bitstamp asks for a licence for commercial use.
 Read them before you build on this demo.
+
+`dashboard.neu` reads three sources with no account or key: the weather and the
+place search from [Open-Meteo](https://open-meteo.com/), whose place names come from
+[GeoNames](https://www.geonames.org/); earthquakes from the
+[U.S. Geological Survey](https://earthquake.usgs.gov/); and prices from Bitstamp,
+as above. Open-Meteo is free for non-commercial use and asks for a link to it
+wherever its data is shown; USGS asks for credit. The window shows each credit as a
+link. The city you type is kept in `dashboard.place`, beside the demo.
 
 ## Getting raylib
 
