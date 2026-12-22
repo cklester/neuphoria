@@ -215,7 +215,7 @@ end for
 
 ==== Lists of Fractions
 
-In Neuphoria, when the interpreter does arithmetic on a whole sequence of 16 or
+In Neuphoria, when a program does arithmetic on a whole sequence of 16 or
 more numbers and every result is stored as a floating-point number, it stores
 the result compactly: the numbers one after the other, instead of each in its own
 piece of memory. Further arithmetic on it is then several times faster:
@@ -229,7 +229,11 @@ end for
 
 You do not have to do anything to get this, and it never changes a result. A
 sequence that is then read one element at a time goes back to the ordinary form
-by itself. Programs translated to C do not do this yet.
+by itself. In a program translated to C it can often stay compact even then: a
+loop that only calculates with the elements reads and writes them where they are.
+
+Programs translated to C do this too, but a Euphoria DLL or shared library, and a
+program that uses one, do not.
 
 === Some Special Case Optimizations
 

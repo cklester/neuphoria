@@ -976,7 +976,7 @@ export procedure DeclareFileVars()
 			c_stmt0( sprintf( "for( i = 0; i < %d; ++i ){\n", cleanup_vars ) )
 				c_stmt0( "x = *_0var_cleanup[i];\n" )
 				c_stmt0( "if( x >= NOVALUE ) /* do nothing */;\n" )
-				c_stmt0( "else if ( SEQ_PTR( x )->cleanup != 0 ) {\n")
+				c_stmt0( "else if ( SEQ_PTR( x )->cleanup != 0 && !IS_PACKED_S1( SEQ_PTR( x ) ) ) {\n")
 					c_stmt0( "cleanup_object( x );\n")
 				c_stmt0( "}\n" )
 			c_stmt0( "}\n" )
@@ -1784,6 +1784,9 @@ export procedure GenerateUserRoutines()
 								if IsUnboxed( sp ) then
 									c_stmt0("eudouble ud_" & SymTab[sp][S_NAME] & " = 0;\n")
 								end if
+								if IsBorrower( sp ) then
+									c_stmt0("struct d box_" & SymTab[sp][S_NAME] & ";\n")
+								end if
 								target[MIN] = NOVALUE
 								target[MAX] = NOVALUE
 								RemoveFromBB( sp )
@@ -1820,6 +1823,9 @@ export procedure GenerateUserRoutines()
 								names = prepend( names, name )
 								if IsUnboxed( temps ) then
 									c_stmt0("eudouble ud" & name & " = 0;\n")
+								end if
+								if IsBorrower( temps ) then
+									c_stmt0("struct d box" & name & ";\n")
 								end if
 							else
 								ifdef DEBUG then

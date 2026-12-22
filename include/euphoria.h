@@ -282,6 +282,59 @@ typedef struct s1 *s1_ptr;
 #define SEQ_PTR(ob) ( (s1_ptr) OBJ_ADDRESS(ob) )
 
 
+/* A packed sequence holds its elements as plain doubles: element 1 is the
+   double at base[2]. Its length is 0 and base[1] is NOVALUE; its real length is
+   in cleanup, which is then odd. These must match source/execute.h, where there
+   is more about them. Use SEQ_LEN() for the length of any sequence. Before
+   anything else looks into one, SEQ_PTR_U() makes it an ordinary sequence;
+   LIST_PTR() does too, for reading or writing one element. */
+#define IS_PACKED_S1(s)  __builtin_expect(((uintptr_t)(s)->cleanup) & 1, 0)
+#define PACKED_LEN(s)    ((intptr_t)(((uintptr_t)(s)->cleanup >> 2) & (uintptr_t)PACKED_LEN_MAX))
+#define PACKED_LEN_MAX   (((uint64_t)1 << 34) - 1)
+#define PACKED_ALL_DBL(s) (((uintptr_t)(s)->cleanup) & 2)
+#define PACKED_DATA(s)   ((double *)((s)->base + 2))
+/* Whether a double can be stored in s, packed, as it is */
+#define TAKES_DBL(s)     (IS_PACKED_S1(s) && PACKED_ALL_DBL(s) && (s)->ref == 1)
+void eu_can_use_packed(void);
+void unpack_seq(s1_ptr);
+void unpack_to_index(s1_ptr);
+static inline s1_ptr SEQ_PTR_U(object ob)
+{
+	s1_ptr s = SEQ_PTR(ob);
+	if (IS_SEQUENCE(ob) && IS_PACKED_S1(s))
+		unpack_seq(s);
+	return s;
+}
+static inline intptr_t SEQ_LEN(object ob)
+{
+	s1_ptr s = SEQ_PTR(ob);
+	return IS_PACKED_S1(s) ? PACKED_LEN(s) : s->length;
+}
+/* ob is a sequence */
+static inline s1_ptr LIST_PTR(object ob)
+{
+	s1_ptr s = SEQ_PTR(ob);
+	if (IS_PACKED_S1(s))
+		unpack_to_index(s);
+	return s;
+}
+/* Element i of s, for a value that only lives in one routine and that is never
+   stored: when s is packed, it refers to *box, on the stack. The reference count
+   is so high that nothing frees or changes the box. */
+static inline object ELEMENT(s1_ptr s, intptr_t i, d_ptr box)
+{
+	if (IS_PACKED_S1(s)) {
+		if (PACKED_ALL_DBL(s)) {
+			box->dbl = (eudouble)PACKED_DATA(s)[i - 1];
+			box->ref = 1 << 30;
+			box->cleanup = 0;
+			return MAKE_DBL(box);
+		}
+		unpack_to_index(s);
+	}
+	return s->base[i];
+}
+
 #define RefDS(a) ++(SEQ_PTR(a)->ref)    
 #define RefDSn(a,n) (SEQ_PTR(a)->ref += n)    
 #define Ref(a) if (IS_DBL_OR_SEQUENCE(a)) { RefDS(a); }
