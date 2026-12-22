@@ -1486,7 +1486,11 @@ end procedure
 
 procedure opRETURNF()
 -- return from function
-	result_val = val[Code[pc+3]]
+	symtab_index from = Code[pc+3]
+	result_val = val[from]
+	if SymTab[from][S_MODE] = M_TEMP then
+		val[from] = NOVALUE -- or it would be kept until the next call
+	end if
 	result = call_stack[$-1] - 1
 	opRETURNP()
 end procedure
