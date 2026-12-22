@@ -1692,7 +1692,7 @@ void de_reference(s1_ptr a)
 						if( DBL_PTR(t)->cleanup != 0 ){
 							cleanup_double( DBL_PTR(t) );
 							// the user might have referenced this somewhere
-							if((DBL_PTR(t)->ref) == 0){
+							if( DBL_PTR(t)->ref != 0 ){
 								continue;
 							}
 						}
@@ -1707,6 +1707,10 @@ void de_reference(s1_ptr a)
 						t = (object)SEQ_PTR(t);
 						if( ((s1_ptr)t)->cleanup != 0 ){
 							cleanup_sequence( (s1_ptr)t );
+							// the user might have referenced this somewhere
+							if( ((s1_ptr)t)->ref != 0 ){
+								continue;
+							}
 						}
 						temp  = (intptr_t) &((s1_ptr)t)->ref;
 						*(intptr_t*)temp =  (intptr_t) a;
