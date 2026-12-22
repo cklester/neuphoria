@@ -1,0 +1,426 @@
+-- dashboard_feed.neu: what dashboard.neu shows, fetched from the internet with
+-- no window, so that tests/t_dashboard.e can check it. Each source is fetched
+-- by its own job (std/async.e), so a slow or broken one holds up nothing else:
+--
+--   weather      Open-Meteo, every 10 minutes   https://open-meteo.com
+--   places       Open-Meteo's place search, which uses GeoNames
+--   earthquakes  USGS, the past day, every minute   https://earthquake.usgs.gov
+--   prices       Bitstamp, every 5 seconds   https://www.bitstamp.net/api/
+--
+-- None needs an account or a key. Each has terms of its own: Open-Meteo is
+-- free for non-commercial use and asks for a link to it wherever its data is
+-- shown; USGS asks for credit; Bitstamp asks for a licence for commercial use.
+namespace board
+
+include std/async.e
+include std/convert.e
+include std/json.e
+include std/math.e
+include std/net/webclient.e as web
+include std/sequence.e
+include std/sort.e
+include std/text.e
+include std/utils.e
+
+sequence weather_server = "https://api.open-meteo.com",
+	place_server = "https://geocoding-api.open-meteo.com",
+	quake_server = "https://earthquake.usgs.gov",
+	coin_server = "https://www.bitstamp.net"
+
+atom weather_every = 600, quake_every = 60, coin_every = 5, history_every = 60,
+	retry_after = 15
+
+-- A panel's state --------------------------------------------------------------
+
+public enum
+	P_STATE,    -- one of the states below
+	P_PROBLEM,  -- what went wrong, when it did
+	P_UPDATED,  -- time() when the data last came, or 0
+	P_DATA      -- what parse_...() made of it
+
+public enum LOADING, READY, FAILED
+
+function new_panel()
+	return {LOADING, "", 0, {}}
+end function
+
+public sequence weather = new_panel(), quakes = new_panel(), coins = new_panel()
+
+-- Reading the answers ----------------------------------------------------------
+-- Each parse_...() returns {1, data}, or {0, what is wrong}.
+
+-- a number in JSON, which may come as text ("44897.01") or be null
+function number(object v, atom default = 0)
+	if atom(v) then
+		return v
+	elsif equal(v, JSON_NULL) or length(v) = 0 or v[1] < 0 then
+		return default
+	end if
+	return to_number(v)
+end function
+
+function items(object array)
+	if not equal(json_type(array), "array") then
+		return {}
+	end if
+	return array[2]
+end function
+
+public enum W_PLACE, W_TEMPERATURE, W_CODE, W_WIND, W_HOURS, W_TEMPERATURES, W_RAIN,
+	W_OFFSET
+
+-- The forecast: {place, now °C, weather code, wind km/h, the next 24 hours'
+-- times (Unix seconds), their °C, their chances of rain, the place's offset from
+-- UTC in seconds}. place is filled in by the caller.
+public function parse_weather(sequence text)
+	object doc = json_parse(text)
+	if json_is_error(doc) then
+		return {0, "the weather came back garbled"}
+	end if
+	object now = json_get(doc, "current", 0)
+	sequence hours = items(json_get(doc, {"hourly", "time"}, 0)),
+		temps = items(json_get(doc, {"hourly", "temperature_2m"}, 0)),
+		rain = items(json_get(doc, {"hourly", "precipitation_probability"}, 0))
+	if atom(now) or length(hours) = 0 or length(temps) != length(hours) then
+		return {0, "the weather came back without a forecast"}
+	end if
+	if length(rain) != length(hours) then
+		rain = repeat(0, length(hours))
+	end if
+	atom t = number(json_get(now, "time"))
+	-- from the hour we are in, 24 hours on
+	integer first = 1
+	while first < length(hours) and hours[first + 1] <= t do
+		first += 1
+	end while
+	integer last = min({length(hours), first + 24})
+	sequence hot = {}, wet = {}
+	for i = first to last do
+		hot &= number(temps[i], 0)
+		wet &= number(rain[i], 0)
+	end for
+	return {1, {"", number(json_get(now, "temperature_2m")), number(json_get(now, "weather_code")),
+		number(json_get(now, "wind_speed_10m")), hours[first .. last], hot, wet,
+		number(json_get(doc, "utc_offset_seconds"))}}
+end function
+
+public enum PLACE_NAME, PLACE_COUNTRY, PLACE_CODE, PLACE_LAT, PLACE_LON
+
+-- The places a name could mean: each {name, country, country code, latitude, longitude}.
+public function parse_places(sequence text)
+	object doc = json_parse(text)
+	if json_is_error(doc) then
+		return {0, "the place search came back garbled"}
+	end if
+	sequence found = {}
+	sequence list = items(json_get(doc, "results", 0))
+	for i = 1 to length(list) do
+		object p = list[i]
+		found = append(found, {for_font(json_get(p, "name", "")), for_font(json_get(p, "country", "")),
+			json_get(p, "country_code", ""), number(json_get(p, "latitude")),
+			number(json_get(p, "longitude"))})
+	end for
+	return {1, found}
+end function
+
+public enum Q_MAGNITUDE, Q_PLACE, Q_TIME, Q_LON, Q_LAT
+
+-- The earthquakes: each {magnitude, place, Unix time in seconds, longitude,
+-- latitude}, the largest first.
+public function parse_quakes(sequence text)
+	object doc = json_parse(text)
+	if json_is_error(doc) then
+		return {0, "the earthquakes came back garbled"}
+	end if
+	sequence list = items(json_get(doc, "features", 0)), found = {}
+	for i = 1 to length(list) do
+		object f = list[i], m = json_get(f, {"properties", "mag"}, JSON_NULL)
+		sequence at = items(json_get(f, {"geometry", "coordinates"}, 0))
+		if atom(m) and length(at) >= 2 then
+			object place = json_get(f, {"properties", "place"}, "")
+			if not sequence(place) or (length(place) and place[1] < 0) then
+				place = "somewhere"
+			end if
+			found = append(found, {m, for_font(place), number(json_get(f, {"properties", "time"})) / 1000,
+				number(at[1]), number(at[2])})
+		end if
+	end for
+	return {1, sort_columns(found, {-Q_MAGNITUDE})}
+end function
+
+public constant COINS = {"btcusd", "ethusd", "solusd"},
+	COIN_NAMES = {"Bitcoin", "Ethereum", "Solana"}
+
+public enum C_PRICE, C_CHANGE, C_HISTORY
+
+-- A ticker: {price, change in the last 24 hours in %}
+public function parse_ticker(sequence text)
+	object doc = json_parse(text)
+	if json_is_error(doc) or not equal(json_type(doc), "object") then
+		return {0, "the prices came back garbled"}
+	end if
+	atom price = number(json_get(doc, "last", 0), -1)
+	if price <= 0 then
+		return {0, "the prices came back without a price"}
+	end if
+	return {1, {price, number(json_get(doc, "percent_change_24", 0))}}
+end function
+
+-- The last hour's prices, a minute apart, the oldest first
+public function parse_history(sequence text)
+	object doc = json_parse(text)
+	if json_is_error(doc) then
+		return {0, "the price history came back garbled"}
+	end if
+	sequence list = items(json_get(doc, {"data", "ohlc"}, 0)), closes = {}
+	for i = 1 to length(list) do
+		closes = append(closes, {number(json_get(list[i], "timestamp")),
+			number(json_get(list[i], "close"))})
+	end for
+	closes = sort(closes)
+	sequence prices = {}
+	for i = 1 to length(closes) do
+		prices &= closes[i][2]
+	end for
+	return {1, prices}
+end function
+
+-- the plain letter of each of U+0100 to U+017F (Ā to ſ)
+constant PLAIN = "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlL" &
+	"lLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs"
+
+-- UTF-8 text with only the letters raylib's own font has, which are those of
+-- Latin-1: "Erci\u015f" becomes "Ercis" and "\u014carai" "Oarai". Other letters
+-- become '?'.
+public function for_font(sequence s)
+	sequence out = ""
+	integer i = 1
+	while i <= length(s) do
+		integer c = s[i], n = 0
+		if c >= #F0 then
+			c = and_bits(c, #07)
+			n = 3
+		elsif c >= #E0 then
+			c = and_bits(c, #0F)
+			n = 2
+		elsif c >= #C0 then
+			c = and_bits(c, #1F)
+			n = 1
+		end if
+		for k = 1 to n do
+			if i + k <= length(s) then
+				c = c * 64 + and_bits(s[i + k], #3F)
+			end if
+		end for
+		i += n + 1
+		if c >= #100 and c <= #17F then
+			c = PLAIN[c - #FF]
+		elsif c > #FF then
+			c = '?'
+		end if
+		if c < #80 then
+			out &= c
+		else
+			out &= {#C0 + floor(c / 64), #80 + and_bits(c, #3F)}
+		end if
+	end while
+	return out
+end function
+
+-- What a weather code means (the WMO's codes, as Open-Meteo gives them)
+public function describe(integer code)
+	switch code do
+		case 0 then return "Clear"
+		case 1 then return "Mostly clear"
+		case 2 then return "Partly cloudy"
+		case 3 then return "Overcast"
+		case 45, 48 then return "Fog"
+		case 51, 53, 55, 56, 57 then return "Drizzle"
+		case 61, 63, 65, 66, 67 then return "Rain"
+		case 71, 73, 75, 77 then return "Snow"
+		case 80, 81, 82 then return "Showers"
+		case 85, 86 then return "Snow showers"
+		case 95, 96, 99 then return "Thunderstorm"
+	end switch
+	return "Weather code " & sprint(code)
+end function
+
+-- Fetching ---------------------------------------------------------------------
+
+-- for a name in an address: letters stay, everything else is %XX
+public function url_encode(sequence s)
+	sequence r = ""
+	for i = 1 to length(s) do
+		integer c = s[i]
+		if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9')
+				or find(c, "-._~") then
+			r &= c
+		else
+			r &= "%" & upper(sprintf("%02x", and_bits(c, #FF)))
+		end if
+	end for
+	return r
+end function
+
+-- gets a page: {1, text}, or {0, what is wrong}
+function get(sequence url)
+	object r = web:http_get(url, {}, 20)
+	if web:is_error(r) then
+		return {0, r[2]}
+	elsif r[HTTP_STATUS] != 200 then
+		return {0, sprintf("the server answered with status %d", r[HTTP_STATUS])}
+	end if
+	return {1, r[HTTP_BODY]}
+end function
+
+-- the panels' jobs write here; each panel is a variable of its own, so that no
+-- job overwrites another's
+procedure set_weather(sequence r, sequence place)
+	if r[1] then
+		r[2][W_PLACE] = place
+		weather = {READY, "", time(), r[2]}
+	else
+		weather[P_STATE] = FAILED
+		weather[P_PROBLEM] = r[2]
+	end if
+end procedure
+
+procedure weather_job(sequence place)
+	while not cancelled() do
+		sequence r = get(sprintf("%s/v1/forecast?latitude=%.4f&longitude=%.4f" &
+			"&current=temperature_2m,weather_code,wind_speed_10m" &
+			"&hourly=temperature_2m,precipitation_probability&forecast_days=2" &
+			"&timezone=auto&timeformat=unixtime",
+			{weather_server, place[PLACE_LAT], place[PLACE_LON]}))
+		if cancelled() then
+			return
+		end if
+		if r[1] then
+			r = parse_weather(r[2])
+		end if
+		set_weather(r, place)
+		wait_for(after(iff(r[1], weather_every, retry_after)))
+	end while
+end procedure
+
+procedure quake_job()
+	while not cancelled() do
+		sequence r = get(quake_server & "/earthquakes/feed/v1.0/summary/all_day.geojson")
+		if r[1] then
+			r = parse_quakes(r[2])
+		end if
+		if r[1] then
+			quakes = {READY, "", time(), r[2]}
+		else
+			quakes[P_STATE] = FAILED
+			quakes[P_PROBLEM] = r[2]
+		end if
+		wait_for(after(iff(r[1], quake_every, retry_after)))
+	end while
+end procedure
+
+procedure coin_job()
+	sequence data = repeat({0, 0, {}}, length(COINS)), problem = ""
+	atom history_at = 0
+	while not cancelled() do
+		problem = ""
+		integer history = time() >= history_at
+		for c = 1 to length(COINS) do
+			sequence r = get(sprintf("%s/api/v2/ticker/%s/", {coin_server, COINS[c]}))
+			if r[1] then
+				r = parse_ticker(r[2])
+			end if
+			if r[1] then
+				data[c][C_PRICE] = r[2][1]
+				data[c][C_CHANGE] = r[2][2]
+			else
+				problem = r[2]
+			end if
+			if history then
+				r = get(sprintf("%s/api/v2/ohlc/%s/?step=60&limit=60", {coin_server, COINS[c]}))
+				if r[1] then
+					r = parse_history(r[2])
+				end if
+				if r[1] then
+					data[c][C_HISTORY] = r[2]
+				else
+					problem = r[2]
+				end if
+			end if
+		end for
+		if length(problem) = 0 then
+			if history then
+				history_at = time() + history_every
+			end if
+			coins = {READY, "", time(), data}
+		else
+			coins[P_STATE] = iff(coins[P_UPDATED], READY, FAILED)
+			coins[P_PROBLEM] = problem
+		end if
+		wait_for(after(iff(length(problem), retry_after, coin_every)))
+	end while
+end procedure
+
+atom weather_running = 0, quake_running = 0, coin_running = 0
+
+-- Starts the earthquake and price jobs, and the weather for a place (or none
+-- yet, if place is {}).
+public procedure board_start(sequence place)
+	quakes = new_panel()
+	coins = new_panel()
+	quake_running = async(routine_id("quake_job"))
+	coin_running = async(routine_id("coin_job"))
+	set_place(place)
+end procedure
+
+-- Shows the weather for another place
+public procedure set_place(sequence place)
+	if weather_running then
+		cancel(weather_running)
+		weather_running = 0
+	end if
+	weather = new_panel()
+	if length(place) then
+		weather_running = async(routine_id("weather_job"), {place})
+	end if
+end procedure
+
+public procedure board_stop()
+	sequence jobs = {weather_running, quake_running, coin_running}
+	for i = 1 to length(jobs) do
+		if jobs[i] then
+			cancel(jobs[i])
+		end if
+	end for
+	weather_running = 0
+	quake_running = 0
+	coin_running = 0
+end procedure
+
+-- Looks a place up by name, while other tasks run: {1, places} or {0, what is wrong}
+public function find_place(sequence name)
+	sequence r = get(sprintf("%s/v1/search?name=%s&count=5&format=json",
+		{place_server, url_encode(name)}))
+	if r[1] then
+		r = parse_places(r[2])
+		if r[1] and length(r[2]) = 0 then
+			r = {0, sprintf("no place called %s was found", {name})}
+		end if
+	end if
+	return r
+end function
+
+-- For tests: one server ("127.0.0.1:8080") that answers for all four, and
+-- waits in seconds
+public procedure board_test_server(sequence address, atom every = 1)
+	sequence url = "http://" & address
+	weather_server = url
+	place_server = url
+	quake_server = url
+	coin_server = url
+	weather_every = every
+	quake_every = every
+	coin_every = every
+	history_every = every
+	retry_after = every
+end procedure

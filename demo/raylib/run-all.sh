@@ -25,14 +25,21 @@ stop_exchange() {
 	[ -n "$fake" ] && kill "$fake" 2> /dev/null
 	fake=
 }
+# dashboard.neu gets weather, earthquakes and prices made up the same way
+start_sources() {
+	export DASHBOARD_TEST_SERVER=127.0.0.1:$((20000 + RANDOM % 20000))
+	"$neu" -batch -i "$inc" ../../tests/t_dashboard.e --fake-sources "${DASHBOARD_TEST_SERVER#*:}" > /dev/null 2>&1 < /dev/null &
+	fake=$!
+}
 trap stop_exchange EXIT
 
 failed=0
 for demo in *.neu; do
-	case $demo in check_*|crypto_feed.neu) continue ;; esac   # not demos
+	case $demo in check_*|*_feed.neu|*_world.neu) continue ;; esac   # not demos
 	name=${demo%.neu}
 	rm -f "$name.png" ex.err
 	[ "$name" = crypto ] && start_exchange
+	[ "$name" = dashboard ] && start_sources
 	if "$neu" -batch -i "$inc" "$demo" "$frames" > "$out/$name.log" 2>&1 && [ -s "$name.png" ]; then
 		mv "$name.png" "$out/"
 		echo "ok      $name"
