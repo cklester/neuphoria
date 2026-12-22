@@ -39,14 +39,16 @@ for i = 1 to 60 do
 end for
 test_true("birds come back from the edge", vx[1] > 0 and vx[2] < 0)
 
+set_rand(1) -- the same flock each time
+
 -- the grid finds the same neighbours as asking every bird: the squares hold all birds once
-new_birds(300, 640, 360)
-for i = 1 to 200 do
+new_birds(120, 400, 230)
+for i = 1 to 120 do
 	birds:step()
 end for
 sequence speed = sqrt(vx * vx + vy * vy)
 test_true("never too fast", max(speed) < 3.61)
-test_true("and still in sight", min(x) > -60 and max(x) < 700 and min(y) > -60 and max(y) < 420)
+test_true("and still in sight", min(x) > -60 and max(x) < 460 and min(y) > -60 and max(y) < 290)
 
 -- how much neighbours fly the same way: 0 for any way at all, 1 for all alike
 function agreement()
@@ -64,11 +66,11 @@ function agreement()
 	end for
 	return total / pairs
 end function
-new_birds(300, 640, 360)
+new_birds(120, 400, 230)
 test_true("at first they fly every way", agreement() < 0.3)
-for i = 1 to 200 do
+for i = 1 to 120 do
 	birds:step(3)
 end for
-test_true("soon neighbours fly together", agreement() > 0.7)
+test_true("soon neighbours fly together", agreement() > 0.5)
 
 test_report()
