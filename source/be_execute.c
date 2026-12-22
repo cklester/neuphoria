@@ -796,13 +796,17 @@ static intptr_t recover_rhs_subscript(object subscript, s1_ptr s)
    too: the element is then made into an object in a place of its own, and the
    "subscript" returned leads there. So the hot paths need not know. */
 {
-	static object element = 0;
+	static object ring[8];  /* several, as others may still be in use */
+	static unsigned next;
+	object_ptr element = &ring[next++ & 7];
 	intptr_t subscripti;
 
 	if (IS_PACKED_S1(s)) {
-		if (packed_read(s, subscript, &element))
-			return SLOT_FROM(&element, s);
+		if (packed_read(s, subscript, element))
+			return SLOT_FROM(element, s);
 		unpack_seq(s);
+		if (IS_ATOM_INT(subscript) && (uintptr_t)(subscript - 1) < (uintptr_t)s->length)
+			return subscript;
 	}
 	if (IS_ATOM_INT(subscript)) {
 		RangeReading(subscript, s->length);
@@ -894,8 +898,14 @@ void InitStack(int size, int toplevel)
 
 void InitExecute()
 {
+#ifndef ERUNTIME
+	pack_results = CAN_PACK && !eu_dll_exists;
+#endif
 #if defined(NEU_PACK_TEST) && !defined(ERUNTIME)
-	/* 1 packs; 2 also counts packs and unpacks, shown at exit */
+	/* 1 packs all it can; 2 also counts packs and unpacks, shown at exit; 0
+	   packs nothing */
+	if (getenv("NEU_PACK_TEST") != NULL && atoi(getenv("NEU_PACK_TEST")) == 0)
+		pack_results = 0;
 	pack_test = getenv("NEU_PACK_TEST") != NULL ? atoi(getenv("NEU_PACK_TEST")) : 0;
 	if (pack_test == 2)
 		atexit(show_pack_counts);

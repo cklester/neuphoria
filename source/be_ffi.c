@@ -266,6 +266,7 @@ static void value_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 				}
 				else if (t == E_SEQUENCE)
 					RTFatal("passing an atom where a sequence is required");
+				unpack_all(x);  /* the library reads it as it always was */
 				RefDS(x);
 			}
 			*(object *)dst = x;

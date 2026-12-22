@@ -1432,6 +1432,12 @@ void udt_clean( object o, uintptr_t rid ){
    interpreter from NEU_PACK_TEST, packs every result that can be, so the tests
    reach code that does not handle packed sequences yet. */
 int pack_test = 0;
+
+/* Set while the interpreter runs a program: the results of arithmetic on whole
+   sequences are then packed, when they are all doubles. Translated code, such
+   as the interpreter's own front end, cannot use packed sequences. */
+int pack_results = 0;
+#define PACK_MIN 16   /* shorter ones gain little */
 static intptr_t packs_made, packs_undone;
 
 void show_pack_counts(void)
@@ -1472,6 +1478,33 @@ void unpack_seq(s1_ptr s)
 	s->cleanup = 0;
 }
 
+/* Unpacks x and all that is in it, for code that cannot use packed sequences.
+   Returns x. */
+object unpack_all(object x)
+{
+	if (IS_SEQUENCE(x)) {
+		s1_ptr s = SEQ_PTR(x);
+		intptr_t i;
+		if (IS_PACKED_S1(s))
+			unpack_seq(s);
+		else
+			for (i = 1; i <= s->length; i++)
+				if (!IS_ATOM(s->base[i]))
+					unpack_all(s->base[i]);
+	}
+	else if (IS_MAP(x)) {
+		map_ptr m = MAP_PTR(x);
+		uint32_t i;
+		for (i = 0; i < m->used; i++) {
+			if (m->rows[i].key != NOVALUE) {
+				unpack_all(m->rows[i].key);
+				unpack_all(m->rows[i].value);
+			}
+		}
+	}
+	return x;
+}
+
 /* Pack x where it lies if every element is an atom and unpacking gives back
    just what was there: either every element is a double, or the integers are
    exact as doubles and no double has a whole value an integer could hold
@@ -1479,7 +1512,7 @@ void unpack_seq(s1_ptr s)
    the doubles it held. */
 object pack_seq(object x)
 {
-#if !defined(EUDOUBLE_IS_LONG) && INTPTR_MAX != INT32_MAX
+#if CAN_PACK
 	s1_ptr s;
 	object_ptr p;
 	intptr_t i, n;
@@ -1489,7 +1522,7 @@ object pack_seq(object x)
 		return x;
 	s = SEQ_PTR(x);
 	n = s->length;
-	if (n == 0 || s->ref != 1 || s->cleanup != 0)
+	if (n == 0 || (uint64_t)n > PACKED_LEN_MAX || s->ref != 1 || s->cleanup != 0)
 		return x;
 	p = s->base;
 	/* a quick look first: a long run of integers, such as text, is common and
@@ -2397,6 +2430,19 @@ static int all_atoms(object_ptr p, intptr_t n);
    which numbers are integers. What it cannot do that way it refuses, and the
    caller unpacks. */
 
+/* 1 if x or y is a packed sequence */
+#define EITHER_PACKED(x, y) ((IS_SEQUENCE(x) && IS_PACKED_S1(SEQ_PTR(x))) \
+                             || (IS_SEQUENCE(y) && IS_PACKED_S1(SEQ_PTR(y))))
+
+/* A quick look at whether packed_op() may do anything for a and b, at least one
+   of them a sequence */
+static inline int worth_packing(s1_ptr s)
+{
+	return IS_PACKED_S1(s) || (pack_results && s->length >= PACK_MIN);
+}
+#define WORTH_PACKING(a, b) ((IS_SEQUENCE(a) && worth_packing(SEQ_PTR(a))) \
+                             || (IS_SEQUENCE(b) && worth_packing(SEQ_PTR(b))))
+
 #define PACK_INT_MAX ((intptr_t)1 << 53)  /* integers to here are exact as doubles */
 #define PACK_BLOCK 256
 
@@ -2441,7 +2487,39 @@ static inline intptr_t packed_place(s1_ptr s, object subscript)
 	return (uintptr_t)(i - 1) < (uintptr_t)PACKED_LEN(s) ? i - 1 : -1;
 }
 
-/* *target = s[subscript]. Returns 0 if the subscript is wrong. */
+/* Reading a packed sequence one element at a time is slower than reading an
+   ordinary one. So the interpreter learns which statements make sequences that
+   are then read that way, and does not begin packing in those again.
+   made_by[] says which statement made a packed sequence, for some recent ones.
+   Both tables only give hints: entries replace each other. */
+#ifdef ERUNTIME
+#	define THIS_STATEMENT NULL
+#else
+#	define THIS_STATEMENT ((void *)tpc)
+#endif
+static struct { s1_ptr s; void *statement; } made_by[64];
+static void *read_by_element[256];
+#define MADE_BY(s) made_by[((uintptr_t)(s) >> 5) & 63]
+#define READ_BY_ELEMENT(statement) read_by_element[((uintptr_t)(statement) >> 3) & 255]
+
+static inline s1_ptr note_maker(s1_ptr s)
+{
+	MADE_BY(s).s = s;
+	MADE_BY(s).statement = THIS_STATEMENT;
+	return s;
+}
+
+/* Whether a statement may turn ordinary sequences of n into a packed one */
+static inline int may_pack(intptr_t n)
+{
+	void *statement = THIS_STATEMENT;
+	return pack_results && n >= PACK_MIN && (uint64_t)n <= PACKED_LEN_MAX
+		&& READ_BY_ELEMENT(statement) != statement;
+}
+
+/* *target = s[subscript]. Returns 0 if the subscript is wrong, or if s is
+   better unpacked: each read has to make an object, so once there have been
+   more reads than elements, that is less work. */
 int packed_read(s1_ptr s, object subscript, object_ptr target)
 {
 	intptr_t i = packed_place(s, subscript);
@@ -2450,6 +2528,13 @@ int packed_read(s1_ptr s, object subscript, object_ptr target)
 
 	if (i < 0)
 		return 0;
+	if (PACKED_READS(s) >= PACKED_LEN(s) - 1) {
+		if (MADE_BY(s).s == s)
+			READ_BY_ELEMENT(MADE_BY(s).statement) = MADE_BY(s).statement;
+		if (PACKED_READS(s) > PACKED_LEN(s))
+			return 0;
+	}
+	s->cleanup = (cleanup_ptr)((uintptr_t)s->cleanup + (uintptr_t)PACKED_ONE_READ);
 	d = PACKED_DATA(s)[i];
 	if (!PACKED_ALL_DBL(s) && whole_int(d))
 		*target = (object)(intptr_t)d;
@@ -2568,26 +2653,34 @@ static inline const double *side_block(struct packed_side *p, intptr_t at, int c
 	return p->block;
 }
 
-/* Whether x, one side of an operation, has no integers in it (or may, as far
-   as is known without looking) */
-static inline int side_all_dbl(object x)
+/* Whether x, one side of an operation, is all doubles */
+static int side_all_dbl(object x)
 {
-	if (IS_SEQUENCE(x))
-		return IS_PACKED_S1(SEQ_PTR(x)) && PACKED_ALL_DBL(SEQ_PTR(x));
+	if (IS_SEQUENCE(x)) {
+		s1_ptr s = SEQ_PTR(x);
+		intptr_t i;
+		if (IS_PACKED_S1(s))
+			return PACKED_ALL_DBL(s) != 0;
+		for (i = 1; i <= s->length; i++)
+			if (!IS_BOXED_DBL(s->base[i]))
+				return 0;
+		return 1;
+	}
 	return IS_BOXED_DBL(x);
 }
 
-/* fn of a and b, at least one a packed sequence, without unpacking; or NOVALUE
-   if that cannot be done. Every pair must have a fraction in it: then each
-   result is one that unpacked arithmetic would also do in doubles. The result
-   is written over old when that is a or b and nothing else refers to it: it
+/* fn of a and b, at least one a sequence, as doubles; or NOVALUE if that cannot
+   be done, or if neither is packed and the result is better not packed either.
+   Every pair must have a fraction in it: then each result is one that unpacked
+   arithmetic would also do in doubles. The result is written over old when that is a or b and nothing else refers to it: it
    then has one more reference, as from binary_op_to(). */
+static __attribute__((noinline)) object packed_do(int fn, int compares, object a, object b,
+                                                  object old, intptr_t n);
+
 static object packed_op(int fn, object a, object b, object old)
 {
-	struct packed_side x, y;
-	intptr_t n, i;
+	intptr_t n;
 	int compares;
-	s1_ptr r;
 
 	switch (fn) {
 		case PLUS: case MINUS: case MULTIPLY: case DIVIDE:
@@ -2599,9 +2692,22 @@ static object packed_op(int fn, object a, object b, object old)
 		default:
 			return NOVALUE;
 	}
+	n = SEQ_LEN(IS_SEQUENCE(a) ? a : b);
+	if (!EITHER_PACKED(a, b)) {
+		if (compares || !may_pack(n))
+			return NOVALUE;
+	}
 	if (!side_all_dbl(a) && !side_all_dbl(b))
 		return NOVALUE;
-	n = PACKED_LEN(SEQ_PTR(IS_SEQUENCE(a) && IS_PACKED_S1(SEQ_PTR(a)) ? a : b));
+	return packed_do(fn, compares, a, b, old, n);
+}
+
+static object packed_do(int fn, int compares, object a, object b, object old, intptr_t n)
+{
+	struct packed_side x, y;
+	intptr_t i;
+	s1_ptr r;
+
 	if (!packed_side(&x, a, n) || !packed_side(&y, b, n))
 		return NOVALUE;
 	if (fn == DIVIDE) {
@@ -2631,21 +2737,24 @@ static object packed_op(int fn, object a, object b, object old)
 		else
 			packed_arith(fn, PACKED_DATA(r) + i, xp, yp, count);
 	}
-	if (!compares)
-		r->cleanup = PACKED_MARK(n, 1);
+	if (!compares) {
+		/* the reads so far still count */
+		r->cleanup = (cleanup_ptr)((uintptr_t)r->cleanup | 2);
+		note_maker(r);
+	}
 	return MAKE_SEQ(r);
 }
 
-/* fn of a packed sequence, or NOVALUE */
-static object packed_unary(int fn, s1_ptr s)
+/* fn of a sequence, as doubles, or NOVALUE as from packed_op() */
+static __attribute__((noinline)) object packed_unary(int fn, object a)
 {
-	intptr_t i, n = PACKED_LEN(s);
-	double *x = PACKED_DATA(s), *c;
-	s1_ptr r;
+	struct packed_side side;
+	s1_ptr s = SEQ_PTR(a), r;
+	intptr_t i, at, n = SEQ_LEN(a);
+	double *c;
 
-	if (!PACKED_ALL_DBL(s))
-		return NOVALUE;
-	if (fn == FLOOR) {
+	if (fn == FLOOR && IS_PACKED_S1(s) && PACKED_ALL_DBL(s)) {
+		const double *x = PACKED_DATA(s);
 		r = NewS1(n);
 		for (i = 0; i < n; i++) {
 			struct d t;
@@ -2654,21 +2763,44 @@ static object packed_unary(int fn, s1_ptr s)
 		}
 		return MAKE_SEQ(r);
 	}
-	if (fn != UMINUS && fn != SQRT && fn != SIN && fn != COS)
+	if (!IS_PACKED_S1(s) && !may_pack(n))
 		return NOVALUE;
-	if (fn == SQRT) {
-		for (i = 0; i < n; i++)
-			if (x[i] < 0)
-				return NOVALUE;  /* the ordinary way reports it */
+	switch (fn) {
+		case UMINUS:
+			if (!side_all_dbl(a))  /* the others make a double of an integer */
+				return NOVALUE;
+			break;
+		case SQRT: case SIN: case COS: case TAN: case ARCTAN:
+			break;
+		default:
+			return NOVALUE;
 	}
+	if (!packed_side(&side, a, n))
+		return NOVALUE;
 	r = new_packed(n, 0, 1);
 	c = PACKED_DATA(r);
-	switch (fn) {
-		case UMINUS: for (i = 0; i < n; i++) c[i] = -x[i]; break;
-		case SQRT:   for (i = 0; i < n; i++) c[i] = sqrt(x[i]); break;
-		case SIN:    for (i = 0; i < n; i++) c[i] = sin(x[i]); break;
-		default:     for (i = 0; i < n; i++) c[i] = cos(x[i]); break;
+	for (at = 0; at < n; at += PACK_BLOCK, c += PACK_BLOCK) {
+		int count = n - at < PACK_BLOCK ? (int)(n - at) : PACK_BLOCK, bad = 0;
+		const double *x = side_block(&side, at, count);
+		switch (fn) {
+			case UMINUS: for (i = 0; i < count; i++) c[i] = -x[i]; break;
+			case SQRT:
+				for (i = 0; i < count; i++) {
+					bad |= x[i] < 0;
+					c[i] = sqrt(x[i]);
+				}
+				if (bad) {  /* the ordinary way reports it */
+					DeRefSP(r);
+					return NOVALUE;
+				}
+				break;
+			case SIN:    for (i = 0; i < count; i++) c[i] = sin(x[i]); break;
+			case COS:    for (i = 0; i < count; i++) c[i] = cos(x[i]); break;
+			case TAN:    for (i = 0; i < count; i++) c[i] = tan(x[i]); break;
+			default:     for (i = 0; i < count; i++) c[i] = atan(x[i]); break;
+		}
 	}
+	note_maker(r);
 	return MAKE_SEQ(r);
 }
 
@@ -2718,7 +2850,7 @@ static int packed_append(object_ptr target, object a, object v)
 	intptr_t n = PACKED_LEN(SEQ_PTR(a));
 	double d;
 
-	if (!packable(v, PACKED_ALL_DBL(SEQ_PTR(a)) != 0, &d))
+	if ((uint64_t)n >= PACKED_LEN_MAX || !packable(v, PACKED_ALL_DBL(SEQ_PTR(a)) != 0, &d))
 		return 0;
 	PACKED_DATA(packed_grow(target, a, 1))[n] = d;
 	DeRef(v);
@@ -2741,7 +2873,7 @@ static int packed_concat(object_ptr target, object a, object b)
 		*target = r;
 		return 1;
 	}
-	if (!packed_a || a == b)
+	if (!packed_a || a == b || (uint64_t)PACKED_LEN(s) + SEQ_LEN(b) > PACKED_LEN_MAX)
 		return 0;
 	na = PACKED_LEN(s);
 	all_dbl = PACKED_ALL_DBL(s) != 0;
@@ -2780,10 +2912,6 @@ object packed_compare(s1_ptr a, s1_ptr b)
 	return na < nb ? -1 : na == nb ? 0 : 1;
 }
 
-/* 1 if x or y is a packed sequence */
-#define EITHER_PACKED(x, y) ((IS_SEQUENCE(x) && IS_PACKED_S1(SEQ_PTR(x))) \
-                             || (IS_SEQUENCE(y) && IS_PACKED_S1(SEQ_PTR(y))))
-
 object unary_op(int fn, object a)
 /* recursive evaluation of a unary op
    c may be the same as a. ATOM_INT case handled in-line by caller */
@@ -2801,7 +2929,7 @@ object unary_op(int fn, object a)
 		if (IS_MAP(a))
 			MapInExpression();
 		/* a must be a SEQUENCE */
-		if (IS_PACKED_S1(SEQ_PTR(a)) && (x = packed_unary(fn, SEQ_PTR(a))) != NOVALUE)
+		if ((pack_results || IS_PACKED_S1(SEQ_PTR(a))) && (x = packed_unary(fn, a)) != NOVALUE)
 			return x;
 		a = (object)SEQ_PTR_U(a);
 		length = ((s1_ptr)a)->length;
@@ -2906,7 +3034,7 @@ object binary_op(int fn, object a, object b)
 	if (IS_MAP(a) || IS_MAP(b))
 		MapInExpression();
 
-	if (EITHER_PACKED(a, b) && (x = packed_op(fn, a, b, NOVALUE)) != NOVALUE)
+	if (WORTH_PACKING(a, b) && (x = packed_op(fn, a, b, NOVALUE)) != NOVALUE)
 		return x;
 	/* result is a sequence: quickly, when every element is a number */
 	x = seq_op_new(fn, a, b);
@@ -3224,12 +3352,15 @@ object binary_op_to(int fn, object a, object b, object old)
 	s1_ptr s;
 	intptr_t n;
 
-	if (EITHER_PACKED(a, b)) {
-		object x = packed_op(fn, a, b, old);
-		return x != NOVALUE ? x : binary_op(fn, a, b);
-	}
 	if ((old != a && old != b) || a == b || !IS_SEQUENCE(old) || !reusable_op(fn))
 		return binary_op(fn, a, b);
+	if (WORTH_PACKING(a, b)) {
+		object x = IS_MAP(a) || IS_MAP(b) ? NOVALUE : packed_op(fn, a, b, old);
+		if (x != NOVALUE)
+			return x;
+		if (EITHER_PACKED(a, b))
+			return binary_op(fn, a, b);
+	}
 	s = SEQ_PTR_U(old);
 	if (s->ref != 1 || s->cleanup != 0)
 		return binary_op(fn, a, b);

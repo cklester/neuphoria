@@ -220,7 +220,7 @@ struct replace_block {
    know about it, it looks like an empty sequence: length 0 and base[1] ==
    NOVALUE. postfill is the room after it, as in any sequence. Its real
    length is in cleanup, as (n << 2) | f << 1 | 1: a real cleanup pointer is
-   never odd. Element i is the double at base[i + 1].
+   never odd. The top 28 bits count how often one element was read. Element i is the double at base[i + 1].
    With f (PACKED_ALL_DBL) set, every element was a double and comes back as
    one. Without it, a whole number comes back as an integer: no element was a
    double with a whole value an integer could hold, so that gives back what
@@ -230,10 +230,19 @@ struct replace_block {
    code that reads elements or the length must use it, or handle packed
    sequences itself. */
 #define IS_PACKED_S1(s)  __builtin_expect(((uintptr_t)(s)->cleanup) & 1, 0)
-#define PACKED_LEN(s)    ((intptr_t)((uintptr_t)(s)->cleanup >> 2))
+#define PACKED_LEN(s)    ((intptr_t)(((uintptr_t)(s)->cleanup >> 2) & (uintptr_t)PACKED_LEN_MAX))
+#define PACKED_LEN_MAX   (((uint64_t)1 << 34) - 1)  /* longer ones are not packed */
+#define PACKED_READS(s)  ((intptr_t)((uint64_t)(uintptr_t)(s)->cleanup >> 36))
+#define PACKED_ONE_READ  ((uint64_t)1 << 36)
 #define PACKED_ALL_DBL(s) (((uintptr_t)(s)->cleanup) & 2)
 #define PACKED_MARK(n, all_dbl) ((cleanup_ptr)(((uintptr_t)(n) << 2) | ((all_dbl) ? 2 : 0) | 1))
 #define PACKED_DATA(s)   ((double *)((s)->base + 2))   /* element 1 at [0] */
+/* An element of a sequence must be the size of a double to be packed */
+#if !defined(EUDOUBLE_IS_LONG) && INTPTR_MAX != INT32_MAX
+#	define CAN_PACK 1
+#else
+#	define CAN_PACK 0
+#endif
 void unpack_seq(s1_ptr s);
 static inline s1_ptr SEQ_PTR_U(object ob)
 {

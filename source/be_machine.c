@@ -2313,7 +2313,7 @@ object DefineC(object x)
 			RTFatal("argument type may not be a sequence");
 
 		if (t >= E_INTEGER && t <= E_OBJECT)
-			eu_dll_exists = TRUE;
+			eu_dll_exists = TRUE, pack_results = 0;  /* it could not use them */
 #ifndef EUFFI
 		/* (with EUFFI, neu_ffi_define() checks every type below) */
 		else if (t < C_CHAR || t > C_ULONGLONG)
@@ -2335,7 +2335,7 @@ object DefineC(object x)
 		RTFatal("return type must be an atom");
 
 	if (t >= E_INTEGER && t <= E_OBJECT)
-		eu_dll_exists = TRUE;
+		eu_dll_exists = TRUE, pack_results = 0;
 #ifdef EUFFI
 	c_routine[c_routine_next].ffi_sig = neu_ffi_define(arg_size, t, fixed_args);
 #else
@@ -2767,10 +2767,11 @@ object internal_general_call_back(
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
 /* general call-back routine: 0 to 9 args */
 {
-	int num_args;
+	int num_args, packing = pack_results;
 	intptr_t (*addr)();
 
 // translator call-back
+	pack_results = 0;  /* translated code cannot use packed sequences */
 	num_args = rt00[cb_routine].num_args;
 	addr = rt00[cb_routine].addr;
 	if (num_args >= 1) {
@@ -2877,6 +2878,7 @@ object internal_general_call_back(
 	call_back_arg4->obj = call_back_arg5->obj = call_back_arg6->obj = NOVALUE;
 	call_back_arg7->obj = call_back_arg8->obj = call_back_arg9->obj = NOVALUE;
 
+	pack_results = packing;
 	return call_back_result->obj;
 	// Don't do get_pos_int() for crash handler
 // 	return (uintptr_t)get_pos_int("internal-call-back", call_back_result->obj);

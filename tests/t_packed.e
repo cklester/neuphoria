@@ -2,8 +2,9 @@
 -- doubles, with no object for each. Every result must be what the same work
 -- gives one element at a time, down to which numbers are integers.
 --
--- An interpreter built with PACK_TEST=1 packs all it can when the environment
--- variable NEU_PACK_TEST is 1. Without that this tests ordinary sequences.
+-- The interpreter packs the results of arithmetic on 16 or more numbers when all
+-- are fractions. One built with PACK_TEST=1 packs all it can when the environment
+-- variable NEU_PACK_TEST is 1, and nothing when it is 0.
 include std/unittest.e
 
 -- 2^53 + 1. Adding 3 to it is exact, and adding 3.0 held as a double is not.
@@ -44,8 +45,11 @@ function numbers(integer n, integer kind, atom k)
 end function
 
 -- s, made by an operation, so that it is packed when it can be
-function made(sequence s)
-	return s & {}
+function made(sequence s, integer kind)
+	if kind = 2 then
+		return s & {} -- arithmetic would make fractions of its integers
+	end if
+	return s * whole
 end function
 
 constant NAMES = {"+", "-", "*", "/", "<", ">=", "=", "!=", "<=", ">"}
@@ -80,19 +84,20 @@ for size = 1 to length(SIZES) do
 					whole_right = append(whole_right, op(f, a[i], 3))
 				end for
 				sequence what = sprintf(" %s, %d of kinds %d and %d", {NAMES[f], n, ka, kb})
-				same("both" & what, both, op(f, made(a), made(b)))
+				same("both" & what, both, op(f, made(a, ka), made(b, kb)))
 				if kb = 1 then
-					same("a fraction right" & what, right, op(f, made(a), 1.7))
-					same("a fraction left" & what, left, op(f, 1.7, made(a)))
-					same("an integer right" & what, whole_right, op(f, made(a), 3))
+					same("a fraction right" & what, right, op(f, made(a, ka), 1.7))
+					same("a fraction left" & what, left, op(f, 1.7, made(a, ka)))
+					same("an integer right" & what, whole_right, op(f, made(a, ka), 3))
 				end if
 			end for
 		end for
 	end for
 end for
 
+constant N = 40
 for kind = 1 to 3 do
-	sequence plain = numbers(9, kind, 0.7), s = made(plain), t
+	sequence plain = numbers(N, kind, 0.7), s = made(plain, kind), t
 	sequence what = sprintf(" (kind %d)", kind)
 
 	-- written over itself
@@ -100,19 +105,19 @@ for kind = 1 to 3 do
 	s += 1.5
 	s *= s
 	sequence want = {}
-	for i = 1 to 9 do
+	for i = 1 to N do
 		want = append(want, (plain[i] + 1.5) * (plain[i] + 1.5))
 	end for
 	same("written over itself" & what, want, s)
 	same("another holder does not see that" & what, plain, t)
 
 	-- elements
-	s = made(plain)
+	s = made(plain, kind)
 	t = s
 	s[2] = 7.125
 	s[$] += 0.5
 	s[1.9] *= 1.5
-	want = plain[1 .. 1] * 1.5 & 7.125 & plain[3 .. 8] & plain[9] + 0.5
+	want = plain[1 .. 1] * 1.5 & 7.125 & plain[3 .. N - 1] & plain[N] + 0.5
 	same("elements assigned" & what, want, s)
 	same("not in the other" & what, plain, t)
 	s[3] = 5
@@ -122,7 +127,7 @@ for kind = 1 to 3 do
 	want[4] = whole
 	want[5] = "text"
 	same("elements of other kinds assigned" & what, want, s)
-	s = made(plain)
+	s = made(plain, kind)
 	atom total = 0
 	for i = 1 to length(s) do
 		total += s[i]
@@ -137,8 +142,8 @@ for kind = 1 to 3 do
 	-- parts and joins
 	same("a slice" & what, {plain[3], plain[4], plain[5]}, s[3 .. 5])
 	same("an empty slice" & what, {}, s[1 .. 0])
-	same("an empty slice at the end" & what, {}, s[10 .. 9])
-	same("length" & what, 9, length(s))
+	same("an empty slice at the end" & what, {}, s[N + 1 .. N])
+	same("length" & what, N, length(s))
 	t = s
 	t &= 2.5
 	t = append(t, 3)
@@ -148,8 +153,8 @@ for kind = 1 to 3 do
 	for i = 1 to 50 do
 		t &= i + 0.5
 	end for
-	same("appended many" & what, 59, length(t))
-	same("the last of them" & what, {plain[9], 1.5, 2.5}, t[9 .. 11])
+	same("appended many" & what, N + 50, length(t))
+	same("the last of them" & what, {plain[N], 1.5, 2.5}, t[N .. N + 2])
 	same("joined to itself" & what, plain & plain, s & s)
 	same("joined to others" & what, plain & {0.5, 1.5} & plain, s & {0.5, 1.5} & s)
 	same("joined to text" & what, plain & "text", s & "text")
@@ -158,15 +163,15 @@ for kind = 1 to 3 do
 	same("text joined to it" & what, "ab" & plain, t)
 
 	-- comparing
-	test_equal("equal" & what, 1, equal(s, made(plain)))
+	test_equal("equal" & what, 1, equal(s, made(plain, kind)))
 	test_equal("not equal" & what, 0, equal(s, s & 0.5))
 	test_equal("shorter is less" & what, -1, compare(s, s & 0.5))
 	test_equal("greater" & what, 1, compare(s & 0.75, s & 0.5))
 
 	-- one number at a time
-	want = repeat(0, 9)
+	want = repeat(0, N)
 	sequence negative = want, rounded = want, root = want
-	for i = 1 to 9 do
+	for i = 1 to N do
 		negative[i] = -plain[i]
 		rounded[i] = floor(plain[i])
 		root[i] = sqrt(plain[i])
@@ -176,8 +181,24 @@ for kind = 1 to 3 do
 	same("sqrt" & what, root, sqrt(s))
 end for
 
+-- read again and again, so that it is unpacked, and made so again each time
+sequence base = numbers(N, 1, 0.7), many
+for times = 1 to 5 do
+	many = base * 2.5
+	atom total = 0
+	for i = 1 to N * 3 do
+		total += many[remainder(i, N) + 1]
+	end for
+	atom want_total = 0
+	for i = 1 to N do
+		want_total += base[i] * 2.5 * 3
+	end for
+	test_true("read again and again", total > want_total - 1e-6 and total < want_total + 1e-6)
+	same("and the same afterwards", base[N] * 2.5, many[N])
+end for
+
 integer k = 0
-sequence w = made({1.5, 2 * whole})
+sequence w = made({1.5, 2 * whole}, 1)
 k = w[2]
 test_equal("a whole value read into an integer", 2, k)
 
