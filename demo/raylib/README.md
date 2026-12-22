@@ -33,15 +33,16 @@ same program in Python. Seconds, so less is faster:
 
 | Work | `neu` | `neuc` | Python 3.13 | NumPy 2.5 |
 | --- | ---: | ---: | ---: | ---: |
-| `raytrace.neu`: a picture of 320 by 180 | 0.275 | 0.185 | 0.477 | 0.062 |
-| `galaxy.neu`: 2,000 stars, 10 steps | 0.238 | 0.140 | 0.373 | 0.578 |
-| `birds.neu`: 2,000 birds, 60 steps | 0.347 | 0.181 | 0.696 | 4.03 |
-| `mandelbrot.neu`: 640 by 360 points | 0.158 | 0.130 | 0.483 | 0.042 |
+| `raytrace.neu`: a picture of 320 by 180 | 0.198 | 0.035 | 0.303 | 0.044 |
+| `galaxy.neu`: 2,000 stars, 10 steps | 0.145 | 0.021 | 0.250 | 0.536 |
+| `birds.neu`: 2,000 birds, 60 steps | 0.411 | 0.065 | 0.772 | 4.37 |
+| `mandelbrot.neu`: 640 by 360 points | 0.183 | 0.010 | 0.331 | 0.039 |
 
 These are medians of 7 runs (5 for NumPy) on one Windows PC. The Python programs are plain
 loops that do the same sums in the same order and end with the same result.
-NumPy works on whole arrays in C, so it draws the two pictures fastest by far. For the stars and
-the birds these NumPy versions work through every pair, the simplest way there, where the other
+A program made by `neuc` is the fastest in all four: it works with plain C numbers, one point at
+a time, where NumPy goes through whole arrays in memory for each step. For the stars and the
+birds these NumPy versions work through every pair, the simplest way there, where the other
 three only look at what is near or group what is far, so NumPy has much more to do. The programs
 are `b_raytrace`, `b_galaxy`, `b_birds` and `b_mandelbrot` in `bench`, and CI times all but NumPy
 on every platform.

@@ -2771,7 +2771,9 @@ object internal_general_call_back(
 	intptr_t (*addr)();
 
 // translator call-back
-	pack_results = 0;  /* translated code cannot use packed sequences */
+#ifndef ERUNTIME
+	pack_results = 0;  /* the front end's code may not know about packed sequences */
+#endif
 	num_args = rt00[cb_routine].num_args;
 	addr = rt00[cb_routine].addr;
 	if (num_args >= 1) {

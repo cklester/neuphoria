@@ -930,7 +930,9 @@ export procedure emit_op(integer op)
 		emit_addr(target)
 		emit_temp(target, NEW_REFERENCE)
 		current_sequence = append(current_sequence, target)
-		flush_temp( Code[$-2] )
+		if not find( c, private_sym ) then
+			flush_temp( c )
+		end if -- else it is an argument, which the call and other defaults still need
 
 	case PROC then -- procedure, function and type calls
 

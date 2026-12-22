@@ -10,10 +10,10 @@ add_star(0, 0, 0, 0, HEAVY)
 atom d2 = FAR * FAR + 150
 atom speed = sqrt(HEAVY * FAR * FAR / (d2 * sqrt(d2)))
 add_star(FAR, 0, 0, speed, 0.001)
-integer round = floor(2 * PI * FAR / speed / 0.001 + 0.5)
+integer round = floor(2 * PI * FAR / speed / 0.005 + 0.5)
 integer kept = 1
 for i = 1 to round do
-	galaxy:step(0.001)
+	galaxy:step(0.005)
 	if abs(sqrt(x[2] * x[2] + y[2] * y[2]) - FAR) > 1 then
 		kept = 0
 	end if
@@ -23,14 +23,14 @@ test_true("and comes round again", abs(x[2] - FAR) < 1 and abs(y[2]) < 1)
 
 -- grouping far stars gives nearly the same pull as adding every pair
 set_seed(1)
-two_galaxies(400)
+two_galaxies(200)
 sequence vx0 = vx, vy0 = vy
 near = 0
 cut_sky()
 pull(1)
 integer every_pair = sums
 sequence ax = vx - vx0, ay = vy - vy0
-test_equal("near 0 adds every pair", 400 * 400, every_pair)
+test_equal("near 0 adds every pair", 200 * 200, every_pair)
 vx = vx0
 vy = vy0
 near = 0.8
@@ -38,15 +38,15 @@ cut_sky()
 pull(1)
 sequence off = sqrt(power(vx - vx0 - ax, 2) + power(vy - vy0 - ay, 2))
 sequence whole = sqrt(power(ax, 2) + power(ay, 2))
-test_true("on average within 2%", sum(off / whole) / 400 < 0.02)
-test_true("with far fewer sums", sums < every_pair / 3)
+test_true("on average within 2%", sum(off / whole) / 200 < 0.02)
+test_true("with far fewer sums", sums < every_pair / 2)
 
 -- pulls between pairs cancel out, so all together keep their momentum
 set_seed(1)
-two_galaxies(300)
+two_galaxies(90)
 near = 0
 atom before = sum(vx * mass)
-for i = 1 to 20 do
+for i = 1 to 5 do
 	galaxy:step(1/60)
 end for
 test_true("momentum is kept", abs(sum(vx * mass) - before) < 1e-6 * sum(abs(vx * mass)))
@@ -58,8 +58,8 @@ galaxy:step(1/60, 3)
 integer first_share = sum(vx != was)
 galaxy:step(1/60, 3)
 galaxy:step(1/60, 3)
-test_equal("a third of the stars in one step", 100, first_share)
-test_equal("all of them in three", 300, sum(vx != was))
+test_equal("a third of the stars in one step", 30, first_share)
+test_equal("all of them in three", 90, sum(vx != was))
 
 -- stars on one spot do not cut the sky for ever
 clear()

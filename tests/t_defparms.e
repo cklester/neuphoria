@@ -123,5 +123,30 @@ test_563()
 test_equal( "default calls a routine from another file with constant arguments #977",
 			{ 2, 3 }, defparams_977() )
 
+-- a default that uses another parameter, when the argument is an expression
+function third_of(sequence a, atom p = a[3])
+	return {length(a), p}
+end function
+function two_of(sequence a, atom p = a[3], object q = a[4])
+	return {length(a), p, q}
+end function
+function nested_of(sequence a, object p = a[1][2], sequence q = a[2..3], atom r = a[$])
+	return {length(a), p, q, r}
+end function
+function of_both(sequence a, sequence b = a & 9, atom p = a[1] + b[$])
+	return {length(a), b, p}
+end function
+sequence dp = {1.5, 2.5, 3.5, 4.5}
+for i = 1 to 3 do -- (the second time round finds values that the first left)
+	test_equal("subscript of a variable", {4, 3.5}, third_of(dp))
+	test_equal("subscript of an expression", {5, 3.5}, third_of(dp & i))
+	test_equal("two subscripts of an expression", {5, 3.5, 4.5}, two_of(dp & i))
+	test_equal("two subscripts of a literal", {4, 3, 4}, two_of({1, 2, 3, 4}))
+	test_equal("two subscripts, one given", {5, 3.5, 7}, two_of(dp & i, , 7))
+	test_equal("a slice and a nested subscript", {5, 8.5, {2.5, 3.5}, i}, nested_of({{i, 8.5}} & dp[2..4] & i))
+	test_equal("a default of a default", {4, {i + 0.5, 1, 2, 3, 9}, i + 9.5}, of_both((i + 0.5) & {1, 2, 3}))
+	test_equal("a call in a call", {7, 5, 1}, two_of(two_of(dp & i) & {1, 2, 3, 4}, 5, 1))
+end for
+
 test_report()
 

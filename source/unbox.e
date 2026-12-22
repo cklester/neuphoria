@@ -58,6 +58,11 @@ map:map loose = map:new()
 -- temps of the current routine that only ever hold atoms, by temp name
 map:map atom_temps = map:new()
 
+-- Borrowers: the variables and temps that can refer to a number on the stack, by
+-- key_of(). An element of a packed sequence, where it has no object of its own,
+-- is read that way. Only what no instruction stores or passes on is one.
+map:map borrowers = map:new()
+
 -- where in the current routine's code the fast instructions are
 map:map fast_ops = map:new()
 
@@ -102,6 +107,13 @@ export function IsLoose(symtab_index s)
 	return any_unboxed and map:has(loose, s)
 end function
 
+--**
+-- Can s refer to a number on the stack? (An unboxed value can, until its number
+-- is taken out: see boxed_op() in compile.e.)
+export function IsBorrower(symtab_index s)
+	return map:has(borrowers, key_of(s))
+end function
+
 export function IsFastOp(integer pc)
 	return any_unboxed and map:has(fast_ops, pc)
 end function
@@ -118,6 +130,7 @@ end procedure
 
 export procedure NoUnboxing()
 	any_unboxed = 0
+	map:clear(borrowers)
 end procedure
 
 function real_temp(symtab_index s)
@@ -195,6 +208,7 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 	map:clear(loose)
 	map:clear(atom_temps)
 	map:clear(fast_ops)
+	map:clear(borrowers)
 	sequence code = SymTab[sub][S_CODE]
 	integer n = length(code)
 
@@ -481,6 +495,29 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 	for i = 1 to length(all) do
 		if map:has(unboxed, all[i]) and map:has(keeper_keys, key_of(all[i])) then
 			map:put(keepers, all[i], 1)
+		end if
+	end for
+
+	-- Which are borrowers? Every instruction that reads one must be done with
+	-- the number when it ends.
+	map:map keeps = map:new()
+	for i = 1 to length(starts) do
+		pc = starts[i]
+		integer op = code[pc]
+		sequence places = Operands(pc, code)
+		if length(places) and not (arithmetic(op) or find(op, COMPARE_IFW))
+		or (op = ASSIGN and not map:has(unboxed, code[pc+2])) then
+			for j = 1 to length(places[1]) do
+				map:put(keeps, key_of(code[pc + places[1][j]]), 1)
+			end for
+		end if
+	end for
+	for i = 1 to length(all) do
+		symtab_index s = all[i]
+		integer k = key_of(s)
+		if map:has(unboxed, s) or ((k < 0 or map:has(candidate, s))
+		and not map:has(out, k) and not map:has(keeps, k)) then
+			map:put(borrowers, k, 1)
 		end if
 	end for
 

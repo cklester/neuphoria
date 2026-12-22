@@ -2656,11 +2656,20 @@ procedure opRHS_SUBS()
 		c_stmt0("else {\n")
 	end if
 
+	-- A packed sequence (see euphoria.h) has only doubles. One can be read as it
+	-- is when the target is a borrower: then the target refers to box_x, on the
+	-- stack. Any other read unpacks the sequence first.
+	integer may_be_packed = op = PASSIGN_OP_SUBS or SeqElem( source ) != TYPE_INTEGER
+	integer borrows = may_be_packed and op != RHS_SUBS_I and IsBorrower( target )
+	sequence list = "LIST_PTR"
+	if borrows or not may_be_packed then
+		list = "SEQ_PTR"
+	end if
 	switch op do
 		case PASSIGN_OP_SUBS then
-			c_stmt0("_2 = (object)SEQ_PTR(*(intptr_t *)_3);\n")
+			c_stmt0("_2 = (object)" & list & "(*(intptr_t *)_3);\n")
 		case ASSIGN_OP_SUBS then
-			c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+			c_stmt("_2 = (object)" & list & "(@);\n", Code[pc+1])
 			-- element type of pc[1] is changed
 			if maybe_map then
 				subs_assigned( source, TYPE_OBJECT, 0 )
@@ -2668,18 +2677,27 @@ procedure opRHS_SUBS()
 				SetBBType(Code[pc+1], TYPE_SEQUENCE, novalue, TYPE_OBJECT, 0 )
 			end if
 		case else
-			c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+			c_stmt("_2 = (object)" & list & "(@);\n", Code[pc+1])
 	end switch
 
 	-- _2 has the sequence
 	if TypeIsNot( subs, TYPE_INTEGER) then
 		c_stmt("if (!IS_ATOM_INT(@)){\n", subs )
-		c_stmt("@ = (object)*(((s1_ptr)_2)->base + (object)(DBL_PTR(@)->dbl));\n",
-				{ target, subs })
+		if borrows then
+			c_stmt("@1 = ELEMENT((s1_ptr)_2, (object)(DBL_PTR(@2)->dbl), &box@1);\n",
+					{ target, subs })
+		else
+			c_stmt("@ = (object)*(((s1_ptr)_2)->base + (object)(DBL_PTR(@)->dbl));\n",
+					{ target, subs })
+		end if
 		c_stmt0("}\n")
 		c_stmt0("else{\n")
 	end if
-	c_stmt("@ = (object)*(((s1_ptr)_2)->base + @);\n", {target, subs} )
+	if borrows then
+		c_stmt("@1 = ELEMENT((s1_ptr)_2, @2, &box@1);\n", {target, subs} )
+	else
+		c_stmt("@ = (object)*(((s1_ptr)_2)->base + @);\n", {target, subs} )
+	end if
 	
 	if TypeIsNot( subs, TYPE_INTEGER) then
 		c_stmt0("}\n")
@@ -3125,17 +3143,35 @@ procedure opASSIGN_SUBS()
 		c_stmt0("else {\n")
 	end if
 
+	-- a double can go straight into a packed sequence
+	integer may_be_packed = opcode = PASSIGN_SUBS or SeqElem(Code[pc+1]) != TYPE_INTEGER
+	integer into_packed = direct and may_be_packed and TypeIs(Code[pc+2], TYPE_INTEGER)
+	if into_packed then
+		if opcode = PASSIGN_SUBS then
+			c_stmt0("_2 = (object)SEQ_PTR(*(intptr_t *)_3);\n")
+		else
+			c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+		end if
+		c_stmt("if (TAKES_DBL((s1_ptr)_2) && @2 == NOVALUE) {\n" &
+			"PACKED_DATA((s1_ptr)_2)[@1 - 1] = (double)ud@2;\n" &
+			"}\nelse {\n", {Code[pc+2], rhs})
+	end if
+
 	-- check for uniqueness
 	if opcode = PASSIGN_SUBS then
 		-- sequence is pointed-to from a temp
-		c_stmt0("_2 = (object)SEQ_PTR(*(intptr_t *)_3);\n")
+		c_stmt0("_2 = (object)LIST_PTR(*(intptr_t *)_3);\n")
 		c_stmt0("if (!UNIQUE(_2)) {\n")
 		c_stmt0("_2 = (object)SequenceCopy((s1_ptr)_2);\n")
 		c_stmt0("*(intptr_t *)_3 = MAKE_SEQ(_2);\n")
 		c_stmt0("}\n")
 
 	else
-		c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+		if may_be_packed then
+			c_stmt("_2 = (object)LIST_PTR(@);\n", Code[pc+1])
+		else
+			c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+		end if
 
 		if SymTab[Code[pc+1]][S_ONE_REF] = FALSE then
 			c_stmt0("if (!UNIQUE(_2)) {\n")
@@ -3165,6 +3201,9 @@ procedure opASSIGN_SUBS()
 				"DeRef(_1);\n}\n", {0, rhs}, rhs)
 		else
 			c_stmt("*(object_ptr)_2 = " & boxed_value & ";\n", {0, rhs}, rhs)
+		end if
+		if into_packed then
+			c_stmt0("}\n")
 		end if
 		if maybe_map then
 			c_stmt0("}\n")
@@ -3273,7 +3312,7 @@ procedure opLENGTH()
 				
 				-- Fetch the current length from the struct
 				c_stmt ("if (IS_SEQUENCE(@)){\n", source_sym )
-					c_stmt ("    @ = SEQ_PTR(@)->length;\n", { target_sym, source_sym }, target_sym )
+					c_stmt ("    @ = SEQ_LEN(@);\n", { target_sym, source_sym }, target_sym )
 				c_stmt0("}\n")
 				if TypeIsNot( source_sym, TYPE_SEQUENCE ) then
 					c_stmt ("else if (IS_MAP(@)){\n", source_sym )
@@ -3297,7 +3336,7 @@ procedure opLENGTH()
 	else -- opcode = PLENGTH
 		-- we have a pointer to an argument
 		c_stmt0("if (IS_SEQUENCE(*(object_ptr)_3)){\n")
-			c_stmt ("    @ = SEQ_PTR(*(object_ptr)_3)->length;\n", target_sym )
+			c_stmt ("    @ = SEQ_LEN(*(object_ptr)_3);\n", target_sym )
 		c_stmt0("}\n")
 		c_stmt0("else if (IS_MAP(*(object_ptr)_3)){\n")
 			c_stmt ("    @ = MapLength(*(object_ptr)_3);\n", target_sym )
@@ -3659,7 +3698,7 @@ procedure opLHS_SUBS()
 		c_stmt("_3 = (object)MapElement(*(object_ptr)_3, @);\n", subs)
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
-		c_stmt0("_2 = (object)SEQ_PTR(*(object_ptr)_3);\n")
+		c_stmt0("_2 = (object)SEQ_PTR_U(*(object_ptr)_3);\n")
 
 	elsif opcode = LHS_SUBS1 then
 		-- sequence is stored in a variable
@@ -3670,7 +3709,7 @@ procedure opLHS_SUBS()
 			c_stmt0("}\n")
 			c_stmt0("else {\n")
 		end if
-		c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+		c_stmt("_2 = (object)SEQ_PTR_U(@);\n", Code[pc+1])
 
 	else
 		-- LHS_SUBS1_COPY
@@ -3692,7 +3731,7 @@ procedure opLHS_SUBS()
 		else
 			SetBBType(Code[pc+4], TYPE_SEQUENCE, target, SeqElem(Code[pc+1]), HasDelete( Code[pc+1] ) )
 		end if
-		c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+4])
+		c_stmt("_2 = (object)SEQ_PTR_U(@);\n", Code[pc+4])
 	end if
 
 	c_stmt0("if (!UNIQUE(_2)) {\n")
@@ -4888,7 +4927,7 @@ procedure opCALL_PROC()
 		end if
 
 		if len != 0 then
-			c_stmt("_1 = (object)SEQ_PTR(@);\n", Code[pc+2])
+			c_stmt("_1 = (object)SEQ_PTR_U(@);\n", Code[pc+2])
 			c_stmt0("_2 = (object)((s1_ptr)_1)->base;\n")
 		end if
 
@@ -5415,7 +5454,7 @@ procedure opSPLICE()
 			c_stmt0("}\n")
 		end if
 	c_stmt0( "}\n" )
-	c_stmt( "else if (insert_pos > SEQ_PTR(@)->length){\n", source_pc )
+	c_stmt( "else if (insert_pos > SEQ_LEN(@)){\n", source_pc )
 		if not splicing_sequence then
 			c_stmt("if (IS_SEQUENCE(@)) {\n",{splice_pc})
 		end if
@@ -5434,9 +5473,9 @@ procedure opSPLICE()
 			-- ensures that Add_internal_space will make a copy
 			c_stmt( "RefDS( @ );\n", source_pc )
 		c_stmt0( "}\n" )
-		c_stmt("assign_space = Add_internal_space( @, insert_pos,((s1_ptr)SEQ_PTR(@))->length);\n", {source_pc, splice_pc} )
+		c_stmt("assign_space = Add_internal_space( @, insert_pos,SEQ_LEN(@));\n", {source_pc, splice_pc} )
 		c_stmt0("assign_slice_seq = &assign_space;\n")
-		c_stmt("assign_space = Copy_elements( insert_pos, SEQ_PTR(@), @ == @ );\n", {splice_pc, source_pc, target_pc})
+		c_stmt("assign_space = Copy_elements( insert_pos, SEQ_PTR_U(@), @ == @ );\n", {splice_pc, source_pc, target_pc})
 		c_stmt("@ = MAKE_SEQ( assign_space );\n",{target_pc})
 	c_stmt0("}\n")
 	c_stmt0( "else {\n" )
@@ -5475,7 +5514,7 @@ procedure opINSERT()
 	c_stmt0( "}\n" )
 
 	if TypeIs( Code[pc+2], TYPE_SEQUENCE ) or TypeIs( Code[pc+2], TYPE_DOUBLE ) then
-		c_stmt("else if (insert_pos > SEQ_PTR(@)->length) {\n",{Code[pc+1]})
+		c_stmt("else if (insert_pos > SEQ_LEN(@)) {\n",{Code[pc+1]})
 		c_stmt("RefDS( @ );\n", { Code[pc+2] } )
 		c_stmt("Append(&@,@,@);\n",{ Code[pc+4], Code[pc+1], Code[pc+2] })
 		c_stmt0("}\n")
@@ -5491,7 +5530,7 @@ procedure opINSERT()
 		c_stmt("@ = Insert(@,@,insert_pos);\n",{Code[pc+4],Code[pc+1],Code[pc+2]})
 		c_stmt0("}\n")
 	elsif TypeIs( Code[pc+2], TYPE_INTEGER ) then
-		c_stmt("else if (insert_pos > SEQ_PTR(@)->length){\n", Code[pc+1] )
+		c_stmt("else if (insert_pos > SEQ_LEN(@)){\n", Code[pc+1] )
 		c_stmt("Append(&@,@,@);\n", { Code[pc+4], Code[pc+1], Code[pc+2] } )
 		c_stmt0( "}\n" )
 		c_stmt0( "else {\n" )
@@ -5505,7 +5544,7 @@ procedure opINSERT()
 		c_stmt("@ = Insert(@,@,insert_pos);\n",{Code[pc+4],Code[pc+1],Code[pc+2]})
 		c_stmt0( "}\n" )
 	else
-		c_stmt("else if (insert_pos > SEQ_PTR(@)->length) {\n",{Code[pc+1]})
+		c_stmt("else if (insert_pos > SEQ_LEN(@)) {\n",{Code[pc+1]})
 		c_stmt("Ref( @ );\n", { Code[pc+2] } )
 		c_stmt("Append(&@,@,@);\n",{ Code[pc+4], Code[pc+1], Code[pc+2] })
 		c_stmt0("}\n")
@@ -5533,7 +5572,7 @@ end procedure
 procedure opHEAD()
 	--CSaveStr("_0", Code[pc+3], Code[pc+1], Code[pc+2], 0)
 	c_stmt0("{\n")
-	c_stmt("int len = SEQ_PTR(@)->length;\n",{Code[pc+1]})
+	c_stmt("int len = SEQ_LEN(@);\n",{Code[pc+1]})
 	c_stmt("int size = (IS_ATOM_INT(@)) ? @ : (object)(DBL_PTR(@)->dbl);\n",repeat(Code[pc+2],3))
 	c_stmt0("if (size <= 0){\n")
 	c_stmt("DeRef( @ );\n", {Code[pc+3]} )
@@ -5545,7 +5584,7 @@ procedure opHEAD()
 	c_stmt("@ = @;\n",{Code[pc+3], Code[pc+1]})
 	c_stmt0("}\n")
 	c_stmt0("else{\n" )
-	c_stmt("Head(SEQ_PTR(@),size+1,&@);\n",{Code[pc+1], Code[pc+3]})
+	c_stmt("Head(SEQ_PTR_U(@),size+1,&@);\n",{Code[pc+1], Code[pc+3]})
 	c_stmt0("}\n")
 	c_stmt0("}\n")
 	SetBBType(Code[pc+3], TYPE_SEQUENCE, novalue, SeqElem(Code[pc+1]),
@@ -5557,7 +5596,7 @@ end procedure
 
 procedure opTAIL()
 	c_stmt0("{\n")
-	c_stmt("int len = SEQ_PTR(@)->length;\n",{Code[pc+1]})
+	c_stmt("int len = SEQ_LEN(@);\n",{Code[pc+1]})
 	c_stmt("int size = (IS_ATOM_INT(@)) ? @ : (object)(DBL_PTR(@)->dbl);\n",repeat(Code[pc+2],3))
 	c_stmt0("if (size <= 0) {\n")
 	c_stmt("DeRef(@);\n", {Code[pc+3]})
@@ -5568,7 +5607,7 @@ procedure opTAIL()
 	c_stmt("DeRef(@);\n", {Code[pc+3]})
 	c_stmt("@ = @;\n",{Code[pc+3], Code[pc+1]})
 	c_stmt0("}\n")
-	c_stmt("else Tail(SEQ_PTR(@), len-size+1, &@);\n",{Code[pc+1], Code[pc+3]})
+	c_stmt("else Tail(SEQ_PTR_U(@), len-size+1, &@);\n",{Code[pc+1], Code[pc+3]})
 	c_stmt0("}\n")
 	SetBBType(Code[pc+3], TYPE_SEQUENCE, novalue, SeqElem(Code[pc+1]),
 		HasDelete(Code[pc+1]) )
@@ -5586,7 +5625,7 @@ procedure opREMOVE()
 		c_stmt0("else\n")
 	end if
 	c_stmt0("{\n")
-	c_stmt("s1_ptr assign_space = SEQ_PTR(@);\n", {Code[pc+1]})
+	c_stmt("s1_ptr assign_space = SEQ_PTR_U(@);\n", {Code[pc+1]})
 	c_stmt0("int len = assign_space->length;\n")
 	c_stmt("int start = (IS_ATOM_INT(@)) ? @ : (object)(DBL_PTR(@)->dbl);\n",repeat(Code[pc+2],3))
 	c_stmt("int stop = (IS_ATOM_INT(@)) ? @ : (object)(DBL_PTR(@)->dbl);\n",repeat(Code[pc+3],3))
@@ -5604,12 +5643,12 @@ procedure opREMOVE()
 	c_stmt0("else if (start < 2) {\n")
 	c_stmt0("if (stop >= len) {\n")
 	-- use Head() here, which might result in an in-place modification
-	c_stmt("Head( SEQ_PTR(@), start, &@ );\n", { Code[pc+1], Code[pc+4] })
+	c_stmt("Head( SEQ_PTR_U(@), start, &@ );\n", { Code[pc+1], Code[pc+4] })
 	c_stmt0("}\n")
-	c_stmt("else Tail(SEQ_PTR(@), stop+1, &@);\n",{Code[pc+1], Code[pc+4]})
+	c_stmt("else Tail(SEQ_PTR_U(@), stop+1, &@);\n",{Code[pc+1], Code[pc+4]})
 	c_stmt0("}\n")
 	c_stmt0("else if (stop >= len){\n")
-		c_stmt("Head(SEQ_PTR(@), start, &@);\n",{Code[pc+1], Code[pc+4]})
+		c_stmt("Head(SEQ_PTR_U(@), start, &@);\n",{Code[pc+1], Code[pc+4]})
 	c_stmt0("}\n")
 	c_stmt0("else {\n")
 	c_stmt0("assign_slice_seq = &assign_space;\n")
@@ -5954,7 +5993,7 @@ procedure opPEEK()
 
 	if TypeIsIn( arg, TYPES_SO) then
 		-- sequence {start, length} */
-		c_stmt("_1 = (object)SEQ_PTR(@);\n", arg)
+		c_stmt("_1 = (object)SEQ_PTR_U(@);\n", arg)
 		switch op do
 			case PEEK, PEEKS  then
 				c_stmt0("peek_addr = (uint8_t *)get_pos_int(\"peek\", *(((s1_ptr)_1)->base+1));\n")
@@ -6204,7 +6243,7 @@ procedure opPOKE()
 	end if
 
 	if TypeIsIn( val, TYPES_SO) then
-		c_stmt("_1 = (object)SEQ_PTR(@);\n", val)
+		c_stmt("_1 = (object)SEQ_PTR_U(@);\n", val)
 		c_stmt0("_1 = (object)((s1_ptr)_1)->base;\n")
 
 		c_stmt0("while (1) {\n") -- FAST WHILE
@@ -6531,13 +6570,13 @@ procedure delete_double( symtab_index obj )
 end procedure
 
 procedure delete_sequence( symtab_index obj )
-	c_stmt("if(SEQ_PTR(@)->cleanup != 0 ){\n", obj )
-		c_stmt("_1 = (object) ChainDeleteRoutine( (cleanup_ptr)_1, SEQ_PTR(@)->cleanup );\n", obj )
+	c_stmt("if(SEQ_PTR_U(@)->cleanup != 0 ){\n", obj )
+		c_stmt("_1 = (object) ChainDeleteRoutine( (cleanup_ptr)_1, SEQ_PTR_U(@)->cleanup );\n", obj )
 	c_stmt0("}\n")
-	c_stmt("else if( !UNIQUE(SEQ_PTR(@)) ){\n", obj )
+	c_stmt("else if( !UNIQUE(SEQ_PTR_U(@)) ){\n", obj )
 		c_stmt("@ = CopyObject(@);\n", {obj, obj} )
 	c_stmt0("}\n")
-	c_stmt("SEQ_PTR(@)->cleanup = (cleanup_ptr)_1;\n", obj )
+	c_stmt("SEQ_PTR_U(@)->cleanup = (cleanup_ptr)_1;\n", obj )
 end procedure
 
 procedure promote_integer_delete( symtab_index obj, symtab_index target )
@@ -6555,11 +6594,11 @@ procedure assign_delete_target( symtab_index target, symtab_index obj )
 		c_stmt0("else {\n")
 	end if
 
-	c_stmt( "if( !UNIQUE(SEQ_PTR(@)) ){\n", obj )
+	c_stmt( "if( !UNIQUE(SEQ_PTR_U(@)) ){\n", obj )
 		if TypeIs( obj, TYPE_DOUBLE ) then
 			c_stmt( "@ = NewDouble( DBL_PTR(@)->dbl );\n", {target, obj})
 		elsif TypeIs( obj, TYPE_SEQUENCE ) then
-			c_stmt( "@ = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", {target, obj} )
+			c_stmt( "@ = MAKE_SEQ(SequenceCopy( SEQ_PTR_U(@) ));\n", {target, obj} )
 		else
 			c_stmt( "if( IS_ATOM_DBL( @ ) ){\n", obj )
 				c_stmt( "@ = NewDouble( DBL_PTR(@)->dbl );\n", {target, obj})
@@ -6628,8 +6667,8 @@ procedure opDELETE_ROUTINE()
 			SetBBType(target, GType(obj), ObjMinMax(obj), TYPE_OBJECT, 1)
 		else
 			c_stmt("RefDS(@);\n", obj )
-			c_stmt("_2 = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", obj )
-			c_stmt0("SEQ_PTR(_2)->cleanup = (cleanup_ptr)_1;\n")
+			c_stmt("_2 = MAKE_SEQ(SequenceCopy( SEQ_PTR_U(@) ));\n", obj )
+			c_stmt0("SEQ_PTR_U(_2)->cleanup = (cleanup_ptr)_1;\n")
 			SetBBType(target, GType(obj), {SeqLen(obj), 0}, SeqElem(obj), 1)
 		end if
 
@@ -6698,7 +6737,7 @@ procedure opDELETE_OBJECT()
 	symtab_index obj = Code[pc+1]
 	NewBB(1, E_ALL_EFFECT, 0)
 	if TypeIs( obj, TYPE_SEQUENCE ) then
-		c_stmt( "cleanup_sequence( SEQ_PTR( @ ) );\n", obj )
+		c_stmt( "cleanup_sequence( SEQ_PTR_U( @ ) );\n", obj )
 		if SeqElem( obj ) = TYPE_INTEGER then
 			SetBBType( obj, TYPE_SEQUENCE, {SeqLen(Code[pc+1]), 0}, TYPE_INTEGER, 0)
 		end if
@@ -8335,6 +8374,9 @@ procedure BackEnd(atom ignore)
     m_stmtln("#endif")
 	
 	c_stmt0( sprintf( "trace_lines = %d;\n", trace_lines ) )
+
+	-- the C code made here can use packed sequences
+	c_stmt0( "eu_can_use_packed();\n" )
 
 	-- options_switch initialization
 	switches = get_switches()
