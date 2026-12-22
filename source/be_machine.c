@@ -2869,6 +2869,14 @@ object internal_general_call_back(
 			break;
 	}
 
+	/* The arguments were only lent: the caller still owns them and may free
+	   them. Left here, the next call-back from C would let go of them again
+	   (general_call_back and neu_invoke_routine DeRef what they find), and
+	   free whatever had taken their place. */
+	call_back_arg1->obj = call_back_arg2->obj = call_back_arg3->obj = NOVALUE;
+	call_back_arg4->obj = call_back_arg5->obj = call_back_arg6->obj = NOVALUE;
+	call_back_arg7->obj = call_back_arg8->obj = call_back_arg9->obj = NOVALUE;
+
 	return call_back_result->obj;
 	// Don't do get_pos_int() for crash handler
 // 	return (uintptr_t)get_pos_int("internal-call-back", call_back_result->obj);
