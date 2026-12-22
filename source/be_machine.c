@@ -762,7 +762,7 @@ static object Scroll(object x)
 	int amount, top, bottom;
 
 
-	x = (object)SEQ_PTR(x);
+	x = (object)SEQ_PTR_U(x);
 	amount = get_int(*(((s1_ptr)x)->base+1));
 	top =    get_int(*(((s1_ptr)x)->base+2));
 	// top is higher on the screen, i.e. with a lower line number
@@ -898,7 +898,7 @@ static object Seek(object x)
 	object x1;
 	object x2;
 
-	x = (object)SEQ_PTR(x);
+	x = (object)SEQ_PTR_U(x);
 	x1 = *(((s1_ptr)x)->base+1);
 	x2 = *(((s1_ptr)x)->base+2);
 	file_no = CheckFileNumber(x1);
@@ -994,7 +994,7 @@ typedef struct _SYSTEMTIME {
 */
 	/* x will be sequence if called via dir() */
 
-	if (SEQ_PTR(x)->length > MAX_FILE_NAME)
+	if (SEQ_PTR_U(x)->length > MAX_FILE_NAME)
 		RTFatal("name for dir() is too long");
 
 	MakeCString(path, x, MAX_FILE_NAME + 8); // Add a little extra space too.
@@ -1202,7 +1202,7 @@ static object Dir(object x)
 	char full_name[full_name_size+1];
 	/* x will be sequence if called via dir() */
 
-	if (SEQ_PTR(x)->length > MAX_FILE_NAME)
+	if (SEQ_PTR_U(x)->length > MAX_FILE_NAME)
 		RTFatal("name for dir() is too long");
 
 	MakeCString(path, x, MAX_FILE_NAME+1);
@@ -1333,11 +1333,11 @@ static object PutScreenChar(object x)
 	show_console();
 #endif
 
-	args = SEQ_PTR(x);
+	args = SEQ_PTR_U(x);
 	line =   get_int(*(args->base+1));
 	column = get_int(*(args->base+2));
 	x = *(args->base+3);
-	args = SEQ_PTR(x);
+	args = SEQ_PTR_U(x);
 	len = args->length;
 	if (!IS_SEQUENCE(x) || (len & 1) != 0)
 		RTFatal("third argument to put_screen_char() must be a sequence of even length");
@@ -1406,7 +1406,7 @@ static object GetScreenChar(object x)
 	COORD coords;
 #endif
 
-	x1 = SEQ_PTR(x);
+	x1 = SEQ_PTR_U(x);
 	line =   get_int(*(x1->base+1));
 	column = get_int(*(x1->base+2));
 	result = NewS1(2);
@@ -1468,11 +1468,11 @@ static object key_codes(object x)
 		current_codes[i] = VK_to_EuKBCode[i];
 		
 	if (IS_SEQUENCE(x)) {
-		slen = SEQ_PTR(x)->length;
+		slen = SEQ_PTR_U(x)->length;
 		if (slen != 256)
 			RTFatal("key code sequence must be exactly 256 integers");
 			
-		elem = SEQ_PTR(x)->base;
+		elem = SEQ_PTR_U(x)->base;
 		seqlen = slen;
 		ip = &replacements[0];
 		while (seqlen) {
@@ -1555,7 +1555,7 @@ static object lock_file(object x)
 	object fn;
 
 	// get 1st element of x - file number - assume x is a sequence of length 3
-	x = (object)SEQ_PTR(x);
+	x = (object)SEQ_PTR_U(x);
 	fn = *(((s1_ptr)x)->base+1);
 	f = which_file(fn, EF_READ | EF_WRITE);
 	fd = ifileno(f);
@@ -1573,7 +1573,7 @@ static object lock_file(object x)
 #else
 	// get 3rd element of x - range - assume it's a sequence
 	s = *(((s1_ptr)x)->base+3);
-	s = (object)SEQ_PTR(s);
+	s = (object)SEQ_PTR_U(s);
 	if (((s1_ptr)s)->length == 0) {
 		first = 0;
 		last = 0xFFFFFFFFFFFFFFFE;
@@ -1626,7 +1626,7 @@ static object unlock_file(object x)
 	object fn;
 
 	// get 1st element of x - can assume x is a sequence of length 2
-	x = (object)SEQ_PTR(x);
+	x = (object)SEQ_PTR_U(x);
 	fn = *(((s1_ptr)x)->base+1);
 	f = which_file(fn, EF_READ | EF_WRITE);
 	fd = ifileno(f);
@@ -1636,7 +1636,7 @@ static object unlock_file(object x)
 	fd = _get_osfhandle( fd );
 	// get 2nd element of x - range - assume it's a sequence
 	s = *(((s1_ptr)x)->base+2);
-	s = (object)SEQ_PTR(s);
+	s = (object)SEQ_PTR_U(s);
 	if (((s1_ptr)s)->length == 0) {
 		first = 0;
 		last = 0xFFFFFFFFFFFFFFFE;
@@ -1688,7 +1688,7 @@ static object set_rand(object x)
 		seed2 = ~(r) + 999;
 	} else {
 		// We got a sequence given to us.
-		x_ptr = SEQ_PTR(x);
+		x_ptr = SEQ_PTR_U(x);
 		slen = x_ptr->length;
 		if (slen == 0) {
 			// Empty sequence means randomize the generator.
@@ -1720,12 +1720,12 @@ static object crash_message(object x)
 		EFree(crash_msg);
 	}
 
-	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length == 0) {
+	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length == 0) {
 		crash_msg = NULL;
 	}
 	else {
-		crash_msg = EMalloc(SEQ_PTR(x)->length + 1);
-		MakeCString(crash_msg, x, SEQ_PTR(x)->length + 1);
+		crash_msg = EMalloc(SEQ_PTR_U(x)->length + 1);
+		MakeCString(crash_msg, x, SEQ_PTR_U(x)->length + 1);
 	}
 	return ATOM_1;
 }
@@ -1737,8 +1737,8 @@ static object crash_file(object x)
 	if (TempErrName) {
 		EFree(TempErrName);
 	}
-	TempErrName = EMalloc(SEQ_PTR(x)->length + 1);
-	MakeCString(TempErrName, x, SEQ_PTR(x)->length + 1);
+	TempErrName = EMalloc(SEQ_PTR_U(x)->length + 1);
+	MakeCString(TempErrName, x, SEQ_PTR_U(x)->length + 1);
 	return ATOM_1;
 }
 
@@ -1754,8 +1754,8 @@ static object warning_file(object x)
 		display_warnings = (INT_VAL(x) >= 0)?1:0;
 	}
 	else {
-		TempWarningName = EMalloc(SEQ_PTR(x)->length + 1);
-		MakeCString(TempWarningName, x, SEQ_PTR(x)->length + 1);
+		TempWarningName = EMalloc(SEQ_PTR_U(x)->length + 1);
+		MakeCString(TempWarningName, x, SEQ_PTR_U(x)->length + 1);
 	}
 	return ATOM_1;
 }
@@ -1764,8 +1764,8 @@ static void do_crash(object x)
 {
 	char *message;
 
-	message = EMalloc(SEQ_PTR(x)->length + 1);
-	MakeCString(message, x, SEQ_PTR(x)->length + 1);
+	message = EMalloc(SEQ_PTR_U(x)->length + 1);
+	MakeCString(message, x, SEQ_PTR_U(x)->length + 1);
 	RTFatal(message);
 }
 
@@ -1776,8 +1776,8 @@ static object change_dir(object x)
 	char *new_dir;
 	int r;
 
-	new_dir = EMalloc(SEQ_PTR(x)->length + 1);
-	MakeCString(new_dir, x, SEQ_PTR(x)->length + 1);
+	new_dir = EMalloc(SEQ_PTR_U(x)->length + 1);
+	MakeCString(new_dir, x, SEQ_PTR_U(x)->length + 1);
 	r = chdir(new_dir);
 	EFree(new_dir);
 	if (r == 0)
@@ -1937,7 +1937,7 @@ static object float_to_atom(object x, int flen)
 	eudouble d;
 	s1_ptr s;
 
-	s = SEQ_PTR(x);
+	s = SEQ_PTR_U(x);
 	len = s->length;
 	if (len != flen)
 		RTFatal("sequence has wrong length");
@@ -2088,7 +2088,7 @@ object OpenDll(object x)
 
 	/* x will be a sequence if called via open_dll() */
 
-	dll_ptr = SEQ_PTR(x);
+	dll_ptr = SEQ_PTR_U(x);
 	dll_string = TempBuff;
 	message_len = strlen("name for open_dll() is too long."
 			"  The name started with \"\".")+1;
@@ -2144,7 +2144,7 @@ object DefineCVar(object x)
 	uintptr_t addr;
 
 	// x will be a sequence if called from define_c_func/define_c_proc
-	x = (object)SEQ_PTR(x);
+	x = (object)SEQ_PTR_U(x);
 
 	lib = (HINSTANCE)*(((s1_ptr)x)->base+1);
 	lib = (HINSTANCE)get_pos_int("define_c_proc/func", (object)lib);
@@ -2153,7 +2153,7 @@ object DefineCVar(object x)
 	if (IS_ATOM(variable_name))
 		RTFatal("variable name must be a sequence");
 
-	variable_ptr = SEQ_PTR(variable_name);
+	variable_ptr = SEQ_PTR_U(variable_name);
 	if (variable_ptr->length >= TEMP_SIZE)
 		RTFatal("variable name is too long");
 	variable_string = TempBuff;
@@ -2190,7 +2190,7 @@ object DefineC(object x)
 	intptr_t fixed_args;
 
 	// x will be a sequence if called from define_c_func/define_c_proc
-	x = (object)SEQ_PTR(x);
+	x = (object)SEQ_PTR_U(x);
 
 	lib = (HINSTANCE)*(((s1_ptr)x)->base+1);
 	raw_addr = FALSE;
@@ -2198,7 +2198,7 @@ object DefineC(object x)
 	if (IS_SEQUENCE(lib)) {
 		/* machine code: must be length-0, implies 2nd arg is
 		   address or {'+', address} */
-		if (SEQ_PTR(lib)->length != 0)
+		if (SEQ_PTR_U(lib)->length != 0)
 			RTFatal("first argument of define_c_proc/func must be an atom or an empty sequence");
 		raw_addr = TRUE;
 	}
@@ -2225,15 +2225,15 @@ object DefineC(object x)
 		}
 		else {
 			/* {'+', addr} */
-			if (SEQ_PTR(routine_name)->length != 2)
+			if (SEQ_PTR_U(routine_name)->length != 2)
 				RTFatal("expected {'+', address} as second argument of define_c_proc/func");
 
-			proc_address = (intptr_t (*)())*(SEQ_PTR(routine_name)->base+2);
+			proc_address = (intptr_t (*)())*(SEQ_PTR_U(routine_name)->base+2);
 			if (!IS_ATOM((object)proc_address))
 				RTFatal("expected {'+', address} as second argument of define_c_proc/func");
 			proc_address = (intptr_t (*)())get_pos_int("define_c_proc/func", (object)proc_address);
 
-			t = (intptr_t)*(SEQ_PTR(routine_name)->base+1);
+			t = (intptr_t)*(SEQ_PTR_U(routine_name)->base+1);
 			t = ATOM_TO_ATOM_INT((object)t);
 			if (t == '+')
 				convention = C_CDECL; /* caller must restore stack */
@@ -2244,14 +2244,14 @@ object DefineC(object x)
 		snprintf(TempBuff, TEMP_SIZE, "machine code routine at %p", proc_address);
 		TempBuff[TEMP_SIZE-1] = 0; // ensure NULL
 		routine_name = NewString(TempBuff);
-		routine_ptr = SEQ_PTR(routine_name);
+		routine_ptr = SEQ_PTR_U(routine_name);
 	}
 
 	else {
 		/* C .dll routine */
 		if (IS_ATOM(routine_name))
 			RTFatal("routine name must be a sequence");
-		routine_ptr = SEQ_PTR(routine_name);
+		routine_ptr = SEQ_PTR_U(routine_name);
 		Ref(routine_name);
 		if (routine_ptr->length >= TEMP_SIZE)
 			RTFatal("routine name is too long");
@@ -2296,12 +2296,12 @@ object DefineC(object x)
 	fixed_args = -1;
 	if (((s1_ptr)x)->length >= 5) {
 		object fixed = *(((s1_ptr)x)->base+5);
-		if (!IS_ATOM_INT(fixed) || fixed < 0 || fixed > SEQ_PTR(arg_size)->length)
+		if (!IS_ATOM_INT(fixed) || fixed < 0 || fixed > SEQ_PTR_U(arg_size)->length)
 			RTFatal("define_c_proc/func: bad count of fixed arguments");
 		fixed_args = fixed;
 	}
 
-	arg = SEQ_PTR(arg_size)->base+1;
+	arg = SEQ_PTR_U(arg_size)->base+1;
 	while (*arg != NOVALUE) {
 		if (IS_ATOM_INT(*arg)) {
 			t = *arg;
@@ -2313,7 +2313,7 @@ object DefineC(object x)
 			RTFatal("argument type may not be a sequence");
 
 		if (t >= E_INTEGER && t <= E_OBJECT)
-			eu_dll_exists = TRUE;
+			eu_dll_exists = TRUE, pack_results = 0;  /* it could not use them */
 #ifndef EUFFI
 		/* (with EUFFI, neu_ffi_define() checks every type below) */
 		else if (t < C_CHAR || t > C_ULONGLONG)
@@ -2335,7 +2335,7 @@ object DefineC(object x)
 		RTFatal("return type must be an atom");
 
 	if (t >= E_INTEGER && t <= E_OBJECT)
-		eu_dll_exists = TRUE;
+		eu_dll_exists = TRUE, pack_results = 0;
 #ifdef EUFFI
 	c_routine[c_routine_next].ffi_sig = neu_ffi_define(arg_size, t, fixed_args);
 #else
@@ -2346,7 +2346,7 @@ object DefineC(object x)
 
 	c_routine[c_routine_next].address = proc_address;
 	c_routine[c_routine_next].name = routine_ptr;
-	c_routine[c_routine_next].arg_size = SEQ_PTR(arg_size);
+	c_routine[c_routine_next].arg_size = SEQ_PTR_U(arg_size);
 	c_routine[c_routine_next].return_size = t;
 	c_routine[c_routine_next].convention = convention;
 	c_routine[c_routine_next].fixed_args = fixed_args;
@@ -2525,7 +2525,7 @@ object CallBack(object x)
 	/* Handle whether it is {'+', routine_id} or {routine_id}:
 	 * Set flags and extract routine id value. */
 	if (IS_SEQUENCE(x)) {
-		x_ptr = SEQ_PTR(x);
+		x_ptr = SEQ_PTR_U(x);
 		if (x_ptr->length != 2){
 			RTFatal("call_back() argument must be routine_id, or {'+', routine_id}");
 		}
@@ -2732,14 +2732,14 @@ object CallBackTyped(object x)
 	symtab_ptr routine;
 #endif
 
-	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 3)
+	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 3)
 		RTFatal("call_back: expected {routine id, argument types, return type}");
-	x_ptr = SEQ_PTR(x);
+	x_ptr = SEQ_PTR_U(x);
 	id = x_ptr->base[1];
 	if (IS_SEQUENCE(id)) {
-		if (SEQ_PTR(id)->length != 2 || get_int(SEQ_PTR(id)->base[1]) != '+')
+		if (SEQ_PTR_U(id)->length != 2 || get_int(SEQ_PTR_U(id)->base[1]) != '+')
 			RTFatal("call_back() argument must be routine_id, or {'+', routine_id}");
-		id = SEQ_PTR(id)->base[2];
+		id = SEQ_PTR_U(id)->base[2];
 	}
 	routine_id = get_int(id);
 
@@ -2767,10 +2767,11 @@ object internal_general_call_back(
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
 /* general call-back routine: 0 to 9 args */
 {
-	int num_args;
+	int num_args, packing = pack_results;
 	intptr_t (*addr)();
 
 // translator call-back
+	pack_results = 0;  /* translated code cannot use packed sequences */
 	num_args = rt00[cb_routine].num_args;
 	addr = rt00[cb_routine].addr;
 	if (num_args >= 1) {
@@ -2877,6 +2878,7 @@ object internal_general_call_back(
 	call_back_arg4->obj = call_back_arg5->obj = call_back_arg6->obj = NOVALUE;
 	call_back_arg7->obj = call_back_arg8->obj = call_back_arg9->obj = NOVALUE;
 
+	pack_results = packing;
 	return call_back_result->obj;
 	// Don't do get_pos_int() for crash handler
 // 	return (uintptr_t)get_pos_int("internal-call-back", call_back_result->obj);
@@ -3046,7 +3048,7 @@ object start_backend(object x)
 
 	w = "backend";
 
-	x_ptr = SEQ_PTR(x);
+	x_ptr = SEQ_PTR_U(x);
 
 	if (IS_ATOM(x) || x_ptr->length != 16)
 		RTFatal("BACKEND requires a sequence of length 16");
@@ -3084,12 +3086,12 @@ object start_backend(object x)
 	fe_set_pointers(); /* change some fe indexes into pointers */
 
 	/* Look at the switches for any information pertinent to the backend */
-	switch_len = SEQ_PTR(fe.switches)->length;
+	switch_len = SEQ_PTR_U(fe.switches)->length;
 
 	for (i=1; i <= switch_len; i++) {
-		x_ptr = (s1_ptr)(SEQ_PTR(fe.switches)->base[i]);
-		w = (char *)EMalloc(SEQ_PTR(x_ptr)->length + 1);
-		MakeCString(w, (object) x_ptr, SEQ_PTR(x_ptr)->length + 1);
+		x_ptr = (s1_ptr)(SEQ_PTR_U(fe.switches)->base[i]);
+		w = (char *)EMalloc(SEQ_PTR_U(x_ptr)->length + 1);
+		MakeCString(w, (object) x_ptr, SEQ_PTR_U(x_ptr)->length + 1);
 
 		if (stricmp(w, "-batch") == 0) {
 			is_batch = 1;
@@ -3254,7 +3256,7 @@ object machine(object opcode, object x)
 				
 			case M_MEM_COPY:
 				/* obsolete, but keep it */
-				x = (object)SEQ_PTR(x);
+				x = (object)SEQ_PTR_U(x);
 				return memory_copy(*(((s1_ptr)x)->base+1),
 						*(((s1_ptr)x)->base+2),
 						*(((s1_ptr)x)->base+3));
@@ -3262,7 +3264,7 @@ object machine(object opcode, object x)
 				
 			case M_MEM_SET:
 				/* obsolete, but keep it */
-				x = (object)SEQ_PTR(x);
+				x = (object)SEQ_PTR_U(x);
 				return memory_set(*(((s1_ptr)x)->base+1),
 						*(((s1_ptr)x)->base+2),
 						*(((s1_ptr)x)->base+3));
@@ -3420,8 +3422,8 @@ object machine(object opcode, object x)
 				return SetTColor(x);
 				break;
 			case 200:
-				addr = (char *)EMalloc(SEQ_PTR(x)->length + 1);
-				MakeCString((char*)addr, x, SEQ_PTR(x)->length + 1);
+				addr = (char *)EMalloc(SEQ_PTR_U(x)->length + 1);
+				MakeCString((char*)addr, x, SEQ_PTR_U(x)->length + 1);
 				screen_output(NULL, (char*)addr);
 				SetTColor(0);
 				return ATOM_1;
@@ -3445,13 +3447,13 @@ object machine(object opcode, object x)
 				break;
 
 			case M_SET_ENV:
-				x = (object)SEQ_PTR(x);
-				src = EMalloc(SEQ_PTR(((s1_ptr) x)->base[1])->length + 1);
-				dest = EMalloc(SEQ_PTR(((s1_ptr) x)->base[2])->length + 1);
+				x = (object)SEQ_PTR_U(x);
+				src = EMalloc(SEQ_PTR_U(((s1_ptr) x)->base[1])->length + 1);
+				dest = EMalloc(SEQ_PTR_U(((s1_ptr) x)->base[2])->length + 1);
 				MakeCString(src, (object) *(((s1_ptr)x)->base+1),
-							SEQ_PTR(((s1_ptr) x)->base[1])->length + 1);
+							SEQ_PTR_U(((s1_ptr) x)->base[1])->length + 1);
 				MakeCString(dest, (object) *(((s1_ptr)x)->base+2),
-							SEQ_PTR(((s1_ptr) x)->base[2])->length + 1);
+							SEQ_PTR_U(((s1_ptr) x)->base[2])->length + 1);
 				temp = setenv(src, dest, *(((s1_ptr)x)->base+3));
 				EFree(dest);
 				EFree(src);
@@ -3459,10 +3461,10 @@ object machine(object opcode, object x)
 				break;
 
 			case M_UNSET_ENV:
-				x = (object) SEQ_PTR(x);
-				src = EMalloc(SEQ_PTR(((s1_ptr) x)->base[1])->length + 1);
+				x = (object) SEQ_PTR_U(x);
+				src = EMalloc(SEQ_PTR_U(((s1_ptr) x)->base[1])->length + 1);
 				MakeCString(src, (object) *(((s1_ptr)x)->base+1),
-							SEQ_PTR(((s1_ptr) x)->base[1])->length + 1);
+							SEQ_PTR_U(((s1_ptr) x)->base[1])->length + 1);
 			
 #ifdef EMINGW
 				{
@@ -3494,7 +3496,7 @@ object machine(object opcode, object x)
 				break;
 
 			case M_PCRE_COMPILE:
-				x = (object)SEQ_PTR(x);
+				x = (object)SEQ_PTR_U(x);
 				return compile_pcre(*(((s1_ptr)x)->base+1),
 							 *(((s1_ptr)x)->base+2));
 				break;

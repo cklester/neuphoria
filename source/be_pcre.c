@@ -38,7 +38,7 @@ void pcre_deref(object re) {
 			}
 		}
 	} else if (IS_SEQUENCE(re)) {
-		rcp = (pcre_cleanup_ptr)(SEQ_PTR(re)->cleanup);
+		rcp = (pcre_cleanup_ptr)(SEQ_PTR_U(re)->cleanup);
 		if (rcp->re) {
 			(*pcre_free)(rcp->re);
 			rcp->re = 0;
@@ -65,8 +65,8 @@ object compile(object pattern, object eflags) {
 		RTFatal("compile_pcre expected an atom as the second parameter, not a sequence");
 	}
 	
-	str = EMalloc( SEQ_PTR(pattern)->length + 1);
-	MakeCString( str, pattern, SEQ_PTR(pattern)->length + 1 );
+	str = EMalloc( SEQ_PTR_U(pattern)->length + 1);
+	MakeCString( str, pattern, SEQ_PTR_U(pattern)->length + 1 );
 	re = pcre_compile( str, pflags, &error, &erroffset, NULL );
 	EFree( str );
 	if( re == NULL ){
@@ -125,7 +125,7 @@ object compile_pcre(object x, object flags) {
 		DBL_PTR(x)->cleanup = (cleanup_ptr) rcp;
 	} else {
 		RefDS( x );  // Sequence Copy will de-ref, which we don't want here
-		regex = SequenceCopy( SEQ_PTR( x ) );
+		regex = SequenceCopy( SEQ_PTR_U( x ) );
 		
 		rcp = (pcre_cleanup_ptr)EMalloc(sizeof(struct pcre_cleanup));
 		rcp->cleanup.next = 0;
@@ -151,7 +151,7 @@ object compile_pcre(object x, object flags) {
 object pcre_error_message(object x)
 {
 	pcre_cleanup_ptr rcp;
-	object x1 = SEQ_PTR(x)->base[1];
+	object x1 = SEQ_PTR_U(x)->base[1];
 	
 	if (!IS_ATOM_DBL(x1)) {
 		return 0;
@@ -170,7 +170,7 @@ object pcre_error_message(object x)
 pcre *get_re(object x) {
 	// Makes sure that the regex has been compiled, and then returns
 	// the compiled regex
-	pcre_cleanup_ptr rcp = (pcre_cleanup_ptr)(SEQ_PTR(x)->cleanup);
+	pcre_cleanup_ptr rcp = (pcre_cleanup_ptr)(SEQ_PTR_U(x)->cleanup);
 	if (rcp == 0) {
 		return 0;
 	}
@@ -183,7 +183,7 @@ object get_ovector_size(object x ){
 	pcre* re;
 	int where, rc;
 	
-	pcre_ptr = SEQ_PTR(x)->base[1];
+	pcre_ptr = SEQ_PTR_U(x)->base[1];
 	re = get_re(pcre_ptr);
 	
 	rc = pcre_fullinfo(re, NULL, PCRE_INFO_CAPTURECOUNT, &where);
@@ -213,24 +213,24 @@ object exec_pcre(object x ){
 	// x[5] = start_from
 	// x[6] = ovector size
 	
-	pcre_ptr = SEQ_PTR(x)->base[1];
+	pcre_ptr = SEQ_PTR_U(x)->base[1];
 	re = get_re(pcre_ptr);
 	
-	if (IS_SEQUENCE(SEQ_PTR(x)->base[2])) {
-		sub = SEQ_PTR(SEQ_PTR(x)->base[2]);
+	if (IS_SEQUENCE(SEQ_PTR_U(x)->base[2])) {
+		sub = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 		str = EMalloc(sub->length+1);
-		MakeCString( str, SEQ_PTR(x)->base[2], sub->length+1 );
-		strLen = get_int(SEQ_PTR(x)->base[3]);
+		MakeCString( str, SEQ_PTR_U(x)->base[2], sub->length+1 );
+		strLen = get_int(SEQ_PTR_U(x)->base[3]);
 		freeStr = 1;
 	} else {
-		str = (char *)get_int(SEQ_PTR(x)->base[2]);
-		strLen = get_int(SEQ_PTR(x)->base[3]);
+		str = (char *)get_int(SEQ_PTR_U(x)->base[2]);
+		strLen = get_int(SEQ_PTR_U(x)->base[3]);
 		freeStr = 0;
 	}
 	
-	options    = get_int( SEQ_PTR(x)->base[4] );
-	start_from = get_int( SEQ_PTR(x)->base[5] ) - 1;
-	ovector_elements = get_int( SEQ_PTR(x)->base[6] );
+	options    = get_int( SEQ_PTR_U(x)->base[4] );
+	start_from = get_int( SEQ_PTR_U(x)->base[5] ) - 1;
+	ovector_elements = get_int( SEQ_PTR_U(x)->base[6] );
 	ovector_size = (ovector_elements+1) * 3;
 	ovector = (int *)EMalloc(sizeof(int)*ovector_size);
 	
@@ -552,21 +552,21 @@ object find_replace_pcre(object x )
 	// x[5] = start_from
 	// x[6] = limit
 	
-	pcre_ptr = SEQ_PTR(x)->base[1];
+	pcre_ptr = SEQ_PTR_U(x)->base[1];
 	re = get_re(pcre_ptr);
 	
-	sub = SEQ_PTR(SEQ_PTR(x)->base[2]);
+	sub = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	str = EMalloc(sub->length+1);
-	MakeCString( str, SEQ_PTR(x)->base[2], sub->length+1 );
+	MakeCString( str, SEQ_PTR_U(x)->base[2], sub->length+1 );
 	
-	rep_s = SEQ_PTR(SEQ_PTR(x)->base[3]);
+	rep_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[3]);
 	rep = EMalloc(rep_s->length+1);
-	MakeCString(rep, SEQ_PTR(x)->base[3], rep_s->length+1);
+	MakeCString(rep, SEQ_PTR_U(x)->base[3], rep_s->length+1);
 	
-	options    = get_int(SEQ_PTR(x)->base[4]);
-	start_from = get_int(SEQ_PTR(x)->base[5]) - 1;
-	limit      = get_int(SEQ_PTR(x)->base[6]);
-	out_len    = SEQ_PTR(SEQ_PTR(x)->base[2])->length;
+	options    = get_int(SEQ_PTR_U(x)->base[4]);
+	start_from = get_int(SEQ_PTR_U(x)->base[5]) - 1;
+	limit      = get_int(SEQ_PTR_U(x)->base[6]);
+	out_len    = SEQ_PTR_U(SEQ_PTR_U(x)->base[2])->length;
 	
 	while (1) {
 		rc = pcre_exec(re, NULL, str, out_len, start_from, options, ovector, 30);

@@ -57,7 +57,7 @@ static int IS_SOCKET(object sock_obj) {
 	object_ptr base;
 	object xsock_socket, xsock_address;
 	if (IS_SEQUENCE(sock_obj) &&
-	   ((socket_s = SEQ_PTR(sock_obj))->length == 2) &&
+	   ((socket_s = SEQ_PTR_U(sock_obj))->length == 2) &&
 	   IS_ATOM(xsock_socket = (base = socket_s->base)[SOCK_SOCKET]) &&
 	   IS_ATOM(xsock_address = base[SOCK_SOCKADDR])
 	   ) {
@@ -1278,16 +1278,16 @@ object eusock_getservbyname(object x)
 
 	eusock_ensure_init();
 
-	if (!IS_SEQUENCE((base = SEQ_PTR(x)->base)[1]))
+	if (!IS_SEQUENCE((base = SEQ_PTR_U(x)->base)[1]))
 		RTFatal("first argument to service_by_name must be a sequence");
 
-	name_s = SEQ_PTR(base[1]);
+	name_s = SEQ_PTR_U(base[1]);
 	name   = EMalloc(name_s->length+1);
 	MakeCString(name, base[1], name_s->length+1 );
 
 	if (IS_SEQUENCE(base[2]))
 	{
-		proto_s = SEQ_PTR(base[2]);
+		proto_s = SEQ_PTR_U(base[2]);
 		proto = EMalloc(proto_s->length+1);
 		MakeCString(proto, base[2], proto_s->length+1);
 	}
@@ -1333,13 +1333,13 @@ object eusock_getservbyport(object x)
 
 	eusock_ensure_init();
 	
-	port = ATOM_TO_ATOM_INT((base = SEQ_PTR(x)->base)[1]);
+	port = ATOM_TO_ATOM_INT((base = SEQ_PTR_U(x)->base)[1]);
 	if (NOT_USHORT_VALUE(port))
 		RTFatal("first argument to service_by_port must be an integer from 0 to 65335.");
 
 	if (IS_SEQUENCE(base[2]))
 	{
-		proto_s = SEQ_PTR(base[2]);
+		proto_s = SEQ_PTR_U(base[2]);
 		proto = EMalloc(proto_s->length+1);
 		MakeCString(proto, base[2], proto_s->length+1);
 	}
@@ -1440,10 +1440,10 @@ object eusock_gethostbyname(object x)
 
 	eusock_ensure_init();
 
-	if (!IS_SEQUENCE((base = SEQ_PTR(x)->base)[1]))
+	if (!IS_SEQUENCE((base = SEQ_PTR_U(x)->base)[1]))
 		RTFatal("first argument to host_by_name must be a sequence");
 
-	name_s = SEQ_PTR(base[1]);
+	name_s = SEQ_PTR_U(base[1]);
 	name   = EMalloc(name_s->length+1);
 	MakeCString(name, base[1], name_s->length+1 );
 
@@ -1469,12 +1469,12 @@ object eusock_gethostbyaddr(object x)
 
 	eusock_ensure_init();
 
-	if (!IS_SEQUENCE(SEQ_PTR(x)->base[1]))
+	if (!IS_SEQUENCE(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to host_by_addr must be a sequence");
 
-	address_s = SEQ_PTR(SEQ_PTR(x)->base[1]);
+	address_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[1]);
 	address   = EMalloc(address_s->length+1);
-	MakeCString(address, SEQ_PTR(x)->base[1], address_s->length+1 );
+	MakeCString(address, SEQ_PTR_U(x)->base[1], address_s->length+1 );
 
 	addr.s_addr = inet_addr(address);
 	if (addr.s_addr == INADDR_NONE)
@@ -1524,9 +1524,9 @@ object eusock_socket(object x)
 	eusock_ensure_init();
 
     /* only allow 30-bit integers. */
-	af       = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[1]);
-	type     = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[2]);
-	protocol = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3]);
+	af       = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[1]);
+	type     = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[2]);
+	protocol = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[3]);
 	
 	if (!IS_ATOM_INT(af))
 		RTFatal("first argument to socket must be an integer");
@@ -1562,10 +1562,10 @@ object eusock_close(object x)
 	SOCKET s;
 	object sx;
 
-	if (!IS_SOCKET(sx = SEQ_PTR(x)->base[1]))
+	if (!IS_SOCKET(sx = SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to close must be a socket");
 
-	s = ATOM_INT_VAL(SEQ_PTR(sx)->base[SOCK_SOCKET]);
+	s = ATOM_INT_VAL(SEQ_PTR_U(sx)->base[SOCK_SOCKET]);
 
 	eusock_ensure_init();
 
@@ -1589,10 +1589,10 @@ object eusock_shutdown(object x)
 	object socket_object;
 	object_ptr base;
 
-	if (!IS_SOCKET(socket_object = (base = SEQ_PTR(x)->base)[1]))
+	if (!IS_SOCKET(socket_object = (base = SEQ_PTR_U(x)->base)[1]))
 		RTFatal("first argument to shutdown must be a socket");
 	
-	s = ATOM_INT_VAL(SEQ_PTR(socket_object)->base[SOCK_SOCKET]);
+	s = ATOM_INT_VAL(SEQ_PTR_U(socket_object)->base[SOCK_SOCKET]);
 	how = ATOM_INT_VAL(base[2]);
 
 	if (how > 2 || how < 0)
@@ -1623,25 +1623,25 @@ object eusock_connect(object x)
 	object he_port;
 	char *address;
 
-	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to connect must be a socket");
-	if (!IS_SEQUENCE(SEQ_PTR(x)->base[2]))
+	if (!IS_SEQUENCE(SEQ_PTR_U(x)->base[2]))
 		RTFatal("second argument to connect must be a sequence");
-	he_port = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3]);
+	he_port = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[3]);
 	if (!IS_ATOM_INT(he_port) ||
 		he_port >= 0x10000 || he_port < 0)
 		RTFatal("third argument to connect must be an integer between 0 and 65335");
 
 	eusock_ensure_init();
 	
-	s    = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
-	addr = (struct sockaddr_in *)get_pos_int("connect", SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKADDR]);
+	s    = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
+	addr = (struct sockaddr_in *)get_pos_int("connect", SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKADDR]);
 
 	addr->sin_port = htons(INT_VAL(he_port));
 
-	address_s = SEQ_PTR(SEQ_PTR(x)->base[2]);
+	address_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	address   = EMalloc(address_s->length+1);
-	MakeCString(address, SEQ_PTR(x)->base[2], address_s->length+1);
+	MakeCString(address, SEQ_PTR_U(x)->base[2], address_s->length+1);
 
 	addr->sin_addr.s_addr = inet_addr(address);
 	if (addr->sin_addr.s_addr == INADDR_NONE)
@@ -1676,7 +1676,7 @@ object eusock_select(object x)
 	s1_ptr socks_pread, socks_pwrite, socks_perr, socks_pall,
 	result_p, tmp_sp;
 
-	if (!IS_SEQUENCE((base = SEQ_PTR(x)->base)[1]))
+	if (!IS_SEQUENCE((base = SEQ_PTR_U(x)->base)[1]))
 		RTFatal("first argument to select must be a sequence of sockets");
 	if (!IS_SEQUENCE(base[2]))
 		RTFatal("second argument to select must be a sequence of sockets");
@@ -1689,10 +1689,10 @@ object eusock_select(object x)
 	if (!IS_ATOM_INT(base[6] = ATOM_TO_ATOM_INT(base[6])))
 		RTFatal("sixth argument to select must be an integer");
 
-	socks_pread = SEQ_PTR(base[1]);
-	socks_pwrite = SEQ_PTR(base[2]);
-	socks_perr = SEQ_PTR(base[3]);
-	socks_pall = SEQ_PTR(base[4]);
+	socks_pread = SEQ_PTR_U(base[1]);
+	socks_pwrite = SEQ_PTR_U(base[2]);
+	socks_perr = SEQ_PTR_U(base[3]);
+	socks_pall = SEQ_PTR_U(base[4]);
 	timeout_microsecs = INT_VAL(base[5]);
 	timeout_sec = INT_VAL(base[6]);
 	max_sock = 0;
@@ -1705,7 +1705,7 @@ object eusock_select(object x)
 	for (i=1; i <= socks_pread->length; i++) {
 		if (!IS_SOCKET(socks_pread->base[i]))
 			RTFatal("first argument to select must be a sequence of sockets");
-		tmp_socket = ATOM_INT_VAL(SEQ_PTR(socks_pread->base[i])->base[SOCK_SOCKET]);
+		tmp_socket = ATOM_INT_VAL(SEQ_PTR_U(socks_pread->base[i])->base[SOCK_SOCKET]);
 
 		FD_SET(tmp_socket, &readable);
 
@@ -1715,7 +1715,7 @@ object eusock_select(object x)
 	for (i=1; i <= socks_pwrite->length; i++) {
 		if (!IS_SOCKET(socks_pwrite->base[i]))
 			RTFatal("second argument to select must be a sequence of sockets");
-		tmp_socket = ATOM_INT_VAL(SEQ_PTR(socks_pwrite->base[i])->base[SOCK_SOCKET]);
+		tmp_socket = ATOM_INT_VAL(SEQ_PTR_U(socks_pwrite->base[i])->base[SOCK_SOCKET]);
 
 		FD_SET(tmp_socket, &writable);
 
@@ -1725,7 +1725,7 @@ object eusock_select(object x)
 	for (i=1; i <= socks_perr->length; i++) {
 		if (!IS_SOCKET(socks_perr->base[i]))
 			RTFatal("third argument to select must be a sequence of sockets");
-		tmp_socket = ATOM_INT_VAL(SEQ_PTR(socks_perr->base[i])->base[SOCK_SOCKET]);
+		tmp_socket = ATOM_INT_VAL(SEQ_PTR_U(socks_perr->base[i])->base[SOCK_SOCKET]);
 
 		FD_SET(tmp_socket, &errd);
 
@@ -1748,7 +1748,7 @@ object eusock_select(object x)
 		if (!IS_SOCKET(socks_pall->base[i])){
 			RTFatal("fourth argument to select must be a sequence of sockets");
 			}
-		tmp_socket = ATOM_INT_VAL(SEQ_PTR(socks_pall->base[i])->base[SOCK_SOCKET]);
+		tmp_socket = ATOM_INT_VAL(SEQ_PTR_U(socks_pall->base[i])->base[SOCK_SOCKET]);
 
 		RefDS(socks_pall->base[i]);
 
@@ -1777,17 +1777,17 @@ object eusock_send(object x)
 
 	s1_ptr buf_s;
 
-	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to send must be a socket");
-	if (!IS_SEQUENCE(SEQ_PTR(x)->base[2]))
+	if (!IS_SEQUENCE(SEQ_PTR_U(x)->base[2]))
 		RTFatal("second argument to send must be a sequence");
-	if (!IS_ATOM_INT(flags = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3])))
+	if (!IS_ATOM_INT(flags = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[3])))
 		RTFatal("third argument to send must be an integer");
 
-	s     = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
-	buf_s = SEQ_PTR(SEQ_PTR(x)->base[2]);
+	s     = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
+	buf_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	buf   = EMalloc(buf_s->length+1);
-	MakeCString(buf, SEQ_PTR(x)->base[2], buf_s->length + 1);
+	MakeCString(buf, SEQ_PTR_U(x)->base[2], buf_s->length + 1);
 
 	eusock_ensure_init();
 	result = send(s, buf, buf_s->length, INT_VAL(flags));
@@ -1813,12 +1813,12 @@ object eusock_recv(object x)
 	int result;
 	char buf[BUFF_SIZE];
 
-	if (!IS_SOCKET(base1 = SEQ_PTR(x)->base[1]))
+	if (!IS_SOCKET(base1 = SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to recv must be a socket");
-	if (!IS_ATOM_INT(flags = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[2])))
+	if (!IS_ATOM_INT(flags = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[2])))
 		RTFatal("second argument to recv must be an integer");
 
-	s     = ATOM_INT_VAL(SEQ_PTR(base1)->base[SOCK_SOCKET]);
+	s     = ATOM_INT_VAL(SEQ_PTR_U(base1)->base[SOCK_SOCKET]);
 	
 	eusock_ensure_init();
 	result = recv(s, buf, BUFF_SIZE - 1, INT_VAL(flags));
@@ -1850,29 +1850,29 @@ object eusock_sendto(object x)
     s1_ptr ip_s;
 	char *buf, *ip;
 
-	xflags = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3]);
-	xport = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[5]);
-	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+	xflags = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[3]);
+	xport = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[5]);
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to sendto must be a socket");
-	if (!IS_SEQUENCE(SEQ_PTR(x)->base[2]))
+	if (!IS_SEQUENCE(SEQ_PTR_U(x)->base[2]))
 		RTFatal("second argument to sendto must be a sequence");
 	if (!IS_ATOM_INT(xflags))
 		RTFatal("third argument to sendto must be an integer");
-	if (!IS_SEQUENCE(SEQ_PTR(x)->base[4]))
+	if (!IS_SEQUENCE(SEQ_PTR_U(x)->base[4]))
 		RTFatal("fourth argument to sendto must be a sequence");
 	if (!IS_ATOM_INT(xport))
 		RTFatal("fifth argument to sendto must be an integer");
 
-	s     = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	s     = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
 	flags = INT_VAL(xflags);
-    ip_s  = SEQ_PTR(SEQ_PTR(x)->base[4]);
+    ip_s  = SEQ_PTR_U(SEQ_PTR_U(x)->base[4]);
     port  = INT_VAL(xport);
 
-	buf_s = SEQ_PTR(SEQ_PTR(x)->base[2]);
+	buf_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	buf   = EMalloc(buf_s->length+1);
-	MakeCString(buf, SEQ_PTR(x)->base[2], buf_s->length+1);
+	MakeCString(buf, SEQ_PTR_U(x)->base[2], buf_s->length+1);
 	ip = EMalloc(ip_s->length + 1);
-    MakeCString(ip, SEQ_PTR(x)->base[4], ip_s->length+1);
+    MakeCString(ip, SEQ_PTR_U(x)->base[4], ip_s->length+1);
 
 	addr.sin_family = AF_INET;
 	addr.sin_port   = htons(port);
@@ -1900,13 +1900,13 @@ object eusock_recvfrom(object x)
 	socklen_t addr_size;
 	char buf[BUFF_SIZE];
 
-	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to recvfrom must be a socket");
-	flags = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[2]);
+	flags = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[2]);
 	if (!IS_ATOM_INT(flags))
 		RTFatal("second argument to recvfrom must be an integer");
 
-	s     = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	s     = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
     addr_size = sizeof(addr);
 
 	eusock_ensure_init();
@@ -1950,20 +1950,20 @@ object eusock_bind(object x)
 
 	eusock_ensure_init();
 
-	port    = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3]);
-	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+	port    = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[3]);
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to bind must be a socket");
-	if (!IS_SEQUENCE(SEQ_PTR(x)->base[2]))
+	if (!IS_SEQUENCE(SEQ_PTR_U(x)->base[2]))
 		RTFatal("second argument to bind must be a sequence");
 	if (!IS_ATOM_INT(port))
 		RTFatal("third argument to bind must be an integer");
 
-	s       = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
-	service = (struct sockaddr_in *)get_pos_int("bind", SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKADDR]);
+	s       = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
+	service = (struct sockaddr_in *)get_pos_int("bind", SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKADDR]);
 
-	address_s = SEQ_PTR(SEQ_PTR(x)->base[2]);
+	address_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	address   = EMalloc(address_s->length+1);
-	MakeCString(address, SEQ_PTR(x)->base[2], address_s->length+1);
+	MakeCString(address, SEQ_PTR_U(x)->base[2], address_s->length+1);
 
 	service->sin_addr.s_addr = inet_addr(address);
 	service->sin_port        = htons(port);
@@ -1990,12 +1990,12 @@ object eusock_listen(object x)
 	SOCKET s;
 	object backlog;
 
-	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to listen must be a socket");
-	if (!IS_ATOM_INT(backlog = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[2])))
+	if (!IS_ATOM_INT(backlog = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[2])))
 		RTFatal("second argument to listen must be an integer");
 
-	s       = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	s       = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
 
 	eusock_ensure_init();
 	if (listen(s, INT_VAL(backlog)) == SOCKET_ERROR)
@@ -2018,10 +2018,10 @@ object eusock_accept(object x)
 
 	s1_ptr client_seq, client_sock_p;
 
-	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to accept must be a socket");
 
-	server = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	server = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
 
 	addr_len = sizeof(addr);
 	
@@ -2056,15 +2056,15 @@ object eusock_getsockopt(object x)
 	int optval;
 	socklen_t optlen;
 	
-	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to get_option must be a socket");
-	if (!IS_ATOM_INT(level = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[2])))
+	if (!IS_ATOM_INT(level = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[2])))
 		RTFatal("second argument to get_option must be an integer");
-	if (!IS_ATOM_INT(optname = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3])))
+	if (!IS_ATOM_INT(optname = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[3])))
 		RTFatal("third argument to get_option must be an integer");
 
 	optlen  = sizeof(int);
-	s       = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	s       = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
 
 	eusock_ensure_init();
 	if (getsockopt(s, level, optname, (char *) &optval, &optlen) == SOCKET_ERROR)
@@ -2096,9 +2096,9 @@ object eusock_setsockopt(object x)
 	object level, optname, optval;
 	size_t optlen;
 
-	if (!IS_SOCKET(base1 = (base = SEQ_PTR(x)->base)[1]))
+	if (!IS_SOCKET(base1 = (base = SEQ_PTR_U(x)->base)[1]))
 		RTFatal("first argument to set_option must be a socket");
-	s       = ATOM_INT_VAL(SEQ_PTR(base1)->base[SOCK_SOCKET]);
+	s       = ATOM_INT_VAL(SEQ_PTR_U(base1)->base[SOCK_SOCKET]);
 	if (!IS_ATOM_INT(ATOM_TO_ATOM_INT(level = base[2])))
 		RTFatal("second argument to set_option must be an integer");
 	if (!IS_ATOM_INT(optname = ATOM_TO_ATOM_INT(base[3])))

@@ -654,6 +654,9 @@ static char doChar(object elem)
 	}
 }
 
+/* packed sequences, handled as they are (defined further on) */
+static int packed_append(object_ptr target, object a, object v);
+static int packed_concat(object_ptr target, object a, object b);
 
 void Prepend(object_ptr target, object s1, object a)
 /* prepend object 'a' onto front of s1 sequence. Caller should
@@ -668,7 +671,7 @@ void Prepend(object_ptr target, object s1, object a)
 	if (IS_MAP(s1))
 		RTFatal("a map cannot be appended to, as if it were a sequence");
 	t = (s1_ptr)*target;
-	s1p = SEQ_PTR(s1);
+	s1p = SEQ_PTR_U(s1);
 	len = s1p->length;
 	if ((s1_ptr)s1 == t && s1p->ref == 1) {
 		/* we can to prepend in-place */
@@ -716,8 +719,13 @@ void Append(object_ptr target, object s1, object a)
 
 	if (IS_MAP(s1))
 		RTFatal("a map cannot be appended to, as if it were a sequence");
-	t = (s1_ptr)*target;
 	s1p = SEQ_PTR(s1);
+	if (IS_PACKED_S1(s1p)) {
+		if (packed_append(target, s1, a))
+			return;
+		unpack_seq(s1p);
+	}
+	t = (s1_ptr)*target;
 	len = s1p->length;
 
 	if ((s1_ptr)s1 == t && s1p->ref == 1) {
@@ -782,7 +790,7 @@ s1_ptr Add_internal_space(object a,int at,int len)
 	int i;
 	int new_len;
 	object_ptr p,q;
-	s1_ptr seq = SEQ_PTR(a);
+	s1_ptr seq = SEQ_PTR_U(a);
 	int nseq = seq->length;
 	if (seq->ref == 1 ){
 		if( len >= seq->postfill ){
@@ -1088,6 +1096,12 @@ void Concat(object_ptr target, object a_obj, object b_obj)
 		/* both are sequences */
 		a = SEQ_PTR(a_obj);
 		b = SEQ_PTR(b_obj);
+		if (IS_PACKED_S1(a) || IS_PACKED_S1(b)) {
+			if (packed_concat(target, a_obj, b_obj))
+				return;
+			a = SEQ_PTR_U(a_obj);
+			b = SEQ_PTR_U(b_obj);
+		}
 		na = a->length;
 		nb = b->length;
 
@@ -1114,7 +1128,7 @@ void Concat(object_ptr target, object a_obj, object b_obj)
 					Ref(*q);
 					Append(target, a_obj, *q);
 					a_obj = *target;
-					a = SEQ_PTR(a_obj);
+					a = SEQ_PTR_U(a_obj);
 					nb--;
 					q++;
 				}
@@ -1168,7 +1182,7 @@ void Concat_N(object_ptr target, object_ptr  source, int n)
 		if (!IS_SEQUENCE(s_obj))
 			size += 1;
 		else
-			size += SEQ_PTR(s_obj)->length;
+			size += SEQ_PTR_U(s_obj)->length;
 	}
 
 	/* Allocate the result sequence */
@@ -1185,7 +1199,7 @@ void Concat_N(object_ptr target, object_ptr  source, int n)
 		}
 		else {
 			/* sequence */
-			q = SEQ_PTR(s_obj)->base;
+			q = SEQ_PTR_U(s_obj)->base;
 			while (TRUE) {  // NOVALUE will be copied
 				temp = *(++q);
 				*p++ = temp;
@@ -1221,7 +1235,7 @@ void Concat_Ni(object_ptr target, object_ptr *source, int n)
 		if (!IS_SEQUENCE(s_obj))
 			size += 1;
 		else
-			size += SEQ_PTR(s_obj)->length;
+			size += SEQ_PTR_U(s_obj)->length;
 	}
 
 	/* Allocate the result sequence */
@@ -1238,7 +1252,7 @@ void Concat_Ni(object_ptr target, object_ptr *source, int n)
 		}
 		else {
 			/* sequence */
-			q = SEQ_PTR(s_obj)->base;
+			q = SEQ_PTR_U(s_obj)->base;
 			while (TRUE) {  // NOVALUE will be copied
 				temp = *(++q);
 				*p++ = temp;
@@ -1414,12 +1428,153 @@ void udt_clean( object o, uintptr_t rid ){
 }
 #endif
 
+/* Packed sequences (see IS_PACKED_S1 in execute.h). pack_test, set by the
+   interpreter from NEU_PACK_TEST, packs every result that can be, so the tests
+   reach code that does not handle packed sequences yet. */
+int pack_test = 0;
+
+/* Set while the interpreter runs a program: the results of arithmetic on whole
+   sequences are then packed, when they are all doubles. Translated code, such
+   as the interpreter's own front end, cannot use packed sequences. */
+int pack_results = 0;
+#define PACK_MIN 16   /* shorter ones gain little */
+static intptr_t packs_made, packs_undone;
+
+void show_pack_counts(void)
+{
+	fprintf(stderr, "packed %" PRIdPTR ", unpacked %" PRIdPTR "\n", packs_made, packs_undone);
+}
+
+/* Whether a double has a whole value that an integer object can hold */
+static inline int whole_int(double d)
+{
+	return d >= (double)MININT && d < 4611686018427387904.0   /* 2^62 */
+	    && d == (double)(intptr_t)d && !(d == 0 && signbit(d));
+}
+
+/* An element of a packed sequence as an object (see PACKED_ALL_DBL) */
+static inline object packed_box(double d, int all_dbl)
+{
+	if (!all_dbl && whole_int(d))
+		return (object)(intptr_t)d;
+	return NewDouble((eudouble)d);
+}
+
+void unpack_seq(s1_ptr s)
+{
+	intptr_t i, n = PACKED_LEN(s);
+	int all_dbl = PACKED_ALL_DBL(s) != 0;
+	object_ptr p = s->base;
+
+	/* element i moves down from base[i + 1] to base[i] */
+	for (i = 1; i <= n; i++) {
+		double d;
+		memcpy(&d, p + i + 1, sizeof d);
+		p[i] = packed_box(d, all_dbl);
+	}
+	p[n + 1] = NOVALUE;
+	packs_undone++;
+	s->length = n;
+	s->cleanup = 0;
+}
+
+/* Unpacks x and all that is in it, for code that cannot use packed sequences.
+   Returns x. */
+object unpack_all(object x)
+{
+	if (IS_SEQUENCE(x)) {
+		s1_ptr s = SEQ_PTR(x);
+		intptr_t i;
+		if (IS_PACKED_S1(s))
+			unpack_seq(s);
+		else
+			for (i = 1; i <= s->length; i++)
+				if (!IS_ATOM(s->base[i]))
+					unpack_all(s->base[i]);
+	}
+	else if (IS_MAP(x)) {
+		map_ptr m = MAP_PTR(x);
+		uint32_t i;
+		for (i = 0; i < m->used; i++) {
+			if (m->rows[i].key != NOVALUE) {
+				unpack_all(m->rows[i].key);
+				unpack_all(m->rows[i].value);
+			}
+		}
+	}
+	return x;
+}
+
+/* Pack x where it lies if every element is an atom and unpacking gives back
+   just what was there: either every element is a double, or the integers are
+   exact as doubles and no double has a whole value an integer could hold
+   (see PACKED_ALL_DBL). x has one reference and no clean-up. Packing frees
+   the doubles it held. */
+object pack_seq(object x)
+{
+#if CAN_PACK
+	s1_ptr s;
+	object_ptr p;
+	intptr_t i, n;
+	int fraction = 0, integer = 0, whole_dbl = 0;
+
+	if (!IS_SEQUENCE(x))
+		return x;
+	s = SEQ_PTR(x);
+	n = s->length;
+	if (n == 0 || (uint64_t)n > PACKED_LEN_MAX || s->ref != 1 || s->cleanup != 0)
+		return x;
+	p = s->base;
+	/* a quick look first: a long run of integers, such as text, is common and
+	   is never packed, and looking at all of it each time costs too much */
+	if (IS_ATOM_INT(p[1]) && IS_ATOM_INT(p[n]))
+		return x;
+	for (i = 1; i <= n; i++) {
+		object e = p[i];
+		if (IS_ATOM_INT(e)) {
+			if (e > ((intptr_t)1 << 53) || e < -((intptr_t)1 << 53))
+				return x;
+			integer = 1;
+		}
+		else if (IS_ATOM_DBL(e) && DBL_PTR(e)->cleanup == 0) {
+			fraction = 1;
+			whole_dbl |= whole_int((double)DBL_PTR(e)->dbl);
+		}
+		else
+			return x;
+		if (integer && whole_dbl)
+			return x;
+	}
+	if (!fraction)
+		return x;
+	/* element i moves up from base[i] to base[i + 1]: last first */
+	for (i = n; i >= 1; i--) {
+		object e = p[i];
+		double d;
+		if (IS_ATOM_INT(e))
+			d = (double)e;
+		else {
+			d = (double)DBL_PTR(e)->dbl;
+			DeRefDS(e);
+		}
+		memcpy(p + i + 1, &d, sizeof d);
+	}
+	p[1] = NOVALUE;
+	packs_made++;
+	s->length = 0;
+	s->cleanup = PACKED_MARK(n, !integer);
+#endif
+	return x;
+}
+
 /* Run x's clean-up routines, and forget them. x is not an integer. */
 void cleanup_object( object x ){
 	cleanup_ptr cp, next;
 
 	/* every kind of object has cleanup at the same offset */
 	cp = SEQ_PTR(x)->cleanup;
+	if ((uintptr_t)cp & 1)
+		return;   /* a packed sequence: nothing to run */
 	while( cp ){
 		next = cp->next;
 #ifndef ERUNTIME
@@ -2301,6 +2456,495 @@ object DRandom(d_ptr a)
 }
 
 
+static int all_atoms(object_ptr p, intptr_t n);
+/* ---- Working on packed sequences as they are ----
+
+   Each function here gives the same result as unpacking first would, down to
+   which numbers are integers. What it cannot do that way it refuses, and the
+   caller unpacks. */
+
+/* 1 if x or y is a packed sequence */
+#define EITHER_PACKED(x, y) ((IS_SEQUENCE(x) && IS_PACKED_S1(SEQ_PTR(x))) \
+                             || (IS_SEQUENCE(y) && IS_PACKED_S1(SEQ_PTR(y))))
+
+/* A quick look at whether packed_op() may do anything for a and b, at least one
+   of them a sequence */
+static inline int worth_packing(s1_ptr s)
+{
+	return IS_PACKED_S1(s) || (pack_results && s->length >= PACK_MIN);
+}
+#define WORTH_PACKING(a, b) ((IS_SEQUENCE(a) && worth_packing(SEQ_PTR(a))) \
+                             || (IS_SEQUENCE(b) && worth_packing(SEQ_PTR(b))))
+
+#define PACK_INT_MAX ((intptr_t)1 << 53)  /* integers to here are exact as doubles */
+#define PACK_BLOCK 256
+
+/* A new packed sequence of n elements, for the caller to fill in, with room
+   for more after them. */
+static s1_ptr new_packed(intptr_t n, intptr_t room, int all_dbl)
+{
+	s1_ptr s = NewS1(n + room);
+
+	s->base[1] = NOVALUE;
+	s->length = 0;
+	s->postfill = room;
+	s->cleanup = PACKED_MARK(n, all_dbl);
+	return s;
+}
+
+/* Whether v can be an element of a packed sequence and come back the same;
+   if so, *d is its value */
+static inline int packable(object v, int all_dbl, double *d)
+{
+	if (IS_ATOM_INT(v)) {
+		*d = (double)v;
+		return !all_dbl && v <= PACK_INT_MAX && v >= -PACK_INT_MAX;
+	}
+	if (!IS_BOXED_DBL(v) || DBL_PTR(v)->cleanup != 0)
+		return 0;
+	*d = (double)DBL_PTR(v)->dbl;
+	return all_dbl || !whole_int(*d);
+}
+
+/* The place, from 0, that a subscript means in a packed sequence, or -1 */
+static inline intptr_t packed_place(s1_ptr s, object subscript)
+{
+	intptr_t i;
+
+	if (IS_ATOM_INT(subscript))
+		i = subscript;
+	else if (IS_BOXED_DBL(subscript))
+		i = (intptr_t)DBL_PTR(subscript)->dbl;
+	else
+		return -1;
+	return (uintptr_t)(i - 1) < (uintptr_t)PACKED_LEN(s) ? i - 1 : -1;
+}
+
+/* Reading a packed sequence one element at a time is slower than reading an
+   ordinary one. So the interpreter learns which statements make sequences that
+   are then read that way, and does not begin packing in those again.
+   made_by[] says which statement made a packed sequence, for some recent ones.
+   Both tables only give hints: entries replace each other. */
+#ifdef ERUNTIME
+#	define THIS_STATEMENT NULL
+#else
+#	define THIS_STATEMENT ((void *)tpc)
+#endif
+static struct { s1_ptr s; void *statement; } made_by[64];
+static void *read_by_element[256];
+#define MADE_BY(s) made_by[((uintptr_t)(s) >> 5) & 63]
+#define READ_BY_ELEMENT(statement) read_by_element[((uintptr_t)(statement) >> 3) & 255]
+
+static inline s1_ptr note_maker(s1_ptr s)
+{
+	MADE_BY(s).s = s;
+	MADE_BY(s).statement = THIS_STATEMENT;
+	return s;
+}
+
+/* Whether a statement may turn ordinary sequences of n into a packed one */
+static inline int may_pack(intptr_t n)
+{
+	void *statement = THIS_STATEMENT;
+	return pack_results && n >= PACK_MIN && (uint64_t)n <= PACKED_LEN_MAX
+		&& READ_BY_ELEMENT(statement) != statement;
+}
+
+/* *target = s[subscript]. Returns 0 if the subscript is wrong, or if s is
+   better unpacked: each read has to make an object, so once there have been
+   more reads than elements, that is less work. */
+int packed_read(s1_ptr s, object subscript, object_ptr target)
+{
+	intptr_t i = packed_place(s, subscript);
+	object old = *target;
+	double d;
+
+	if (i < 0)
+		return 0;
+	if (PACKED_READS(s) >= PACKED_LEN(s) - 1) {
+		if (MADE_BY(s).s == s)
+			READ_BY_ELEMENT(MADE_BY(s).statement) = MADE_BY(s).statement;
+		if (PACKED_READS(s) > PACKED_LEN(s))
+			return 0;
+	}
+	s->cleanup = (cleanup_ptr)((uintptr_t)s->cleanup + (uintptr_t)PACKED_ONE_READ);
+	d = PACKED_DATA(s)[i];
+	if (!PACKED_ALL_DBL(s) && whole_int(d))
+		*target = (object)(intptr_t)d;
+	else if (IS_BOXED_DBL(old) && DBL_PTR(old)->ref == 1 && DBL_PTR(old)->cleanup == 0) {
+		DBL_PTR(old)->dbl = (eudouble)d;  /* nothing else uses the old fraction */
+		return 1;
+	}
+	else
+		*target = NewDouble((eudouble)d);
+	DeRef(old);
+	return 1;
+}
+
+/* s[subscript] = v, for a sequence with one reference. Returns 0, having changed
+   nothing, if v does not fit in or the subscript is wrong. */
+int packed_store(s1_ptr s, object subscript, object v)
+{
+	intptr_t i = packed_place(s, subscript);
+	double d;
+
+	if (i < 0 || !packable(v, PACKED_ALL_DBL(s) != 0, &d))
+		return 0;
+	PACKED_DATA(s)[i] = d;
+	return 1;
+}
+
+/* As SequenceCopy(), but the copy of a packed sequence is packed too */
+s1_ptr CopyToChange(s1_ptr a)
+{
+	s1_ptr c;
+	intptr_t n;
+
+	if (!IS_PACKED_S1(a))
+		return SequenceCopy(a);
+	n = PACKED_LEN(a);
+	c = new_packed(n, 0, PACKED_ALL_DBL(a) != 0);
+	memcpy(PACKED_DATA(c), PACKED_DATA(a), n * sizeof(double));
+	DeRefSP(a);
+	return c;
+}
+
+/* Both sides come from memory, even a single number. Told that a divisor
+   stays the same, the compiler may multiply by 1/divisor under -ffast-math,
+   which rounds differently. */
+static __attribute__((noinline)) void packed_arith(int fn, double *c, const double *x,
+                                                   const double *y, intptr_t n)
+{
+	intptr_t i;
+
+	switch (fn) {
+		case PLUS:     for (i = 0; i < n; i++) c[i] = x[i] + y[i]; break;
+		case MINUS:    for (i = 0; i < n; i++) c[i] = x[i] - y[i]; break;
+		case MULTIPLY: for (i = 0; i < n; i++) c[i] = x[i] * y[i]; break;
+		default:       for (i = 0; i < n; i++) c[i] = x[i] / y[i]; break;
+	}
+}
+
+static __attribute__((noinline)) void packed_test(int fn, object_ptr c, const double *x,
+                                                  const double *y, intptr_t n)
+{
+	intptr_t i;
+
+	switch (fn) {
+		case LESS:      for (i = 0; i < n; i++) c[i] = x[i] <  y[i]; break;
+		case GREATEREQ: for (i = 0; i < n; i++) c[i] = x[i] >= y[i]; break;
+		case EQUALS:    for (i = 0; i < n; i++) c[i] = x[i] == y[i]; break;
+		case NOTEQ:     for (i = 0; i < n; i++) c[i] = x[i] != y[i]; break;
+		case LESSEQ:    for (i = 0; i < n; i++) c[i] = x[i] <= y[i]; break;
+		default:        for (i = 0; i < n; i++) c[i] = x[i] >  y[i]; break;
+	}
+}
+
+/* One side of an operation: where its numbers are */
+struct packed_side {
+	const double *data;     /* a packed sequence's own, or else NULL */
+	object_ptr elems;       /* an ordinary sequence's, or NULL for one number */
+	double block[PACK_BLOCK];
+};
+
+/* Fills in p. Returns 0 if x is not all numbers, or not n of them. */
+static int packed_side(struct packed_side *p, object x, intptr_t n)
+{
+	int k;
+
+	p->data = NULL;
+	p->elems = NULL;
+	if (IS_SEQUENCE(x)) {
+		s1_ptr s = SEQ_PTR(x);
+		if (IS_PACKED_S1(s)) {
+			p->data = PACKED_DATA(s);
+			return PACKED_LEN(s) == n;
+		}
+		p->elems = s->base + 1;
+		return s->length == n && all_atoms(p->elems, n);
+	}
+	if (!IS_ATOM(x))
+		return 0;
+	p->block[0] = IS_ATOM_INT(x) ? (double)x : (double)DBL_PTR(x)->dbl;
+	for (k = 1; k < PACK_BLOCK && k < n; k++)
+		p->block[k] = p->block[0];
+	return 1;
+}
+
+static inline const double *side_block(struct packed_side *p, intptr_t at, int count)
+{
+	int k;
+
+	if (p->data)
+		return p->data + at;
+	if (p->elems) {
+		for (k = 0; k < count; k++) {
+			object x = p->elems[at + k];
+			p->block[k] = IS_ATOM_INT(x) ? (double)x : (double)DBL_PTR(x)->dbl;
+		}
+	}
+	return p->block;
+}
+
+/* Whether x, one side of an operation, is all doubles */
+static int side_all_dbl(object x)
+{
+	if (IS_SEQUENCE(x)) {
+		s1_ptr s = SEQ_PTR(x);
+		intptr_t i;
+		if (IS_PACKED_S1(s))
+			return PACKED_ALL_DBL(s) != 0;
+		for (i = 1; i <= s->length; i++)
+			if (!IS_BOXED_DBL(s->base[i]))
+				return 0;
+		return 1;
+	}
+	return IS_BOXED_DBL(x);
+}
+
+/* fn of a and b, at least one a sequence, as doubles; or NOVALUE if that cannot
+   be done, or if neither is packed and the result is better not packed either.
+   Every pair must have a fraction in it: then each result is one that unpacked
+   arithmetic would also do in doubles. The result is written over old when that is a or b and nothing else refers to it: it
+   then has one more reference, as from binary_op_to(). */
+static __attribute__((noinline)) object packed_do(int fn, int compares, object a, object b,
+                                                  object old, intptr_t n);
+
+static object packed_op(int fn, object a, object b, object old)
+{
+	intptr_t n;
+	int compares;
+
+	switch (fn) {
+		case PLUS: case MINUS: case MULTIPLY: case DIVIDE:
+			compares = 0;
+			break;
+		case LESS: case GREATEREQ: case EQUALS: case NOTEQ: case LESSEQ: case GREATER:
+			compares = 1;
+			break;
+		default:
+			return NOVALUE;
+	}
+	n = SEQ_LEN(IS_SEQUENCE(a) ? a : b);
+	if (!EITHER_PACKED(a, b)) {
+		if (compares || !may_pack(n))
+			return NOVALUE;
+	}
+	if (!side_all_dbl(a) && !side_all_dbl(b))
+		return NOVALUE;
+	return packed_do(fn, compares, a, b, old, n);
+}
+
+static object packed_do(int fn, int compares, object a, object b, object old, intptr_t n)
+{
+	struct packed_side x, y;
+	intptr_t i;
+	s1_ptr r;
+
+	if (!packed_side(&x, a, n) || !packed_side(&y, b, n))
+		return NOVALUE;
+	if (fn == DIVIDE) {
+		for (i = 0; i < n; i += PACK_BLOCK) {
+			int k, count = n - i < PACK_BLOCK ? (int)(n - i) : PACK_BLOCK, zero = 0;
+			const double *yp = side_block(&y, i, count);
+			for (k = 0; k < count; k++)
+				zero |= yp[k] == 0.0;
+			if (zero)
+				return NOVALUE;  /* the ordinary way reports it */
+		}
+	}
+	if (compares)
+		r = NewS1(n);
+	else if ((old == a || old == b) && IS_SEQUENCE(old) && IS_PACKED_S1(SEQ_PTR(old))
+	         && SEQ_PTR(old)->ref == 1) {
+		r = SEQ_PTR(old);
+		r->ref = 2;
+	}
+	else
+		r = new_packed(n, 0, 1);
+	for (i = 0; i < n; i += PACK_BLOCK) {
+		int count = n - i < PACK_BLOCK ? (int)(n - i) : PACK_BLOCK;
+		const double *xp = side_block(&x, i, count), *yp = side_block(&y, i, count);
+		if (compares)
+			packed_test(fn, r->base + 1 + i, xp, yp, count);
+		else
+			packed_arith(fn, PACKED_DATA(r) + i, xp, yp, count);
+	}
+	if (!compares) {
+		/* the reads so far still count */
+		r->cleanup = (cleanup_ptr)((uintptr_t)r->cleanup | 2);
+		note_maker(r);
+	}
+	return MAKE_SEQ(r);
+}
+
+/* fn of a sequence, as doubles, or NOVALUE as from packed_op() */
+static __attribute__((noinline)) object packed_unary(int fn, object a)
+{
+	struct packed_side side;
+	s1_ptr s = SEQ_PTR(a), r;
+	intptr_t i, at, n = SEQ_LEN(a);
+	double *c;
+
+	if (fn == FLOOR && IS_PACKED_S1(s) && PACKED_ALL_DBL(s)) {
+		const double *x = PACKED_DATA(s);
+		r = NewS1(n);
+		for (i = 0; i < n; i++) {
+			struct d t;
+			t.dbl = (eudouble)x[i];
+			r->base[i + 1] = De_floor(&t);
+		}
+		return MAKE_SEQ(r);
+	}
+	if (!IS_PACKED_S1(s) && !may_pack(n))
+		return NOVALUE;
+	switch (fn) {
+		case UMINUS:
+			if (!side_all_dbl(a))  /* the others make a double of an integer */
+				return NOVALUE;
+			break;
+		case SQRT: case SIN: case COS: case TAN: case ARCTAN:
+			break;
+		default:
+			return NOVALUE;
+	}
+	if (!packed_side(&side, a, n))
+		return NOVALUE;
+	r = new_packed(n, 0, 1);
+	c = PACKED_DATA(r);
+	for (at = 0; at < n; at += PACK_BLOCK, c += PACK_BLOCK) {
+		int count = n - at < PACK_BLOCK ? (int)(n - at) : PACK_BLOCK, bad = 0;
+		const double *x = side_block(&side, at, count);
+		switch (fn) {
+			case UMINUS: for (i = 0; i < count; i++) c[i] = -x[i]; break;
+			case SQRT:
+				for (i = 0; i < count; i++) {
+					bad |= x[i] < 0;
+					c[i] = sqrt(x[i]);
+				}
+				if (bad) {  /* the ordinary way reports it */
+					DeRefSP(r);
+					return NOVALUE;
+				}
+				break;
+			case SIN:    for (i = 0; i < count; i++) c[i] = sin(x[i]); break;
+			case COS:    for (i = 0; i < count; i++) c[i] = cos(x[i]); break;
+			case TAN:    for (i = 0; i < count; i++) c[i] = tan(x[i]); break;
+			default:     for (i = 0; i < count; i++) c[i] = atan(x[i]); break;
+		}
+	}
+	note_maker(r);
+	return MAKE_SEQ(r);
+}
+
+/* *target = the elements of s from place start (from 0), n of them, with room
+   for some more */
+static void packed_part(object_ptr target, s1_ptr s, intptr_t start, intptr_t n, intptr_t room)
+{
+	s1_ptr r;
+
+	if (n == 0)
+		r = NewS1(0);
+	else {
+		r = new_packed(n, room, PACKED_ALL_DBL(s) != 0);
+		memcpy(PACKED_DATA(r), PACKED_DATA(s) + start, n * sizeof(double));
+	}
+	ASSIGN_SEQ(target, r);
+}
+
+/* Makes *target the packed sequence a with more elements to come after it, and
+   returns it for the caller to put them in: a itself if *target is the only
+   reference to it, else a copy. */
+static s1_ptr packed_grow(object_ptr target, object a, intptr_t more)
+{
+	s1_ptr s = SEQ_PTR(a);
+	intptr_t n = PACKED_LEN(s), room = EXTRA_EXPAND(n + more) - n;
+	int all_dbl = PACKED_ALL_DBL(s) != 0;
+
+	if (a != *target || s->ref != 1) {
+		packed_part(target, s, 0, n, room);
+		s = SEQ_PTR(*target);
+	}
+	else if (s->postfill < more) {
+		intptr_t before = s->base - (object_ptr)s;
+		s = (s1_ptr)ERealloc((char *)s, (before + n + room + 2) * sizeof(object));
+		s->base = (object_ptr)s + before;
+		s->postfill = room;
+		*target = MAKE_SEQ(s);
+	}
+	s->postfill -= more;
+	s->cleanup = PACKED_MARK(n + more, all_dbl);
+	return s;
+}
+
+/* Append() to a packed sequence; 0 if v does not fit in */
+static int packed_append(object_ptr target, object a, object v)
+{
+	intptr_t n = PACKED_LEN(SEQ_PTR(a));
+	double d;
+
+	if ((uint64_t)n >= PACKED_LEN_MAX || !packable(v, PACKED_ALL_DBL(SEQ_PTR(a)) != 0, &d))
+		return 0;
+	PACKED_DATA(packed_grow(target, a, 1))[n] = d;
+	DeRef(v);
+	return 1;
+}
+
+/* Concat() of two sequences, at least one packed; 0 if it cannot be done */
+static int packed_concat(object_ptr target, object a, object b)
+{
+	s1_ptr s = SEQ_PTR(a), t = SEQ_PTR(b);
+	int packed_a = IS_PACKED_S1(s), packed_b = IS_PACKED_S1(t), all_dbl;
+	intptr_t i, na, nb;
+	double *p, d;
+
+	/* with nothing to add, the other one is the result */
+	if ((!packed_a && s->length == 0) || (!packed_b && t->length == 0)) {
+		object r = packed_a ? a : b;
+		RefDS(r);
+		DeRef(*target);
+		*target = r;
+		return 1;
+	}
+	if (!packed_a || a == b || (uint64_t)PACKED_LEN(s) + SEQ_LEN(b) > PACKED_LEN_MAX)
+		return 0;
+	na = PACKED_LEN(s);
+	all_dbl = PACKED_ALL_DBL(s) != 0;
+	if (packed_b) {
+		if ((PACKED_ALL_DBL(t) != 0) != all_dbl)
+			return 0;
+		nb = PACKED_LEN(t);
+		/* b may be *target, which packed_grow() lets go of */
+		RefDS(b);
+		p = PACKED_DATA(packed_grow(target, a, nb));
+		memcpy(p + na, PACKED_DATA(t), nb * sizeof(double));
+		DeRefDS(b);
+		return 1;
+	}
+	nb = t->length;
+	for (i = 1; i <= nb; i++)
+		if (!packable(t->base[i], all_dbl, &d))
+			return 0;
+	RefDS(b);
+	p = PACKED_DATA(packed_grow(target, a, nb)) + na - 1;
+	for (i = 1; i <= nb; i++)
+		packable(t->base[i], all_dbl, p + i);
+	DeRefDS(b);
+	return 1;
+}
+
+/* compare() of two packed sequences */
+object packed_compare(s1_ptr a, s1_ptr b)
+{
+	intptr_t i, na = PACKED_LEN(a), nb = PACKED_LEN(b), n = na < nb ? na : nb;
+	const double *x = PACKED_DATA(a), *y = PACKED_DATA(b);
+
+	for (i = 0; i < n; i++)
+		if (!(x[i] == y[i]))
+			return x[i] < y[i] ? -1 : 1;
+	return na < nb ? -1 : na == nb ? 0 : 1;
+}
+
 object unary_op(int fn, object a)
 /* recursive evaluation of a unary op
    c may be the same as a. ATOM_INT case handled in-line by caller */
@@ -2318,7 +2962,9 @@ object unary_op(int fn, object a)
 		if (IS_MAP(a))
 			MapInExpression();
 		/* a must be a SEQUENCE */
-		a = (object)SEQ_PTR(a);
+		if ((pack_results || IS_PACKED_S1(SEQ_PTR(a))) && (x = packed_unary(fn, a)) != NOVALUE)
+			return x;
+		a = (object)SEQ_PTR_U(a);
 		length = ((s1_ptr)a)->length;
 		c = NewS1(length);
 		cp = c->base;
@@ -2421,6 +3067,8 @@ object binary_op(int fn, object a, object b)
 	if (IS_MAP(a) || IS_MAP(b))
 		MapInExpression();
 
+	if (WORTH_PACKING(a, b) && (x = packed_op(fn, a, b, NOVALUE)) != NOVALUE)
+		return x;
 	/* result is a sequence: quickly, when every element is a number */
 	x = seq_op_new(fn, a, b);
 	if (x != NOVALUE)
@@ -2428,7 +3076,7 @@ object binary_op(int fn, object a, object b)
 	int_fn = optable[fn].intfn;
 	if (IS_ATOM(a)) {
 		/* b must be a sequence */
-		b = (object)SEQ_PTR(b);
+		b = (object)SEQ_PTR_U(b);
 		length = ((s1_ptr)b)->length;
 		c = NewS1(length);
 		cp = c->base;
@@ -2455,7 +3103,7 @@ object binary_op(int fn, object a, object b)
 	}
 	else if (IS_ATOM(b)) {
 		/* a must be a sequence */
-		a = (object)SEQ_PTR(a);
+		a = (object)SEQ_PTR_U(a);
 		length = ((s1_ptr)a)->length;
 		c = NewS1(length);
 		cp = c->base;
@@ -2482,8 +3130,8 @@ object binary_op(int fn, object a, object b)
 	}
 	else {
 		/* a and b must both be sequences */
-		a = (object)SEQ_PTR(a);
-		b = (object)SEQ_PTR(b);
+		a = (object)SEQ_PTR_U(a);
+		b = (object)SEQ_PTR_U(b);
 		length = ((s1_ptr)a)->length;
 		if (length != ((s1_ptr)b)->length) {
 			RTFatal("sequence lengths are not the same (%ld != %ld)",
@@ -2704,12 +3352,12 @@ object seq_op_new(int fn, object a, object b)
 	if (!reusable_op(fn))
 		return NOVALUE;
 	if (IS_SEQUENCE(a)) {
-		n = SEQ_PTR(a)->length;
-		xp = SEQ_PTR(a)->base + 1;
+		n = SEQ_PTR_U(a)->length;
+		xp = SEQ_PTR_U(a)->base + 1;
 		if (IS_SEQUENCE(b)) {
-			if (SEQ_PTR(b)->length != n)
+			if (SEQ_PTR_U(b)->length != n)
 				return NOVALUE;
-			yp = SEQ_PTR(b)->base + 1;
+			yp = SEQ_PTR_U(b)->base + 1;
 		}
 		else if (IS_ATOM(b))
 			yb = b;
@@ -2721,8 +3369,8 @@ object seq_op_new(int fn, object a, object b)
 		fn = swapped_op(fn);
 		if (fn < 0)
 			return NOVALUE;
-		n = SEQ_PTR(b)->length;
-		xp = SEQ_PTR(b)->base + 1;
+		n = SEQ_PTR_U(b)->length;
+		xp = SEQ_PTR_U(b)->base + 1;
 		yb = a;
 	}
 	else
@@ -2739,7 +3387,14 @@ object binary_op_to(int fn, object a, object b, object old)
 
 	if ((old != a && old != b) || a == b || !IS_SEQUENCE(old) || !reusable_op(fn))
 		return binary_op(fn, a, b);
-	s = SEQ_PTR(old);
+	if (WORTH_PACKING(a, b)) {
+		object x = IS_MAP(a) || IS_MAP(b) ? NOVALUE : packed_op(fn, a, b, old);
+		if (x != NOVALUE)
+			return x;
+		if (EITHER_PACKED(a, b))
+			return binary_op(fn, a, b);
+	}
+	s = SEQ_PTR_U(old);
 	if (s->ref != 1 || s->cleanup != 0)
 		return binary_op(fn, a, b);
 	n = s->length;
@@ -2747,9 +3402,9 @@ object binary_op_to(int fn, object a, object b, object old)
 		return binary_op(fn, a, b);
 	if (old == a) {
 		if (IS_SEQUENCE(b)) {
-			if (SEQ_PTR(b)->length != n || !all_atoms(SEQ_PTR(b)->base + 1, n))
+			if (SEQ_PTR_U(b)->length != n || !all_atoms(SEQ_PTR_U(b)->base + 1, n))
 				return binary_op(fn, a, b);
-			OP_OVER(fn, 0, s->base + 1, s->base + 1, SEQ_PTR(b)->base + 1, 0, n);
+			OP_OVER(fn, 0, s->base + 1, s->base + 1, SEQ_PTR_U(b)->base + 1, 0, n);
 		}
 		else if (IS_ATOM(b))
 			OP_OVER(fn, 0, s->base + 1, s->base + 1, NULL, b, n);
@@ -2758,9 +3413,9 @@ object binary_op_to(int fn, object a, object b, object old)
 	}
 	else {
 		if (IS_SEQUENCE(a)) {
-			if (SEQ_PTR(a)->length != n || !all_atoms(SEQ_PTR(a)->base + 1, n))
+			if (SEQ_PTR_U(a)->length != n || !all_atoms(SEQ_PTR_U(a)->base + 1, n))
 				return binary_op(fn, a, b);
-			OP_OVER(fn, 0, s->base + 1, SEQ_PTR(a)->base + 1, s->base + 1, 0, n);
+			OP_OVER(fn, 0, s->base + 1, SEQ_PTR_U(a)->base + 1, s->base + 1, 0, n);
 		}
 		else if (IS_ATOM(a) && swapped_op(fn) >= 0) {
 			/* a fn c[i] is c[i] (swapped fn) a */
@@ -2830,8 +3485,8 @@ object calc_MD5(object a)
 		}
 	}
 	else { // input is a sequence
-		lSLen = SEQ_PTR(a)->length;
-		ap = SEQ_PTR(a)->base;
+		lSLen = SEQ_PTR_U(a)->length;
+		ap = SEQ_PTR_U(a)->base;
 		while (lSLen > 0) {
 			av = *(++ap);
 			if (av == NOVALUE) {
@@ -2883,8 +3538,8 @@ object calc_SHA256(object a)
 		}
 	}
 	else { // input is a sequence
-		lSLen = SEQ_PTR(a)->length;
-		ap = SEQ_PTR(a)->base;
+		lSLen = SEQ_PTR_U(a)->length;
+		ap = SEQ_PTR_U(a)->base;
 		while (lSLen > 0) {
 			av = *(++ap);
 			if (av == NOVALUE) {
@@ -2946,9 +3601,9 @@ unsigned int calc_adler32(object a)
 		}
 	}
 	else { /* input is a sequence */
-		lSLen = SEQ_PTR(a)->length;
+		lSLen = SEQ_PTR_U(a)->length;
 
-		ap = SEQ_PTR(a)->base;
+		ap = SEQ_PTR_U(a)->base;
 		while (lSLen > 0) {
 			av = *(++ap);
 			if (av == NOVALUE) {
@@ -3072,12 +3727,12 @@ static uint32_t calc_hsieh32(object a)
  		lHashVal = hsieh32(tf.tfc, 8, 8);
 	}
 	else { /* input is a sequence */
-		slen = SEQ_PTR(a)->length;
+		slen = SEQ_PTR_U(a)->length;
 		if (slen == 0)
 			return 0;
 
 		lHashVal = slen;
-		ap = SEQ_PTR(a)->base;
+		ap = SEQ_PTR_U(a)->base;
 		// Check for a byte array first.
 		has_string = 0;
 		while (slen > 0) {
@@ -3091,8 +3746,8 @@ static uint32_t calc_hsieh32(object a)
 			if (IS_ATOM_INT(av)) {
 				if (av >= 0 && av <= 255) {
 					if ( !has_string ){
-						if(hsieh_tempstr == 0 || ( (SEQ_PTR(a)->length) > hsieh_tempsize) ) {
-							hsieh_tempsize = SEQ_PTR(a)->length;
+						if(hsieh_tempstr == 0 || ( (SEQ_PTR_U(a)->length) > hsieh_tempsize) ) {
+							hsieh_tempsize = SEQ_PTR_U(a)->length;
 							if( hsieh_tempstr != 0 ){
 								hsieh_tempstr = ERealloc( hsieh_tempstr, hsieh_tempsize );
 							}
@@ -3118,11 +3773,11 @@ static uint32_t calc_hsieh32(object a)
 			}
 		}
 		if (has_string != 0) {
-			lHashVal = hsieh32( hsieh_tempstr, SEQ_PTR(a)->length, lHashVal);
+			lHashVal = hsieh32( hsieh_tempstr, SEQ_PTR_U(a)->length, lHashVal);
 		}
 		else {
-			slen = SEQ_PTR(a)->length;
-			ap = SEQ_PTR(a)->base;
+			slen = SEQ_PTR_U(a)->length;
+			ap = SEQ_PTR_U(a)->base;
 			while (slen > 0) {
 				av = *(++ap);
 				slen--;
@@ -3207,10 +3862,10 @@ unsigned int calc_fletcher32(object a)
 	else { /* input is a sequence */
 		int lChar;
 
-		lSLen = SEQ_PTR(a)->length;
+		lSLen = SEQ_PTR_U(a)->length;
 		lChar = -1;
 
-		ap = SEQ_PTR(a)->base;
+		ap = SEQ_PTR_U(a)->base;
 		while (lSLen > 0) {
 			av = *(++ap);
 			if (av == NOVALUE) {
@@ -3329,7 +3984,7 @@ object calc_hash(object a, object b)
 				tf.ieee_double = 3690961.0 + (DBL_PTR(a)->dbl);
 			}
 			else {
-				tf.ieee_double = 196069.10 + (double)(SEQ_PTR(a)->length);
+				tf.ieee_double = 196069.10 + (double)(SEQ_PTR_U(a)->length);
 			}
 			tf.ieee_uint.a &= MAXINT32;
 			if (tf.ieee_uint.a == 0) {
@@ -3356,7 +4011,7 @@ object calc_hash(object a, object b)
 		seeder.ieee_double = (DBL_PTR(b)->dbl);
 	}
 	else {
-		lTemp = calc_hash(b, 16063 + (uint32_t)(SEQ_PTR(b)->length));
+		lTemp = calc_hash(b, 16063 + (uint32_t)(SEQ_PTR_U(b)->length));
 		if (IS_ATOM_INT(lTemp)) {
 			seeder.ieee_uint.a = lTemp;
 			seeder.ieee_uint.b = rol(lTemp, 15);
@@ -3397,9 +4052,9 @@ object calc_hash(object a, object b)
 		}
 	}
 	else { /* input is a sequence */
-		lSLen = SEQ_PTR(a)->length;
+		lSLen = SEQ_PTR_U(a)->length;
 		lHashValue += lSLen + 3;
-		ap = SEQ_PTR(a)->base;
+		ap = SEQ_PTR_U(a)->base;
 		lp = ap + lSLen + 1;
 		while (lSLen > 0) {
 			av = *(++ap);
@@ -3422,7 +4077,7 @@ object calc_hash(object a, object b)
 				prev.ieee_double = (DBL_PTR(lv)->dbl);
 			}
 			else {
-				lv = (uint32_t)(SEQ_PTR(lv)->length);
+				lv = (uint32_t)(SEQ_PTR_U(lv)->length);
 				prev.ieee_uint.a = lv;
 				prev.ieee_uint.b = rol(lv, 15);
 			}
@@ -3509,8 +4164,10 @@ object compare(object a, object b)
 		/* a must be a SEQUENCE */
 		if (!IS_SEQUENCE(b))
 			return IS_MAP(b) ? -1 : 1;
-		a = (object)SEQ_PTR(a);
-		b = (object)SEQ_PTR(b);
+		if (IS_PACKED_S1(SEQ_PTR(a)) && IS_PACKED_S1(SEQ_PTR(b)))
+			return packed_compare(SEQ_PTR(a), SEQ_PTR(b));
+		a = (object)SEQ_PTR_U(a);
+		b = (object)SEQ_PTR_U(b);
 		ap = ((s1_ptr)a)->base;
 		bp = ((s1_ptr)b)->base;
 		lengtha = ((s1_ptr)a)->length;
@@ -3552,7 +4209,7 @@ object find(object a, s1_ptr b)
 	if (!IS_SEQUENCE(b))
 		RTFatal("second argument of find() must be a sequence");
 
-	b = SEQ_PTR(b);
+	b = SEQ_PTR_U(b);
 	bp = b->base;
 
 	if (IS_ATOM_INT(a)) {
@@ -3606,7 +4263,7 @@ object find(object a, s1_ptr b)
 
 		int a_len;
 
-		a_len = SEQ_PTR(a)->length;
+		a_len = SEQ_PTR_U(a)->length;
 		while (TRUE) {
 			bv = *(++bp);
 			if (bv == NOVALUE) {
@@ -3614,7 +4271,7 @@ object find(object a, s1_ptr b)
 			}
 
 			if (!IS_ATOM(bv)) {
-				if (a_len == SEQ_PTR(bv)->length) {
+				if (a_len == SEQ_PTR_U(bv)->length) {
 					/* a is SEQUENCE => not INT-INT case */
 					if (equal_objects(a, bv))
 						return bp - (object_ptr)b->base;
@@ -3641,8 +4298,8 @@ object e_match(s1_ptr a, s1_ptr b)
 		RTFatal("first argument of match() must be a sequence");
 	if (!IS_SEQUENCE(b))
 		RTFatal("second argument of match() must be a sequence");
-	a = SEQ_PTR(a);
-	b = SEQ_PTR(b);
+	a = SEQ_PTR_U(a);
+	b = SEQ_PTR_U(b);
 	lengtha = a->length;
 	if (lengtha == 0)
 		RTFatal("first argument of match() must be a non-empty sequence");
@@ -3699,7 +4356,7 @@ static void CheckSlice(object a, int startval, int endval, int length)
 		RTFatal("slice length is less than 0 (%d)", (int32_t) length);
 	}
 
-	s = SEQ_PTR(a);
+	s = SEQ_PTR_U(a);
 	n = s->length;
 	if ((startval > n + 1 || length > 0) && startval > n) {
 		RTFatal("slice starts past end of sequence (%ld > %ld)",
@@ -3751,8 +4408,15 @@ void RHS_Slice( object a, object start, object end)
 	}
 	else
 		RTFatal("slice upper index is not an atom");
-	olda = SEQ_PTR(a);
 	length = endval - startval + 1;
+	olda = SEQ_PTR(a);
+	if (IS_SEQUENCE(a) && IS_PACKED_S1(olda)) {
+		if (startval >= 1 && length >= 0 && endval <= PACKED_LEN(olda)) {
+			packed_part(rhs_slice_target, olda, startval - 1, length, 0);
+			return;
+		}
+		unpack_seq(olda);
+	}
 
 #ifndef ERUNTIME
 	CheckSlice( a, startval, endval, length);
@@ -3846,7 +4510,7 @@ void AssignSlice(object start, object end, object val)
 	CheckSlice((object)*seq_ptr, startval, endval, length);
 #endif
 
-	sp = SEQ_PTR(*seq_ptr);
+	sp = SEQ_PTR_U(*seq_ptr);
 	if (!UNIQUE(sp)) {
 		sp = (s1_ptr)SequenceCopy(sp);
 		*seq_ptr = (s1_ptr)MAKE_SEQ(sp);
@@ -3862,7 +4526,7 @@ void AssignSlice(object start, object end, object val)
 		}
 	}
 	else {
-		val_seq = SEQ_PTR(val);
+		val_seq = SEQ_PTR_U(val);
 		v_elem = val_seq->base+1;
 		if (val_seq->length != length) {
 			RTFatal("lengths do not match on assignment to slice (%d != %d)",
@@ -3926,7 +4590,7 @@ void MakeCString(char *s, object pobj, int slen)
 			slen = 1;
 		}
 		else {
-			obj = SEQ_PTR(pobj);
+			obj = SEQ_PTR_U(pobj);
 			elem = obj->base;
 			seqlen = obj->length;
 			while (seqlen && (slen > 1)) {
@@ -4043,12 +4707,12 @@ object EOpen(object filename, object mode_obj, object cleanup)
 	if (!IS_SEQUENCE(filename))
 		RTFatal("device or file name must be a sequence");
 
-	length = SEQ_PTR(filename)->length + 1;
+	length = SEQ_PTR_U(filename)->length + 1;
 	if (length > MAX_FILE_NAME)
 		return ATOM_M1;
 	MakeCString(cname, filename, MAX_FILE_NAME+1);
 
-	if (SEQ_PTR(mode_obj)->length > 3)
+	if (SEQ_PTR_U(mode_obj)->length > 3)
 		RTFatal("invalid open mode");
 	MakeCString(cmode, mode_obj, EOpen_cmode_len );
 
@@ -4407,9 +5071,9 @@ static void rPrint(object a);
 static int is_text(object a)
 {
 	object_ptr p;
-	if (!IS_SEQUENCE(a) || SEQ_PTR(a)->length == 0)
+	if (!IS_SEQUENCE(a) || SEQ_PTR_U(a)->length == 0)
 		return FALSE;
-	for (p = SEQ_PTR(a)->base + 1; *p != NOVALUE; p++) {
+	for (p = SEQ_PTR_U(a)->base + 1; *p != NOVALUE; p++) {
 		if (!IS_ATOM_INT(*p) || *p < ' ' || *p > '~')
 			return FALSE;
 	}
@@ -4425,7 +5089,7 @@ static void print_in_map(object a)
 		object_ptr p;
 		char c[3];
 		screen_output(print_file, "\"");
-		for (p = SEQ_PTR(a)->base + 1; *p != NOVALUE; p++) {
+		for (p = SEQ_PTR_U(a)->base + 1; *p != NOVALUE; p++) {
 			int n = 0;
 			if (*p == '"' || *p == '\\')
 				c[n++] = '\\';
@@ -4456,7 +5120,7 @@ static void print_map(map_ptr m)
 		/* put each entry on a line of its own if any holds a structure */
 		while ((row = neu_map_next(m, &pos)) != NULL) {
 			object v = row->value;
-			if (IS_MAP(v) || (IS_SEQUENCE(v) && SEQ_PTR(v)->length > 0 && !is_text(v))) {
+			if (IS_MAP(v) || (IS_SEQUENCE(v) && SEQ_PTR_U(v)->length > 0 && !is_text(v))) {
 				multi_line = TRUE;
 				break;
 			}
@@ -4538,7 +5202,7 @@ static void rPrint(object a)
 	}
 	else {
 		/* a is a SEQUENCE */
-		a = (object)SEQ_PTR(a);
+		a = (object)SEQ_PTR_U(a);
 		cut_line(1);
 		if (print_chars == -1)
 			return;
@@ -4550,7 +5214,7 @@ static void rPrint(object a)
 			length = ((s1_ptr)a)->length;
 			while (length > 0) {
 				elem++;
-				if (IS_MAP(*elem) || (IS_SEQUENCE(*elem) && SEQ_PTR(*elem)->length > 0)) {
+				if (IS_MAP(*elem) || (IS_SEQUENCE(*elem) && SEQ_PTR_U(*elem)->length > 0)) {
 					multi_line = TRUE;
 					break;
 				}
@@ -4682,7 +5346,7 @@ void EPuts(object file_no, object obj)
 		}
 	}
 	else {
-		obj = (object)SEQ_PTR(obj);
+		obj = (object)SEQ_PTR_U(obj);
 		elem = ((s1_ptr)obj)->base;
 		len = ((s1_ptr)obj)->length;
 		while (len > 0) {
@@ -4751,7 +5415,7 @@ object_ptr v_elem;
 		cstring[flen] = '\0';
 		free_sv = FALSE;
 		if (IS_SEQUENCE(*v_elem)) {
-			slength = (SEQ_PTR(*v_elem))->length + 1;
+			slength = (SEQ_PTR_U(*v_elem))->length + 1;
 			if (slength > LOCAL_SPACE) {
 				sval = EMalloc(slength);
 				free_sv = TRUE;
@@ -4918,7 +5582,7 @@ object EPrintf(object file_no, object format_obj, object values)
 		screen_output(f, out_string);
 	}
 	else {
-		format = SEQ_PTR(format_obj);
+		format = SEQ_PTR_U(format_obj);
 		flen = format->length;
 		if (flen == 0) {
 			screen_output(f, "");
@@ -4936,8 +5600,8 @@ object EPrintf(object file_no, object format_obj, object values)
 			if (!IS_SEQUENCE(values))
 				v_elem = &values;
 			else {
-				v_elem = SEQ_PTR(values)->base;
-				v_last = v_elem + SEQ_PTR(values)->length;
+				v_elem = SEQ_PTR_U(values)->base;
+				v_last = v_elem + SEQ_PTR_U(values)->length;
 				v_elem++;
 			}
 			out_string[0] = '\0';
@@ -5127,7 +5791,7 @@ int CRoutineId(int seq_num, int current_file_no, object name)
 	if (IS_ATOM(name))
 		return ATOM_M1;
 
-	routine_ptr = SEQ_PTR(name);
+	routine_ptr = SEQ_PTR_U(name);
 
 	if (routine_ptr->length >= TEMP_SIZE)
 		return ATOM_M1;
@@ -5473,7 +6137,7 @@ void system_call(object command, object wait)
 	else
 		RTFatal("second argument of system() must be an atom");
 
-	len = SEQ_PTR(command)->length + 1;
+	len = SEQ_PTR_U(command)->length + 1;
 	if (len > TEMP_SIZE) {
 		string_ptr = (char *)EMalloc(len);
 		len_used = len;
@@ -5518,7 +6182,7 @@ object system_exec_call(object command, object wait)
 	else
 		RTFatal("second argument of system_exec() must be an atom");
 
-	len = SEQ_PTR(command)->length + 1;
+	len = SEQ_PTR_U(command)->length + 1;
 	if (len > TEMP_SIZE) {
 		string_ptr = (char *)EMalloc(len);
 		len_used = len;
@@ -5585,7 +6249,7 @@ object EGetEnv(object name)
 
 	if (!IS_SEQUENCE(name))
 		RTFatal("argument to getenv must be a sequence");
-	len = SEQ_PTR(name)->length+1;
+	len = SEQ_PTR_U(name)->length+1;
 	if (len > TEMP_SIZE) {
 		string = (char *)EMalloc(len);
 		len_used = len;
@@ -6338,9 +7002,9 @@ void Cleanup(int status)
 					RefDS(x);
 					cleanup_double( DBL_PTR( x ) );
 				}
-				else if (IS_SEQUENCE( x ) && SEQ_PTR( x )->cleanup != 0 ){
+				else if (IS_SEQUENCE( x ) && SEQ_PTR_U( x )->cleanup != 0 ){
 					RefDS(x);
-					cleanup_sequence( SEQ_PTR( x ) );
+					cleanup_sequence( SEQ_PTR_U( x ) );
 				}
 			}
 			sym = sym->next;
@@ -6560,7 +7224,7 @@ object find_from(object a, object bobj, object c)
 	if (!IS_SEQUENCE(bobj))
 		RTFatal("second argument of find/find_from() must be a sequence");
 
-	b = SEQ_PTR(bobj);
+	b = SEQ_PTR_U(bobj);
 	length = b->length;
 
 	// same rules as the lower limit on a slice
@@ -6633,7 +7297,7 @@ object find_from(object a, object bobj, object c)
 		int a_len;
 
 		length -= c - 1;
-		a_len = SEQ_PTR(a)->length;
+		a_len = SEQ_PTR_U(a)->length;
 		while (TRUE) {
 			bv = *(++bp);
 			if (bv == NOVALUE) {
@@ -6641,7 +7305,7 @@ object find_from(object a, object bobj, object c)
 			}
 
 			if (!IS_ATOM(bv)) {
-				if (a_len == SEQ_PTR(bv)->length) {
+				if (a_len == SEQ_PTR_U(bv)->length) {
 					/* a is SEQUENCE => not INT-INT case */
 					if (equal_objects(a, bv))
 						return bp - (object_ptr)b->base;
@@ -6670,8 +7334,8 @@ object e_match_from(object aobj, object bobj, object c)
 	if (!IS_SEQUENCE(bobj))
 		RTFatal("second argument of match/match_from() must be a sequence");
 
-	a = SEQ_PTR(aobj);
-	b = SEQ_PTR(bobj);
+	a = SEQ_PTR_U(aobj);
+	b = SEQ_PTR_U(bobj);
 
 	lengtha = a->length;
 	if (lengtha == 0)
@@ -6739,7 +7403,7 @@ void Replace( replace_ptr rb )
 	copy_to   = *rb->copy_to;
 	copy_from = *rb->copy_from;
 
-	seqlen = SEQ_PTR( copy_to )->length;
+	seqlen = SEQ_PTR_U( copy_to )->length;
 
 	if (end_pos < 0 && start_pos <= seqlen) {  // return (replacement & target)
 		Concat( rb->target, copy_from, copy_to );
@@ -6772,8 +7436,8 @@ void Replace( replace_ptr rb )
 				DeRef(target);
 			}
 			else{
-				if( IS_SEQUENCE( target ) && UNIQUE( SEQ_PTR(target) ) ){
-					s1 = SEQ_PTR( target );
+				if( IS_SEQUENCE( target ) && UNIQUE( SEQ_PTR_U(target) ) ){
+					s1 = SEQ_PTR_U( target );
 					s1->postfill += (s1->length - 1);
 					s1->length = 1;
 					s1->base[1] = copy_from;
@@ -6796,7 +7460,7 @@ void Replace( replace_ptr rb )
 	}
 	if (start_pos > end_pos) {  // just splice
 		if (IS_SEQUENCE( copy_from )) {
-			s2 = SEQ_PTR( copy_from );
+			s2 = SEQ_PTR_U( copy_from );
 			if( (target != copy_to) || ( SEQ_PTR( copy_to )->ref != 1 ) ){
 				// not in place: need to deref the target and ref the orig seq
 				if( target != NOVALUE ){
@@ -6830,7 +7494,7 @@ void Replace( replace_ptr rb )
 	// actual inner replacing
 	if (IS_SEQUENCE( copy_from )) {
 
-		s2 = SEQ_PTR( copy_from );
+		s2 = SEQ_PTR_U( copy_from );
 		replace_len = s2->length;
 		assign_slice_seq = &s1;
 		if (replace_len > end_pos - start_pos+1) { //replacement longer than replaced
@@ -6863,7 +7527,7 @@ void Replace( replace_ptr rb )
 			else{
 				c = 0;
 			}
-			s1 = SEQ_PTR( copy_to );
+			s1 = SEQ_PTR_U( copy_to );
 			assign_slice_seq = &s1;
 			if (replace_len < end_pos - start_pos+1) {
 
@@ -6874,7 +7538,7 @@ void Replace( replace_ptr rb )
 					*rb->target = Remove_elements( start_pos + replace_len, end_pos, 0 );
 					DeRef( target );
 				}
-				s1 = SEQ_PTR(*rb->target);
+				s1 = SEQ_PTR_U(*rb->target);
 				assign_slice_seq = &s1;
 				s1 = Copy_elements( start_pos, s2, 1 );
 			}
@@ -6883,7 +7547,7 @@ void Replace( replace_ptr rb )
 				if( !replace_elements ){
 					DeRef( target );
 				}
-				else if( !UNIQUE( SEQ_PTR( target ) ) ){
+				else if( !UNIQUE( SEQ_PTR_U( target ) ) ){
 					DeRef( target );
 					replace_elements = 0;
 				}
@@ -6896,7 +7560,7 @@ void Replace( replace_ptr rb )
 		}
 	}
 	else {  // replacing by an atom
-		s1 = SEQ_PTR(copy_to);
+		s1 = SEQ_PTR_U(copy_to);
 		assign_slice_seq = &s1;
 		Ref( copy_from );
 		if (start_pos < end_pos) {
@@ -6908,7 +7572,7 @@ void Replace( replace_ptr rb )
 				*rb->target = Remove_elements( start_pos + 1, end_pos, 0);
 				DeRef( target );
 			}
-			optr = SEQ_PTR( *rb->target )->base+start_pos;
+			optr = SEQ_PTR_U( *rb->target )->base+start_pos;
 			DeRef(*optr);
 			*optr = copy_from;
 		}

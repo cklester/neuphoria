@@ -1,0 +1,5 @@
+t_c_integer_subs.e:13
+type_check failure, aInteger is {2,3} 
+
+
+Global & Local Variables

@@ -170,7 +170,7 @@ object init_debug( object params ){
 	
 	external_debugger = 1;
 	
-	params_s1 = SEQ_PTR( params );
+	params_s1 = SEQ_PTR_U( params );
 	external_buffer   = (object_ptr) get_pos_int( "debugger buffer", params_s1->base[IP_BUFFER] );
 	UserShowDebug     = get_pos_int( "user show debug callback", params_s1->base[IP_SHOW_DEBUG] );
 	UserDisplayVar    = get_pos_int( "user display var callback", params_s1->base[IP_DISPLAY_VAR] );

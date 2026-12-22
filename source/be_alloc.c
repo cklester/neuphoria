@@ -894,6 +894,8 @@ s1_ptr SequenceCopy(register s1_ptr a)
 	register object temp_ap;
 
 	/* a is a SEQ_PTR */
+	if (IS_PACKED_S1(a))
+		unpack_seq(a);
 	length = a->length;
 	c = NewS1(length);
 	cp = c->base;

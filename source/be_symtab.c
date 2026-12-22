@@ -344,7 +344,7 @@ int RoutineId(symtab_ptr current_sub, object name, int file_no)
 	if (IS_ATOM(name))
 		return ATOM_M1;
 
-	routine_ptr = SEQ_PTR(name);
+	routine_ptr = SEQ_PTR_U(name);
 	
 	if (routine_ptr->length >= TEMP_SIZE)
 		return ATOM_M1;

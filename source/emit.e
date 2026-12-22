@@ -222,9 +222,14 @@ export procedure InitEmit()
 end procedure
 
 function IsInteger(symtab_index sym)
--- return TRUE if sym is known to be of integer type
+-- Return TRUE if the value of sym is known to be stored as a plain integer, so
+-- that an op may use it without looking at its tag.
+--
+-- This is never known of a variable, not even of one declared integer: it may
+-- hold a whole number that has a delete routine, and that is stored as a double
+-- (ticket 937, tests/t_937.e and tests/t_autoclose.e). To ask what a variable
+-- was declared as, use IsDeclaredInteger().
 	integer mode
-	symtab_index t, pt
 
 	if sym < 1 then
 		-- probably a forward reference
@@ -241,6 +246,29 @@ function IsInteger(symtab_index sym)
 		if SymTab[sym][S_USAGE] = T_INTEGER then
 			return TRUE
 		end if
+	end if
+
+	return FALSE
+end function
+
+function IsDeclaredInteger(symtab_index sym)
+-- Return TRUE if sym is a variable declared integer, or of a type whose
+-- parameter is an integer: whatever is assigned to it must pass INTEGER_CHECK.
+-- That says what the variable accepts, not how its value is stored: for that,
+-- see IsInteger().
+	symtab_index t, param
+
+	if sym < 1 or SymTab[sym][S_MODE] != M_NORMAL then
+		return FALSE    -- a forward reference, a constant or a temp
+	end if
+
+	t = SymTab[sym][S_VTYPE]
+	if t = integer_type then
+		return TRUE
+	end if
+	if t > 0 then
+		param = SymTab[t][S_NEXT]
+		return param and SymTab[param][S_VTYPE] = integer_type
 	end if
 
 	return FALSE
@@ -818,7 +846,12 @@ export procedure emit_op(integer op)
 			clear_temp( Code[$] )
 			Code = remove( Code, length( Code ) ) -- drop previous target
 			op = previous_op -- keep same previous op
-			if IsInteger(target) then
+			-- When the target is declared integer, INTEGER_CHECK comes next.
+			-- The _I ops do that check themselves, which saves the interpreter
+			-- an op, so INTEGER_CHECK emits nothing after them (op_result says
+			-- T_INTEGER). They assume nothing about their operands. Not for
+			-- the translator: it combines the op and the check on its own.
+			if not TRANSLATE and IsDeclaredInteger(target) then
 				if previous_op = RHS_SUBS then
 					op = RHS_SUBS_I
 					backpatch(length(Code) - 2, op)
@@ -827,16 +860,13 @@ export procedure emit_op(integer op)
 					op = PLUS1_I
 					backpatch(length(Code) - 2, op)
 
-				elsif previous_op = PLUS or previous_op = MINUS then
-					if IsInteger(Code[$]) and
-					   IsInteger(Code[$-1]) then
-						if previous_op = PLUS then
-							op = PLUS_I
-						else
-							op = MINUS_I
-						end if
-						backpatch(length(Code) - 2, op)
-					end if
+				elsif previous_op = PLUS then
+					op = PLUS_I
+					backpatch(length(Code) - 2, op)
+
+				elsif previous_op = MINUS then
+					op = MINUS_I
+					backpatch(length(Code) - 2, op)
 
 				else
 					-- if target to-be-overwritten was integer then avoid

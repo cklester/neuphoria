@@ -213,6 +213,24 @@ end for
  associated with allocation and deallocation of sequences that
  may tip the scale the other way.
 
+==== Lists of Fractions
+
+In Neuphoria, when the interpreter does arithmetic on a whole sequence of 16 or
+more numbers and every result is stored as a floating-point number, it stores
+the result compactly: the numbers one after the other, instead of each in its own
+piece of memory. Further arithmetic on it is then several times faster:
+<eucode>
+total = price * 1.08 + shipping   -- one operation on whole sequences: fastest
+
+for i = 1 to length(price) do     -- the same, one element at a time
+    total[i] = price[i] * 1.08 + shipping[i]
+end for
+</eucode>
+
+You do not have to do anything to get this, and it never changes a result. A
+sequence that is then read one element at a time goes back to the ordinary form
+by itself. Programs translated to C do not do this yet.
+
 === Some Special Case Optimizations
 
  Euphoria automatically optimizes certain special cases. ##x## and ##y##

@@ -65,7 +65,7 @@ static int rank_string(object x, uint64_t *rank)
 
 	if (!IS_SEQUENCE(x))
 		return 0;
-	s = SEQ_PTR(x);
+	s = SEQ_PTR_U(x);
 	for (i = 1; i <= 8; i++) {
 		r <<= 8;
 		if (i <= s->length) {
@@ -181,7 +181,7 @@ static object change_case(s1_ptr s, object first, object delta)
 			q[i] = c + ((uintptr_t)(c - first) < 26 ? delta : 0);
 			continue;
 		}
-		c = IS_SEQUENCE(c) ? change_case(SEQ_PTR(c), first, delta) : NOVALUE;
+		c = IS_SEQUENCE(c) ? change_case(SEQ_PTR_U(c), first, delta) : NOVALUE;
 		if (c == NOVALUE) {
 			/* drop what there is so far */
 			result->length = i;
@@ -200,7 +200,7 @@ static object change_case(s1_ptr s, object first, object delta)
 
 static inline intptr_t size_in(object x)
 {
-	return IS_SEQUENCE(x) ? SEQ_PTR(x)->length : 1;
+	return IS_SEQUENCE(x) ? SEQ_PTR_U(x)->length : 1;
 }
 
 static inline object_ptr add(object_ptr out, object x)
@@ -209,8 +209,8 @@ static inline object_ptr add(object_ptr out, object x)
 	intptr_t n = 1;
 
 	if (IS_SEQUENCE(x)) {
-		p = SEQ_PTR(x)->base + 1;
-		n = SEQ_PTR(x)->length;
+		p = SEQ_PTR_U(x)->base + 1;
+		n = SEQ_PTR_U(x)->length;
 	}
 	for ( ; n > 0; n--, p++) {
 		*out++ = *p;
@@ -400,7 +400,7 @@ static object split(s1_ptr s, const struct set *set, object_ptr delimiter, intpt
 	add_part(&all, start, end - start);
 
 	result = MAKE_SEQ(NewS1(all.count));
-	memcpy(SEQ_PTR(result)->base + 1, all.part, (size_t)all.count * sizeof(object));
+	memcpy(SEQ_PTR_U(result)->base + 1, all.part, (size_t)all.count * sizeof(object));
 	if (all.part != all.few)
 		EFree((char *)all.part);
 	return result;
@@ -415,12 +415,12 @@ enum { AT_HEAD = 1, AT_TAIL = 2 };
 /* s without what is in unwanted at its ends; or where what is left of it is */
 static object trim(object s, object unwanted, object ends, int where)
 {
-	object_ptr p = SEQ_PTR(s)->base;
-	intptr_t length = SEQ_PTR(s)->length, first = 1, last = length;
+	object_ptr p = SEQ_PTR_U(s)->base;
+	intptr_t length = SEQ_PTR_U(s)->length, first = 1, last = length;
 	struct set set;
 
 	if (IS_SEQUENCE(unwanted))
-		make_set(&set, SEQ_PTR(unwanted)->base + 1, SEQ_PTR(unwanted)->length);
+		make_set(&set, SEQ_PTR_U(unwanted)->base + 1, SEQ_PTR_U(unwanted)->length);
 	else
 		make_set(&set, &unwanted, 1);
 	if (ends & AT_HEAD)
@@ -521,38 +521,38 @@ enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST, SPLIT, SPLIT_ANY, TRIM, PLAIN_NU
 
 object neu_seqops(object x)
 {
-	object_ptr arg = SEQ_PTR(x)->base + 1;
+	object_ptr arg = SEQ_PTR_U(x)->base + 1;
 	object result;
 	struct set set;
 
 	switch (arg[0]) {
 		case SORT:
-			return sort_sequence(SEQ_PTR(arg[1]), arg[2] >= 0);
+			return sort_sequence(SEQ_PTR_U(arg[1]), arg[2] >= 0);
 		case UPPER:
-			result = change_case(SEQ_PTR(arg[1]), 'a', 'A' - 'a');
+			result = change_case(SEQ_PTR_U(arg[1]), 'a', 'A' - 'a');
 			return result == NOVALUE ? ATOM_0 : result;
 		case LOWER:
-			result = change_case(SEQ_PTR(arg[1]), 'A', 'a' - 'A');
+			result = change_case(SEQ_PTR_U(arg[1]), 'A', 'a' - 'A');
 			return result == NOVALUE ? ATOM_0 : result;
 		case JOIN:
-			return join(SEQ_PTR(arg[1]), arg[2]);
+			return join(SEQ_PTR_U(arg[1]), arg[2]);
 		case READ_REST:
 			return read_rest(arg[1]);
 		case SPLIT:
 			if (IS_SEQUENCE(arg[2]))
-				return split(SEQ_PTR(arg[1]), NULL, SEQ_PTR(arg[2])->base + 1,
-					SEQ_PTR(arg[2])->length, arg[3], arg[4] != 0);
-			return split(SEQ_PTR(arg[1]), NULL, &arg[2], 1, arg[3], arg[4] != 0);
+				return split(SEQ_PTR_U(arg[1]), NULL, SEQ_PTR_U(arg[2])->base + 1,
+					SEQ_PTR_U(arg[2])->length, arg[3], arg[4] != 0);
+			return split(SEQ_PTR_U(arg[1]), NULL, &arg[2], 1, arg[3], arg[4] != 0);
 		case SPLIT_ANY:
 			if (IS_SEQUENCE(arg[2]))
-				make_set(&set, SEQ_PTR(arg[2])->base + 1, SEQ_PTR(arg[2])->length);
+				make_set(&set, SEQ_PTR_U(arg[2])->base + 1, SEQ_PTR_U(arg[2])->length);
 			else
 				make_set(&set, &arg[2], 1);
-			return split(SEQ_PTR(arg[1]), &set, NULL, 1, arg[3], arg[4] != 0);
+			return split(SEQ_PTR_U(arg[1]), &set, NULL, 1, arg[3], arg[4] != 0);
 		case TRIM:
 			return trim(arg[1], arg[2], arg[3], arg[4] != 0);
 		case PLAIN_NUMBER:
-			result = plain_number(SEQ_PTR(arg[1]), arg[2]);
+			result = plain_number(SEQ_PTR_U(arg[1]), arg[2]);
 			return result == NOVALUE ? MAKE_SEQ(NewS1(0)) : result;
 		default:
 			RTFatal("machine_func: there is no such sequence operation");
