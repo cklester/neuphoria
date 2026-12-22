@@ -121,7 +121,8 @@ constant M_COMPLETE = 0,    -- determine Complete Edition
 		M_CHDIR        = 63,
 		-- M_SLEEP        = 64,
 		-- M_BACKEND      = 65,
-		M_CRASH        = 67
+		M_CRASH        = 67,
+		M_PCRE_COMPILE = 68
 		--, M_WARNING_FILE = 72
 		-- M_GET_RAND     = 98
 
@@ -2709,8 +2710,11 @@ procedure opRHS_SUBS()
 			SetBBType( target, TYPE_INTEGER, novalue, TYPE_OBJECT,
 				HasDelete( target ) )
 
-		elsif Code[pc+4] = INTEGER_CHECK and Code[pc+5] = Code[pc+3] then
-			-- INTEGER_CHECK coming next
+		elsif Code[pc+4] = INTEGER_CHECK and Code[pc+5] = Code[pc+3]
+		and (SeqElem( source ) = TYPE_INTEGER or not MayHaveCleanup()) then
+			-- INTEGER_CHECK coming next: done here, without counting a
+			-- reference. An element that may have a delete routine is shared
+			-- instead, by the code below, and opINTEGER_CHECK looks at it.
 			if SeqElem( source ) != TYPE_INTEGER then
 				SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT,
 					HasDelete( target ) )
@@ -3053,7 +3057,8 @@ procedure opINTEGER_CHECK()
 		c_stmt("_1 = (object)(DBL_PTR(@)->dbl);\n", sym)
 		LeftSym = TRUE
 		-- The BB_var_type may still be a Dptr structure after an integer check.
-		c_stmt( "if (!UNIQUE(DBL_PTR(@)) || (DBL_PTR(@)->cleanup == 0)) {\n", {sym, sym})
+		-- One with a delete routine is kept as it is, and may be shared.
+		c_stmt( "if (DBL_PTR(@)->cleanup == 0) {\n", sym)
 		c_stmt(	"DeRefDS(@);\n", {sym})
 		c_stmt( "@ = _1;\n", {sym})
 		c_stmt0("}\n")
@@ -6310,6 +6315,7 @@ procedure opOPEN()
 		SetBBType(Code[pc+4], TYPE_INTEGER, target, TYPE_OBJECT, 0)
 	else
 		SetBBType(Code[pc+4], TYPE_ATOM, target, TYPE_OBJECT, 1)
+		cleanup_seen = TRUE
 	end if
 	dispose_temps( pc+1, 3, DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+4], NEW_REFERENCE )
@@ -6493,6 +6499,9 @@ procedure opGETENV()
 end procedure
 
 procedure opMACHINE_FUNC()
+	if equal(ObjValue(Code[pc+1]), M_PCRE_COMPILE) then
+		cleanup_seen = TRUE
+	end if
 	CSaveStr("_0", Code[pc+3], Code[pc+1], Code[pc+2], 0)
 	c_stmt("@ = machine(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
 	CDeRefStr("_0")
@@ -6597,6 +6606,7 @@ procedure opDELETE_ROUTINE()
 
 	-- the next pass treats routines whose id is taken as cleanups
 	delete_routine_seen = TRUE
+	cleanup_seen = TRUE
 
 	if (sym_mode( obj ) = M_TEMP and eu:compare( sym_obj( obj ), NOVALUE ))
 	then

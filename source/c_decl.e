@@ -212,11 +212,34 @@ end procedure
 -- whether that list changed, so that the passes go on until it is stable.
 
 export integer delete_routine_seen = FALSE
+
+-- A value that has a delete routine must not be copied when it is stored in a
+-- variable declared integer: the delete routine would run too early, or never.
+-- Looking for one takes code, which is only made when there may be one.
+--
+-- cleanup_seen is set by each op translated in a pass that may attach a
+-- cleanup of any kind, for a file or a regular expression as well. Until the
+-- first pass has ended the answer is not known, and must be yes: a variable
+-- once promoted to TYPE_INTEGER stays that (see PromoteTypeInfo), so the
+-- answer may become no after a pass, but never yes.
+export integer cleanup_seen = FALSE
+integer may_have_cleanup = TRUE
+
+export function MayHaveCleanup()
+	-- a program may pass such a value to a library that has none itself
+	return may_have_cleanup or dll_option
+end function
+
 sequence cleanup_routines = {}  -- possible cleanup routines that change vars
 sequence cleanup_changes = {}   -- per symbol: -1 not yet checked, else 0 or 1
 
 export function UpdateCleanupRoutines()
 	sequence routines = {}
+	integer changed = may_have_cleanup and not cleanup_seen
+	if changed then
+		may_have_cleanup = FALSE
+	end if
+	cleanup_seen = FALSE
 	if delete_routine_seen then
 		symtab_index s = SymTab[TopLevelSub][S_NEXT]
 		while s do
@@ -232,7 +255,7 @@ export function UpdateCleanupRoutines()
 	delete_routine_seen = FALSE
 	cleanup_changes = {}
 	if equal(routines, cleanup_routines) then
-		return FALSE
+		return changed
 	end if
 	cleanup_routines = routines
 	return TRUE
