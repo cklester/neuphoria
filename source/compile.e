@@ -3068,6 +3068,9 @@ procedure opATOM_CHECK()
 	pc += 2
 end procedure
 
+-- C code for the unboxed value @2 as a normal one
+constant boxed_value = "(@2 == NOVALUE ? NewDouble(ud@2) : @2)"
+
 procedure opASSIGN_SUBS()
 -- Final subscript and assignment
 -- Code[pc+1] has the sequence or temp containing a pointer
@@ -3076,10 +3079,13 @@ procedure opASSIGN_SUBS()
 
 	const_subs = -1
 	symtab_index rhs = Code[pc+3]
+	integer direct = stores_direct(pc) -- see unbox.e
 
 	-- get the subscript */
 
-	if not is_temp( rhs )
+	if direct then
+		-- it has no memory yet
+	elsif not is_temp( rhs )
 	or map:get( dead_temp_walking, rhs, NEW_REFERENCE ) = NO_REFERENCE  then
 		CRef( rhs) -- takes care of ASSIGN_SUBS_I
 	end if
@@ -3096,7 +3102,16 @@ procedure opASSIGN_SUBS()
 		SymTab[Code[pc+2]][S_ONE_REF] = FALSE
 		if opcode = PASSIGN_SUBS then
 			c_stmt0("if (IS_MAP(*(object_ptr)_3)) {\n")
-			c_stmt("MapSet((object_ptr)_3, @, @);\n", {Code[pc+2], rhs})
+			if direct then
+				c_stmt("_1 = " & boxed_value & ";\n", {0, rhs}, rhs)
+				c_stmt("MapSet((object_ptr)_3, @, _1);\n", Code[pc+2])
+			else
+				c_stmt("MapSet((object_ptr)_3, @, @);\n", {Code[pc+2], rhs})
+			end if
+		elsif direct then
+			c_stmt("if (IS_MAP(@)) {\n", Code[pc+1])
+			c_stmt("_1 = " & boxed_value & ";\n", {0, rhs}, rhs)
+			c_stmt("MapSet(&@, @, _1);\n", {Code[pc+1], Code[pc+2]}, Code[pc+1])
 		else
 			c_stmt("if (IS_MAP(@)) {\n", Code[pc+1])
 			c_stmt("MapSet(&@, @, @);\n", {Code[pc+1], Code[pc+2], rhs}, Code[pc+1])
@@ -3134,7 +3149,32 @@ procedure opASSIGN_SUBS()
 	end if
 	c_stmt("_2 = (object)(((s1_ptr)_2)->base + @);\n", Code[pc+2])
 
-	if opcode = PASSIGN_SUBS then
+	if direct then
+		integer elem = SeqElem(Code[pc+1])
+		if opcode = PASSIGN_SUBS or elem != TYPE_INTEGER then
+			c_stmt("_1 = *(object_ptr)_2;\n" &
+				"if (@2 == NOVALUE && OWN_DBL(_1)) {\n" &
+				"DBL_PTR(_1)->dbl = ud@2;\n" &
+				"}\nelse {\n" &
+				"*(object_ptr)_2 = " & boxed_value & ";\n" &
+				"DeRef(_1);\n}\n", {0, rhs}, rhs)
+		else
+			c_stmt("*(object_ptr)_2 = " & boxed_value & ";\n", {0, rhs}, rhs)
+		end if
+		if maybe_map then
+			c_stmt0("}\n")
+		end if
+		if opcode != PASSIGN_SUBS then
+			if maybe_map then
+				subs_assigned( Code[pc+1], GType(rhs), HasDelete(Code[pc+1]) )
+			else
+				target[MIN] = -1
+				SetBBType(Code[pc+1], TYPE_SEQUENCE, target, GType(rhs),
+					HasDelete(Code[pc+1]) )
+			end if
+		end if
+
+	elsif opcode = PASSIGN_SUBS then
 		-- or previous_previous_op = ASSIGN_OP_SUBS  ???
 
 		-- Do we need to SetBBType in this _3 case????
@@ -7418,6 +7458,24 @@ function touches_unboxed(integer pc)
 	return places[2] and IsUnboxed(Code[pc + places[2]])
 end function
 
+function faster_direct(integer pc)
+-- Would unboxed_op() write better code for an instruction that has no unboxed
+-- values? It knows more about what must be an atom, and compares in line.
+	if opcode = ASSIGN or not IsFastOp(pc) then
+		return 0
+	end if
+	sequence reads = Operands(pc, Code)
+	reads = reads[1]
+	integer ints = 1
+	for i = 1 to length(reads) do
+		if TypeIsNotIn(Code[pc + reads[i]], TYPES_IAD) then
+			return 1
+		end if
+		ints = ints and TypeIs(Code[pc + reads[i]], TYPE_INTEGER)
+	end for
+	return not ints and find(opcode, COMPARE_IFW)
+end function
+
 function int_test(symtab_index s, sequence at)
 -- C code that says whether s, argument at of c_stmt, is an integer; "": it is
 	if TypeIs(s, TYPE_INTEGER) then
@@ -7453,8 +7511,10 @@ function dbl_value(symtab_index s, sequence at)
 	and atom(SymTab[s][S_OBJ]) and not equal(SymTab[s][S_OBJ], NOVALUE) then
 		-- a number in the program: let the C compiler know it
 		dbl = "(eudouble)" & c_dbl_literal(SymTab[s][S_OBJ])
-	else
+	elsif TypeIsIn(s, TYPES_IAD) then
 		dbl = "DBL_PTR(" & at & ")->dbl"
+	else
+		dbl = "UNBOX(" & at & ")"
 	end if
 	if equal(is_int, "0") then
 		return dbl
@@ -7579,6 +7639,33 @@ procedure unboxed_compare()
 	pc += 4
 end procedure
 
+function atom_test(symtab_index s, sequence at)
+-- C code that says whether s is an atom; "": it is
+	if IsUnboxed(s) or TypeIsIn(s, TYPES_IAD) then
+		return ""
+	end if
+	return "IS_ATOM(" & at & ")"
+end function
+
+function general(symtab_index a, symtab_index b, sequence op_name)
+-- C code for any operands: they need memory for it
+	sequence before = "", after = "", args = ""
+	object s = {a, b}
+	for i = 1 to 2 do
+		sequence at = sprintf("@%d", i + 1)
+		if IsUnboxed(s[i]) and TypeIsNot(s[i], TYPE_INTEGER) then
+			sequence name = sprintf("u%d", i)
+			before &= "object " & name & " = " & at & ";\n" &
+				"if (" & name & " == NOVALUE) {\n" & name & " = NewDouble(ud" & at & ");\n}\n" &
+				"else {\nRef(" & name & ");\n}\n"
+			after &= "DeRef(" & name & ");\n"
+			at = name
+		end if
+		args &= ", " & at
+	end for
+	return "{\n" & before & "@1 = binary_op(" & op_name & args & ");\n" & after & "}\n"
+end function
+
 procedure unboxed_op()
 -- arithmetic, a comparison or an assignment between atoms, of which some are unboxed
 	if opcode = ASSIGN then
@@ -7630,7 +7717,7 @@ procedure unboxed_op()
 						"if (@2 % @3 || (@3 == -1 && @2 == MININT)) {\n" &
 							set_dbl(dest, "(eudouble)@2 / @3") &
 						"}\nelse {\n@1 = @2 / @3;\n}\n",
-						set_dbl(dest, da & " / " & db))
+						set_dbl(dest, "U_divide(" & da & ", " & db & ")"))
 			end switch
 
 		case LESS, GREATER, EQUALS, NOTEQ, LESSEQ, GREATEREQ then
@@ -7658,12 +7745,44 @@ procedure unboxed_op()
 				"}\nelse {\n@1 = - @2;\n}\n",
 				set_dbl(dest, "- " & da))
 
+		case FLOOR, FLOOR_DIV, FLOOR_DIV2 then
+			sequence int_code = "@1 = @2;\n"
+			if opcode = FLOOR_DIV2 then
+				int_code = "@1 = @2 >> 1;\n"
+				da &= " / 2"
+			elsif opcode = FLOOR_DIV then
+				is_int = both_int(a, b)
+				int_code = "if (@3 > 0 && @2 >= 0) {\n@1 = @2 / @3;\n}\nelse {\n" &
+					"if (@3 == 0) {\nRTFatal(\"attempt to divide by 0\");\n}\n" &
+					"eudouble f = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
+					"if (@2 != MININT) {\n@1 = (object)f;\n}\nelse {\n" & set_dbl(dest, "f") & "}\n}\n"
+				da = "U_divide(" & da & ", " & db & ")"
+			end if
+			c = choose(is_int, int_code,
+				"{\neudouble f = " & da & ";\n" &
+				"if (f > -MAXINT_DBL && f < MAXINT_DBL) {\n@1 = (object)f;\nif (@1 > f) {\n@1 = @1 - 1;\n}\n}\n" &
+				"else {\n" & set_dbl(dest, "EUFLOOR(f)") & "}\n}\n")
+			type_of = TYPE_ATOM -- even when it is made from a double
+
 		case else
 			-- SQRT and the like, which always make a double
 			sequence fns = {"U_sqrt", "U_sin", "U_cos", "U_tan", "U_arctan", "U_log"}
 			c = set_dbl(dest, fns[find(opcode, {SQRT, SIN, COS, TAN, ARCTAN, LOG})] & "(" & da & ")")
 			type_of = TYPE_DOUBLE
 	end switch
+
+	if IsLoose(dest) then
+		sequence test = atom_test(a, "@2"), test_b = atom_test(b, "@3")
+		if length(test) and length(test_b) then
+			test &= " && "
+		end if
+		test &= test_b
+		if length(test) then
+			sequence op_names = {"PLUS", "MINUS", "MULTIPLY", "DIVIDE"}
+			c = choose(test, c, general(a, b, op_names[find(opcode, {PLUS, MINUS, rw:MULTIPLY, rw:DIVIDE})]))
+			type_of = TYPE_OBJECT
+		end if
+	end if
 
 	if not IsUnboxed(dest) then
 		CSaveStr("_0", dest, a, b, 0)
@@ -7683,6 +7802,13 @@ procedure unboxed_op()
 	pc += places[2] + 1
 end procedure
 
+function stores_direct(integer pc)
+-- Does opASSIGN_SUBS() take the unboxed value that it stores as it is?
+	symtab_index value = Code[pc+3]
+	return find(Code[pc], ELEMENT_STORES) and IsUnboxed(value) and not IsKeeper(value)
+		and value != Code[pc+2] and TypeIsNot(value, TYPE_INTEGER)
+end function
+
 procedure boxed_op()
 -- an instruction that does not know about unboxed atoms: give it normal ones
 	sequence places = Operands(pc, Code)
@@ -7692,7 +7818,7 @@ procedure boxed_op()
 
 	for i = 1 to length(places[1]) do
 		s = Code[pc + places[1][i]]
-		if IsUnboxed(s) then
+		if IsUnboxed(s) and not (i = 3 and stores_direct(pc)) then
 			if IsKeeper(s) then
 				c_stmt("if (@1 == NOVALUE) {\n@1 = NewDouble(ud@1);\n}\n", s, s)
 			else
@@ -7777,7 +7903,7 @@ procedure do_exec(integer start_pc)
 		ifdef DEBUG then
 			c_stmt0( sprintf("// SubProg %s pc: %d op: %s (%d)\n", { SymTab[CurrentSub][S_NAME], pc, opnames[opcode], opcode }))
 		end ifdef
-		if any_unboxed and touches_unboxed(pc) then
+		if any_unboxed and (touches_unboxed(pc) or faster_direct(pc)) then
 			if IsFastOp(pc) then
 				unboxed_op()
 			else

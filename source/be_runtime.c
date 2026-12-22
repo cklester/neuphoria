@@ -2135,13 +2135,6 @@ object De_log(d_ptr a)
 }
 
 /* The same for translated programs that keep a number out of memory */
-eudouble U_sqrt(eudouble a)
-{
-	if (a < 0)
-		RTFatal("attempt to take square root of a negative number");
-	return sqrt(a);
-}
-
 eudouble U_sin(eudouble a)
 {
 	return sin(a);
@@ -2188,11 +2181,9 @@ object De_floor(d_ptr a)
 	eudouble temp;
 
 	temp = EUFLOOR(a->dbl);
-#ifndef ERUNTIME
 	if (fabs(temp) < MAXINT_DBL)
 		return MAKE_INT((object)temp);
 	else
-#endif
 		return (object)NewDouble(temp);
 }
 

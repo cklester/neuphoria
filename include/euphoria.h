@@ -353,7 +353,22 @@ object NewDouble(eudouble);
 /* for atoms that are kept out of memory: see source/unbox.e */
 eudouble UnboxError();
 #define UNBOX(ob) (IS_ATOM(ob) ? DBL_PTR(ob)->dbl : UnboxError())
-eudouble U_sqrt(eudouble);
+/* a number that is not an integer, and that nothing else refers to */
+#define OWN_DBL(ob) ((object)(ob) < NOVALUE && IS_ATOM(ob) \
+			&& DBL_PTR(ob)->ref == 1 && DBL_PTR(ob)->cleanup == 0)
+void RTFatal(char *);
+static inline eudouble U_sqrt(eudouble a)
+{
+	if (__builtin_expect(a < 0, 0))
+		RTFatal("attempt to take square root of a negative number");
+	return sqrt(a);
+}
+static inline eudouble U_divide(eudouble a, eudouble b)
+{
+	if (__builtin_expect(b == 0, 0))
+		RTFatal("attempt to divide by 0");
+	return a / b;
+}
 eudouble U_sin(eudouble);
 eudouble U_cos(eudouble);
 eudouble U_tan(eudouble);

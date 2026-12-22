@@ -200,7 +200,6 @@ object e_arctan(object a);
 object De_arctan(d_ptr a);
 object e_log(object a);
 object De_log(d_ptr a);
-eudouble U_sqrt(eudouble a);
 eudouble U_sin(eudouble a);
 eudouble U_cos(eudouble a);
 eudouble U_tan(eudouble a);

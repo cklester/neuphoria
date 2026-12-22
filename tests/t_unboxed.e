@@ -256,4 +256,80 @@ function plus_one(sequence s)
 end function
 test_equal("one more than an element", {0.75, 27.5}, plus_one({1, 2.5, -0.25}))
 
+-- floor gives whole numbers, exact ones when they are small enough
+function floors(atom x, atom y)
+	atom f = floor(x), g = floor(x / y), h = floor(x / 2)
+	return {f, g, h, integer(f), f + 0.5, floor(x) + floor(y)}
+end function
+test_equal("floor", {7, 2, 3, 1, 7.5, 10}, floors(7.75, 3.5))
+test_equal("floor below zero", {-8, -3, -4, 1, -7.5, -5}, floors(-7.75, 3.5))
+test_equal("floor of whole numbers", {-7, -3, -4, 1, -6.5, -4}, floors(-7, 3))
+test_equal("floor of a large number", {1e300, 2e299, 5e299}, head(floors(1e300, 5), 3))
+
+function floor_of_dates(integer year)
+	integer j = 10
+	j += 365 * year + floor(year / 4) + (year > 0) * (-floor(year / 100) + floor(year / 400 + .25))
+	return j
+end function
+test_equal("floor in a sum", 739626, floor_of_dates(2025))
+
+-- s[i] op= x where s[i] is known only at run time
+function each_plus(sequence s, atom x)
+	for i = 1 to length(s) do
+		s[i] += x * 0.5
+		s[i] *= 2
+		s[i] -= x
+		s[i] /= 4
+	end for
+	return s
+end function
+test_equal("elements", {0.5, 0.75, {0.5, {1.25}}, {}},
+	each_plus({1, 1.5, {1, {2.5}}, {}}, 3))
+sequence originals = {1.5, 2.5, {3.5}}
+sequence other = originals
+test_equal("a changed copy", {0.75, 1.25, {1.75}}, each_plus(originals, 0.25))
+test_equal("the original", {1.5, 2.5, {3.5}}, other)
+
+function shared_number(atom x)
+	atom y = x * 1.5
+	sequence s = repeat(y, 3)
+	object before = s[2]
+	s[2] = y * 2
+	s[3] += y
+	return {before, s, y}
+end function
+test_equal("a number in many places", {1.5, {1.5, 3, 3}, 1.5}, shared_number(1))
+
+function nested(sequence s, atom x)
+	for i = 1 to length(s) do
+		s[i][2] += x * 0.5
+		s[i][1] = x * s[i][2]
+	end for
+	return s
+end function
+test_equal("nested elements", {{3, 1.5}, {5, 2.5}}, nested({{0, 0.5}, {0.5, 1.5}}, 2))
+
+function lengths(sequence s)
+	atom total = 0
+	for i = 1 to length(s) do
+		atom dx = s[i][1] - s[1][1], dy = s[i][2] - s[1][2]
+		if dx * dx + dy * dy > 1 and s[i][1] then
+			total += sqrt(dx * dx + dy * dy)
+		end if
+	end for
+	return total
+end function
+test_equal("distances", 7.5, lengths({{0.5, 1}, {3.5, 5}, {2, 3}, {0.5, 1.5}}))
+
+function in_map(atom x)
+	eu:map m = {"a" => 1.5}
+	object o = m
+	for i = 1 to 3 do
+		o["a"] = x * i
+		o["b"] = x + o["a"]
+	end for
+	return {o["a"], o["b"]}
+end function
+test_equal("in a map", {0.75, 1}, in_map(0.25))
+
 test_report()

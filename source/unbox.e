@@ -18,6 +18,10 @@
 -- one is a "keeper": when it does get one, _x refers to it as always, and ud_x
 -- has its value as well. For _x that is a third state, not an integer either.
 --
+-- "Loose" values are for s[i] += x, where s[i] may be a sequence: a temp made by
+-- arithmetic on what may not be atoms, and then stored in a sequence. It is
+-- unboxed when it turns out to be a number, and otherwise _x refers to it.
+--
 -- Each instruction that touches an unboxed value is one of two kinds:
 --
 --   * "fast": arithmetic, comparisons and assignments between atoms, which
@@ -48,25 +52,37 @@ map:map unboxed = map:new()
 -- those of them that are keepers
 map:map keepers = map:new()
 
+-- the loose ones
+map:map loose = map:new()
+
 -- temps of the current routine that only ever hold atoms, by temp name
 map:map atom_temps = map:new()
 
 -- where in the current routine's code the fast instructions are
 map:map fast_ops = map:new()
 
+-- is there anything to do in the current routine?
 export integer any_unboxed = 0
 
 constant BINARY_FAST = {PLUS, MINUS, rw:MULTIPLY, rw:DIVIDE,
 	LESS, GREATER, EQUALS, NOTEQ, LESSEQ, GREATEREQ}
 constant BINARY_ARITH = {PLUS, MINUS, rw:MULTIPLY, rw:DIVIDE}
 export constant COMPARE_IFW = {LESS_IFW, GREATER_IFW, EQUALS_IFW, NOTEQ_IFW, LESSEQ_IFW, GREATEREQ_IFW}
-export constant UNARY_FAST = {UMINUS, SQRT, SIN, COS, TAN, ARCTAN, LOG}
+constant UNARY_ARITH = {UMINUS, SQRT, SIN, COS, TAN, ARCTAN, LOG, PLUS1, DIV2}
+constant FLOORS = {FLOOR, FLOOR_DIV, FLOOR_DIV2}
+
+-- These need an atom, and jump. They get no unboxed value.
+constant CONDITIONS = {IF, WHILE, NOT_IFW, SC1_AND, SC1_OR, SC1_AND_IF, SC1_OR_IF, SC2_AND, SC2_OR}
 
 -- Instructions that go straight on to the next, which can get normal values:
 -- each with the place of its target, or 0. A PROC has its own rule.
 constant STRAIGHT = {RHS_SUBS, RHS_SUBS_CHECK, ASSIGN_SUBS, ASSIGN_SUBS_CHECK,
-	PASSIGN_SUBS, RIGHT_BRACE_2, FLOOR, POWER, REMAINDER, rw:APPEND, PREPEND}
-constant STRAIGHT_TARGET = {3, 3, 0, 0, 0, 3, 2, 3, 3, 3, 3}
+	PASSIGN_SUBS, RIGHT_BRACE_2, POWER, REMAINDER, rw:APPEND, PREPEND}
+constant STRAIGHT_TARGET = {3, 3, 0, 0, 0, 3, 3, 3, 3, 3}
+
+-- The third operand of these is stored in a sequence, often in the memory of
+-- the number that it replaces.
+export constant ELEMENT_STORES = {ASSIGN_SUBS, ASSIGN_SUBS_CHECK, PASSIGN_SUBS}
 
 -- these name a variable but do nothing with it in translated code
 constant NO_EFFECT = {STARTLINE, PRIVATE_INIT_CHECK, ATOM_CHECK, EXIT_BLOCK,
@@ -80,6 +96,10 @@ end function
 -- Can the unboxed value s refer to a number that has a delete routine?
 export function IsKeeper(symtab_index s)
 	return any_unboxed and map:has(keepers, s)
+end function
+
+export function IsLoose(symtab_index s)
+	return any_unboxed and map:has(loose, s)
 end function
 
 export function IsFastOp(integer pc)
@@ -119,6 +139,12 @@ function atomish(symtab_index s)
 	return find(SymTab[s][S_GTYPE], {TYPE_INTEGER, TYPE_ATOM, TYPE_DOUBLE}) != 0
 end function
 
+-- What makes an atom when it is given atoms, and a sequence otherwise
+function arithmetic(integer op)
+	return find(op, BINARY_FAST) or find(op, UNARY_ARITH) or find(op, FLOORS)
+		or find(op, {ASSIGN, POWER, REMAINDER})
+end function
+
 --**
 -- The symbols that an instruction works with, and the place of its target
 -- (0: none), for the kinds above: {{places of what it reads}, target place}
@@ -128,10 +154,12 @@ export function Operands(integer pc, sequence code)
 		return {{1, 2}, 3}
 	elsif find(op, COMPARE_IFW) then
 		return {{1, 2}, 0}
-	elsif find(op, UNARY_FAST) or op = ASSIGN then
-		return {{1}, 2}
-	elsif op = PLUS1 or op = DIV2 then
+	elsif find(op, {PLUS1, DIV2, FLOOR_DIV2}) then
 		return {{1}, 3}
+	elsif op = FLOOR_DIV then
+		return {{1, 2}, 3}
+	elsif find(op, UNARY_ARITH) or op = ASSIGN or op = FLOOR then
+		return {{1}, 2}
 	elsif op = RETURNF then
 		return {{3}, 0}
 	elsif op = PROC then
@@ -152,8 +180,6 @@ export function Operands(integer pc, sequence code)
 	integer ix = find(op, STRAIGHT)
 	if ix = 0 then
 		return {}
-	elsif op = FLOOR then
-		return {{1}, 2}
 	elsif STRAIGHT_TARGET[ix] then
 		return {{1, 2}, 3}
 	end if
@@ -166,6 +192,7 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 	any_unboxed = 0
 	map:clear(unboxed)
 	map:clear(keepers)
+	map:clear(loose)
 	map:clear(atom_temps)
 	map:clear(fast_ops)
 	sequence code = SymTab[sub][S_CODE]
@@ -204,8 +231,9 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 		pc = advance(pc, code)
 	end while
 
-	-- what an instruction of no known kind touches is out
-	map:map out = map:new()
+	-- What an instruction of no known kind touches is out, and could be anything.
+	-- What a condition touches is out too, but it is an atom.
+	map:map out = map:new(), not_atom = map:new()
 	for i = 1 to length(starts) do
 		pc = starts[i]
 		integer op = code[pc]
@@ -215,16 +243,64 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 				if integer(s) and s > 0 and s <= length(SymTab) and sequence(SymTab[s])
 				and length(SymTab[s]) >= S_TEMP_NAME and find(SymTab[s][S_MODE], {M_NORMAL, M_TEMP}) then
 					map:put(out, key_of(s), 1)
+					if not find(op, CONDITIONS) then
+						map:put(not_atom, key_of(s), 1)
+					end if
 				end if
 			end for
 		end if
 	end for
 
-	-- Which temps hold only atoms? One is made before it is used, but another
+	-- Some temps must hold atoms, or the program is wrong: those that go nowhere
+	-- but into a condition, a comparison, an atom variable or parameter, or
+	-- arithmetic whose result must be an atom. (UNBOX() in the C code finds out
+	-- when the program is wrong.)
+	map:map may_not_be = map:new()
+	sequence names = map:keys(not_atom)
+	for i = 1 to length(names) do
+		map:put(may_not_be, names[i], 1)
+	end for
+	integer changed = 1
+	while changed do
+		changed = 0
+		for i = 1 to length(starts) do
+			pc = starts[i]
+			integer op = code[pc]
+			sequence places = Operands(pc, code)
+			if length(places) = 0 or find(op, COMPARE_IFW) then
+				continue
+			end if
+			for j = 1 to length(places[1]) do
+				symtab_index s = code[pc + places[1][j]]
+				if real_temp(s) and not map:has(may_not_be, key_of(s)) then
+					integer must_be = 0
+					if arithmetic(op) then
+						symtab_index t = code[pc + places[2]]
+						if real_temp(t) then
+							must_be = not map:has(may_not_be, key_of(t))
+						else
+							must_be = atomish(t)
+						end if
+					elsif op = PROC then
+						symtab_index param = code[pc+1]
+						for k = 1 to j do
+							param = SymTab[param][S_NEXT]
+						end for
+						must_be = atomish(param)
+					end if
+					if not must_be then
+						map:put(may_not_be, key_of(s), 1)
+						changed = 1
+					end if
+				end if
+			end for
+		end for
+	end while
+
+	-- Which other temps hold only atoms? One is made before it is used, but another
 	-- place may give the same C variable something else, so go round until no
 	-- more fall out.
-	map:map not_atom = map:new()
-	integer changed = 1
+	changed = 1
 	while changed do
 		changed = 0
 		map:clear(atom_temps)
@@ -237,8 +313,9 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 				if real_temp(s) then
 					integer name = SymTab[s][S_TEMP_NAME]
 					integer is_atom = 0
-					if find(op, BINARY_FAST) or find(op, UNARY_FAST)
-					or find(op, {PLUS1, DIV2, ASSIGN, FLOOR, POWER, REMAINDER}) then
+					if not map:has(may_not_be, -name) then
+						is_atom = 1
+					elsif arithmetic(op) then
 						is_atom = 1
 						for j = 1 to length(places[1]) do
 							is_atom = is_atom and atomish(code[pc + places[1][j]])
@@ -247,19 +324,48 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 						is_atom = find(SymTab[code[pc+1]][S_GTYPE],
 							{TYPE_INTEGER, TYPE_ATOM, TYPE_DOUBLE}) != 0
 					end if
-					if map:has(out, -name) or map:has(not_atom, name) then
+					if map:has(not_atom, -name) then
 						is_atom = 0
 					end if
 					if is_atom then
 						map:put(atom_temps, name, 1)
-					elsif not map:has(not_atom, name) then
-						map:put(not_atom, name, 1)
+					elsif not map:has(not_atom, -name) then
+						map:put(not_atom, -name, 1)
 						changed = 1
 					end if
 				end if
 			end if
 		end for
 	end while
+
+	-- Which temps are loose?
+	map:map not_loose = map:new(), loose_keys = map:new()
+	for pass = 1 to 2 do
+		for i = 1 to length(starts) do
+			pc = starts[i]
+			integer op = code[pc]
+			sequence places = Operands(pc, code)
+			if length(places) = 0 then
+				continue
+			end if
+			if pass = 1 then
+				for j = 1 to length(places[1]) do
+					if j != 3 or not find(op, ELEMENT_STORES) then
+						map:put(not_loose, key_of(code[pc + places[1][j]]), 1)
+					end if
+				end for
+			end if
+			if places[2] then
+				symtab_index t = code[pc + places[2]]
+				integer k = key_of(t)
+				if not find(op, BINARY_ARITH) or not real_temp(t) or atomish(t) then
+					map:put(not_loose, k, 1)
+				elsif pass = 2 and not map:has(not_loose, k) and not map:has(out, k) then
+					map:put(loose_keys, k, 1)
+				end if
+			end if
+		end for
+	end for
 
 	sequence gets = {} -- what is given a value that was not calculated here
 
@@ -282,10 +388,11 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 				map:put(out, key_of(src), 1)
 				map:put(out, key_of(dst), 1)
 			end if
-		elsif find(op, BINARY_FAST) or find(op, COMPARE_IFW) then
+		elsif find(op, BINARY_FAST) or find(op, COMPARE_IFW) or op = FLOOR_DIV then
 			-- (what it makes is an atom, whatever its target may hold)
 			fast = atomish(code[pc+1]) and atomish(code[pc+2])
-		elsif find(op, UNARY_FAST) or op = PLUS1 or op = DIV2 then
+				or (places[2] and map:has(loose_keys, key_of(code[pc+3])))
+		elsif find(op, UNARY_ARITH) or find(op, FLOORS) then
 			fast = atomish(code[pc+1])
 		end if
 		if fast then
@@ -307,7 +414,9 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 				map:put(out, key_of(code[pc+2]), 1)
 			end if
 			for j = 1 to length(reads) do
-				map:put(cost, key_of(code[pc + reads[j]]), weight, map:ADD)
+				if j != 3 or not find(op, ELEMENT_STORES) then
+					map:put(cost, key_of(code[pc + reads[j]]), weight, map:ADD)
+				end if
 			end for
 		elsif op = ASSIGN and not map:has(candidate, code[pc+2]) then
 			-- stored in a normal variable: boxed there
@@ -320,7 +429,7 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 		if places[2] then
 			symtab_index t = code[pc + places[2]]
 			map:put(found, t, 1)
-			if fast and (find(op, BINARY_ARITH) or find(op, UNARY_FAST) or op = PLUS1 or op = DIV2) then
+			if fast and (find(op, BINARY_ARITH) or find(op, UNARY_ARITH)) then
 				map:put(saved, key_of(t), weight, map:ADD)
 			end if
 			if has_delete and not (fast and op != ASSIGN) then
@@ -333,11 +442,14 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 	for i = 1 to length(all) do
 		symtab_index s = all[i]
 		integer k = key_of(s)
-		if (map:has(candidate, s) or (k < 0 and map:has(atom_temps, -k)))
+		if (map:has(candidate, s) or (k < 0 and map:has(atom_temps, -k)) or map:has(loose_keys, k))
 		and not map:has(out, k)
 		and map:get(cost, k, 0) < map:get(saved, k, 0) then
 			map:put(unboxed, s, 1)
 			any_unboxed = 1
+			if map:has(loose_keys, k) then
+				map:put(loose, s, 1)
+			end if
 		end if
 	end for
 
@@ -372,8 +484,5 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 		end if
 	end for
 
-	if any_unboxed = 0 then
-		map:clear(atom_temps)
-		map:clear(fast_ops)
-	end if
+	any_unboxed = map:size(fast_ops) != 0
 end procedure
