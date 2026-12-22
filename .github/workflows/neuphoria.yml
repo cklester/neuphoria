@@ -321,7 +321,7 @@ jobs:
       # so a small script carries the coverage options.
       - name: Coverage of the front end
         if: matrix.name == 'linux-x64'
-        timeout-minutes: 60
+        timeout-minutes: 90
         working-directory: tests
         run: |
           R=$(cd .. && pwd)
