@@ -21,6 +21,30 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `crypto.neu` | live candles and trades of Bitcoin, Ethereum and Solana over a WebSocket; it connects again when the connection is lost. The feed is in `crypto_feed.neu`. It needs raygui and libcurl too, and the internet |
 | `sand.neu` | falling sand: paint sand, water, oil, stone, wood, fire and taps, and watch them pile up, flow and burn. The grid is one texture written row by row; rows where nothing moved are skipped. The rules are in `sand_world.neu`. `neu` moves about 5.7 million cells a second on a recent PC, enough for 60 frames a second with the screen full; a program made by `neuc` about 38 million |
 | `dashboard.neu` | weather for your city, the past day's earthquakes on a world map, and crypto prices, live in one window. Each source is fetched by a task of its own, so a slow one holds up nothing. The fetching is in `dashboard_feed.neu`. It needs raygui and libcurl, and the internet |
+| `raytrace.neu` | a ray tracer: shiny balls with shadows and reflections, worked out one point at a time by Neuphoria and not the graphics card. Drag to walk round them. The tracing is in `raytrace_world.neu` |
+| `galaxy.neu` | two galaxies of stars that all pull on each other meet and tear each other apart: 3,000 stars under `neu`, 5,000 in a program made by `neuc`. The pulling is in `galaxy_world.neu` |
+| `birds.neu` | 2,500 birds that form flocks by themselves and flee from the mouse (4,000 in a program made by `neuc`). The rules are in `birds_world.neu` |
+| `mandelbrot.neu` | explore the Mandelbrot set by clicking, far deeper than `fractal.neu`: the sums are Neuphoria's, with 16 digits, where the graphics card has 7. They are in `mandelbrot_world.neu` |
+
+## Speed
+
+The work of the four demos that calculate the most, without their windows, against the
+same program in Python. Seconds, so less is faster:
+
+| Work | `neu` | `neuc` | Python 3.13 | NumPy 2.5 |
+| --- | ---: | ---: | ---: | ---: |
+| `raytrace.neu`: a picture of 320 by 180 | 0.275 | 0.185 | 0.477 | 0.062 |
+| `galaxy.neu`: 2,000 stars, 10 steps | 0.238 | 0.140 | 0.373 | 0.578 |
+| `birds.neu`: 2,000 birds, 60 steps | 0.347 | 0.181 | 0.696 | 4.03 |
+| `mandelbrot.neu`: 640 by 360 points | 0.158 | 0.130 | 0.483 | 0.042 |
+
+These are medians of 7 runs (5 for NumPy) on one Windows PC. The Python programs are plain
+loops that do the same sums in the same order and end with the same result.
+NumPy works on whole arrays in C, so it draws the two pictures fastest by far. For the stars and
+the birds these NumPy versions work through every pair, the simplest way there, where the other
+three only look at what is near or group what is far, so NumPy has much more to do. The programs
+are `b_raytrace`, `b_galaxy`, `b_birds` and `b_mandelbrot` in `bench`, and CI times all but NumPy
+on every platform.
 
 `crypto.neu` reads the public price feed of [Bitstamp](https://www.bitstamp.net/api/),
 without an account or key. It only shows prices; it cannot trade. When libcurl

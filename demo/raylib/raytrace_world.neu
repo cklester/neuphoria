@@ -1,0 +1,256 @@
+-- raytrace_world.neu: the ray tracer of raytrace.neu, with no window, so that
+-- tests/t_raytrace.e can check it and bench/b_raytrace.ex can time it.
+--
+-- For each point of the picture it follows a ray of light backwards, from the
+-- eye into the scene: to a ball, to the chequered floor or to the sky. Where it
+-- lands it looks towards the sun, for the shadow, and then follows the mirrored
+-- ray for what is reflected there.
+namespace ray
+
+public constant BOUNCES = 4      -- how many reflections of reflections to follow
+constant TINY = 0.0001           -- how far a new ray starts from where it left
+constant SKY_HIGH = {0.10, 0.25, 0.60}, SKY_LOW = {0.75, 0.85, 0.95}
+constant LIGHT = {0.75, 0.70, 0.55}, SHADE = {0.16, 0.18, 0.24}
+constant FLOOR_A = {0.75, 0.72, 0.66}, FLOOR_B = {0.10, 0.11, 0.14}
+constant FLOOR_MIRROR = 0.15
+
+-- the direction of the sun, one unit long
+constant SUN = sqrt(0.25 + 0.64 + 0.16)
+constant SUN_X = -0.5 / SUN, SUN_Y = 0.8 / SUN, SUN_Z = -0.4 / SUN
+
+-- the balls, one sequence for each property
+sequence ball_x = {}, ball_y = {}, ball_z = {}, ball_r = {}, ball_rr = {}
+sequence ball_colour = {}, ball_mirror = {}
+
+public enum B_X, B_Y, B_Z, B_RADIUS, B_COLOUR, B_MIRROR
+
+-- Sets the balls: {x, y, z, radius, {red, green, blue}, mirror} each, where the
+-- floor is y = 0, colours go from 0 to 1, and mirror from 0 (dull) to 1.
+public procedure set_balls(sequence balls)
+	integer n = length(balls)
+	ball_x = repeat(0, n)
+	ball_y = ball_x
+	ball_z = ball_x
+	ball_r = ball_x
+	ball_rr = ball_x
+	ball_colour = ball_x
+	ball_mirror = ball_x
+	for i = 1 to n do
+		ball_x[i] = balls[i][B_X]
+		ball_y[i] = balls[i][B_Y]
+		ball_z[i] = balls[i][B_Z]
+		ball_r[i] = balls[i][B_RADIUS]
+		ball_rr[i] = ball_r[i] * ball_r[i]
+		ball_colour[i] = balls[i][B_COLOUR]
+		ball_mirror[i] = balls[i][B_MIRROR]
+	end for
+end procedure
+
+-- the scene the demo starts with
+public constant SCENE = {
+	{ 0.0, 1.00,  0.0, 1.00, {0.90, 0.90, 0.95}, 0.80},
+	{-2.1, 0.70,  0.6, 0.70, {0.85, 0.15, 0.12}, 0.25},
+	{ 2.0, 0.80,  0.5, 0.80, {0.10, 0.35, 0.80}, 0.35},
+	{ 0.9, 0.35, -1.7, 0.35, {0.95, 0.70, 0.10}, 0.30},
+	{-0.9, 0.40, -1.6, 0.40, {0.10, 0.60, 0.30}, 0.20},
+	{ 2.4, 0.30, -1.2, 0.30, {0.80, 0.30, 0.70}, 0.20},
+	{-2.7, 0.25, -1.0, 0.25, {0.95, 0.95, 0.95}, 0.60},
+	{-1.3, 1.10,  2.8, 1.10, {0.95, 0.55, 0.20}, 0.30},
+	{ 1.8, 1.30,  3.2, 1.30, {0.35, 0.75, 0.75}, 0.45}
+}
+
+-- What the ray from o along d meets first: a ball's number, 0 for the floor or
+-- -1 for the sky. hit_at is then how far away it is.
+public atom hit_at = 0
+public function first_hit(atom ox, atom oy, atom oz, atom dx, atom dy, atom dz)
+	integer found = -1
+	hit_at = 1e30
+	if dy < 0 then
+		hit_at = -oy / dy
+		found = 0
+	end if
+	for i = 1 to length(ball_x) do
+		atom lx = ball_x[i] - ox
+		atom ly = ball_y[i] - oy
+		atom lz = ball_z[i] - oz
+		atom along = lx * dx + ly * dy + lz * dz
+		if along > 0 then
+			atom inside = ball_rr[i] - (lx * lx + ly * ly + lz * lz - along * along)
+			if inside > 0 then
+				atom t = along - sqrt(inside)
+				if t > TINY and t < hit_at then
+					hit_at = t
+					found = i
+				end if
+			end if
+		end if
+	end for
+	return found
+end function
+
+-- 1 when a ball stands between this point and the sun
+public function in_shadow(atom ox, atom oy, atom oz)
+	for i = 1 to length(ball_x) do
+		atom lx = ball_x[i] - ox
+		atom ly = ball_y[i] - oy
+		atom lz = ball_z[i] - oz
+		atom along = lx * SUN_X + ly * SUN_Y + lz * SUN_Z
+		if along > 0 then
+			if lx * lx + ly * ly + lz * lz - along * along < ball_rr[i] then
+				return 1
+			end if
+		end if
+	end for
+	return 0
+end function
+
+function sky(atom dy)
+	if dy < 0 then
+		dy = 0
+	end if
+	return SKY_LOW + (SKY_HIGH - SKY_LOW) * sqrt(dy)
+end function
+
+-- The colour seen from o along d (one unit long): {red, green, blue}
+public function follow(atom ox, atom oy, atom oz, atom dx, atom dy, atom dz, integer bounces)
+	integer i = first_hit(ox, oy, oz, dx, dy, dz)
+	if i < 0 then
+		return sky(dy)
+	end if
+	atom far = hit_at
+
+	-- the point, the surface's direction there (n), its colour and its mirror
+	atom px = ox + dx * far, py = oy + dy * far, pz = oz + dz * far
+	atom nx = 0, ny = 1, nz = 0, mirror = FLOOR_MIRROR
+	sequence colour
+	if i then
+		nx = (px - ball_x[i]) / ball_r[i]
+		ny = (py - ball_y[i]) / ball_r[i]
+		nz = (pz - ball_z[i]) / ball_r[i]
+		colour = ball_colour[i]
+		mirror = ball_mirror[i]
+	else
+		py = 0
+		if remainder(floor(px) + floor(pz), 2) then
+			colour = FLOOR_A
+		else
+			colour = FLOOR_B
+		end if
+	end if
+
+	-- the mirrored ray
+	atom back = 2 * (dx * nx + dy * ny + dz * nz)
+	atom rx = dx - back * nx, ry = dy - back * ny, rz = dz - back * nz
+
+	-- the light of the sky, and the sun's where it reaches
+	atom facing = nx * SUN_X + ny * SUN_Y + nz * SUN_Z
+	atom gleam = 0
+	sequence light = SHADE
+	if facing > 0 and not in_shadow(px, py, pz) then
+		light += LIGHT * facing
+		if i then
+			gleam = rx * SUN_X + ry * SUN_Y + rz * SUN_Z
+			if gleam > 0 then
+				for k = 1 to 5 do
+					gleam *= gleam -- to the 32nd power: a small bright spot
+				end for
+			else
+				gleam = 0
+			end if
+		end if
+	end if
+	colour *= light
+	if bounces then
+		colour = colour * (1 - mirror) +
+			follow(px + nx * TINY, py + ny * TINY, pz + nz * TINY, rx, ry, rz, bounces - 1) * mirror
+	end if
+	if gleam then
+		colour += gleam * 0.8
+	end if
+	if i = 0 then
+		-- the floor fades into the sky far away
+		atom haze = far * far / (far * far + 900)
+		colour += (sky(0) - colour) * haze
+	end if
+	return colour
+end function
+
+-- the camera: where it is, and what a step right and up on the picture is
+atom eye_x = 0, eye_y = 1, eye_z = -6
+sequence ahead = {0, 0, 1}, right = {1, 0, 0}, up = {0, 1, 0}
+integer width = 1, height = 1
+
+function unit(sequence v)
+	return v / sqrt(v[1] * v[1] + v[2] * v[2] + v[3] * v[3])
+end function
+
+-- Looks from eye at a point, for a picture of w by h; wide is the view's height
+-- at a distance of one.
+public procedure look(sequence eye, sequence point, integer w, integer h, atom wide = 0.75)
+	eye_x = eye[1]
+	eye_y = eye[2]
+	eye_z = eye[3]
+	width = w
+	height = h
+	ahead = unit(point - eye)
+	right = unit({ahead[3], 0, -ahead[1]})
+	up = {ahead[2] * right[3] - ahead[3] * right[2],
+		ahead[3] * right[1] - ahead[1] * right[3],
+		ahead[1] * right[2] - ahead[2] * right[1]} * (wide / h)
+	right *= wide / h
+end procedure
+
+-- The colour of the picture at x, y: 0, 0 is its top left corner
+public function look_at(atom x, atom y)
+	x -= width / 2
+	y = height / 2 - y
+	atom dx = ahead[1] + right[1] * x + up[1] * y
+	atom dy = ahead[2] + right[2] * x + up[2] * y
+	atom dz = ahead[3] + right[3] * x + up[3] * y
+	atom long = sqrt(dx * dx + dy * dy + dz * dz)
+	return follow(eye_x, eye_y, eye_z, dx / long, dy / long, dz / long, BOUNCES)
+end function
+
+-- A colour as raylib keeps it in memory: one number, red in its lowest byte.
+-- The square root is the usual correction for how screens show brightness.
+public function pixel(sequence colour)
+	colour = floor(sqrt(colour) * 255.99)
+	integer r = colour[1], g = colour[2], b = colour[3]
+	if r > 255 then
+		r = 255
+	end if
+	if g > 255 then
+		g = 255
+	end if
+	if b > 255 then
+		b = 255
+	end if
+	return #FF000000 + b * #10000 + g * #100 + r
+end function
+
+-- One row of the picture as pixels, y from 0. In blocks larger than 1, one ray
+-- serves a block of pixels: a quick, coarse picture.
+public function row(integer y, integer block = 1)
+	sequence line = repeat(0, width)
+	for x = 0 to width - 1 by block do
+		integer p = pixel(look_at(x + block / 2, y + block / 2))
+		integer last = x + block
+		if last > width then
+			last = width
+		end if
+		for k = x + 1 to last do
+			line[k] = p
+		end for
+	end for
+	return line
+end function
+
+-- The same row with four rays for each pixel, which smooths the edges
+public function smooth_row(integer y)
+	sequence line = repeat(0, width)
+	for x = 0 to width - 1 do
+		line[x + 1] = pixel((look_at(x + 0.375, y + 0.125) + look_at(x + 0.875, y + 0.375) +
+			look_at(x + 0.125, y + 0.625) + look_at(x + 0.625, y + 0.875)) / 4)
+	end for
+	return line
+end function

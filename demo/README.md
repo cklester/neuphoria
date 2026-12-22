@@ -43,8 +43,9 @@ telling you what to use instead.
 | `net/google_tts.neu` | Turns a sentence into speech, saved as an MP3 file. |
 
 The `raylib` folder has more demos that need Neuphoria: games, graphics,
-falling sand, a live dashboard of weather, earthquakes and prices, and an
-application with buttons. Its own README lists them.
+falling sand, a ray tracer, colliding galaxies, a flock of birds, a live
+dashboard of weather, earthquakes and prices, and an application with buttons.
+Its own README lists them.
 
 ## The other demos
 
