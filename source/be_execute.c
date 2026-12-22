@@ -144,11 +144,22 @@ union pc_t {
 					  if (IS_ATOM_INT(a) && IS_ATOM_INT(top)) {
 #endif
 
+/* In a build made with PACK_TEST=1, and with the environment variable
+   NEU_PACK_TEST set, results that can be packed are (see pack_seq). Other
+   builds leave the test out: looking at pack_test costs time here. */
+#if defined(NEU_PACK_TEST) && !defined(ERUNTIME)
+#define PT(x) (pack_test ? pack_seq(x) : (x))
+#define PACK_TARGET(p) do { if (pack_test) *(p) = pack_seq(*(p)); } while (0)
+#else
+#define PT(x) (x)
+#define PACK_TARGET(p) do { } while (0)
+#endif
+
 #define END_BIN_OP(x)     STORE_TOP_I                \
 					  }                              \
 					  else {                         \
 						  tpc = pc;                  \
-						  top = binary_op_to(x, a, top, *obj_ptr);\
+						  top = PT(binary_op_to(x, a, top, *obj_ptr));\
 						  a = *obj_ptr;              \
 						  *obj_ptr = top;            \
 						  pc += 4;                   \
@@ -173,7 +184,7 @@ union pc_t {
 					   }                              \
 					   else {                         \
 						   tpc = pc;                  \
-						   top = binary_op(x, a, top);  \
+						   top = PT(binary_op(x, a, top));  \
 						   pc++;                      \
 						   goto if_check;             \
 					   }
@@ -211,7 +222,7 @@ union pc_t {
 						}                         \
 						else {                    \
 							tpc = pc;             \
-							*obj_ptr = unary_op(x, top); \
+							*obj_ptr = PT(unary_op(x, top)); \
 							inc3pc();              \
 							DeRef(a);             \
 						}
@@ -337,7 +348,7 @@ static object do_peek2(object a, int b )
 	}
 	else {
 		/* a sequence: {addr, nbytes} */
-		s1 = SEQ_PTR(a);
+		s1 = SEQ_PTR_U(a);
 		i = s1->length;
 		if (i != 2) {
 			RTFatal("argument to peek() must be an atom or a 2-element sequence");
@@ -398,7 +409,7 @@ int i;
 	}
 	else {
 		/* a sequence: {addr, nbytes} */
-		s1 = SEQ_PTR(a);
+		s1 = SEQ_PTR_U(a);
 		i = s1->length;
 		if (i != 2) {
 			RTFatal("argument to peek() must be an atom or a 2-element sequence");
@@ -488,7 +499,7 @@ static object do_peek4(object a, int b )
 	}
 	else {
 		/* a sequence: {addr, nbytes} */
-		s1 = SEQ_PTR(a);
+		s1 = SEQ_PTR_U(a);
 		i = s1->length;
 		if (i != 2) {
 			RTFatal("argument to peek() must be an atom or a 2-element sequence");
@@ -581,7 +592,7 @@ static void do_poke2(object a, object top)
 	}
 	else {
 		/* second arg is sequence */
-		s1 = SEQ_PTR(top);
+		s1 = SEQ_PTR_U(top);
 		obj_ptr = s1->base;
 		while (TRUE) {
 			top = *(++obj_ptr);
@@ -651,7 +662,7 @@ static void do_poke8(object a, object top)
 	}
 	else {
 		/* second arg is sequence */
-		s1 = SEQ_PTR(top);
+		s1 = SEQ_PTR_U(top);
 		obj_ptr = s1->base;
 		while (TRUE) {
 			top = *(++obj_ptr);
@@ -721,7 +732,7 @@ static void do_poke4(object a, object top)
 	}
 	else {
 		/* second arg is sequence */
-		s1 = SEQ_PTR(top);
+		s1 = SEQ_PTR_U(top);
 		obj_ptr = s1->base;
 		while (TRUE) {
 			top = *(++obj_ptr);
@@ -781,6 +792,12 @@ static int recover_rhs_subscript(object subscript, s1_ptr s)
 {
 	intptr_t subscripti;
 
+	if (IS_PACKED_S1(s)) {
+		/* a packed sequence's length reads 0: unpack it and look again */
+		unpack_seq(s);
+		if (IS_ATOM_INT(subscript) && (uintptr_t)(subscript - 1) < (uintptr_t)s->length)
+			return subscript;
+	}
 	if (IS_ATOM_INT(subscript)) {
 		RangeReading(subscript, s->length);
 	}
@@ -809,10 +826,17 @@ static void wrong_arg_count(symtab_ptr sub, object a)
 
 static int recover_lhs_subscript(object subscript, s1_ptr s)
 /* lhs subscript failed initial check but the value may be an
- * encoded pointer to a number. */
+ * encoded pointer to a number, or s may be packed: a packed sequence looks
+ * empty, so the hot paths need not look for one. (A shared one was copied,
+ * and SequenceCopy unpacks.) */
 {
 	intptr_t subscripti;
 
+	if (IS_PACKED_S1(s)) {
+		unpack_seq(s);
+		if (IS_ATOM_INT(subscript) && (uintptr_t)(subscript - 1) < (uintptr_t)s->length)
+			return subscript;
+	}
 	if (IS_ATOM_INT(subscript)) {
 		BadSubscript(subscript, s->length);
 	}
@@ -847,6 +871,12 @@ void InitStack(int size, int toplevel)
 
 void InitExecute()
 {
+#if defined(NEU_PACK_TEST) && !defined(ERUNTIME)
+	/* 1 packs; 2 also counts packs and unpacks, shown at exit */
+	pack_test = getenv("NEU_PACK_TEST") != NULL ? atoi(getenv("NEU_PACK_TEST")) : 0;
+	if (pack_test == 2)
+		atexit(show_pack_counts);
+#endif
 	JIT_WRITE_MODE(); // Euphoria code may poke MAP_JIT memory; call() switches
 #ifndef EDEBUG
 	// signal(SIGFPE, FPE_Handler)  // generate inf and nan instead
@@ -1428,8 +1458,8 @@ void analyze_switch()
 	int negative;
 	int offset;
 	object sym;
-	s1_ptr values = SEQ_PTR( *(object_ptr)tpc[2] ); // will get deallocated
-	s1_ptr jump   = SEQ_PTR( *(object_ptr)tpc[3] ); // will get deallocated
+	s1_ptr values = SEQ_PTR_U( *(object_ptr)tpc[2] ); // will get deallocated
+	s1_ptr jump   = SEQ_PTR_U( *(object_ptr)tpc[3] ); // will get deallocated
 	s1_ptr new_values = NewS1( values->length ); // may get deallocated
 	s1_ptr lookup;
 	int i;
@@ -1495,7 +1525,7 @@ void analyze_switch()
 					top = -top;
 			}
 			else {
-				top = unary_op( UMINUS, top );				
+				top = PT(unary_op(UMINUS, top ));				
 				all_ints = 0;
 			}
 		}
@@ -1554,7 +1584,7 @@ void analyze_switch()
 			call_map_put( unique_jumps, jump->base[i], new_values->base[i], 6 /* map:APPEND */ );
 			Ref(top);
 			Append( &unique_values_obj, unique_values_obj, new_values->base[i] );
-			unique_values = SEQ_PTR( unique_values_obj );
+			unique_values = SEQ_PTR_U( unique_values_obj );
 		}
 			
 		DeRefDS( check_map );
@@ -1572,7 +1602,7 @@ void analyze_switch()
 		offset = (tpc[4]-(intptr_t)tpc) / sizeof( intptr_t );
 
 		a = Repeat( offset, max - min + 1 );
-		lookup = SEQ_PTR( a );
+		lookup = SEQ_PTR_U( a );
 		offset = min - 1;
 		for( i = 1; i <= new_values->length; ++i ){
 			lookup->base[new_values->base[i] - offset] = jump->base[i];
@@ -2040,7 +2070,7 @@ void do_exec(intptr_t *start_pc)
 					pc[9] = pc[1];
 					goto aos_done;
 				}
-				obj_ptr = (object_ptr)SEQ_PTR(top);/* the sequence */
+				obj_ptr = (object_ptr)SEQ_PTR(top);/* the sequence (if packed, it looks empty) */
 				top = *(object_ptr)pc[2];  /* the subscript */
 				pc[9] = pc[1]; // store in ASSIGN_SUBS op after length-4 binop
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
@@ -2251,7 +2281,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					tpc = pc;
-					top = binary_op_to(PLUS, top, ATOM_1, *(object_ptr)a);
+					top = PT(binary_op_to(PLUS, top, ATOM_1, *(object_ptr)a));
 				}
 				DeRefx(*(object_ptr)a);
 				*(object_ptr)a = top;
@@ -2277,7 +2307,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					tpc = pc - 4;
-					top = binary_op(PLUS, ATOM_1, top);
+					top = PT(binary_op(PLUS, ATOM_1, top));
 					if (IS_ATOM_DBL(top)) {
 						b = DoubleToInt(top);
 						if (IS_ATOM_INT(b)) {
@@ -2334,9 +2364,9 @@ void do_exec(intptr_t *start_pc)
 				}
 				a -= pc[2];
 
-				if( a > 0 && a <=  SEQ_PTR( *(object_ptr)pc[3])->length ){
+				if( a > 0 && a <=  SEQ_PTR_U( *(object_ptr)pc[3])->length ){
 					// bounds check
-					top = SEQ_PTR( *(object_ptr)pc[3])->base[a];
+					top = SEQ_PTR_U( *(object_ptr)pc[3])->base[a];
 					pc += top;
 					thread();
 					BREAK;
@@ -2367,11 +2397,11 @@ void do_exec(intptr_t *start_pc)
 						BREAK;
 					}
 				}
-				top = SEQ_PTR( *(object_ptr)pc[2])->length;
-				obj_ptr = SEQ_PTR( *(object_ptr)pc[2])->base;
+				top = SEQ_PTR_U( *(object_ptr)pc[2])->length;
+				obj_ptr = SEQ_PTR_U( *(object_ptr)pc[2])->base;
 				for( b = 1; b <= top; ++b ){
 					if( a == *++obj_ptr ){
-						pc += SEQ_PTR(*(object_ptr)pc[3])->base[b];
+						pc += SEQ_PTR_U(*(object_ptr)pc[3])->base[b];
 						thread();
 						BREAK;
 					}
@@ -2390,7 +2420,7 @@ void do_exec(intptr_t *start_pc)
 				top = MAKE_INT(a);
 				if( top ){
 					// a is the index in the jump table
-		  			a = SEQ_PTR(*(object_ptr)pc[3])->base[top];
+		  			a = SEQ_PTR_U(*(object_ptr)pc[3])->base[top];
 		  			pc += a;
 		  		}
 		  		else{
@@ -2502,7 +2532,7 @@ void do_exec(intptr_t *start_pc)
 					obj_ptr = MapElement(*obj_ptr, a);
 					goto ls_done;
 				}
-				top = (object)SEQ_PTR(top);
+				top = (object)SEQ_PTR_U(top);
 				if (!UNIQUE(top)) {
 					tpc = pc;
 					top = (object)SequenceCopy((s1_ptr)top);
@@ -2572,6 +2602,7 @@ void do_exec(intptr_t *start_pc)
 				RHS_Slice(*(object_ptr)pc[1],
 						  *(object_ptr)pc[2],
 						  *(object_ptr)pc[3]);
+				PACK_TARGET(rhs_slice_target);
 				thread5();
 				BREAK;
 
@@ -2591,6 +2622,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				DeRef(*(object_ptr)pc[0]);
 				*(object_ptr)pc[0] = MAKE_SEQ(s1);
+				PACK_TARGET((object_ptr)pc[0]);
 				pc++;
 				thread();
 				BREAK;
@@ -2607,6 +2639,7 @@ void do_exec(intptr_t *start_pc)
 				Ref(obj_ptr[2]);
 				DeRef(*(object_ptr)pc[3]);
 				*(object_ptr)pc[3] = MAKE_SEQ(s1);
+				PACK_TARGET((object_ptr)pc[3]);
 				pc += 4;
 				thread();
 				BREAK;
@@ -2873,7 +2906,7 @@ void do_exec(intptr_t *start_pc)
 				top = *(object_ptr)pc[1];
 			  len:
 				if (IS_SEQUENCE(top)) {
-					top = SEQ_PTR(top)->length;
+					top = SEQ_PTR_U(top)->length;
 				}
 				else if (IS_MAP(top)) {
 					top = MapLength(top);
@@ -2928,7 +2961,7 @@ void do_exec(intptr_t *start_pc)
 				top = *(object_ptr)pc[1];
 				if (!IS_ATOM_INT(top)) {
 					tpc = pc;
-					top = unary_op(FLOOR, top);
+					top = PT(unary_op(FLOOR, top));
 				}
 				DeRef(*(object_ptr)pc[2]);
 				*(object_ptr)pc[2] = top;
@@ -2942,7 +2975,7 @@ void do_exec(intptr_t *start_pc)
 				if (IS_ATOM_INT(top))
 					top = (*optable[a].intfn)(INT_VAL(top));
 				else
-					top = unary_op(a, top);
+					top = PT(unary_op(a, top));
 				DeRef(*(object_ptr)pc[2]);
 				*(object_ptr)pc[2] = top;
 				inc3pc();
@@ -2978,7 +3011,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					tpc = pc;
-					top = unary_op(NOT, top);
+					top = PT(unary_op(NOT, top));
 					goto if_check;
 				}
 				BREAK;
@@ -3044,7 +3077,7 @@ void do_exec(intptr_t *start_pc)
 						}
 					}
 					/* a is a sequence */
-					top = binary_op_to(PLUS, a, top, *obj_ptr);
+					top = PT(binary_op_to(PLUS, a, top, *obj_ptr));
 
 				aresult:
 					/* store result and DeRef */
@@ -3106,7 +3139,7 @@ void do_exec(intptr_t *start_pc)
 						}
 					}
 					/* a is a sequence */
-					top = binary_op_to(MINUS, a, top, *obj_ptr);
+					top = PT(binary_op_to(MINUS, a, top, *obj_ptr));
 					goto aresult;
 				}
 				BREAK;
@@ -3193,7 +3226,7 @@ void do_exec(intptr_t *start_pc)
 						}
 					}
 					/* a is a sequence */
-					top = binary_op_to(MULTIPLY, a, top, *obj_ptr);
+					top = PT(binary_op_to(MULTIPLY, a, top, *obj_ptr));
 					goto aresult;
 				}
 				BREAK;
@@ -3275,7 +3308,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					tpc = pc;
-					top = binary_op(DIVIDE, top, ATOM_2);
+					top = PT(binary_op(DIVIDE, top, ATOM_2));
 				}
 				DeRefx(*(object_ptr)pc[3]);
 				*(object_ptr)pc[3] = top;
@@ -3291,8 +3324,8 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					tpc = pc;
-					a = binary_op(DIVIDE, top, ATOM_2);
-					top = unary_op(FLOOR, a);
+					a = PT(binary_op(DIVIDE, top, ATOM_2));
+					top = PT(unary_op(FLOOR, a));
 					DeRef(a);
 				}
 				DeRefx(*(object_ptr)pc[3]);
@@ -3325,8 +3358,8 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					tpc = pc;
-					a = binary_op(DIVIDE, a, top);
-					b = unary_op(FLOOR, a);
+					a = PT(binary_op(DIVIDE, a, top));
+					b = PT(unary_op(FLOOR, a));
 					DeRef(a);
 				}
 				DeRef(*(object_ptr)pc[3]);
@@ -3873,7 +3906,7 @@ void do_exec(intptr_t *start_pc)
 				if (IS_ATOM(a)) {
 					RTFatal("argument list must be a sequence");
 				}
-				a = (object)SEQ_PTR(a);
+				a = (object)SEQ_PTR_U(a);
 
 				// if length is huge it will be rejected here,
 				// so max_stack_per_call will protect against stack overflow
@@ -4209,18 +4242,18 @@ void do_exec(intptr_t *start_pc)
 					DBL_PTR(a)->cleanup = (cleanup_ptr) obj_ptr;
 				}
 				else{ // sequence or map
-					if( (!UNIQUE(SEQ_PTR(a)) && !SEQ_PTR(a)->cleanup) ||
+					if( (!UNIQUE(SEQ_PTR_U(a)) && !SEQ_PTR_U(a)->cleanup) ||
 					(((symtab_ptr)pc[1])->mode == M_CONSTANT && ((symtab_ptr)pc[1])->name == 0) ){
 						a = CopyObject(a);
 						b = 0;
 					}
 					else{
-						c = (object) SEQ_PTR( a )->cleanup;
+						c = (object) SEQ_PTR_U( a )->cleanup;
 						if( c != 0 ){
 							obj_ptr = (object_ptr) ChainDeleteRoutine( (cleanup_ptr)obj_ptr, (cleanup_ptr)c );
 						}
 					}
-					SEQ_PTR(a)->cleanup = (cleanup_ptr)obj_ptr;
+					SEQ_PTR_U(a)->cleanup = (cleanup_ptr)obj_ptr;
 				}
 				obj_ptr = (object_ptr)pc[3];
 				if( a != *obj_ptr ){
@@ -4276,6 +4309,7 @@ void do_exec(intptr_t *start_pc)
 				tpc = pc;
 				Ref(top);
 				Append((object_ptr)pc[3], b, top);
+				PACK_TARGET((object_ptr)pc[3]);
 				thread4();
 				BREAK;
 
@@ -4291,6 +4325,7 @@ void do_exec(intptr_t *start_pc)
 				tpc = pc;
 				Ref(top);
 				Prepend((object_ptr)pc[3], b, top);
+				PACK_TARGET((object_ptr)pc[3]);
 				thread4();
 				BREAK;
 
@@ -4306,7 +4341,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				if (!IS_SEQUENCE(a))
 					RTFatal("First argument to remove() must be a sequence or a map");
-				s1 = SEQ_PTR(a);
+				s1 = SEQ_PTR_U(a);
 				seqlen = s1->length;
 				b = *(object_ptr)pc[2];  //start
 				if (!IS_ATOM(b))
@@ -4380,7 +4415,7 @@ void do_exec(intptr_t *start_pc)
 				a = *(object_ptr)pc[1];  // source
 				if (!IS_SEQUENCE(a))
 					RTFatal("First argument to head() must be a sequence");
-				s1 = SEQ_PTR(a);
+				s1 = SEQ_PTR_U(a);
 				seqlen = s1->length;
 				b = *(object_ptr)pc[2];   // start
 				if (!IS_ATOM(b))
@@ -4413,7 +4448,7 @@ void do_exec(intptr_t *start_pc)
 				a = *(object_ptr)pc[1];  // source
 				if (!IS_SEQUENCE(a))
 					RTFatal("First argument to tail() must be a sequence");
-				s1 = SEQ_PTR(a);
+				s1 = SEQ_PTR_U(a);
 				seqlen = s1->length;
 
 				b = *(object_ptr)pc[2];  // length
@@ -4455,6 +4490,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				tpc = pc;
 				Concat((object_ptr)pc[3], b, top);
+				PACK_TARGET((object_ptr)pc[3]);
 				pc += 4;  // WATCOM thread() fails
 				BREAK;
 
@@ -4470,7 +4506,7 @@ void do_exec(intptr_t *start_pc)
 				if (!IS_SEQUENCE(*(object_ptr)pc[1]))
 					RTFatal("First argument to splice/insert() must be a sequence");
 				a = *(object_ptr)pc[1]; // the source
-				i = SEQ_PTR(a)->length;
+				i = SEQ_PTR_U(a)->length;
 
 				obj_ptr = (object_ptr)pc[3];
 				if (!IS_ATOM(*obj_ptr))
@@ -4494,7 +4530,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else if (IS_SEQUENCE(b) && splins) {
 				// splice is now just a sequence assign
-					s2 = SEQ_PTR(b);
+					s2 = SEQ_PTR_U(b);
 					if( (*obj_ptr != a) || ( SEQ_PTR( a )->ref != 1 ) ){
 						// not in place: need to deref the target and ref the orig seq
 						if( *obj_ptr != NOVALUE ) DeRef(*obj_ptr);
@@ -4528,13 +4564,14 @@ void do_exec(intptr_t *start_pc)
 				nvars = pc[1];
 				tpc = pc;
 				Concat_Ni((object_ptr)pc[nvars+2], (object_ptr *)(pc+2), nvars);
+				PACK_TARGET((object_ptr)pc[nvars+2]);
 				pc += nvars + 3; // WATCOM thread() fails
 				BREAK;
 
 			case L_REPEAT:
 			deprintf("case L_REPEAT:");
 				tpc = pc;
-				top = Repeat(*(object_ptr)pc[1], *(object_ptr)pc[2]);
+				top = PT(Repeat(*(object_ptr)pc[1], *(object_ptr)pc[2]));
 				DeRef(*(object_ptr)pc[3]);
 				*(object_ptr)pc[3] = top;
 				pc += 4;
@@ -4778,7 +4815,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					/* a sequence: {addr, nbytes} */
-					s1 = SEQ_PTR(a);
+					s1 = SEQ_PTR_U(a);
 					i = s1->length;
 					if (i != 2) {
 						RTFatal(
@@ -4885,7 +4922,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					/* second arg is sequence */
-					s1 = SEQ_PTR(b);
+					s1 = SEQ_PTR_U(b);
 					obj_ptr = s1->base;
 					while (TRUE) {
 						b = *(++obj_ptr);

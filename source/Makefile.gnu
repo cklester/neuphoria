@@ -248,6 +248,13 @@ ifdef ENO_DBL_CACHE
   MEM_FLAGS+=-DNO_DBL_CACHE
 endif
 
+# PACK_TEST=1: an interpreter that packs every result it can when the
+# environment variable NEU_PACK_TEST is set, to test packed sequences
+# everywhere. It costs time, so other builds leave it out.
+ifeq "$(PACK_TEST)" "1"
+  MEM_FLAGS+=-DNEU_PACK_TEST
+endif
+
 ifdef COVERAGE
     COVERAGEFLAG=-fprofile-arcs -ftest-coverage
     DEBUG_FLAGS=-g3 -O0 -Wall

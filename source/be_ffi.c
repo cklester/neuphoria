@@ -243,7 +243,7 @@ static void value_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 				char *s;
 				if (tl == NULL)
 					RTFatal("a C_STRING here must be an address, not a sequence");
-				len = SEQ_PTR(x)->length;
+				len = SEQ_PTR_U(x)->length;
 				s = EMalloc(len + 1);
 				MakeCString(s, x, len + 1);
 				temp_add(tl, s);
@@ -285,7 +285,7 @@ static void struct_to_c(neu_struct *st, object x, char *dst, temp_list *tl)
 	int m;
 	if (!IS_SEQUENCE(x))
 		RTFatal("a C struct value must be a sequence of its members");
-	s = SEQ_PTR(x);
+	s = SEQ_PTR_U(x);
 	if (s->length != st->members)
 		RTFatal("a C struct value needs %d members, not %" PRIdPTR,
 				st->members, s->length);
@@ -305,7 +305,7 @@ static void struct_to_c(neu_struct *st, object x, char *dst, temp_list *tl)
 			int k;
 			if (!IS_SEQUENCE(v))
 				RTFatal("an array member of a C struct needs a sequence");
-			a = SEQ_PTR(v);
+			a = SEQ_PTR_U(v);
 			if (a->length > count)
 				RTFatal("an array member of a C struct holds %d elements, not %" PRIdPTR,
 						count, a->length);
@@ -407,7 +407,7 @@ static size_t round_up(size_t n, size_t a)
    C_VARARGS, or -1 if the routine is not variadic. */
 static neu_sig *make_sig(object arg_types, uintptr_t rtype, intptr_t fixed_args, int *bad_arg)
 {
-	s1_ptr a = SEQ_PTR(arg_types);
+	s1_ptr a = SEQ_PTR_U(arg_types);
 	int n = (int)a->length, i;
 	ffi_type *rt;
 	ffi_status status;
@@ -507,7 +507,7 @@ object call_c(int func, object proc_ad, object arg_list)
 
 	if (IS_ATOM(arg_list))
 		RTFatal("c_proc/c_func: argument list must be a sequence");
-	args = SEQ_PTR(arg_list);
+	args = SEQ_PTR_U(arg_list);
 
 	if ((func && sig->rtype == 0) || (!func && sig->rtype != 0)) {
 		if (r->name->length < 100)
@@ -568,7 +568,7 @@ object neu_ffi_define_struct(object members)
 
 	if (!IS_SEQUENCE(members))
 		RTFatal("define_c_struct: the members must be a sequence of types");
-	ms = SEQ_PTR(members);
+	ms = SEQ_PTR_U(members);
 	n = (int)ms->length;
 	if (n == 0)
 		RTFatal("define_c_struct: a struct needs at least one member");
@@ -592,7 +592,7 @@ object neu_ffi_define_struct(object members)
 		uintptr_t t;
 		int count = 0;
 		if (IS_SEQUENCE(x)) {
-			s1_ptr p = SEQ_PTR(x);
+			s1_ptr p = SEQ_PTR_U(x);
 			if (p->length != 2 || !IS_ATOM(p->base[2]))
 				RTFatal("define_c_struct: an array member is {type, count}");
 			t = type_code(p->base[1], "a struct member's type");
@@ -671,9 +671,9 @@ object neu_ffi_peek(object x)
 {
 	s1_ptr p;
 	uintptr_t addr, t;
-	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 2)
+	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 2)
 		RTFatal("peek_c: expected {address, type}");
-	p = SEQ_PTR(x);
+	p = SEQ_PTR_U(x);
 	addr = get_pos_int("peek_c", p->base[1]);
 	t = type_code(p->base[2], "peek_c: the type");
 	if (ffi_type_of(t) == NULL)
@@ -686,9 +686,9 @@ void neu_ffi_poke(object x)
 {
 	s1_ptr p;
 	uintptr_t addr, t;
-	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 3)
+	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 3)
 		RTFatal("poke_c: expected {address, type, value}");
-	p = SEQ_PTR(x);
+	p = SEQ_PTR_U(x);
 	addr = get_pos_int("poke_c", p->base[1]);
 	t = type_code(p->base[2], "poke_c: the type");
 	if (ffi_type_of(t) == NULL)
@@ -821,11 +821,11 @@ object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 	else {
 		if (!IS_SEQUENCE(arg_types))
 			RTFatal("call_back: the argument types must be a sequence");
-		if (SEQ_PTR(arg_types)->length != num_args)
+		if (SEQ_PTR_U(arg_types)->length != num_args)
 			RTFatal("call_back: the routine takes %d argument%s, but %" PRIdPTR
 					" type%s were given", num_args, num_args == 1 ? "" : "s",
-					SEQ_PTR(arg_types)->length,
-					SEQ_PTR(arg_types)->length == 1 ? "" : "s");
+					SEQ_PTR_U(arg_types)->length,
+					SEQ_PTR_U(arg_types)->length == 1 ? "" : "s");
 		rtype = type_code(rtype_x, "call_back: the return type");
 		if (rtype != 0 && is_proc)
 			RTFatal("call_back: a procedure can only be a call-back with return type 0 (void)");
@@ -841,7 +841,7 @@ object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 			|| s->nargs != num_args || s->rtype != rtype)
 			continue;
 		for (k = 0; k < num_args; k++)
-			if (s->types[k] != type_code(SEQ_PTR(arg_types)->base[k + 1], "argument type"))
+			if (s->types[k] != type_code(SEQ_PTR_U(arg_types)->base[k + 1], "argument type"))
 				break;
 		if (k == num_args) {
 			if (legacy)

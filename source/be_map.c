@@ -121,7 +121,7 @@ static inline uint64_t hash_word(object x)
 	}
 	if (IS_MAP(x))
 		return hash_map(MAP_PTR(x));
-	return hash_sequence(SEQ_PTR(x));
+	return hash_sequence(SEQ_PTR_U(x));
 }
 
 /* Mix eight words into h. If they are all small, as characters are, four of them
@@ -183,7 +183,7 @@ static uint64_t hash_map(map_ptr m)
 
 static inline uint32_t hash_key(object key)
 {
-	return (uint32_t)(IS_SEQUENCE(key) ? hash_sequence(SEQ_PTR(key))
+	return (uint32_t)(IS_SEQUENCE(key) ? hash_sequence(SEQ_PTR_U(key))
 									   : mix(hash_word(key) ^ K0, K1));
 }
 
@@ -218,8 +218,8 @@ static int same_key(object a, object b)
 		intptr_t n;
 		if (!IS_SEQUENCE(b))
 			return 0;
-		sa = SEQ_PTR(a);
-		sb = SEQ_PTR(b);
+		sa = SEQ_PTR_U(a);
+		sb = SEQ_PTR_U(b);
 		n = sa->length;
 		if (n != sb->length)
 			return 0;
@@ -250,7 +250,7 @@ static inline int same_key_quick(object a, object b)
 	if (IS_ATOM_INT(a) && IS_ATOM_INT(b))
 		return a == b;
 	if (IS_SEQUENCE(a) && IS_SEQUENCE(b)) {
-		s1_ptr sa = SEQ_PTR(a), sb = SEQ_PTR(b);
+		s1_ptr sa = SEQ_PTR_U(a), sb = SEQ_PTR_U(b);
 		object la, lb;
 		if (sa->length != sb->length)
 			return 0;
@@ -550,7 +550,7 @@ void neu_map_put(map_ptr *mp, object key, object value)
 	}
 
 	/* A double with a clean-up routine stays as it is, to keep it alive. */
-	if (plain != key && SEQ_PTR(key)->cleanup)
+	if (plain != key && SEQ_PTR_U(key)->cleanup)
 		plain = key;
 	Ref(plain);
 	row = m->used++;
@@ -639,7 +639,7 @@ static int same_map(map_ptr a, map_ptr b, int (*same)(object, object))
 int equal_objects(object a, object b)
 {
 	if (IS_SEQUENCE(a) && IS_SEQUENCE(b)) {
-		s1_ptr sa = SEQ_PTR(a), sb = SEQ_PTR(b);
+		s1_ptr sa = SEQ_PTR_U(a), sb = SEQ_PTR_U(b);
 		object_ptr x = sa->base, y = sb->base;
 		intptr_t n = sa->length;
 
@@ -772,7 +772,7 @@ static void missing_key(object key)
 	else if (IS_ATOM(key))
 		snprintf(text, sizeof text, "%.10g", (double)DBL_PTR(key)->dbl);
 	else if (IS_SEQUENCE(key)) {
-		s1_ptr s = SEQ_PTR(key);
+		s1_ptr s = SEQ_PTR_U(key);
 		int i, shown = s->length > 40 ? 40 : (int)s->length;
 		text[0] = '"';
 		for (i = 1; i <= shown; i++) {
@@ -796,7 +796,7 @@ void MapInExpression()
 
 object MapLiteral(object pairs)
 {
-	s1_ptr s = SEQ_PTR(pairs);
+	s1_ptr s = SEQ_PTR_U(pairs);
 	map_ptr m = neu_map_new(s->length / 2);
 	intptr_t i;
 
@@ -907,7 +907,7 @@ object CopyObject(object x)
 {
 	map_ptr c;
 	if (!IS_MAP(x))
-		return MAKE_SEQ(SequenceCopy(SEQ_PTR(x)));
+		return MAKE_SEQ(SequenceCopy(SEQ_PTR_U(x)));
 	c = copy_map(MAP_PTR(x));
 	DeRefDS(x);
 	return MAKE_MAP(c);
@@ -964,14 +964,14 @@ static object from_pairs(object pairs)
 
 	if (!IS_SEQUENCE(pairs))
 		RTFatal("the pairs for a map must be a sequence");
-	s = SEQ_PTR(pairs);
+	s = SEQ_PTR_U(pairs);
 	for (i = 1; i <= s->length; i++) {
-		if (!IS_SEQUENCE(s->base[i]) || SEQ_PTR(s->base[i])->length != 2)
+		if (!IS_SEQUENCE(s->base[i]) || SEQ_PTR_U(s->base[i])->length != 2)
 			RTFatal("element %ld of the pairs for a map is not a {key, value} pair", (long)i);
 	}
 	m = neu_map_new(s->length);
 	for (i = 1; i <= s->length; i++) {
-		object_ptr pair = SEQ_PTR(s->base[i])->base;
+		object_ptr pair = SEQ_PTR_U(s->base[i])->base;
 		Ref(pair[2]);
 		neu_map_put(&m, pair[1], pair[2]);
 	}
@@ -980,7 +980,7 @@ static object from_pairs(object pairs)
 
 object neu_map_machine(object x)
 {
-	object_ptr arg = SEQ_PTR(x)->base + 1;
+	object_ptr arg = SEQ_PTR_U(x)->base + 1;
 	map_ptr m;
 
 	if (arg[0] == MAP_FROM_PAIRS)

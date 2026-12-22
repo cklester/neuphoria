@@ -317,7 +317,7 @@ static void call_task(int rid, object args)
 	int num_args, i;
 	
 	// call_proc(p, args) 
-	args_ptr = SEQ_PTR(args);
+	args_ptr = SEQ_PTR_U(args);
 	base_ptr = args_ptr->base;
 	proc_addr = (int *)_00[rid].addr;
 	num_args = args_ptr->length;
@@ -598,7 +598,7 @@ void task_schedule(object task, object sparams)
 	}
 	else {
 		// real-time
-		sparams = (object)SEQ_PTR(sparams);
+		sparams = (object)SEQ_PTR_U(sparams);
 			
 		if (((s1_ptr)sparams)->length != 2) {
 			RTFatal("second argument must be {min-time, max-time}");
@@ -792,9 +792,9 @@ object task_create(object r_id, object args)
 
 	proc_args = sub->u.subp.num_args; 
 	
-	if (SEQ_PTR(args)->length != proc_args) {
+	if (SEQ_PTR_U(args)->length != proc_args) {
 		RTFatal("Incorrect number of arguments (passing %d where %d are expected)",
-				SEQ_PTR(args)->length, proc_args);
+				SEQ_PTR_U(args)->length, proc_args);
 	}
 	
 	recycle = -1;
@@ -931,9 +931,9 @@ object ctask_create(object r_id, object args)
 	proc_args = _00[r_id].num_args;
 
 	
-	if (SEQ_PTR(args)->length != proc_args) {
+	if (SEQ_PTR_U(args)->length != proc_args) {
 		RTFatal("Incorrect number of arguments (passing %d where %d are expected)",
-				SEQ_PTR(args)->length, proc_args);
+				SEQ_PTR_U(args)->length, proc_args);
 	}
 	
 	recycle = -1;

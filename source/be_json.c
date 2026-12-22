@@ -255,7 +255,7 @@ object neu_json_parse(object x)
 
 	if (!IS_SEQUENCE(x))
 		return json_error(1, "the text is an atom, not a sequence of bytes");
-	text = SEQ_PTR(x);
+	text = SEQ_PTR_U(x);
 	n = (size_t)text->length;
 	buf = EMalloc(n + YYJSON_PADDING_SIZE);
 	for (i = 0; i < n; i++) {
@@ -366,7 +366,7 @@ static void add_place(write_state *st, place *at)
 	if (used + 100 > sizeof(st->error))
 		return;
 	if (at->key != 0) {
-		s1_ptr key = SEQ_PTR(at->key);
+		s1_ptr key = SEQ_PTR_U(at->key);
 		used += (size_t)sprintf(st->error + used, "[\"");
 		for (i = 1; i <= (size_t)key->length && i <= 60; i++)
 			st->error[used++] = (char)key->base[i];
@@ -428,7 +428,7 @@ static size_t utf8_length(const unsigned char *p, size_t n)
 static int write_string(write_state *st, object x, place *at)
 {
 	static const char hex[] = "0123456789abcdef";
-	s1_ptr s = SEQ_PTR(x);
+	s1_ptr s = SEQ_PTR_U(x);
 	size_t i, n = (size_t)s->length;
 	object_ptr from = s->base + 1;
 	unsigned char *start, *to;
@@ -510,7 +510,7 @@ static int write_value(write_state *st, object x, place *up, int depth);
 
 static int write_array(write_state *st, object x, place *up, int depth)
 {
-	s1_ptr items = SEQ_PTR(x);
+	s1_ptr items = SEQ_PTR_U(x);
 	place at = {up, 0, 0};
 	put_char(st, '[');
 	for (at.index = 1; at.index <= items->length; at.index++) {
@@ -529,7 +529,7 @@ static int write_array(write_state *st, object x, place *up, int depth)
 
 static int write_object(write_state *st, object k, object v, place *up, int depth)
 {
-	s1_ptr keys = SEQ_PTR(k), values = SEQ_PTR(v);
+	s1_ptr keys = SEQ_PTR_U(k), values = SEQ_PTR_U(v);
 	place at = {up, 0, 0};
 	intptr_t i;
 	if (keys->length != values->length)
@@ -579,7 +579,7 @@ static int write_value(write_state *st, object x, place *up, int depth)
 	}
 	if (!IS_SEQUENCE(x))
 		return write_number(st, x, up);
-	s = SEQ_PTR(x);
+	s = SEQ_PTR_U(x);
 	if (s->length == 0 || !int_value(s->base[1], &tag) || tag >= 0)
 		return write_string(st, x, up);
 
@@ -630,9 +630,9 @@ object neu_json_text(object x)
 	size_t i;
 	object_ptr to;
 
-	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 2)
+	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 2)
 		RTFatal("json_text: expected {value, pretty}");
-	args = SEQ_PTR(x);
+	args = SEQ_PTR_U(x);
 	st.size = 256;
 	st.used = 0;
 	st.buf = EMalloc(st.size);
