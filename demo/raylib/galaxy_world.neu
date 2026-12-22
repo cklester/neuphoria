@@ -1,0 +1,224 @@
+-- galaxy_world.neu: the stars of galaxy.neu, with no window, so that
+-- tests/t_galaxy.e can check them and bench/b_galaxy.ex can time them.
+--
+-- Every star pulls on every other. Adding up all the pairs of 3,000 stars is
+-- nine million sums a step, so this uses Barnes and Hut's method instead: the
+-- sky is cut into four squares, each of those into four, and so on until each
+-- holds one star. Seen from far enough away, a square full of stars pulls like
+-- one heavy star at its centre of mass, so one sum does for all of them.
+namespace galaxy
+
+public atom near = 0.8    -- a square is far away when its size / distance is below this; 0 adds every pair
+constant SOFT = 150       -- keeps two stars that nearly touch from flinging each other away
+
+-- the stars, one sequence for each property
+public sequence x = {}, y = {}, vx = {}, vy = {}, mass = {}
+public sequence home = {} -- the galaxy each star started in: 1 or 2
+
+-- The squares, each followed by those inside it, so that the next one to look at
+-- is either the next in line or, to pass over all that is inside, after[i].
+sequence sq_x = {}, sq_y = {}, sq_mass = {}, sq_far = {}, after = {}
+integer squares = 0
+
+-- random numbers of our own, so the Python version makes the same stars
+integer seed = 1
+public procedure set_seed(integer s)
+	seed = s
+end procedure
+function random() -- 0 to 1
+	seed = remainder(seed * 16807, 2147483647)
+	return seed / 2147483647
+end function
+
+public procedure clear()
+	x = {}
+	y = {}
+	vx = {}
+	vy = {}
+	mass = {}
+	home = {}
+end procedure
+
+public procedure add_star(atom px, atom py, atom pvx, atom pvy, atom m, integer from = 1)
+	x = append(x, px)
+	y = append(y, py)
+	vx = append(vx, pvx)
+	vy = append(vy, pvy)
+	mass = append(mass, m)
+	home = append(home, from)
+end procedure
+
+-- Adds a turning disc of n stars round a heavy centre. turn is 1 or -1. The
+-- stars together weigh a fifth of the centre.
+public procedure add_galaxy(integer n, atom cx, atom cy, atom cvx, atom cvy,
+		atom radius, atom centre, integer turn, integer from)
+	add_star(cx, cy, cvx, cvy, centre, from)
+	atom each = centre / 5 / n
+	for i = 2 to n do
+		atom px, py, r
+		loop do
+			px = random() * 2 - 1
+			py = random() * 2 - 1
+			r = sqrt(px * px + py * py)
+			until r < 1 and r > 0.3
+		end loop
+		-- closer in, the stars stand closer together
+		px *= r * radius
+		py *= r * radius
+		r = r * r * radius
+		-- the speed that keeps a star on a circle: the centre pulls it, and
+		-- so do the stars inside its circle
+		atom soft = r * r + SOFT
+		atom speed = sqrt((centre + each * n * r / radius) * r * r / (soft * sqrt(soft)))
+		add_star(cx + px, cy + py, cvx - py / r * speed * turn, cvy + px / r * speed * turn, each, from)
+	end for
+end procedure
+
+-- Two galaxies on their way to meet, n stars in all, round the point 0, 0
+public procedure two_galaxies(integer n)
+	clear()
+	integer big = floor(n * 0.6)
+	add_galaxy(big, -170, -50, 16, 6, 210, 800000, 1, 1)
+	add_galaxy(n - big, 260, 75, -25, -9, 150, 480000, -1, 2)
+end procedure
+
+-- Puts the stars numbered in list into the square with this centre and size,
+-- and cuts it in four while it holds more than one
+procedure build(sequence list, atom cx, atom cy, atom size)
+	squares += 1
+	integer me = squares
+	if me > length(sq_x) then
+		sq_x &= repeat(0, me)
+		sq_y &= repeat(0, me)
+		sq_mass &= repeat(0, me)
+		sq_far &= repeat(0, me)
+		after &= repeat(0, me)
+	end if
+	integer n = length(list)
+	if n = 1 then
+		integer s = list[1]
+		sq_x[me] = x[s]
+		sq_y[me] = y[s]
+		sq_mass[me] = mass[s]
+		sq_far[me] = 0
+		after[me] = me + 1
+		return
+	end if
+
+	sequence nw = {}, ne = {}, sw = {}, se = {}
+	atom m = 0, mx = 0, my = 0
+	for i = 1 to n do
+		integer s = list[i]
+		atom px = x[s], py = y[s], w = mass[s]
+		m += w
+		mx += px * w
+		my += py * w
+		if py < cy then
+			if px < cx then
+				nw = append(nw, s)
+			else
+				ne = append(ne, s)
+			end if
+		else
+			if px < cx then
+				sw = append(sw, s)
+			else
+				se = append(se, s)
+			end if
+		end if
+	end for
+	sq_x[me] = mx / m
+	sq_y[me] = my / m
+	sq_mass[me] = m
+	sq_far[me] = 0
+	-- a square too small to cut, with stars all but on one spot, counts as one star
+	if size > 0.01 then
+		if near > 0 then
+			sq_far[me] = size * size / (near * near)
+		else
+			sq_far[me] = 1e300
+		end if
+		atom q = size / 4
+		if length(nw) then
+			build(nw, cx - q, cy - q, size / 2)
+		end if
+		if length(ne) then
+			build(ne, cx + q, cy - q, size / 2)
+		end if
+		if length(sw) then
+			build(sw, cx - q, cy + q, size / 2)
+		end if
+		if length(se) then
+			build(se, cx + q, cy + q, size / 2)
+		end if
+	end if
+	after[me] = squares + 1
+end procedure
+
+public procedure cut_sky()
+	integer n = length(x)
+	atom low_x = x[1], high_x = low_x, low_y = y[1], high_y = low_y
+	sequence all = repeat(0, n)
+	for i = 1 to n do
+		all[i] = i
+		atom px = x[i], py = y[i]
+		if px < low_x then
+			low_x = px
+		elsif px > high_x then
+			high_x = px
+		end if
+		if py < low_y then
+			low_y = py
+		elsif py > high_y then
+			high_y = py
+		end if
+	end for
+	atom size = high_x - low_x
+	if high_y - low_y > size then
+		size = high_y - low_y
+	end if
+	squares = 0
+	build(all, (low_x + high_x) / 2, (low_y + high_y) / 2, size + 1)
+end procedure
+
+public atom sums = 0 -- how many pulls step() added up
+
+-- Changes the speed of every star from first on, by steps of every, by what
+-- pulls on it for a time dt
+public procedure pull(atom dt, integer first = 1, integer every = 1)
+	integer done = 0
+	for s = first to length(x) by every do
+		atom px = x[s], py = y[s], ax = 0, ay = 0
+		integer i = 1
+		while i <= squares do
+			atom dx = sq_x[i] - px
+			atom dy = sq_y[i] - py
+			atom d2 = dx * dx + dy * dy
+			if sq_far[i] <= d2 then
+				d2 += SOFT
+				atom f = sq_mass[i] / (d2 * sqrt(d2))
+				ax += dx * f
+				ay += dy * f
+				i = after[i]
+				done += 1
+			else
+				i += 1
+			end if
+		end while
+		vx[s] += ax * dt
+		vy[s] += ay * dt
+	end for
+	sums = done
+end procedure
+
+-- Moves the stars on by dt. With shares above 1, each step works out the pull
+-- on only one star in that many, for that many steps at once: less work a step,
+-- while every star still moves in each.
+integer turn_of = 0
+public procedure step(atom dt, integer shares = 1)
+	x += vx * dt
+	y += vy * dt
+	cut_sky()
+	turn_of = remainder(turn_of, shares) + 1
+	pull(dt * shares, turn_of, shares)
+end procedure

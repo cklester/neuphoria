@@ -1,0 +1,194 @@
+-- raytrace.neu: a ray tracer. Shiny balls on a chequered floor, with shadows
+-- and reflections of reflections, worked out in Neuphoria one point at a time;
+-- the graphics card only shows the result. A coarse picture comes first, then
+-- the full one line by line, then a pass that smooths the edges.
+-- The tracing is in raytrace_world.neu.
+--
+--   drag     walk round the scene      wheel    nearer and further
+--   R        new balls                 H        the first scene again
+--   S        save the picture as raytrace-picture.png
+--
+--   neu raytrace.neu [frames]
+--
+-- With a number of frames, it finishes one picture, saves raytrace.png after
+-- that many and stops.
+include std/convert.e
+include std/machine.e
+include std/math.e
+include std/rand.e
+include raylib/raylib.e
+include raytrace_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant PW = 640, PH = 360, SCALE = 2 -- the picture, and how much larger the window shows it
+constant W = PW * SCALE, H = PH * SCALE
+constant COARSE = 8                    -- the first pass draws blocks of this many pixels
+constant BUDGET = 0.012                -- seconds of tracing a frame, so the window stays quick
+
+InitWindow(W, H, "Neuphoria + raylib: ray tracer")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+atom pixels = allocate(PW * PH * 4, 1)
+sequence image = GenImageColor(PW, PH, BLACK)
+sequence texture = LoadTextureFromImage(image)
+UnloadImage(image)
+SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR)
+
+-- the camera goes round this point
+constant MIDDLE = {0, 0.8, 0.4}
+atom angle = 0.42, height = 0.22, distance = 7.8
+
+enum COARSELY, LINES, SMOOTH, DONE
+constant STAGES = {"first look", "drawing", "smoothing", "done"}
+integer stage = COARSELY, next_y = 0
+atom started = 0, took = 0
+
+procedure start()
+	look(MIDDLE + {sin(angle) * cos(height), sin(height), -cos(angle) * cos(height)} * distance,
+		MIDDLE, PW, PH)
+	stage = COARSELY
+	next_y = 0
+	started = GetTime()
+end procedure
+
+-- balls of any size and colour, none inside another
+procedure new_balls()
+	sequence balls = {}
+	integer tries = 0
+	while length(balls) < 11 and tries < 500 do
+		tries += 1
+		atom r = 0.25 + rnd() * rnd() * 1.1
+		sequence ball = {rnd() * 7 - 3.5, r, rnd() * 6 - 2, r,
+			{0.1 + rnd() * 0.85, 0.1 + rnd() * 0.85, 0.1 + rnd() * 0.85}, 0.1 + rnd() * 0.7}
+		integer free_spot = 1
+		for i = 1 to length(balls) do
+			sequence d = balls[i][1..3] - ball[1..3]
+			atom apart = balls[i][B_RADIUS] + r + 0.05
+			if d[1] * d[1] + d[2] * d[2] + d[3] * d[3] < apart * apart then
+				free_spot = 0
+			end if
+		end for
+		if free_spot then
+			balls = append(balls, ball)
+		end if
+	end while
+	set_balls(balls)
+end procedure
+
+-- Traces the next line, or in the first pass the next row of blocks
+procedure next_line()
+	sequence line
+	integer rows = 1
+	if stage = COARSELY then
+		rows = COARSE
+		line = row(next_y, COARSE)
+	elsif stage = LINES then
+		line = row(next_y)
+	else
+		line = smooth_row(next_y)
+	end if
+	for k = 0 to rows - 1 do
+		if next_y + k < PH then
+			poke4(pixels + (next_y + k) * PW * 4, line)
+		end if
+	end for
+	next_y += rows
+	if next_y >= PH then
+		next_y = 0
+		stage += 1
+		if stage = DONE or stage = SMOOTH then
+			took = GetTime() - started
+		end if
+		if shot_at and stage = SMOOTH then
+			stage = DONE -- one plain picture is enough for a test
+		end if
+	end if
+end procedure
+
+set_balls(SCENE)
+start()
+integer frames = 0, saved = 0
+while not WindowShouldClose() do
+	sequence moved = GetMouseDelta()
+	if IsMouseButtonDown(MOUSE_BUTTON_LEFT) and not equal(moved, {0, 0}) then
+		angle -= moved[1] * 0.006
+		height = max({0.03, min({1.3, height + moved[2] * 0.005})})
+		start()
+	end if
+	atom wheel = GetMouseWheelMove()
+	if wheel != 0 then
+		distance = max({4.5, min({20, distance * power(0.9, wheel)})})
+		start()
+	end if
+	if IsKeyPressed(KEY_R) then
+		new_balls()
+		start()
+	elsif IsKeyPressed(KEY_H) then
+		set_balls(SCENE)
+		start()
+	elsif IsKeyPressed(KEY_S) then
+		image = LoadImageFromTexture(texture)
+		if ExportImage(image, "raytrace-picture.png") then
+			saved = 120
+		end if
+		UnloadImage(image)
+	end if
+
+	if stage != DONE then
+		if shot_at then
+			for k = 1 to ceil(PH * 1.2 / max({1, shot_at - 5})) do
+				if stage != DONE then
+					next_line()
+				end if
+			end for
+		else
+			-- the coarse picture all at once, so that turning looks smooth
+			while stage = COARSELY do
+				next_line()
+			end while
+			atom until_time = GetTime() + BUDGET
+			while stage != DONE and GetTime() < until_time do
+				next_line()
+			end while
+		end if
+		UpdateTexture(texture, pixels)
+	end if
+
+	BeginDrawing()
+	ClearBackground(BLACK)
+	DrawTextureEx(texture, {0, 0}, 0, SCALE, WHITE)
+	if stage = LINES or stage = SMOOTH then
+		DrawRectangle(0, next_y * SCALE, W, 2, {255, 255, 255, 90})
+	end if
+	DrawRectangle(0, H - 34, W, 34, {0, 0, 0, 150})
+	sequence status = STAGES[stage]
+	if stage = DONE then
+		status &= sprintf(" in %.1f seconds", took)
+	elsif stage != COARSELY then
+		status &= sprintf(" %d%%", floor(100 * next_y / PH))
+	end if
+	if saved then
+		saved -= 1
+		status = "saved raytrace-picture.png"
+	end if
+	DrawText(status, 12, H - 26, 20, RAYWHITE)
+	DrawText("drag to turn    wheel to zoom    R new balls    H first scene    S save", 520, H - 26, 20, LIGHTGRAY)
+	EndDrawing()
+
+	frames += 1
+	if frames = shot_at then
+		TakeScreenshot("raytrace.png")
+		exit
+	end if
+end while
+UnloadTexture(texture)
+CloseWindow()

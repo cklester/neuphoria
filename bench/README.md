@@ -1,6 +1,6 @@
 # Neuphoria benchmark suite
 
-Twelve small programs that time the paths Neuphoria plans to change, plus a driver
+Small programs that time the paths Neuphoria plans to change, plus a driver
 that records median times per commit.
 
 | Benchmark | Measures |
@@ -17,6 +17,8 @@ that records median times per commit.
 | `b_file_io` | Writing and reading a text file |
 | `b_c_calls` | `c_func` calls into the C library; `allocate`/`poke`/`peek`/`free` |
 | `b_json` | `std/json.e`: parsing, reading and writing an array of 2,000 records |
+| `b_raytrace` | The ray tracer of `demo/raylib/raytrace.neu`, without its window: floating point, small sequences, recursion |
+| `b_galaxy` | The stars of `demo/raylib/galaxy.neu`, without their window: a tree built from sequences, then walked |
 
 Each benchmark warms up, times its own work with `time()` (so startup is not
 counted), and appends `name,mode,iterations,seconds,check` to the file named on
@@ -73,6 +75,10 @@ The Python versions are written the way a Python programmer would write the
 same loops, with lists, dicts, generators (for `b_tasks`) and `ctypes` (for
 `b_c_calls`), not with NumPy or other C extensions: this compares the two
 languages, not their libraries.
+
+For `b_raytrace` and `b_galaxy`, where many would reach for NumPy, `python/np_raytrace.py`
+and `python/np_galaxy.py` do the same with it. `run.ex` and CI do not run them; run them
+by hand with a Python that has NumPy. `demo/raylib/README.md` has the times.
 
 ### Calls into a C library
 
