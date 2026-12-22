@@ -1718,7 +1718,7 @@ object divide(object a, object b)
 {
 	if (b == 0)
 		RTFatal("attempt to divide by 0");
-	if (a % b != 0)
+	if (a % b != 0 || (b == -1 && a == MININT))
 		return (object)NewDouble((eudouble)a / b);
 	else
 		return MAKE_INT(a / b);
@@ -2132,6 +2132,48 @@ object De_log(d_ptr a)
 	if (a->dbl <= 0.0)
 		RTFatal("may only take log of a positive number");
 	return (object)NewDouble( log(a->dbl) );
+}
+
+/* The same for translated programs that keep a number out of memory */
+eudouble U_sqrt(eudouble a)
+{
+	if (a < 0)
+		RTFatal("attempt to take square root of a negative number");
+	return sqrt(a);
+}
+
+eudouble U_sin(eudouble a)
+{
+	return sin(a);
+}
+
+eudouble U_cos(eudouble a)
+{
+	return cos(a);
+}
+
+eudouble U_tan(eudouble a)
+{
+	return tan(a);
+}
+
+eudouble U_arctan(eudouble a)
+{
+	return atan(a);
+}
+
+eudouble U_log(eudouble a)
+{
+	if (a <= 0)
+		RTFatal("may only take log of a positive number");
+	return log(a);
+}
+
+eudouble UnboxError()
+/* an atom variable was given a sequence or a map */
+{
+	RTFatal("an atom was expected, not a sequence");
+	return 0;
 }
 
 object e_floor(object a)  // not used anymore

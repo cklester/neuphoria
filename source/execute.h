@@ -77,6 +77,10 @@ typedef unsigned int uint128_t __attribute__((mode(TI)));
 #define IS_ATOM_INT(ob)       (((intptr_t)(ob)) > NOVALUE)
 #define IS_ATOM_INT_NV(ob)    ((intptr_t)(ob) >= NOVALUE)
 
+/* p = a * b; false when that is not an integer, which is rare */
+#define MUL_FITS(a, b, p) __builtin_expect(!__builtin_mul_overflow((intptr_t)(a), (intptr_t)(b), &(p)) \
+			&& (intptr_t)((uintptr_t)(p) + (uintptr_t)HIGH_BITS) < 0, 1)
+
 #define MAKE_UINT(x) ((object)((uintptr_t)x < (uintptr_t)TOO_BIG_INT \
                           ? (uintptr_t)x : \
                             (uintptr_t)NewDouble((eudouble)(uintptr_t)x)))

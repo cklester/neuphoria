@@ -40,6 +40,7 @@ include reswords.e as rw
 include scanner.e
 include symtab.e
 include shift.e
+include unbox.e
 include fwdref.e
 include msgtext.e
 
@@ -184,7 +185,16 @@ sequence saved_temps = {}
 -- be cleared from the map.  If remove_from_map is KEEP_IN_MAP, then the
 -- temp will be left in the map.
 procedure dispose_temp( symtab_index sym, integer keep, integer remove_from_map )
-	if is_temp( sym ) then
+	if IsUnboxed( sym ) then
+		if not is_temp( sym ) then
+			return
+		end if
+		if IsKeeper( sym ) and keep = DISCARD_TEMP and remove_from_map then
+			c_stmt( "DeRef(@);\n@ = NOVALUE;\n", {sym, sym}, sym )
+		end if
+		SetBBType( sym, TYPE_OBJECT, novalue, TYPE_OBJECT, 0 )
+
+	elsif is_temp( sym ) then
 		if find( sym, saved_temps ) then
 			-- this will be deref'd manually
 			return
@@ -849,6 +859,13 @@ procedure CDeRef(integer v)
 -- DeRef a var or temp
 	integer temp_type, elem_type
 
+	if IsUnboxed( v ) then
+		if IsKeeper( v ) then
+			c_stmt( "DeRef(@);\n", v, v )
+		end if
+		return
+	end if
+
 	if SymTab[v][S_MODE] = M_TEMP then
 		temp_type = BB_temp_type(v)
 		elem_type = BB_temp_elem(v)
@@ -1492,6 +1509,10 @@ procedure FinalDeRef(symtab_index sym)
 -- do final deref of a temp at end of a function, type or procedure
 	integer i, t
 
+	if IsUnboxed( sym ) then
+		return
+	end if
+
 	if is_temp( sym ) then
 		i = BB_temp_type(sym)
 		t = BB_temp_elem(sym)
@@ -1747,9 +1768,11 @@ function IntegerMultiply(integer a, integer b)
     "}\n"
 	
 	sequence generalcode64 =
-			 "{\nint128_t p128 = (int128_t)@2 * (int128_t)@3;\n" &
-			 "if( p128 != (int128_t)(@1 = (intptr_t)p128) || !IS_ATOM_INT( p128 ) ){\n" &
-			 "@1 = NewDouble( (eudouble)p128 );\n" &
+			 "{\nintptr_t p;\n" &
+			 "if (!MUL_FITS(@2, @3, p)) {\n" &
+			 "@1 = NewDouble( (eudouble)((int128_t)@2 * (int128_t)@3) );\n" &
+			 "}\nelse {\n" &
+			 "@1 = p;\n" &
 			 "}\n}\n"
 	
 	if range_lap32[2] < 30 and range_lap64[2] < 62 then
@@ -3513,7 +3536,8 @@ procedure opPLUS1()
 	end if
 
 	if TypeIsNot(Code[pc+1], TYPE_INTEGER) then
-		integer target_is_int = (not is_temp( Code[pc+3] )) and GType( Code[pc+3] ) = TYPE_INTEGER
+		-- (not GType: an atom that is an integer at the moment may get a fraction)
+		integer target_is_int = not is_temp( Code[pc+3] ) and SymTab[Code[pc+3]][S_GTYPE] = TYPE_INTEGER
 		if target_is_int then
 			c_stmt(sprintf("{ // coercing @ to an integer %d\n", GType(Code[pc+3])), Code[pc+3])
 			target_type = TYPE_INTEGER
@@ -4274,7 +4298,7 @@ procedure opDIVIDE()
 		gencode = intcode
 	else
 		gencode = "@ = binary_op(DIVIDE, @, @);\n"
-		intcode = "@1 = (@2 % @3) ? NewDouble((eudouble)@2 / @3) : (@2 / @3);\n"
+		intcode = "@1 = (@2 % @3 || (@3 == -1 && @2 == MININT)) ? NewDouble((eudouble)@2 / @3) : (@2 / @3);\n"
 	end if
 	if TypeIs(Code[pc+1], TYPE_DOUBLE) or
 	   TypeIs(Code[pc+2], TYPE_DOUBLE) then
@@ -7379,6 +7403,352 @@ export procedure init_opcodes()
 	end for
 end procedure
 
+		------------ unboxed atoms: see unbox.e ----------
+
+function touches_unboxed(integer pc)
+	sequence places = Operands(pc, Code)
+	if length(places) = 0 then
+		return 0
+	end if
+	for i = 1 to length(places[1]) do
+		if IsUnboxed(Code[pc + places[1][i]]) then
+			return 1
+		end if
+	end for
+	return places[2] and IsUnboxed(Code[pc + places[2]])
+end function
+
+function int_test(symtab_index s, sequence at)
+-- C code that says whether s, argument at of c_stmt, is an integer; "": it is
+	if TypeIs(s, TYPE_INTEGER) then
+		return ""
+	elsif TypeIs(s, TYPE_DOUBLE) then
+		return "0"
+	end if
+	return "IS_ATOM_INT(" & at & ")"
+end function
+
+function both_int(symtab_index a, symtab_index b)
+-- C code that says whether the arguments @2 and @3 are both integers
+	sequence ta = int_test(a, "@2"), tb = int_test(b, "@3")
+	if equal(ta, "0") or equal(tb, "0") then
+		return "0"
+	elsif length(ta) = 0 then
+		return tb
+	elsif length(tb) = 0 then
+		return ta
+	end if
+	return ta & " && " & tb
+end function
+
+function dbl_value(symtab_index s, sequence at)
+-- C code for the value of the atom s, argument at of c_stmt, as an eudouble
+	sequence is_int = int_test(s, at), dbl
+	if length(is_int) = 0 then
+		return "(eudouble)" & at
+	end if
+	if IsUnboxed(s) then
+		dbl = "ud" & at
+	elsif SymTab[s][S_MODE] != M_NORMAL and equal(is_int, "0")
+	and atom(SymTab[s][S_OBJ]) and not equal(SymTab[s][S_OBJ], NOVALUE) then
+		-- a number in the program: let the C compiler know it
+		dbl = "(eudouble)" & c_dbl_literal(SymTab[s][S_OBJ])
+	else
+		dbl = "DBL_PTR(" & at & ")->dbl"
+	end if
+	if equal(is_int, "0") then
+		return dbl
+	end if
+	return "(" & is_int & " ? (eudouble)" & at & " : " & dbl & ")"
+end function
+
+function set_dbl(symtab_index s, sequence value)
+-- C statements that give @1, which is s, a value that is an eudouble
+	if IsUnboxed(s) then
+		return "ud@1 = " & value & ";\n@1 = NOVALUE;\n"
+	end if
+	return "@1 = NewDouble(" & value & ");\n"
+end function
+
+function let_go(symtab_index s)
+-- C statement that forgets the number with a delete routine that s, @1, may have
+	if IsKeeper(s) then
+		return "DeRef(@1);\n"
+	end if
+	return ""
+end function
+
+function unbox(symtab_index s, integer owned)
+-- C statements that take a normal value of s, @1, out of memory. Not owned:
+-- something else refers to it, and s does not.
+	sequence free = ""
+	if owned then
+		free = "DeRefDS(@1);\n"
+	end if
+	if not IsKeeper(s) then
+		return "ud@1 = UNBOX(@1);\n" & free & "@1 = NOVALUE;\n"
+	end if
+	sequence hold = ""
+	if not owned then
+		hold = "else {\nRefDS(@1);\n}\n"
+	end if
+	return "ud@1 = UNBOX(@1);\nif (DBL_PTR(@1)->cleanup == 0) {\n" & free & "@1 = NOVALUE;\n}\n" & hold
+end function
+
+function choose(sequence test, sequence int_code, sequence dbl_code)
+	if length(test) = 0 then
+		return int_code
+	elsif equal(test, "0") then
+		return dbl_code
+	end if
+	return "if (" & test & ") {\n" & int_code & "}\nelse {\n" & dbl_code & "}\n"
+end function
+
+procedure unboxed_assign()
+	symtab_index source = Code[pc+1], dest = Code[pc+2]
+	integer source_type = GType(source)
+	if not find(source_type, {TYPE_INTEGER, TYPE_DOUBLE}) then
+		source_type = TYPE_ATOM
+	end if
+
+	if IsUnboxed(dest) then
+		if IsKeeper(dest) and not IsUnboxed(source) and source_type != TYPE_INTEGER
+		and SymTab[source][S_MODE] != M_CONSTANT
+		and (is_temp(source) or SymTab[source][S_MODE] != M_TEMP) then
+			-- it may have a delete routine
+			c_stmt(let_go(dest) & "@1 = @2;\n" & choose(int_test(source, "@1"), "", unbox(dest, 0)),
+				{dest, source}, dest)
+		elsif IsUnboxed(source) then
+			c_stmt(let_go(dest), dest, dest)
+			if source_type != TYPE_INTEGER then
+				c_stmt("ud@ = ud@;\n", {dest, source}, dest)
+			end if
+			c_stmt("@ = @;\n", {dest, source}, dest)
+			if IsKeeper(source) then
+				c_stmt("Ref(@);\n", dest, dest)
+			end if
+		else
+			-- (UNBOX stops the program when an atom is given a sequence)
+			sequence value = "UNBOX(@2)"
+			if TypeIsIn(source, {TYPE_ATOM, TYPE_DOUBLE}) then
+				value = dbl_value(source, "@2")
+				if TypeIs(source, TYPE_ATOM) then
+					value = "DBL_PTR(@2)->dbl"
+				end if
+			end if
+			c_stmt(let_go(dest) & choose(int_test(source, "@2"), "@1 = @2;\n", set_dbl(dest, value)),
+				{dest, source}, dest)
+		end if
+	else
+		SymTab[dest][S_ONE_REF] = FALSE
+		CDeRef(dest)
+		if IsKeeper(source) and source_type != TYPE_INTEGER then
+			c_stmt("if (@2 == NOVALUE) {\n@1 = NewDouble(ud@2);\n}\nelse {\n@1 = @2;\nRef(@1);\n}\n",
+				{dest, source}, dest)
+		else
+			c_stmt(choose(int_test(source, "@2"), "@1 = @2;\n", "@1 = NewDouble(ud@2);\n"),
+				{dest, source}, dest)
+		end if
+	end if
+	SetBBType(dest, source_type, ObjMinMax(source), TYPE_OBJECT, 0)
+	dispose_temp(source, DISCARD_TEMP, REMOVE_FROM_MAP)
+	pc += 3
+end procedure
+
+procedure unboxed_compare()
+	symtab_index a = Code[pc+1], b = Code[pc+2]
+	-- (the instruction says when to go on, the C code when to jump)
+	sequence jump_if = {">=", "<=", "!=", "==", ">", "<"}
+	sequence cmp = jump_if[find(opcode, {LESS_IFW, GREATER_IFW, EQUALS_IFW,
+		NOTEQ_IFW, LESSEQ_IFW, GREATEREQ_IFW})]
+	if TypeIs(a, TYPE_INTEGER) and TypeIs(b, TYPE_INTEGER) then
+		pc = ifwi(pc, cmp)
+		return
+	end if
+	sequence test = both_int(a, b)
+	sequence dbl_cmp = dbl_value(a, "@2") & " " & cmp & " " & dbl_value(b, "@3")
+	if equal(test, "0") then
+		c_stmt("if (" & dbl_cmp & ") {\n", {0, a, b})
+	else
+		c_stmt("if ((" & test & ") ? @2 " & cmp & " @3 : " & dbl_cmp & ") {\n", {0, a, b})
+	end if
+	dispose_temps( pc+1, 2, DISCARD_TEMP, KEEP_IN_MAP )
+	Goto(Code[pc+3])
+	c_stmt0( "}\n" )
+	dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
+	pc += 4
+end procedure
+
+procedure unboxed_op()
+-- arithmetic, a comparison or an assignment between atoms, of which some are unboxed
+	if opcode = ASSIGN then
+		unboxed_assign()
+		return
+	elsif find(opcode, COMPARE_IFW) then
+		unboxed_compare()
+		return
+	end if
+
+	sequence places = Operands(pc, Code)
+	symtab_index a = Code[pc+1], b = a, dest = Code[pc + places[2]]
+	if length(places[1]) = 2 then
+		b = Code[pc+2]
+	end if
+	sequence da = dbl_value(a, "@2"), db = dbl_value(b, "@3"),
+		is_int = int_test(a, "@2"), c
+	integer type_of = TYPE_ATOM
+	sequence val = novalue
+	if TypeIs(a, TYPE_DOUBLE) or TypeIs(b, TYPE_DOUBLE) then
+		type_of = TYPE_DOUBLE
+	end if
+
+	switch opcode do
+		case PLUS, MINUS, rw:MULTIPLY, rw:DIVIDE then
+			sequence sign
+			c = both_int(a, b)
+			switch opcode do
+				case PLUS, MINUS then
+					sign = "+"
+					if opcode = MINUS then
+						sign = "-"
+					end if
+					c = choose(c,
+						"@1 = @2 " & sign & " @3;\n" &
+						"if (RARELY((object)((uintptr_t)@1 + (uintptr_t)HIGH_BITS) >= 0)) {\n" &
+							set_dbl(dest, "(eudouble)@1") &
+						"}\n",
+						set_dbl(dest, da & " " & sign & " " & db))
+				case rw:MULTIPLY then
+					c = choose(c,
+						"{\nintptr_t p;\nif (!MUL_FITS(@2, @3, p)) {\n" &
+							set_dbl(dest, "(eudouble)((eu_product)@2 * (eu_product)@3)") &
+						"}\nelse {\n@1 = p;\n}\n}\n",
+						set_dbl(dest, da & " * " & db))
+				case rw:DIVIDE then
+					c = choose(c,
+						"if (@3 == 0) {\nRTFatal(\"attempt to divide by 0\");\n}\n" &
+						"if (@2 % @3 || (@3 == -1 && @2 == MININT)) {\n" &
+							set_dbl(dest, "(eudouble)@2 / @3") &
+						"}\nelse {\n@1 = @2 / @3;\n}\n",
+						set_dbl(dest, da & " / " & db))
+			end switch
+
+		case LESS, GREATER, EQUALS, NOTEQ, LESSEQ, GREATEREQ then
+			sequence cmps = {"<", ">", "==", "!=", "<=", ">="}
+			sequence cmp = cmps[find(opcode, {LESS, GREATER, EQUALS, NOTEQ, LESSEQ, GREATEREQ})]
+			c = choose(both_int(a, b), "@1 = (@2 " & cmp & " @3);\n",
+				"@1 = (" & da & " " & cmp & " " & db & ");\n")
+			type_of = TYPE_INTEGER
+			val = {0, 1}
+
+		case PLUS1 then
+			c = choose(is_int,
+				"@1 = @2 + 1;\nif (RARELY(@1 > MAXINT)) {\n" & set_dbl(dest, "(eudouble)@1") & "}\n",
+				set_dbl(dest, "1 + " & da))
+
+		case DIV2 then
+			c = choose(is_int,
+				"if (@2 & 1) {\n" & set_dbl(dest, "(@2 >> 1) + 0.5") &
+				"}\nelse {\n@1 = @2 >> 1;\n}\n",
+				set_dbl(dest, da & " / 2"))
+
+		case UMINUS then
+			c = choose(is_int,
+				"if (RARELY(@2 == MININT)) {\n" & set_dbl(dest, "-(eudouble)MININT") &
+				"}\nelse {\n@1 = - @2;\n}\n",
+				set_dbl(dest, "- " & da))
+
+		case else
+			-- SQRT and the like, which always make a double
+			sequence fns = {"U_sqrt", "U_sin", "U_cos", "U_tan", "U_arctan", "U_log"}
+			c = set_dbl(dest, fns[find(opcode, {SQRT, SIN, COS, TAN, ARCTAN, LOG})] & "(" & da & ")")
+			type_of = TYPE_DOUBLE
+	end switch
+
+	if not IsUnboxed(dest) then
+		CSaveStr("_0", dest, a, b, 0)
+	end if
+	c_stmt(let_go(dest) & c, {dest, a, b}, dest)
+	if not IsUnboxed(dest) then
+		CDeRefStr("_0")
+	end if
+	SetBBType(dest, type_of, val, TYPE_OBJECT, 0)
+	dispose_temp(a, DISCARD_TEMP, REMOVE_FROM_MAP)
+	if b != a then
+		dispose_temp(b, DISCARD_TEMP, REMOVE_FROM_MAP)
+	end if
+	if not IsUnboxed(dest) then
+		create_temp(dest, NEW_REFERENCE)
+	end if
+	pc += places[2] + 1
+end procedure
+
+procedure boxed_op()
+-- an instruction that does not know about unboxed atoms: give it normal ones
+	sequence places = Operands(pc, Code)
+	sequence boxed = {}
+	integer returns = opcode = RETURNF
+	symtab_index s
+
+	for i = 1 to length(places[1]) do
+		s = Code[pc + places[1][i]]
+		if IsUnboxed(s) then
+			if IsKeeper(s) then
+				c_stmt("if (@1 == NOVALUE) {\n@1 = NewDouble(ud@1);\n}\n", s, s)
+			else
+				c_stmt(choose(int_test(s, "@1"), "", "@1 = NewDouble(ud@1);\n"), s, s)
+			end if
+			SetBoxed(s, 1)
+			boxed &= s
+			if TypeIsNotIn(s, TYPES_IAD) then
+				SetBBType(s, TYPE_ATOM, novalue, TYPE_OBJECT, 0)
+			end if
+			create_temp(s, NEW_REFERENCE)
+		end if
+	end for
+
+	symtab_index dest = 0
+	if places[2] and (IsUnboxed(Code[pc + places[2]]) or find(Code[pc + places[2]], boxed)) then
+		dest = Code[pc + places[2]]
+		if not find(dest, boxed) then
+			-- it has nothing to let go of then: DeRef() ignores NOVALUE
+			c_stmt(let_go(dest) & "@1 = NOVALUE;\n", dest, dest)
+			SetBoxed(dest, 1)
+			SetBBType(dest, TYPE_ATOM, novalue, TYPE_OBJECT, 0)
+		end if
+	end if
+
+	call_proc(operation[opcode], {})
+
+	for i = 1 to length(boxed) do
+		s = boxed[i]
+		if s != dest then
+			if is_temp(s) then
+				if map:has(dead_temp_walking, s) then
+					dispose_temp(s, DISCARD_TEMP, REMOVE_FROM_MAP)
+				end if
+			elsif not returns and TypeIsNot(s, TYPE_INTEGER) then
+				c_stmt(choose(int_test(s, "@1"), "", unbox(s, 1)), s, s)
+			end if
+			SetBoxed(s, 0)
+		end if
+	end for
+
+	if dest then
+		if TypeIsNot(dest, TYPE_INTEGER) then
+			-- (a temp may only have borrowed its value)
+			integer owned = not is_temp(dest)
+				or map:get(dead_temp_walking, dest, NO_REFERENCE) = NEW_REFERENCE
+			c_stmt(choose(int_test(dest, "@1"), "", unbox(dest, owned)), dest, dest)
+			if TypeIsNot(dest, TYPE_DOUBLE) then
+				SetBBType(dest, TYPE_ATOM, novalue, TYPE_OBJECT, 0)
+			end if
+		end if
+		map:remove(dead_temp_walking, dest)
+		SetBoxed(dest, 0)
+	end if
+end procedure
+
 procedure do_exec(integer start_pc)
 -- generate code, starting at pc
 	pc = start_pc
@@ -7407,7 +7777,15 @@ procedure do_exec(integer start_pc)
 		ifdef DEBUG then
 			c_stmt0( sprintf("// SubProg %s pc: %d op: %s (%d)\n", { SymTab[CurrentSub][S_NAME], pc, opnames[opcode], opcode }))
 		end ifdef
-		call_proc(operation[opcode], {})
+		if any_unboxed and touches_unboxed(pc) then
+			if IsFastOp(pc) then
+				unboxed_op()
+			else
+				boxed_op()
+			end if
+		else
+			call_proc(operation[opcode], {})
+		end if
 	end while
 
 
@@ -7420,6 +7798,7 @@ export procedure Execute(symtab_index proc)
 	Code = SymTab[CurrentSub][S_CODE]
 
 	do_exec(1)
+	NoUnboxing()
 
 	indent = 0
 	temp_indent = 0
@@ -7987,7 +8366,7 @@ procedure BackEnd(atom ignore)
 			else
 				c_printf( "\t_%d", SymTab[csym][S_FILE_NO] )
 				c_puts( SymTab[csym][S_NAME] )
-				c_printf( " = NewDouble( %0.20fL );\n", SymTab[csym][S_OBJ] )
+				c_puts( " = NewDouble( " & c_dbl_literal(SymTab[csym][S_OBJ]) & " );\n" )
 			end if
 
 			tp_count += 1

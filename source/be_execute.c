@@ -3136,13 +3136,13 @@ void do_exec(intptr_t *start_pc)
 
 #if INT64_MAX == INTPTR_MAX
 					{
-						int128_t product = (int128_t)c * (int128_t)b;
-						if( product == (int128_t)( a = (intptr_t)product ) && IS_ATOM_INT( product ) ){
-							top = MAKE_INT( a );
+						intptr_t product;
+						if( MUL_FITS( c, b, product ) ){
+							top = MAKE_INT( product );
 						}
 						else{
 							tpc = pc;
-							top = NewDouble( (eudouble) product );
+							top = NewDouble( (eudouble)((int128_t)c * (int128_t)b) );
 						}
 					}
 					
@@ -3205,7 +3205,7 @@ void do_exec(intptr_t *start_pc)
 				tpc = pc;
 				if ((b = INT_VAL(top)) == 0)
 					RTFatal("attempt to divide by 0");
-				if (c % b != 0) /* could try in-line DIV call here for speed */
+				if (c % b != 0 || (b == -1 && c == MININT)) /* could try in-line DIV call here for speed */
 					top = (object)NewDouble((eudouble)c / b);
 				else
 					top = MAKE_INT(c / b);

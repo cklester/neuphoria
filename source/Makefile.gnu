@@ -391,6 +391,7 @@ EU_CORE_FILES = \
 	$(TRUNKDIR)/source/shift.e \
 	$(TRUNKDIR)/source/syncolor.e \
 	$(TRUNKDIR)/source/symtab.e \
+	$(TRUNKDIR)/source/unbox.e \
 	$(TRUNKDIR)/source/fwdref.e
 
 

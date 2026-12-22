@@ -26,6 +26,7 @@ include platform.e
 include reswords.e
 include symtab.e
 include compile.e
+include unbox.e
 include error.e
 include c_out.e
 include msgtext.e
@@ -1737,6 +1738,11 @@ export procedure GenerateUserRoutines()
 					NewBB(0, E_ALL_EFFECT, 0)
 					Initializing = TRUE
 
+					-- (the types are known by now)
+					if LAST_PASS then
+						FindUnboxed(s, g_has_delete)
+					end if
+
 					-- declare the private vars
 					while sp do
 						integer scope = SymTab[sp][S_SCOPE]
@@ -1752,6 +1758,9 @@ export procedure GenerateUserRoutines()
 								c_puts(SymTab[sp][S_NAME])
 								-- avoid DeRef in 1st BB
 								c_puts(" = NOVALUE;\n")
+								if IsUnboxed( sp ) then
+									c_stmt0("eudouble ud_" & SymTab[sp][S_NAME] & " = 0;\n")
+								end if
 								target[MIN] = NOVALUE
 								target[MAX] = NOVALUE
 								RemoveFromBB( sp )
@@ -1786,6 +1795,9 @@ export procedure GenerateUserRoutines()
 									c_puts(";\n")
 								end ifdef
 								names = prepend( names, name )
+								if IsUnboxed( temps ) then
+									c_stmt0("eudouble ud" & name & " = 0;\n")
+								end if
 							else
 								ifdef DEBUG then
 									c_printf("// skipping %s  name type: %d\n", { name,

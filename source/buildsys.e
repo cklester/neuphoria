@@ -522,10 +522,12 @@ function setup_build()
 			if use_zig then
 				-- no -ffast-math: clang then assumes no infinities or NaNs,
 				-- which Euphoria's inf/nan handling depends on
-				c_flags &= sprintf(" -c -w -fsigned-char -O2 %s %s%s",
+				-- -ffp-contract=off: a product and a sum are rounded one by one,
+				-- as the interpreter does it
+				c_flags &= sprintf(" -c -w -fsigned-char -O2 -ffp-contract=off %s %s%s",
 						{ m_flag, quote_argument("-I" & adjust_for_build_file(get_eucompiledir())), ZIG_CFLAGS })
 			else
-				c_flags &= sprintf(" -c -w -fsigned-char -O2 %s %s -ffast-math",
+				c_flags &= sprintf(" -c -w -fsigned-char -O2 -ffp-contract=off %s %s",
 						{ m_flag, quote_argument("-I" & adjust_for_build_file(get_eucompiledir())) })
 			end if
 			

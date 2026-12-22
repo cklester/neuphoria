@@ -55,9 +55,14 @@
 
 #define EUFLOOR floor
 
+/* holds the product of any two integers */
+typedef int64_t eu_product;
+
 #else
 
 typedef int int128_t __attribute__((mode(TI)));
+/* holds the product of any two integers */
+typedef int128_t eu_product;
 
 #define DBL_MASK     (uintptr_t)INT64_C( 0xA000000000000000 )
 #define SEQ_MASK     (uintptr_t)INT64_C( 0x8000000000000000 )
@@ -79,6 +84,11 @@ typedef int int128_t __attribute__((mode(TI)));
 
 #define IS_ATOM_INT(ob)       (((intptr_t) (ob)) > NOVALUE)
 #define IS_ATOM_INT_NV(ob)    ((intptr_t)(ob) >= NOVALUE)
+
+/* p = a * b; false when that is not an integer, which is rare */
+#define MUL_FITS(a, b, p) __builtin_expect(!__builtin_mul_overflow((intptr_t)(a), (intptr_t)(b), &(p)) \
+			&& (intptr_t)((uintptr_t)(p) + (uintptr_t)HIGH_BITS) < 0, 1)
+#define RARELY(test) __builtin_expect(!!(test), 0)
 
 #ifdef __GNUC__
 #define MAKE_UINT(x) ((object)( \
@@ -340,6 +350,15 @@ void Cleanup();
 void init_literal();
 char **make_arg_cv();
 object NewDouble(eudouble);
+/* for atoms that are kept out of memory: see source/unbox.e */
+eudouble UnboxError();
+#define UNBOX(ob) (IS_ATOM(ob) ? DBL_PTR(ob)->dbl : UnboxError())
+eudouble U_sqrt(eudouble);
+eudouble U_sin(eudouble);
+eudouble U_cos(eudouble);
+eudouble U_tan(eudouble);
+eudouble U_arctan(eudouble);
+eudouble U_log(eudouble);
 void DeRef5(object, object, object, object, object);
 void de_reference(s1_ptr);
 void de_reference_i(s1_ptr);

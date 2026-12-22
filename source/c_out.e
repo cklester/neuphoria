@@ -109,47 +109,51 @@ constant CREATE_NAN1 = "sqrt(-1.0)",
 
 --**
 -- output C source code with (one) 8-byte formatted value
-export procedure c_printf8(atom value)
+export function c_dbl_literal(atom value)
 	sequence buff
 	integer neg, p
-	
-	if emit_c_output then
-		neg = 0
-		buff = sprintf("%.20eL", value)
-		if length(buff) < 10 then
-			-- funny f.p. value
-			p = 1
-			while p <= length(buff) do
-				if buff[p] = '-' then
-					neg = 1
 
-				elsif buff[p] = 'i' or buff[p] = 'I' then
-					-- inf 
-					buff = CREATE_INF
+	neg = 0
+	buff = sprintf("%.20eL", value)
+	if length(buff) < 10 then
+		-- funny f.p. value
+		p = 1
+		while p <= length(buff) do
+			if buff[p] = '-' then
+				neg = 1
+
+			elsif buff[p] = 'i' or buff[p] = 'I' then
+				-- inf 
+				buff = CREATE_INF
+				if neg then
+					buff = prepend(buff, '-')
+				end if
+				exit
+			
+			elsif buff[p] = 'n' or buff[p] = 'N' then
+				-- NaN - not needed currently 
+				ifdef UNIX then
+					buff = CREATE_NAN1
+					if neg then
+						buff = prepend(buff, '-')
+					end if
+				elsedef
+					buff = CREATE_NAN1
 					if neg then
 						buff = prepend(buff, '-')
 					end if
 					exit
-				
-				elsif buff[p] = 'n' or buff[p] = 'N' then
-					-- NaN - not needed currently 
-					ifdef UNIX then
-						buff = CREATE_NAN1
-						if neg then
-							buff = prepend(buff, '-')
-						end if
-					elsedef
-						buff = CREATE_NAN1
-						if neg then
-							buff = prepend(buff, '-')
-						end if
-						exit
-					end ifdef
-				end if
-				p += 1
-			end while
-		end if
-		puts(c_code, buff)
+				end ifdef
+			end if
+			p += 1
+		end while
+	end if
+	return buff
+end function
+
+export procedure c_printf8(atom value)
+	if emit_c_output then
+		puts(c_code, c_dbl_literal(value))
 	end if
 end procedure
 

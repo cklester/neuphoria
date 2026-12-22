@@ -1,0 +1,379 @@
+-- (c) Copyright - See License.txt
+--
+-- Unboxed atoms - for the Translator
+--
+-- An atom that is not an integer normally lives in a block of memory of its
+-- own (a struct d), made by NewDouble() and counted by references. For a value
+-- that stays inside one routine that is a lot of work around a single
+-- addition. This file chooses the private variables and temps of a routine
+-- that can do without: those are "unboxed".
+--
+-- An unboxed value x is two C variables. While it is an integer, _x holds it,
+-- as always. Otherwise _x is NOVALUE and the number is in ud_x. NOVALUE is
+-- neither an integer nor a pointer, so the tests in the C code that is made
+-- for every other value, IS_ATOM_INT() and DeRef(), are right for this one too.
+--
+-- A number may have a delete routine, which must run only when nothing refers
+-- to it any more: allocate(8, 1) makes one. An unboxed value that could be given
+-- one is a "keeper": when it does get one, _x refers to it as always, and ud_x
+-- has its value as well. For _x that is a third state, not an integer either.
+--
+-- Each instruction that touches an unboxed value is one of two kinds:
+--
+--   * "fast": arithmetic, comparisons and assignments between atoms, which
+--     unboxed_op() in compile.e writes;
+--   * others that go straight on to the next instruction. boxed_op(), in
+--     compile.e too, gives them a normal value and takes it back afterwards.
+--
+-- A value that any other instruction touches is never unboxed. Neither is one
+-- that would be boxed as often as it is calculated.
+
+ifdef ETYPE_CHECK then
+	with type_check
+elsedef
+	without type_check
+end ifdef
+
+include std/map.e as map
+
+include c_out.e
+include global.e
+include reswords.e as rw
+include symtab.e
+include shift.e
+
+-- symbols that are unboxed in the current routine
+map:map unboxed = map:new()
+
+-- those of them that are keepers
+map:map keepers = map:new()
+
+-- temps of the current routine that only ever hold atoms, by temp name
+map:map atom_temps = map:new()
+
+-- where in the current routine's code the fast instructions are
+map:map fast_ops = map:new()
+
+export integer any_unboxed = 0
+
+constant BINARY_FAST = {PLUS, MINUS, rw:MULTIPLY, rw:DIVIDE,
+	LESS, GREATER, EQUALS, NOTEQ, LESSEQ, GREATEREQ}
+constant BINARY_ARITH = {PLUS, MINUS, rw:MULTIPLY, rw:DIVIDE}
+export constant COMPARE_IFW = {LESS_IFW, GREATER_IFW, EQUALS_IFW, NOTEQ_IFW, LESSEQ_IFW, GREATEREQ_IFW}
+export constant UNARY_FAST = {UMINUS, SQRT, SIN, COS, TAN, ARCTAN, LOG}
+
+-- Instructions that go straight on to the next, which can get normal values:
+-- each with the place of its target, or 0. A PROC has its own rule.
+constant STRAIGHT = {RHS_SUBS, RHS_SUBS_CHECK, ASSIGN_SUBS, ASSIGN_SUBS_CHECK,
+	PASSIGN_SUBS, RIGHT_BRACE_2, FLOOR, POWER, REMAINDER, rw:APPEND, PREPEND}
+constant STRAIGHT_TARGET = {3, 3, 0, 0, 0, 3, 2, 3, 3, 3, 3}
+
+-- these name a variable but do nothing with it in translated code
+constant NO_EFFECT = {STARTLINE, PRIVATE_INIT_CHECK, ATOM_CHECK, EXIT_BLOCK,
+	NOP1, NOP2, NOPWHILE}
+
+export function IsUnboxed(symtab_index s)
+	return any_unboxed and map:has(unboxed, s)
+end function
+
+--**
+-- Can the unboxed value s refer to a number that has a delete routine?
+export function IsKeeper(symtab_index s)
+	return any_unboxed and map:has(keepers, s)
+end function
+
+export function IsFastOp(integer pc)
+	return any_unboxed and map:has(fast_ops, pc)
+end function
+
+--**
+-- While an instruction gets normal values, its symbols are not unboxed.
+export procedure SetBoxed(symtab_index s, integer boxed)
+	if boxed then
+		map:remove(unboxed, s)
+	else
+		map:put(unboxed, s, 1)
+	end if
+end procedure
+
+export procedure NoUnboxing()
+	any_unboxed = 0
+end procedure
+
+function real_temp(symtab_index s)
+	return SymTab[s][S_MODE] = M_TEMP and equal(SymTab[s][S_OBJ], NOVALUE)
+end function
+
+-- a symbol's own number, or for a temp its name's: temps can share a C variable
+function key_of(symtab_index s)
+	if real_temp(s) then
+		return -SymTab[s][S_TEMP_NAME]
+	end if
+	return s
+end function
+
+function atomish(symtab_index s)
+	if real_temp(s) then
+		return map:has(atom_temps, SymTab[s][S_TEMP_NAME])
+	end if
+	return find(SymTab[s][S_GTYPE], {TYPE_INTEGER, TYPE_ATOM, TYPE_DOUBLE}) != 0
+end function
+
+--**
+-- The symbols that an instruction works with, and the place of its target
+-- (0: none), for the kinds above: {{places of what it reads}, target place}
+export function Operands(integer pc, sequence code)
+	integer op = code[pc]
+	if find(op, BINARY_FAST) then
+		return {{1, 2}, 3}
+	elsif find(op, COMPARE_IFW) then
+		return {{1, 2}, 0}
+	elsif find(op, UNARY_FAST) or op = ASSIGN then
+		return {{1}, 2}
+	elsif op = PLUS1 or op = DIV2 then
+		return {{1}, 3}
+	elsif op = RETURNF then
+		return {{3}, 0}
+	elsif op = PROC then
+		integer n = SymTab[code[pc+1]][S_NUM_ARGS]
+		sequence reads = repeat(0, n)
+		for i = 1 to n do
+			reads[i] = i + 1
+		end for
+		return {reads, (n + 2) * (SymTab[code[pc+1]][S_TOKEN] != rw:PROC)}
+	elsif op = RIGHT_BRACE_N then
+		integer n = code[pc+1]
+		sequence reads = repeat(0, n)
+		for i = 1 to n do
+			reads[i] = i + 1
+		end for
+		return {reads, n + 2}
+	end if
+	integer ix = find(op, STRAIGHT)
+	if ix = 0 then
+		return {}
+	elsif op = FLOOR then
+		return {{1}, 2}
+	elsif STRAIGHT_TARGET[ix] then
+		return {{1, 2}, 3}
+	end if
+	return {{1, 2, 3}, 0}
+end function
+
+--**
+-- Chooses the unboxed values of a routine: call it before its C code is made.
+export procedure FindUnboxed(symtab_index sub, integer has_delete)
+	any_unboxed = 0
+	map:clear(unboxed)
+	map:clear(keepers)
+	map:clear(atom_temps)
+	map:clear(fast_ops)
+	sequence code = SymTab[sub][S_CODE]
+	integer n = length(code)
+
+	-- the variables that may be: private, and always an atom
+	map:map candidate = map:new()
+	object sp = SymTab[sub][S_NEXT]
+	for i = 1 to SymTab[sub][S_NUM_ARGS] do
+		sp = SymTab[sp][S_NEXT]
+	end for
+	while sp and find(SymTab[sp][S_SCOPE], {SC_PRIVATE, SC_LOOP_VAR, SC_UNDEFINED}) do
+		if SymTab[sp][S_SCOPE] = SC_PRIVATE and SymTab[sp][S_MODE] = M_NORMAL
+		and find(SymTab[sp][S_GTYPE], {TYPE_ATOM, TYPE_DOUBLE}) then
+			map:put(candidate, sp, 1)
+		end if
+		sp = SymTab[sp][S_NEXT]
+	end while
+
+	-- the instructions, and the loops they are in
+	sequence starts = {}, loops = {}
+	integer pc = 1
+	while pc <= n do
+		starts &= pc
+		integer op = code[pc]
+		if atom(op_info[op]) then
+			return -- an instruction whose size is not known
+		end if
+		sequence addresses = op_info[op][OP_ADDR]
+		for i = 1 to length(addresses) do
+			integer goes_to = code[pc + addresses[i]]
+			if goes_to > 0 and goes_to < pc then
+				loops = append(loops, {goes_to, pc})
+			end if
+		end for
+		pc = advance(pc, code)
+	end while
+
+	-- what an instruction of no known kind touches is out
+	map:map out = map:new()
+	for i = 1 to length(starts) do
+		pc = starts[i]
+		integer op = code[pc]
+		if length(Operands(pc, code)) = 0 and not find(op, NO_EFFECT) then
+			for j = pc + 1 to advance(pc, code) - 1 do
+				object s = code[j]
+				if integer(s) and s > 0 and s <= length(SymTab) and sequence(SymTab[s])
+				and length(SymTab[s]) >= S_TEMP_NAME and find(SymTab[s][S_MODE], {M_NORMAL, M_TEMP}) then
+					map:put(out, key_of(s), 1)
+				end if
+			end for
+		end if
+	end for
+
+	-- Which temps hold only atoms? One is made before it is used, but another
+	-- place may give the same C variable something else, so go round until no
+	-- more fall out.
+	map:map not_atom = map:new()
+	integer changed = 1
+	while changed do
+		changed = 0
+		map:clear(atom_temps)
+		for i = 1 to length(starts) do
+			pc = starts[i]
+			integer op = code[pc]
+			sequence places = Operands(pc, code)
+			if length(places) and places[2] then
+				symtab_index s = code[pc + places[2]]
+				if real_temp(s) then
+					integer name = SymTab[s][S_TEMP_NAME]
+					integer is_atom = 0
+					if find(op, BINARY_FAST) or find(op, UNARY_FAST)
+					or find(op, {PLUS1, DIV2, ASSIGN, FLOOR, POWER, REMAINDER}) then
+						is_atom = 1
+						for j = 1 to length(places[1]) do
+							is_atom = is_atom and atomish(code[pc + places[1][j]])
+						end for
+					elsif op = PROC then
+						is_atom = find(SymTab[code[pc+1]][S_GTYPE],
+							{TYPE_INTEGER, TYPE_ATOM, TYPE_DOUBLE}) != 0
+					end if
+					if map:has(out, -name) or map:has(not_atom, name) then
+						is_atom = 0
+					end if
+					if is_atom then
+						map:put(atom_temps, name, 1)
+					elsif not map:has(not_atom, name) then
+						map:put(not_atom, name, 1)
+						changed = 1
+					end if
+				end if
+			end if
+		end for
+	end while
+
+	sequence gets = {} -- what is given a value that was not calculated here
+
+	-- What does each value save when it is unboxed, and what does it cost?
+	map:map saved = map:new(), cost = map:new(), found = map:new()
+	for i = 1 to length(starts) do
+		pc = starts[i]
+		integer op = code[pc]
+		sequence places = Operands(pc, code)
+		if length(places) = 0 then
+			continue
+		end if
+
+		integer fast = 0
+		if op = ASSIGN then
+			symtab_index src = code[pc+1], dst = code[pc+2]
+			fast = 1
+			if real_temp(src) and real_temp(dst) then
+				-- (a temp of a default parameter: two owners)
+				map:put(out, key_of(src), 1)
+				map:put(out, key_of(dst), 1)
+			end if
+		elsif find(op, BINARY_FAST) or find(op, COMPARE_IFW) then
+			-- (what it makes is an atom, whatever its target may hold)
+			fast = atomish(code[pc+1]) and atomish(code[pc+2])
+		elsif find(op, UNARY_FAST) or op = PLUS1 or op = DIV2 then
+			fast = atomish(code[pc+1])
+		end if
+		if fast then
+			map:put(fast_ops, pc, 1)
+		end if
+
+		integer weight = 1
+		for j = 1 to length(loops) do
+			if pc >= loops[j][1] and pc <= loops[j][2] and weight < 4096 then
+				weight *= 8
+			end if
+		end for
+
+		sequence reads = places[1]
+		if not fast then
+			if find(op, COMPARE_IFW) then
+				-- it goes elsewhere, before its values could be unboxed again
+				map:put(out, key_of(code[pc+1]), 1)
+				map:put(out, key_of(code[pc+2]), 1)
+			end if
+			for j = 1 to length(reads) do
+				map:put(cost, key_of(code[pc + reads[j]]), weight, map:ADD)
+			end for
+		elsif op = ASSIGN and not map:has(candidate, code[pc+2]) then
+			-- stored in a normal variable: boxed there
+			map:put(cost, key_of(code[pc+1]), weight, map:ADD)
+		end if
+		for j = 1 to length(reads) do
+			map:put(found, code[pc + reads[j]], 1)
+		end for
+
+		if places[2] then
+			symtab_index t = code[pc + places[2]]
+			map:put(found, t, 1)
+			if fast and (find(op, BINARY_ARITH) or find(op, UNARY_FAST) or op = PLUS1 or op = DIV2) then
+				map:put(saved, key_of(t), weight, map:ADD)
+			end if
+			if has_delete and not (fast and op != ASSIGN) then
+				gets = append(gets, {key_of(t), pc})
+			end if
+		end if
+	end for
+
+	sequence all = map:keys(found)
+	for i = 1 to length(all) do
+		symtab_index s = all[i]
+		integer k = key_of(s)
+		if (map:has(candidate, s) or (k < 0 and map:has(atom_temps, -k)))
+		and not map:has(out, k)
+		and map:get(cost, k, 0) < map:get(saved, k, 0) then
+			map:put(unboxed, s, 1)
+			any_unboxed = 1
+		end if
+	end for
+
+	-- Which are keepers? What is given a value from elsewhere, or by a keeper.
+	map:map keeper_keys = map:new()
+	changed = any_unboxed
+	while changed do
+		changed = 0
+		for i = 1 to length(gets) do
+			integer k = gets[i][1]
+			pc = gets[i][2]
+			if not map:has(keeper_keys, k) then
+				if code[pc] = ASSIGN then
+					symtab_index src = code[pc+1]
+					if map:has(unboxed, src) then
+						if not map:has(keeper_keys, key_of(src)) then
+							continue
+						end if
+					elsif SymTab[src][S_MODE] = M_CONSTANT
+					or (SymTab[src][S_MODE] = M_TEMP and not real_temp(src)) then
+						continue
+					end if
+				end if
+				map:put(keeper_keys, k, 1)
+				changed = 1
+			end if
+		end for
+	end while
+	for i = 1 to length(all) do
+		if map:has(unboxed, all[i]) and map:has(keeper_keys, key_of(all[i])) then
+			map:put(keepers, all[i], 1)
+		end if
+	end for
+
+	if any_unboxed = 0 then
+		map:clear(atom_temps)
+		map:clear(fast_ops)
+	end if
+end procedure
