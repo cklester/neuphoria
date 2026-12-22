@@ -188,6 +188,87 @@ export procedure NewBB(integer a_call, integer mask, symtab_index sub)
 end procedure
 
 --**
+-- Cleanup routines and the variables they may change
+--
+-- A routine attached with delete_routine runs whenever the last reference
+-- to its sequence or atom goes away, which can happen in almost any
+-- statement: an assignment, the end of a routine, a temp being released.
+-- The translator cannot see those calls, so it would go on trusting what
+-- it knows about a variable within a basic block after a cleanup routine
+-- has changed it. Instead, a variable that a cleanup routine may change is
+-- never known within a basic block: SetBBType records nothing for it, and
+-- lookups fall back on what is known for the whole program, which already
+-- includes the cleanup routine's own assignments.
+--
+-- Which routine a delete_routine call attaches is only known when the
+-- program runs, so every routine whose id is taken counts as a possible
+-- cleanup, but only in a program that calls delete_routine from code that
+-- is translated. A program that never does keeps every optimization.
+--
+-- delete_routine_seen is set by each DELETE_ROUTINE op translated in a
+-- pass. At the end of the pass, UpdateCleanupRoutines() turns it into the
+-- list of possible cleanup routines that the next pass uses, and reports
+-- whether that list changed, so that the passes go on until it is stable.
+
+export integer delete_routine_seen = FALSE
+sequence cleanup_routines = {}  -- possible cleanup routines that change vars
+sequence cleanup_changes = {}   -- per symbol: -1 not yet checked, else 0 or 1
+
+export function UpdateCleanupRoutines()
+	sequence routines = {}
+	if delete_routine_seen then
+		symtab_index s = SymTab[TopLevelSub][S_NEXT]
+		while s do
+			if find(SymTab[s][S_TOKEN], RTN_TOKS)
+			and SymTab[s][S_RI_TARGET]
+			and SymTab[s][S_USAGE] != U_DELETED
+			and and_bits(SymTab[s][S_EFFECT], E_ALL_EFFECT) then
+				routines &= s
+			end if
+			s = SymTab[s][S_NEXT]
+		end while
+	end if
+	delete_routine_seen = FALSE
+	cleanup_changes = {}
+	if equal(routines, cleanup_routines) then
+		return FALSE
+	end if
+	cleanup_routines = routines
+	return TRUE
+end function
+
+--**
+-- Can a cleanup routine change variable s? The test is the one NewBB
+-- makes after a call to a routine with known side effects.
+function CleanupMayChange(symtab_index s)
+	if length(cleanup_routines) = 0 then
+		return FALSE
+	end if
+	if s > length(cleanup_changes) then
+		cleanup_changes &= repeat(-1, length(SymTab) - length(cleanup_changes))
+	end if
+	if cleanup_changes[s] = -1 then
+		integer changes = FALSE
+		integer scope = SymTab[s][S_SCOPE]
+		if scope = SC_GLOBAL or scope = SC_LOCAL
+		or scope = SC_EXPORT or scope = SC_PUBLIC then
+			atom bit = power(2, remainder(s, E_SIZE))
+			for i = 1 to length(cleanup_routines) do
+				integer r = cleanup_routines[i]
+				atom mask = SymTab[r][S_EFFECT]
+				if and_bits(mask, bit)
+				and (and_bits(mask, E_ALL_EFFECT) = E_ALL_EFFECT or s < r) then
+					changes = TRUE
+					exit
+				end if
+			end for
+		end if
+		cleanup_changes[s] = changes
+	end if
+	return cleanup_changes[s]
+end function
+
+--**
 -- Return the local min/max value of an integer, based on BB info.
 constant BB_def_values = {NOVALUE, NOVALUE}
 export function BB_var_obj(integer var)
@@ -418,9 +499,12 @@ export procedure SetBBType(symtab_index s, integer t, sequence val, integer etyp
 		g_has_delete = 1
 	end if
 
+	-- a var that a cleanup routine may change is not known locally
+	integer local_info = sym_mode(s) != M_NORMAL or not CleanupMayChange(s)
+
 	sym = SymTab[s]
 	SymTab[s] = 0
-	
+
 	integer mode = sym[S_MODE]
 	if mode = M_NORMAL or mode = M_TEMP  then
 		-- A variable of some sort.
@@ -524,6 +608,11 @@ export procedure SetBBType(symtab_index s, integer t, sequence val, integer etyp
 						sym[S_SEQ_LEN_NEW] = NOVALUE
 					end if
 				end if
+			end if
+
+			if not local_info then
+				SymTab[s] = sym
+				return
 			end if
 
 			i = 1

@@ -434,21 +434,16 @@ integer cleaned = 0
 procedure clean(object s)
 	cleaned += 1
 end procedure
--- (read in a procedure of its own: the translator does not know that letting
--- go of c can call clean(), and would otherwise use the value it last saw)
-procedure check_cleaned(sequence name, integer times)
-	test_equal(name, times, cleaned)
-end procedure
 c = delete_routine(repeat(1.5, 20), routine_id("clean"))
 c = c + 1
-check_cleaned("cleanup after c = c + 1", 1)
+test_equal("cleanup after c = c + 1", 1, cleaned)
 test_equal("value after c = c + 1", repeat(2.5, 20), c)
 c = delete_routine(c, routine_id("clean"))
 c = c * 2
-check_cleaned("cleanup after c = c * 2", 2)
+test_equal("cleanup after c = c * 2", 2, cleaned)
 test_equal("value after c = c * 2", repeat(5, 20), c)
 c = {}
-check_cleaned("no further cleanup", 2)
+test_equal("no further cleanup", 2, cleaned)
 
 -- a value that a map holds does not change
 map m = {1 => {1, 2.5, 3}}
