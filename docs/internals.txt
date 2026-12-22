@@ -84,8 +84,21 @@ recognized by the interpreter as an 'integer' but in this internals document
 when we say Euphoria integer we mean it actually is a C integer in the legal 
 Euphoria integer range.
 
-Objects declared as integer may use encoded pointers to double structures in its representation even after type checking
-due to changes made for ticket 937.
+==== Variables declared integer ====
+
+A variable declared ##integer## can hold a whole number that has a delete routine.  A C integer has no room for the
+routine, so such a value stays an encoded pointer to a 'struct d', even after type checking (ticket 937).  "Declared
+##integer##" and "stored as a C integer" are therefore two different questions, and the front end (emit.e) has a
+function for each:
+
+* ##IsDeclaredInteger## says what a variable accepts: anything assigned to it must pass ##INTEGER_CHECK##.
+* ##IsInteger## says that a value is stored as a C integer.  It is only ever true of constants and temporaries.  An op
+  such as ##FOR_I## or ##LESS_IFW_I##, which does not look at the tags of its operands, needs this one.
+
+Assigning a sum, a difference or an element to a variable declared ##integer## takes one op instead of two:
+##PLUS_I##, ##MINUS_I##, ##PLUS1_I## and ##RHS_SUBS_I## do the work of ##PLUS##, ##MINUS##, ##PLUS1## and ##RHS_SUBS##
+and then that of ##INTEGER_CHECK##.  They look at the tags of their operands, and release the value they replace,
+because either may be a double.  Only the interpreter uses them: the translator combines the op and the check itself.
 
 === The C Representations of a Euphoria Sequence and a Euphoria Atom =====
 
