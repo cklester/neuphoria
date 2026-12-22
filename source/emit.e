@@ -1872,7 +1872,7 @@ export procedure emit_op(integer op)
 	-- 0 inputs, 1 output
 	case PLATFORM then
 		if BIND and shroud_only then
-			-- must check with backend/backendw/eub.exe for platform
+			-- must check with backend/backendw/neub.exe for platform
 			c = NewTempSym()
 			TempInteger(c)
 			Push(c)

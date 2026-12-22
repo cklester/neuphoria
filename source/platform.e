@@ -23,8 +23,8 @@ public constant
 	UOSX = OSX,
 	UOPENBSD = OPENBSD,
 	UNETBSD = NETBSD,
-	-- What "eui prog" looks for, in this order. A name without an extension comes
-	-- after all others, because on Unix that is what euc calls the program it makes.
+	-- What "neu prog" looks for, in this order. A name without an extension comes
+	-- after all others, because on Unix that is what neuc calls the program it makes.
 	-- The first one is there again at the end, for the message that nothing was found.
 	DEFAULT_EXTS = { ".neu", ".ex", ".exw", "", ".neu" }
 
@@ -211,7 +211,7 @@ public function GetPlatformDefines(integer for_translator = 0)
 		fh = open(lcmds[1], "rb")
 		if fh = -1 then
 			-- for some reason I can't open the file, so use the name instead.
- 			if match("euiw", lower(lcmds[1])) != 0 then
+ 			if match("neuw", lower(lcmds[1])) != 0 then
  				local_defines &= { "GUI" }
  			else
  				local_defines &= { "CONSOLE" }

@@ -12,7 +12,7 @@ ifdef EUI then
 
 constant
 	cl = command_line(),
-	eui = canonical_path(cl[1]),
+	neu = canonical_path(cl[1]),
 	start_dir = current_dir(),
 	work = start_dir & SLASH & "neu_test_dir"
 
@@ -21,7 +21,7 @@ integer runs = 0
 function run(sequence arguments)
 	runs += 1
 	sequence out = sprintf("out%d.txt", runs),
-		cmd = `"` & eui & `" -batch ` & arguments & " > " & out & " 2>&1"
+		cmd = `"` & neu & `" -batch ` & arguments & " > " & out & " 2>&1"
 	ifdef WINDOWS then
 		-- system_exec does not use a shell here
 		write_file("run.bat", "@" & cmd & "\r\n")
@@ -45,7 +45,7 @@ write_program("prog.neu", "neu")
 test_equal("the whole name", {0, "neu\n"}, run("prog.neu"))
 test_equal("without its extension", {0, "neu\n"}, run("prog"))
 
--- on Unix this is what euc calls the program it makes
+-- on Unix this is what neuc calls the program it makes
 write_program("prog", "no extension")
 test_equal(".neu comes before no extension", {0, "neu\n"}, run("prog"))
 

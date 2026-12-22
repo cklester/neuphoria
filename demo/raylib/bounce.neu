@@ -1,7 +1,7 @@
 -- bounce.neu: a raylib window from Neuphoria, with a bouncing ball and text.
 -- Structs (Vector2, Rectangle, Color) are passed as plain sequences.
 --
---   eui bounce.neu [frames]
+--   neu bounce.neu [frames]
 --
 -- With a number of frames, it saves bounce.png after that many and stops.
 include std/convert.e

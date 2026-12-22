@@ -1,4 +1,4 @@
-#!/usr/bin/eui -i /usr/share/euphoria/source/
+#!/usr/bin/neu -i /usr/share/euphoria/source/
 -- (c) Copyright - See License.txt
 --
 -- The Shrouder

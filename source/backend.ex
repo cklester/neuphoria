@@ -173,13 +173,13 @@ end if
 -- We seek to this position and then search for the marker.
 
 ifdef FREEBSD or OSX then
-	constant OUR_SIZE = 150000 -- eub for FreeBSD (not compressed)
+	constant OUR_SIZE = 150000 -- neub for FreeBSD (not compressed)
 
 elsifdef LINUX then
-	constant OUR_SIZE = 150000  -- eub for Linux
+	constant OUR_SIZE = 150000  -- neub for Linux
 
 elsedef
-	constant OUR_SIZE = 67000  -- eub.exe (upx compression)
+	constant OUR_SIZE = 67000  -- neub.exe (upx compression)
 end ifdef
 
 if seek(current_db, OUR_SIZE) then

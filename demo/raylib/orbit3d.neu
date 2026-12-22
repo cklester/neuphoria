@@ -2,7 +2,7 @@
 -- takes a pointer to the camera, so the Camera3D lives in memory that
 -- poke_c() and peek_c() move to and from a sequence.
 --
---   eui orbit3d.neu [frames]
+--   neu orbit3d.neu [frames]
 --
 -- With a number of frames, it saves orbit3d.png after that many and stops.
 include std/convert.e

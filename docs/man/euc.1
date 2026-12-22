@@ -16,9 +16,9 @@
 .\" .sp <n>    insert n+1 empty lines
 .\" for manpage-specific macros, see man(7)
 .SH NAME
-euc \- Euphoria to C Translator \- Translates Euphoria programs to C.
+neuc \- Euphoria to C Translator \- Translates Euphoria programs to C.
 .SH SYNOPSIS
-.B euc
+.B neuc
 .RB [\| \-batch]
 .RB [\| \-c
 .IR filename ]
@@ -82,7 +82,7 @@ euc \- Euphoria to C Translator \- Translates Euphoria programs to C.
 .br
 .SH DESCRIPTION
 This manual page documents briefly the
-.B euc
+.B neuc
 command.
 .PP
 .\" TeX users may be more comfortable with the \fB<whatever>\fP and
@@ -90,7 +90,7 @@ command.
 .\" respectively.
 The euphoria to C translator converts euphoria source code into C source
 that can be compiled into native code.  The resulting executable doesn't
-need the euphoria interpreter (eui) to run.  After translation, an executable
+need the euphoria interpreter (neu) to run.  After translation, an executable
 script named emake will be created in the current directory.  It contains
 the commands required to compile and link the resulting C source files.  
 Either stand alone executables or shared libraries can be built.  The 
@@ -250,8 +250,8 @@ Verbose output.
 Set the compiler to Watcom
 
 .SH SEE ALSO
-.BR eui (1),
-.BR eub (1),
+.BR neu (1),
+.BR neub (1),
 .BR bind (1),
 .BR shroud (1).
 .br

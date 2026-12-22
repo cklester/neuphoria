@@ -381,7 +381,7 @@ void NewConfig(int raise_console)
 #ifdef _WIN32
 	CONSOLE_SCREEN_BUFFER_INFO info;
 	if (raise_console) {
-		// properly initializes the console when running in eui mode
+		// properly initializes the console when running in neu mode
 		show_console();
 
 		GetConsoleScreenBufferInfo(console_output, &info);

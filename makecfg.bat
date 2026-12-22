@@ -47,7 +47,7 @@ ECHO -con >> %CONFIG%
 ECHO -lib-pic %EUDIR%\bin\euso.a >> %CONFIG%
 ECHO -lib %EUDIR%\bin\eu.a >> %CONFIG%
 ECHO [bind] >> %CONFIG%
-ECHO -eub %EUDIR%\bin\eub.exe >> %CONFIG%
+ECHO -eub %EUDIR%\bin\neub.exe >> %CONFIG%
 TYPE %CONFIG%
 :done
 PAUSE

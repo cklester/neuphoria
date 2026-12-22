@@ -159,7 +159,7 @@ if length(answers[1]) != length(answers[2]) or length(answers[2]) != length(ques
 	puts(2,"Lengths are wrong")
 end if
 constant cl = command_line()
-constant eui = cl[1]
+constant neu = cl[1]
 ifdef EUI then
 	for j = 1 to 2 do
 		sequence cmd, decoration, strict
@@ -170,7 +170,7 @@ ifdef EUI then
 			strict = " -strict"
 			decoration = "strict: "
 		end if
-		cmd = eui & strict & " -batch warning_code.ex > " & nul
+		cmd = neu & strict & " -batch warning_code.ex > " & nul
 		delete_file(warnings_issued)
 		system(cmd,2)
 		if file_exists(warnings_issued) = 0 then

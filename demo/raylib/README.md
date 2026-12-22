@@ -68,10 +68,10 @@ that holds it; `uptime.neu` shows both.
 ## Running
 
 ```
-eui bounce.neu
+neu bounce.neu
 ```
 
-Each demo also takes a number of frames: `eui bounce.neu 150` saves
+Each demo also takes a number of frames: `neu bounce.neu 150` saves
 `bounce.png` after 150 frames and stops, which is how they are tested.
 
 ## Making the binding again
@@ -79,14 +79,14 @@ Each demo also takes a number of frames: `eui bounce.neu 150` saves
 For a new raylib, run eubind on its `raylib.h` from the repository's root:
 
 ```
-eui bin/eubind.ex -lib raylib -ns raylib -o include/raylib/raylib.e path/to/raylib.h
+neu bin/eubind.ex -lib raylib -ns raylib -o include/raylib/raylib.e path/to/raylib.h
 ```
 
 raygui's binding builds on that one, so eubind gets it with `-use`. Keep
 `raygui.h` in a folder without a `raylib.h`, whose names would be bound again:
 
 ```
-eui bin/eubind.ex -lib raygui -ns raygui -use include/raylib/raylib.e \
+neu bin/eubind.ex -lib raygui -ns raygui -use include/raylib/raylib.e \
     -skip RAYGUIAPI -I path/to/raylib/include \
     -o include/raylib/raygui.e path/to/raygui.h
 ```
@@ -100,7 +100,7 @@ left out: Euphoria's `std/math.e` has it.
 saves its screenshot:
 
 ```
-bash run-all.sh path/to/eui path/to/include shots-folder 150
+bash run-all.sh path/to/neu path/to/include shots-folder 150
 ```
 
 For `crypto.neu` it starts an exchange that is made up on the same machine, from

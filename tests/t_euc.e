@@ -17,7 +17,7 @@ end ifdef
 constant
 	cl  = command_line(),
 	bin = dirname(canonical_path(cl[1])),
-	euc = bin & SLASH & "euc" & EXE,
+	neuc = bin & SLASH & "neuc" & EXE,
 	start_dir = current_dir(),
 	work = start_dir & SLASH & "euc_test_dir"
 
@@ -39,7 +39,7 @@ function run(sequence cmd)
 end function
 
 function translate(sequence args)
-	return run(`"` & euc & `" -batch -silent ` & args)
+	return run(`"` & neuc & `" -batch -silent ` & args)
 end function
 
 if file_exists(work) then
@@ -49,24 +49,24 @@ create_directory(work)
 chdir(work)
 
 object r = run("zig version")
-if file_exists(euc) and r[1] = 0 then
+if file_exists(neuc) and r[1] = 0 then
 	write_file("hello.ex", `puts(1, "hello\n")`)
 
 	r = translate("-con hello.ex")
-	test_equal("euc succeeds", 0, r[1])
+	test_equal("neuc succeeds", 0, r[1])
 	r = run("." & SLASH & "hello" & EXE)
 	test_equal("the program runs", {0, "hello\n"}, r[1..2])
 
 	write_file("fresh.neu", `puts(1, "fresh\n")`)
 	r = translate("-con fresh")
-	test_equal("euc finds a .neu file", 0, r[1])
+	test_equal("neuc finds a .neu file", 0, r[1])
 	r = run("." & SLASH & "fresh" & EXE)
 	test_equal("that program runs", {0, "fresh\n"}, r[1..2])
 
 	create_directory("a b")
 	for i = 1 to 2 do -- the second time, the file exists
 		r = translate(`-con -o "a b/my prog` & EXE & `" hello.ex`)
-		test_equal("euc -o with spaces", 0, r[1])
+		test_equal("neuc -o with spaces", 0, r[1])
 		r = run(sprintf(`"a b%smy prog%s"`, {SLASH, EXE}))
 		test_equal("the program with spaces runs", {0, "hello\n"}, r[1..2])
 	end for
@@ -93,24 +93,24 @@ puts(1, one() & two())
 	sequence my_src = `"` & "." & SLASH & "my src" & EXE & `"`
 
 	r = translate(`-con "my src.ex"`)
-	test_equal("euc with spaces in the source name", 0, r[1])
+	test_equal("neuc with spaces in the source name", 0, r[1])
 	r = run(my_src)
 	test_equal("the program gets the source's name", {0, "one two\n"}, r[1..2])
 
 	r = translate(`-con -o other` & EXE & ` "my src.ex"`)
-	test_equal("euc -o with spaces in the source name", 0, r[1])
+	test_equal("neuc -o with spaces in the source name", 0, r[1])
 	r = run("." & SLASH & "other" & EXE)
 	test_equal("the program named by -o runs", {0, "one two\n"}, r[1..2])
 
 	r = translate(`-con -makefile-partial "my src.ex"`)
-	test_equal("euc -makefile-partial with spaces in the source name", 0, r[1])
+	test_equal("neuc -makefile-partial with spaces in the source name", 0, r[1])
 	sequence makefile = "" & read_file("my_src.mak", TEXT_MODE)
 	test_true("the partial makefile's variables have no spaces",
 		match("MY_SRC_SOURCES =", makefile))
 
 	delete_file("my src" & EXE)
 	r = translate(`-con -makefile "my src.ex"`)
-	test_equal("euc -makefile with spaces in the source name", 0, r[1])
+	test_equal("neuc -makefile with spaces in the source name", 0, r[1])
 	r = run("make --version")
 	if r[1] = 0 then
 		r = run("make -f my_src.mak")
@@ -121,9 +121,9 @@ puts(1, one() & two())
 	chdir(work)
 
 	r = translate(`-con -o broken -extra-cflags "-DNewS1=" hello.ex`)
-	test_equal("euc fails when the C compiler does", 1, r[1])
+	test_equal("neuc fails when the C compiler does", 1, r[1])
 	r = translate(`-con -o broken -extra-lflags no_such_file.o hello.ex`)
-	test_equal("euc fails when the linker does", 1, r[1])
+	test_equal("neuc fails when the linker does", 1, r[1])
 
 	write_file("mylib.ex", `
 include std/dll.e
@@ -149,7 +149,7 @@ end function
 		integer have_library = file_exists(bin & SLASH & "euso.a")
 	end ifdef
 	if have_library then
-		test_equal("euc -dll succeeds", 0, r[1])
+		test_equal("neuc -dll succeeds", 0, r[1])
 		-- in another process, so that this one does not keep a DLL's file open
 		write_file("use.ex", `
 include std/dll.e
@@ -168,8 +168,8 @@ c_proc(define_c_proc(lib, "reset", {}), {})
 			{ canonical_path(cl[1]), work & SLASH & "mylib." & SHARED_LIB_EXT }))
 		test_equal("a program can use the library", {0, "1\n42\n{2,3.5}\n123456\n2\n0\n"}, r[1..2])
 	else
-		test_equal("euc -dll fails without euso.a", 1, r[1])
-		test_true("euc -dll names the missing library", match("euso.a", r[3]))
+		test_equal("neuc -dll fails without euso.a", 1, r[1])
+		test_true("neuc -dll names the missing library", match("euso.a", r[3]))
 	end if
 
 end if

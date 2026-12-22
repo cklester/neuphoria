@@ -438,16 +438,16 @@ beginning with the two character sequence ###!##. This is mainly used to tell
 
 e.g.
 <eucode>
-#!/home/rob/euphoria/bin/eui
+#!/home/rob/euphoria/bin/neu
 </eucode>
 
 This informs the Linux shell that your file should be executed by the
 Euphoria interpreter, and gives the full path to the interpreter.  If you make
 your file executable, you can run it, just by typing its name, and without the
-need to type "##eui##". On //Windows// this line is just
+need to type "##neu##". On //Windows// this line is just
 treated as a comment (though Apache Web server on //Windows// does
-recognize it.). If your file is a shrouded ##.il## file, use ##eub.exe##
-instead of ##eui##.
+recognize it.). If your file is a shrouded ##.il## file, use ##neub.exe##
+instead of ##neu##.
 
 Line comments are typically used to annotate a single (or small section) of
 code, whereas multi-line comments are typically used to give larger pieces of
@@ -957,7 +957,7 @@ variables:
 
 Some other important operations that you can perform on sequences have English
 names, rather than special characters. These operations are built-in to
-**eui.exe/euiw.exe**, so they'll always be there, and so they'll be fast. They
+**neu.exe/neuw.exe**, so they'll always be there, and so they'll be fast. They
 are described in detail in the [[:Language Reference]], but are
 important enough to Euphoria programming that we should mention them here before
 proceeding. You call these operations as if they were subroutines, although
@@ -1600,7 +1600,7 @@ are not integers. If your machine doesn't have floating-point
 hardware (this may happen on old 386 or 486 PCs), Euphoria will call software
 floating-point
 arithmetic routines contained in **euid.exe** (or in //Windows//). You can force
-##eui.exe## to
+##neu.exe## to
 bypass any floating-point hardware, by setting an environment variable:
 <eucode>
 SET NO87=1
@@ -2810,9 +2810,9 @@ released, ##EU4_2_1## will be defined and ##EU4## will still be defined, but ##E
 ==== Platform Definitions
 
 * **CONSOLE** - Euphoria is being executed
-  with the Console version of the interpreter (on windows, eui.exe, others are eui)
+  with the Console version of the interpreter (on windows, neu.exe, others are neu)
 * **GUI** - Platform is Windows and is being executed with
-  the GUI version of the interpreter (euiw.exe)
+  the GUI version of the interpreter (neuw.exe)
 * **WINDOWS** - Platform is Windows (GUI or Console)
 * **LINUX** - Platform is Linux
 * **OSX** - Platform is Mac OS X
@@ -2843,16 +2843,16 @@ but is provided for convenience.
 
 ==== Application Definitions
 
-* **EUI** - Application is being interpreted by ##eui##.
-* **EUC** - Application is being translated by ##euc##.
-* **EUC_DLL** - Application is being translated by ##euc## into a //DLL// file.
-* **EUB** - Application is being converted to a bound program by ##eub##.
+* **EUI** - Application is being interpreted by ##neu##.
+* **EUC** - Application is being translated by ##neuc##.
+* **EUC_DLL** - Application is being translated by ##neuc## into a //DLL// file.
+* **EUB** - Application is being converted to a bound program by ##neub##.
 * **EUB_SHROUD** - Application is being converted to a shrouded program by
-##eub##.
+##neub##.
 * **CONSOLE** - Application is being translated, or converted to a bound //console// program by
- ##euc## or ##eub##, respectively.
+ ##neuc## or ##neub##, respectively.
 * **GUI** - Application is being converted to a bound //Windows GUI//
-program by ##eub##.
+program by ##neub##.
 
 ==== Library Definitions
 
@@ -2884,9 +2884,9 @@ puts(1, " program.\n")
 </eucode>
 
 {{{
-C:\myproj> eui myproj.ex
+C:\myproj> neu myproj.ex
 Hello, I am an interpreted program.
-C:\myproj> euc -con myprog.ex
+C:\myproj> neuc -con myprog.ex
 ... translating ...
 ... compiling ...
 C:\myproj> myprog.exe
@@ -2897,7 +2897,7 @@ C:\myproj> myprog.exe
 Hello, I am a bound program.
 C:\myproj> shroud myprog.ex
 ...
-C:\myproj> eub myprog.il
+C:\myproj> neub myprog.il
 Hello, I am a bound, shrouded program.
 }}}
 
@@ -2926,7 +2926,7 @@ without define OTHER_WORD -- undefines
 or by command line:
 
 {{{
-eui -D MY_WORD myprog.ex
+neu -D MY_WORD myprog.ex
 }}}
 
 This can handle many tasks such as change the behavior of your application
@@ -3546,8 +3546,8 @@ The entry statement is not supported for ##for## loops, because they have a more
 rigid nature structure than while or loop constructs.
 
 ; Note on infinite loops.
-: With **eui.exe** or **eui**, control-c will always stop your program
-immediately, but with the ##euiw.exe## that has not produced any console output,
+: With **neu.exe** or **neu**, control-c will always stop your program
+immediately, but with the ##neuw.exe## that has not produced any console output,
 you will have to use the //Windows// process monitor to end the application.
 
 === goto statement

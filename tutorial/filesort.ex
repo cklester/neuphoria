@@ -4,7 +4,7 @@
 
 -- Alphabetically sorts the lines in a text file.
 -- usage: 
-puts(1, "Usage : eui filesort < source > dest\n")
+puts(1, "Usage : neu filesort < source > dest\n")
 puts(1, "        If you read from the keyboard, use control-Z (on DOS) to quit\n")
 
 include std/sort.e  -- This pulls in the standard Euphoria generic sort routine. It 

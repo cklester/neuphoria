@@ -498,7 +498,7 @@ void show_console()
     have_console = TRUE;
     alloc_ret = !AllocConsole();
     if (already_had_console < 0) {
-        // this effectively tells us if we were started as a GUI app or a CONSOLE app (euiw.exe or eui.exe)
+        // this effectively tells us if we were started as a GUI app or a CONSOLE app (neuw.exe or neu.exe)
         already_had_console = alloc_ret;
     }
 
@@ -693,7 +693,7 @@ static void MyWriteConsole(char *string, int nchars)
     COORD ch;
 
     show_console();
-    /* hack - if we are eui, output something to avoid data appearing on the
+    /* hack - if we are neu, output something to avoid data appearing on the
      last line of the console which we later on will not be able to see */
     GetConsoleScreenBufferInfo(console_output, &console_info); // not always necessary?
     if ( EuConsole && (already_had_console==1) && !first) {

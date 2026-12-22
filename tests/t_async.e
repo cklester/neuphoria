@@ -250,7 +250,7 @@ ifdef WINDOWS then
 elsedef
 	stuck_command &= " > /dev/null 2> /dev/null"
 end ifdef
--- 7 from on_crash(), or 1 with eui's -batch
+-- 7 from on_crash(), or 1 with neu's -batch
 test_true("a wait that nothing can end is an error", find(system_exec(stuck_command, 2), {1, 7}) > 0)
 
 test_report()

@@ -3,7 +3,7 @@
 -- cells are poked into a texture in one go. Left button draws cells,
 -- space pauses, R fills the grid at random, C clears it.
 --
---   eui life.neu [frames]
+--   neu life.neu [frames]
 --
 -- With a number of frames, it saves life.png after that many and stops.
 include std/convert.e

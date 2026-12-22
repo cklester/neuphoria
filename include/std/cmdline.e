@@ -82,12 +82,12 @@ public enum
 	--
 	-- For instance~:
 	--
-	-- ##eui -D TEST greet.ex -name John -greeting Bye##
+	-- ##neu -D TEST greet.ex -name John -greeting Bye##
 	--
-	-- ##-D TEST## is meant for ##eui##, but ##-name## and ##-greeting## options
+	-- ##-D TEST## is meant for ##neu##, but ##-name## and ##-greeting## options
 	-- are meant for ##greet.ex##. See [[:cmd_parse]]
 	--
-	-- ##eui @euopts.txt greet.ex @hotmail.com##
+	-- ##neu @euopts.txt greet.ex @hotmail.com##
 	--
 	-- here 'hotmail.com' is not expanded into the command line but
 	-- 'euopts.txt' is.
@@ -655,7 +655,7 @@ end procedure
 -- returns sequence of strings containing each word entered at the command-line that started your program.
 --
 -- Returns:
--- # The ##path##, to either the Euphoria executable (##eui##, ##eui.exe##, ##euid.exe##, ##euiw.exe##) or to your bound
+-- # The ##path##, to either the Euphoria executable (##neu##, ##neu.exe##, ##euid.exe##, ##neuw.exe##) or to your bound
 --   executable file.
 -- # The ##next word##, is either the name of your Euphoria main file or
 -- (again) the path to your bound executable file.
@@ -670,11 +670,11 @@ end procedure
 --
 -- If you convert your program into an executable file, either by binding it, or translationg it to C,
 -- you will find that all command-line arguments remain the same, except for the first two,
--- even though your user no longer types "eui" on the command-line (see examples below).
+-- even though your user no longer types "neu" on the command-line (see examples below).
 --
 -- Example 1:
 -- <eucode>
---  -- The user types:  eui myprog myfile.dat 12345 "the end"
+--  -- The user types:  neu myprog myfile.dat 12345 "the end"
 --
 -- cmd = command_line()
 --
@@ -728,7 +728,7 @@ end procedure
 --
 -- Example 1:
 -- <eucode>
--- euiw -d helLo
+-- neuw -d helLo
 -- -- will result in
 -- -- option_switches() being {"-D","helLo"}
 -- </eucode>
@@ -1283,8 +1283,8 @@ end function
 -- # ##NO_VALIDATION## ~-- Do not validate any parameter.
 -- # ##NO_VALIDATION_AFTER_FIRST_EXTRA## ~-- Do not validate any parameter after the first extra
 --   was encountered. This is helpful for programs such as the Interpreter itself:
---   ##eui -D TEST greet.ex -name John##. -D TEST should be validated but anything after
---   "greet.ex" should not as it is meant for greet.ex to handle, not eui.
+--   ##neu -D TEST greet.ex -name John##. -D TEST should be validated but anything after
+--   "greet.ex" should not as it is meant for greet.ex to handle, not neu.
 -- # ##HELP_RID## ~-- The next Parse Option must either a routine id or a set of
 --   text strings. The routine is called or the text is displayed when a parse error
 --  (invalid option given, mandatory option not given, no parameter given for an option that requires a
@@ -1482,7 +1482,7 @@ end function
 -- map:map opts = cmd_parse(option_definition, NO_HELP)
 --
 -- -- When run as: 
--- --             eui myprog.ex -v @output.txt -i /etc/app input1.txt input2.txt
+-- --             neu myprog.ex -v @output.txt -i /etc/app input1.txt input2.txt
 -- -- and the file "output.txt" contains the two lines ...
 -- --   --output=john.txt
 -- --   '-i /usr/local'

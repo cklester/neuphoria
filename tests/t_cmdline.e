@@ -61,7 +61,7 @@ write_file("extra.txt", extra_data, DOS_TEXT)
 write_file("optional.txt", optional_data, DOS_TEXT)
 delete_file("nofile.txt") -- Ensure that this does not exist.
 map:map opts = cmd_parse(option_defs, , 
-				{"eui", 
+				{"neu", 
 				 "app.ex", 
 				 "-d", 
 				 "@@nofile.txt",
@@ -90,11 +90,11 @@ test_equal("build_commandline #2", "abc \"def ghi\"", build_commandline({"abc", 
 test_equal("parse_commandline #1", { "-v", "-f", "%Y-%m-%d %H:%M" }, parse_commandline("-v -f '%Y-%m-%d %H:%M'"))
 
 -- Reported bugs:
-cmd_parse({}, NO_AT_EXPANSION, { "eui", "prog.ex", "bug", "/h" })
+cmd_parse({}, NO_AT_EXPANSION, { "neu", "prog.ex", "bug", "/h" })
 test_pass("cmd_parse bug #2790825")
 
 cmd_parse({{ "z", "",   0, {OPTIONAL} }}, {AT_EXPANSION, NO_HELP, PAUSE_MSG, "here is a pause message"}, 
-	{ "eui", "prog.ex", "/z", "--", "bug", "-h"})
+	{ "neu", "prog.ex", "/z", "--", "bug", "-h"})
 
 -- Bug #2792895
 integer bug_help_called = 0
@@ -115,7 +115,7 @@ for validate_i = 1 to length(validation_types) do
 			-- here the help routine should get called that will set the flag.
 			map = cmd_parse({{"v", "verbose", "Verbose output", {}}}, 
 				{ HELP_RID, routine_id("bug_help"), 
-				validation_types[validate_i] }, { "eui", "prog.ex" } &
+				validation_types[validate_i] }, { "neu", "prog.ex" } &
 				{calls_help_rid_cmdl[order_i],calls_help_rid_cmdl[3-order_i]})			
 			-- However, if these parameters are set the help routine should
 			-- not be called.
@@ -127,7 +127,7 @@ for validate_i = 1 to length(validation_types) do
 				test_true(
 					sprintf("cmd_parse calls help routine " &
 					" cmd_parse( ..., { HELP_RID, help_r_id, %s }, "&
-					"{ \"eui\", \"prog.ex\", %s, %s } )",
+					"{ \"neu\", \"prog.ex\", %s, %s } )",
 						{
 						validation_type_names[validate_i],
 						calls_help_rid_cmdl[order_i],calls_help_rid_cmdl[3-order_i]}
@@ -142,20 +142,20 @@ end for
 -- For these next two calls the help routine should NOT get called.
 bug_help_called = 0
 map = cmd_parse({{"v", "verbose", "Verbose output", {}}}, { NO_VALIDATION_AFTER_FIRST_EXTRA ,
-    HELP_RID, routine_id("bug_help")}, { "eui", "prog.ex", "bug", "-h" })
-test_false("cmd_parse bug #2792895 ( NO_VAILDATION_AFTER_FIRST_EXTRA, { eui, bug, -h }) calls help",
+    HELP_RID, routine_id("bug_help")}, { "neu", "prog.ex", "bug", "-h" })
+test_false("cmd_parse bug #2792895 ( NO_VAILDATION_AFTER_FIRST_EXTRA, { neu, bug, -h }) calls help",
 	bug_help_called)
 
 bug_help_called = 0
 map = cmd_parse({{"v", "verbose", "Verbose output", {}}}, { NO_VALIDATION_AFTER_FIRST_EXTRA , 
-    HELP_RID, routine_id("bug_help")}, { "eui", "prog.ex", "bug", "-?" })
-test_false("cmd_parse bug #2792895 ( NO_VAILDATION_AFTER_FIRST_EXTRA, { eui, bug, -? }) calls help",
+    HELP_RID, routine_id("bug_help")}, { "neu", "prog.ex", "bug", "-?" })
+test_false("cmd_parse bug #2792895 ( NO_VAILDATION_AFTER_FIRST_EXTRA, { neu, bug, -? }) calls help",
 	bug_help_called)
 
-cmd_parse( {{ 0, "html", "html output", { NO_PARAMETER }}}, , { "eui", "bug", "--html" })
+cmd_parse( {{ 0, "html", "html output", { NO_PARAMETER }}}, , { "neu", "bug", "--html" })
 test_pass("cmd_parse bug #2792287")
 
-cmd_parse( {{ "i", 0, "include dir", { HAS_PARAMETER }}}, , { "eui", "eui", "-i",
+cmd_parse( {{ "i", 0, "include dir", { HAS_PARAMETER }}}, , { "neu", "neu", "-i",
 	"/usr/euphoria", "bug.ex" })
 test_pass("cmd_parse bug #2789982")
 
