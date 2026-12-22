@@ -148,12 +148,12 @@ end procedure
 operands()
 test_equal("both run when the procedure returns", 2, cleaned)
 
--- An element that has a delete routine is shared, not copied. Interpreted only:
--- translated code copies the number out of the element and leaves the delete
--- routine behind (opRHS_SUBS in source/compile.e), a bug older than this test.
-ifdef EUI then
+-- a value that has a delete routine is shared, not copied, by each way to
+-- store it in another variable. The elements do not come from guarded():
+-- translated code keeps the result of an inlined function until the block
+-- around the call ends, so their delete routines would run later.
 procedure elements()
-	sequence s = {guarded(60), 1}
+	sequence s = {delete_routine(60, routine_id("on_delete")), 1}
 	integer r
 	cleaned = 0
 	r = s[1]
@@ -163,7 +163,40 @@ procedure elements()
 	test_equal("until it is replaced", 1, cleaned)
 end procedure
 elements()
-end ifdef
+
+procedure element_in_loop()
+	sequence s = {delete_routine(1, routine_id("on_delete")),
+		delete_routine(2, routine_id("on_delete")), 3}
+	integer r = 0, total = 0
+	cleaned = 0
+	for i = 1 to 3 do
+		r = s[i]
+		total += r
+	end for
+	test_equal("elements in a loop", {6, 0}, {total, cleaned})
+	r = s[2]
+	s = {}
+	test_equal("only the element in use is left", {2, 1}, {r, cleaned})
+	r = 0
+	test_equal("and then none", 2, cleaned)
+end procedure
+element_in_loop()
+
+procedure copies()
+	integer a = guarded(7), b
+	object o = guarded(8)
+	cleaned = 0
+	b = a
+	a = 0
+	test_equal("a copy of an integer variable", {7, 0}, {b, cleaned})
+	b = o
+	test_equal("the copy is replaced", {8, 1}, {b, cleaned})
+	o = 0
+	test_equal("a copy of an object variable", {8, 1}, {b, cleaned})
+	b = 0
+	test_equal("that copy is replaced", 2, cleaned)
+end procedure
+copies()
 
 -- the same in loops, where a miscounted reference would show up as damage
 procedure many()

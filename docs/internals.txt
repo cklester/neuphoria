@@ -100,6 +100,11 @@ Assigning a sum, a difference or an element to a variable declared ##integer## t
 and then that of ##INTEGER_CHECK##.  They look at the tags of their operands, and release the value they replace,
 because either may be a double.  Only the interpreter uses them: the translator combines the op and the check itself.
 
+Translated code follows the same rule: a value with a delete routine is shared, never copied, when it is assigned to a
+variable declared ##integer##.  For an element that takes extra code, so the translator only makes it when
+##MayHaveCleanup## (c_decl.e) says that the program may have such values: one that never attaches a delete routine,
+opens a file that closes itself or compiles a regular expression pays nothing.
+
 === The C Representations of a Euphoria Sequence and a Euphoria Atom =====
 
 {{{

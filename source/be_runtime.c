@@ -1437,7 +1437,11 @@ int pack_test = 0;
    sequences are then packed, when they are all doubles. Translated code, such
    as the interpreter's own front end, cannot use packed sequences. */
 int pack_results = 0;
-#define PACK_MIN 16   /* shorter ones gain little */
+#if defined(NEU_PACK_TEST) && defined(ERUNTIME)
+#	define PACK_MIN (pack_test ? 1 : 16)  /* reach more of the translated code */
+#else
+#	define PACK_MIN 16   /* shorter ones gain little */
+#endif
 static intptr_t packs_made, packs_undone;
 
 void show_pack_counts(void)
@@ -1476,6 +1480,25 @@ void unpack_seq(s1_ptr s)
 	packs_undone++;
 	s->length = n;
 	s->cleanup = 0;
+}
+
+/* The C code of a translated program calls this as it starts, to say that it
+   was made by a translator that knows about packed sequences. */
+void eu_can_use_packed(void)
+{
+#ifdef ERUNTIME
+	/* (Argc is 0 in a Euphoria DLL: the program that uses it may not know) */
+	pack_results = CAN_PACK && Argc && !eu_dll_exists;
+#ifdef NEU_PACK_TEST
+	if (getenv("NEU_PACK_TEST") != NULL) {
+		pack_test = atoi(getenv("NEU_PACK_TEST"));
+		if (pack_test == 0)
+			pack_results = 0;
+		if (pack_test == 2)
+			atexit(show_pack_counts);
+	}
+#endif
+#endif
 }
 
 /* Unpacks x and all that is in it, for code that cannot use packed sequences.
@@ -2530,7 +2553,10 @@ static inline intptr_t packed_place(s1_ptr s, object subscript)
    made_by[] says which statement made a packed sequence, for some recent ones.
    Both tables only give hints: entries replace each other. */
 #ifdef ERUNTIME
-#	define THIS_STATEMENT NULL
+/* where in the program binary_op() or the like was called from */
+static void *this_statement;
+#	define THIS_STATEMENT this_statement
+#	define SET_STATEMENT() (this_statement = __builtin_return_address(0))
 #else
 #	define THIS_STATEMENT ((void *)tpc)
 #endif
@@ -2538,6 +2564,14 @@ static struct { s1_ptr s; void *statement; } made_by[64];
 static void *read_by_element[256];
 #define MADE_BY(s) made_by[((uintptr_t)(s) >> 5) & 63]
 #define READ_BY_ELEMENT(statement) read_by_element[((uintptr_t)(statement) >> 3) & 255]
+
+/* unpack_seq(), to read or write single elements of s */
+void unpack_to_index(s1_ptr s)
+{
+	if (MADE_BY(s).s == s)
+		READ_BY_ELEMENT(MADE_BY(s).statement) = MADE_BY(s).statement;
+	unpack_seq(s);
+}
 
 static inline s1_ptr note_maker(s1_ptr s)
 {
@@ -2551,7 +2585,7 @@ static inline int may_pack(intptr_t n)
 {
 	void *statement = THIS_STATEMENT;
 	return pack_results && n >= PACK_MIN && (uint64_t)n <= PACKED_LEN_MAX
-		&& READ_BY_ELEMENT(statement) != statement;
+		&& (READ_BY_ELEMENT(statement) != statement || PACK_MIN == 1);
 }
 
 /* *target = s[subscript]. Returns 0 if the subscript is wrong, or if s is
@@ -2949,7 +2983,18 @@ object packed_compare(s1_ptr a, s1_ptr b)
 	return na < nb ? -1 : na == nb ? 0 : 1;
 }
 
+#ifdef ERUNTIME
+static object unary_op_in(int fn, object a);
 object unary_op(int fn, object a)
+{
+	SET_STATEMENT();
+	return unary_op_in(fn, a);
+}
+static
+#else
+#	define unary_op_in unary_op
+#endif
+object unary_op_in(int fn, object a)
 /* recursive evaluation of a unary op
    c may be the same as a. ATOM_INT case handled in-line by caller */
 {
@@ -2982,7 +3027,7 @@ object unary_op(int fn, object a)
 			else {
 				if (x == NOVALUE)
 					break;
-				*(++cp) = unary_op(fn, x);
+				*(++cp) = unary_op_in(fn, x);
 			}
 		}
 		return MAKE_SEQ(c);
@@ -3039,7 +3084,18 @@ static inline object int_op(int fn, object (*int_fn)(), object a, object b)
 	return (object)NewDouble((eudouble)c);
 }
 
+#ifdef ERUNTIME
+static object binary_op_in(int fn, object a, object b);
 object binary_op(int fn, object a, object b)
+{
+	SET_STATEMENT();
+	return binary_op_in(fn, a, b);
+}
+static
+#else
+#	define binary_op_in binary_op
+#endif
+object binary_op_in(int fn, object a, object b)
 /* Recursively calculates fn of a and b. */
 /* Caller must handle INT:INT case */
 {
@@ -3094,14 +3150,14 @@ object binary_op(int fn, object a, object b)
 				else {
 					if (x == NOVALUE)
 						break;
-					*(++cp) = binary_op(fn, a, x);
+					*(++cp) = binary_op_in(fn, a, x);
 				}
 			}
 		}
 		else {
 			// a is not an integer
 			while (--length >= 0) {
-				*(++cp) = binary_op(fn, a, *(++bp));
+				*(++cp) = binary_op_in(fn, a, *(++bp));
 			}
 		}
 	}
@@ -3121,14 +3177,14 @@ object binary_op(int fn, object a, object b)
 				else {
 					if (x == NOVALUE)
 						break;
-					*(++cp) = binary_op(fn, x, b);
+					*(++cp) = binary_op_in(fn, x, b);
 				}
 			}
 		}
 		else {
 			// b is not an integer
 			while (--length >= 0) {
-				*(++cp) = binary_op(fn, *(++ap), b);
+				*(++cp) = binary_op_in(fn, *(++ap), b);
 			}
 		}
 	}
@@ -3153,7 +3209,7 @@ object binary_op(int fn, object a, object b)
 			else {
 				if (x == NOVALUE)
 					break;
-				*(++cp) = binary_op(fn, x, *bp++);
+				*(++cp) = binary_op_in(fn, x, *bp++);
 			}
 		}
 	}
@@ -3384,41 +3440,52 @@ object seq_op_new(int fn, object a, object b)
 	return MAKE_SEQ(r);
 }
 
+#ifdef ERUNTIME
+static object binary_op_to_in(int fn, object a, object b, object old);
 object binary_op_to(int fn, object a, object b, object old)
+{
+	SET_STATEMENT();
+	return binary_op_to_in(fn, a, b, old);
+}
+static
+#else
+#	define binary_op_to_in binary_op_to
+#endif
+object binary_op_to_in(int fn, object a, object b, object old)
 {
 	s1_ptr s;
 	intptr_t n;
 
 	if ((old != a && old != b) || a == b || !IS_SEQUENCE(old) || !reusable_op(fn))
-		return binary_op(fn, a, b);
+		return binary_op_in(fn, a, b);
 	if (WORTH_PACKING(a, b)) {
 		object x = IS_MAP(a) || IS_MAP(b) ? NOVALUE : packed_op(fn, a, b, old);
 		if (x != NOVALUE)
 			return x;
 		if (EITHER_PACKED(a, b))
-			return binary_op(fn, a, b);
+			return binary_op_in(fn, a, b);
 	}
 	s = SEQ_PTR_U(old);
 	if (s->ref != 1 || s->cleanup != 0)
-		return binary_op(fn, a, b);
+		return binary_op_in(fn, a, b);
 	n = s->length;
 	if (!all_atoms(s->base + 1, n))
-		return binary_op(fn, a, b);
+		return binary_op_in(fn, a, b);
 	if (old == a) {
 		if (IS_SEQUENCE(b)) {
 			if (SEQ_PTR_U(b)->length != n || !all_atoms(SEQ_PTR_U(b)->base + 1, n))
-				return binary_op(fn, a, b);
+				return binary_op_in(fn, a, b);
 			OP_OVER(fn, 0, s->base + 1, s->base + 1, SEQ_PTR_U(b)->base + 1, 0, n);
 		}
 		else if (IS_ATOM(b))
 			OP_OVER(fn, 0, s->base + 1, s->base + 1, NULL, b, n);
 		else
-			return binary_op(fn, a, b);
+			return binary_op_in(fn, a, b);
 	}
 	else {
 		if (IS_SEQUENCE(a)) {
 			if (SEQ_PTR_U(a)->length != n || !all_atoms(SEQ_PTR_U(a)->base + 1, n))
-				return binary_op(fn, a, b);
+				return binary_op_in(fn, a, b);
 			OP_OVER(fn, 0, s->base + 1, SEQ_PTR_U(a)->base + 1, s->base + 1, 0, n);
 		}
 		else if (IS_ATOM(a) && swapped_op(fn) >= 0) {
@@ -3439,7 +3506,7 @@ object binary_op_to(int fn, object a, object b, object old)
 			}
 		}
 		else
-			return binary_op(fn, a, b);
+			return binary_op_in(fn, a, b);
 	}
 	s->ref = 2;
 	return old;
