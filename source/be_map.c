@@ -639,6 +639,8 @@ static int same_map(map_ptr a, map_ptr b, int (*same)(object, object))
 int equal_objects(object a, object b)
 {
 	if (IS_SEQUENCE(a) && IS_SEQUENCE(b)) {
+		if (IS_PACKED_S1(SEQ_PTR(a)) && IS_PACKED_S1(SEQ_PTR(b)))
+			return packed_compare(SEQ_PTR(a), SEQ_PTR(b)) == 0;
 		s1_ptr sa = SEQ_PTR_U(a), sb = SEQ_PTR_U(b);
 		object_ptr x = sa->base, y = sb->base;
 		intptr_t n = sa->length;

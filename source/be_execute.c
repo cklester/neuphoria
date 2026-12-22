@@ -787,16 +787,22 @@ static void do_poke4(object a, object top)
 #define BREAK goto *((void *)*pc)
 #endif  // threaded code
 
-static int recover_rhs_subscript(object subscript, s1_ptr s)
-/* rhs subscript failed initial check, but might be ok */
+/* What to add to s->base to get to slot, a place outside s */
+#define SLOT_FROM(slot, s) ((intptr_t)((uintptr_t)(slot) - (uintptr_t)(s)->base) / (intptr_t)sizeof(object))
+
+static intptr_t recover_rhs_subscript(object subscript, s1_ptr s)
+/* rhs subscript failed initial check, but might be ok. Returns the subscript
+   to use. The length of a packed sequence reads 0, so its elements come here
+   too: the element is then made into an object in a place of its own, and the
+   "subscript" returned leads there. So the hot paths need not know. */
 {
+	static object element = 0;
 	intptr_t subscripti;
 
 	if (IS_PACKED_S1(s)) {
-		/* a packed sequence's length reads 0: unpack it and look again */
+		if (packed_read(s, subscript, &element))
+			return SLOT_FROM(&element, s);
 		unpack_seq(s);
-		if (IS_ATOM_INT(subscript) && (uintptr_t)(subscript - 1) < (uintptr_t)s->length)
-			return subscript;
 	}
 	if (IS_ATOM_INT(subscript)) {
 		RangeReading(subscript, s->length);
@@ -815,6 +821,24 @@ static int recover_rhs_subscript(object subscript, s1_ptr s)
 	return 0; // not reached
 }
 
+static int recover_lhs_subscript(object subscript, s1_ptr s);
+
+static intptr_t recover_assign_subscript(object subscript, s1_ptr s, object value)
+/* As recover_lhs_subscript(), when value is to be assigned there. If s is
+   packed and value fits in, this puts it in, and returns a "subscript" that
+   leads to a spare place, for the caller to put value in as well. */
+{
+	static object spare = 0;
+
+	if (IS_PACKED_S1(s) && packed_store(s, subscript, value)) {
+		object old = spare;
+		spare = 0;
+		DeRef(old);
+		return SLOT_FROM(&spare, s);
+	}
+	return recover_lhs_subscript(subscript, s);
+}
+
 static void wrong_arg_count(symtab_ptr sub, object a)
 // report wrong arg count in call via routine id
 {
@@ -827,8 +851,7 @@ static void wrong_arg_count(symtab_ptr sub, object a)
 static int recover_lhs_subscript(object subscript, s1_ptr s)
 /* lhs subscript failed initial check but the value may be an
  * encoded pointer to a number, or s may be packed: a packed sequence looks
- * empty, so the hot paths need not look for one. (A shared one was copied,
- * and SequenceCopy unpacks.) */
+ * empty, so the hot paths need not look for one. */
 {
 	intptr_t subscripti;
 
@@ -2117,7 +2140,7 @@ void do_exec(intptr_t *start_pc)
 				if (!UNIQUE(obj_ptr)) {
 					/* make it single-ref */
 					tpc = pc;
-					obj_ptr = (object_ptr)SequenceCopy((s1_ptr)obj_ptr);
+					obj_ptr = (object_ptr)CopyToChange((s1_ptr)obj_ptr);
 					**(object_ptr *)pc[1] = MAKE_SEQ(obj_ptr);
 				}
 				*(object_ptr)pc[1] = 0; // to preclude DeRef of C pointer
@@ -2153,7 +2176,7 @@ void do_exec(intptr_t *start_pc)
 				if (!UNIQUE(obj_ptr)) {
 					/* make it single-ref */
 					tpc = pc;
-					obj_ptr = (object_ptr)SequenceCopy((s1_ptr)obj_ptr);
+					obj_ptr = (object_ptr)CopyToChange((s1_ptr)obj_ptr);
 					*(object_ptr)pc[1] = MAKE_SEQ(obj_ptr);
 				}
 
@@ -2162,7 +2185,7 @@ void do_exec(intptr_t *start_pc)
 				if ((uintptr_t)(a-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
 					/* subscript out of bounds (or it's a double) */
 					tpc = pc;
-					a = recover_lhs_subscript(a, (s1_ptr)obj_ptr);
+					a = recover_assign_subscript(a, (s1_ptr)obj_ptr, top);
 				}
 
 				obj_ptr = a + ((s1_ptr)obj_ptr)->base;
@@ -2188,14 +2211,14 @@ void do_exec(intptr_t *start_pc)
 				if (!UNIQUE(obj_ptr)) {
 					/* make it single-ref */
 					tpc = pc;
-					obj_ptr = (object_ptr)SequenceCopy((s1_ptr)obj_ptr);
+					obj_ptr = (object_ptr)CopyToChange((s1_ptr)obj_ptr);
 					*(object_ptr)pc[1] = MAKE_SEQ(obj_ptr);
 				}
 				top = *(object_ptr)pc[2]; /* the subscript */
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
 					/* subscript out of bounds (or it's a double) */
 					tpc = pc;
-					top = recover_lhs_subscript(top, (s1_ptr)obj_ptr);
+					top = recover_assign_subscript(top, (s1_ptr)obj_ptr, *(object_ptr)pc[3]);
 				}
 				obj_ptr = top + ((s1_ptr)obj_ptr)->base;
 				top = *obj_ptr;   // the previous value
@@ -2906,7 +2929,7 @@ void do_exec(intptr_t *start_pc)
 				top = *(object_ptr)pc[1];
 			  len:
 				if (IS_SEQUENCE(top)) {
-					top = SEQ_PTR_U(top)->length;
+					top = SEQ_LEN(top);
 				}
 				else if (IS_MAP(top)) {
 					top = MapLength(top);
