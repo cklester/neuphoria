@@ -1850,8 +1850,9 @@ export function Scanner()
 			d = my_sscanf(yytext)
 			if sequence(d) then
 				CompileErr(NUMBER_NOT_FORMED_CORRECTLY)
-			elsif is_int and d <= TMAXINT_DBL then
-				return {ATOM, NewIntSym(d)}  -- 1 to 1.07 billion
+			elsif is_integer(d) then
+				-- 1e18 or 2.0: floor makes sure that it is stored as an integer
+				return {ATOM, NewIntSym(floor(d))}
 			else
 				return {ATOM, NewDoubleSym(d)}
 			end if
