@@ -31,9 +31,9 @@ REL_NAME=euphoria-${VERSION}${OPT}
 REL_NAME=euphoria-$(VERSION)-$(OS)-$(ARCH)
 
 BINS= \
-	eui \
-	eub \
-	euc \
+	neu \
+	neub \
+	neuc \
 	eubind \
 	eushroud \
 	eucoverage \

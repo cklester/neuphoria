@@ -7,9 +7,9 @@
 		----------------------------------------------------------
 
 -- This program can be run with:
---     eui  ed.ex (Windows or UNIX to use the current console Window)
+--     neu  ed.ex (Windows or UNIX to use the current console Window)
 -- or
---     euiw ed.ex (Windows will create a new Window you'll have to maximize)
+--     neuw ed.ex (Windows will create a new Window you'll have to maximize)
 --  
 -- On XP some control-key combinations aren't recognized)
 --
@@ -1812,7 +1812,7 @@ procedure get_escape(boolean help)
 		first_bold("write ")
 		first_bold("new ")
 		if dot_e then
-			first_bold("eui ")
+			first_bold("neu ")
 		end if
 		first_bold("dos ")
 		first_bold("find ")
@@ -1891,13 +1891,13 @@ procedure get_escape(boolean help)
 			end ifdef
 		end if
 		ifdef UNIX then
-			shell("eui \"" & file_name & "\"")
+			shell("neu \"" & file_name & "\"")
 		elsedef
 			if match(".exw", lower(file_name)) or 
 				  match(".ew",  lower(file_name)) then
-				shell("euiw \"" & file_name & "\"")
+				shell("neuw \"" & file_name & "\"")
 			else
-				shell("eui \"" & file_name & "\"")
+				shell("neu \"" & file_name & "\"")
 			end if
 		end ifdef
 		goto_line(0, b_col)
@@ -2399,8 +2399,8 @@ procedure ed(sequence command)
 -- start editing a new file
 -- ed.ex is executed by ed.bat
 -- command line will be:
---    eui ed.ex              - get filename from ex.err, or user
---    eui ed.ex filename     - filename specified
+--    neu ed.ex              - get filename from ex.err, or user
+--    neu ed.ex filename     - filename specified
 
 	file_number file_no
 
@@ -2524,7 +2524,7 @@ procedure ed_main()
 
 	while length(window_list) > 0 do
 		ed(cl)
-		cl = {"eui", "ed.ex" , file_name}
+		cl = {"neu", "ed.ex" , file_name}
 	end while
 
 	-- exit editor

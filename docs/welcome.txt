@@ -217,13 +217,13 @@ To run the //OS X// version of Euphoria, you need an Intel based Mac.
 
 === Conventions used in the manual
 
-Euphoria has multiple interpreters, the main one being ##eui##.
+Euphoria has multiple interpreters, the main one being ##neu##.
 
-* On //Windows// platforms you have two choices. If you run ##eui## then a console
-window is created. If you run ##euiw## then no console is created, making
+* On //Windows// platforms you have two choices. If you run ##neu## then a console
+window is created. If you run ##neuw## then no console is created, making
 it suitable for GUI applications.
 
-The manual will only reference ##eui## in examples and instructions; the
+The manual will only reference ##neu## in examples and instructions; the
 reader is left to choose the correct interpreter.
 
 Euphoria runs on many platforms. When operating system specific issues must be 

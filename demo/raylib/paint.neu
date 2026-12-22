@@ -3,7 +3,7 @@
 -- The picture is kept in a RenderTexture2D, a struct holding two Texture
 -- structs, passed by value like any other.
 --
---   eui paint.neu [frames]
+--   neu paint.neu [frames]
 --
 -- With a number of frames, it paints a test pattern itself, saves
 -- paint.png after that many frames and stops.

@@ -30,14 +30,14 @@ elsedef
 
 	include std/unittest.e
 	-- main test
-	sequence eui, t_lockfile
-	{ eui, t_lockfile } = cmd
-	test_equal( "LOCK_EXCLUSIVE LOCK_EXCLUSIVE",   0, run( eui, t_lockfile, LOCK_EXCLUSIVE ) )
-	test_equal( "LOCK_EXCLUSIVE LOCK_SHARED", 0, run( eui, t_lockfile, LOCK_EXCLUSIVE ) )
-	test_equal( "LOCK_SHARED LOCK_SHARED",      1, run( eui, t_lockfile, LOCK_SHARED ) )
-	test_equal( "LOCK_SHARED LOCK_EXCLUSIVE",    0, run( eui, t_lockfile, LOCK_SHARED, LOCK_EXCLUSIVE ) )
+	sequence neu, t_lockfile
+	{ neu, t_lockfile } = cmd
+	test_equal( "LOCK_EXCLUSIVE LOCK_EXCLUSIVE",   0, run( neu, t_lockfile, LOCK_EXCLUSIVE ) )
+	test_equal( "LOCK_EXCLUSIVE LOCK_SHARED", 0, run( neu, t_lockfile, LOCK_EXCLUSIVE ) )
+	test_equal( "LOCK_SHARED LOCK_SHARED",      1, run( neu, t_lockfile, LOCK_SHARED ) )
+	test_equal( "LOCK_SHARED LOCK_EXCLUSIVE",    0, run( neu, t_lockfile, LOCK_SHARED, LOCK_EXCLUSIVE ) )
 
-	function run( sequence eui, sequence t_lockfile, integer locktype, integer test_locktype = locktype )
+	function run( sequence neu, sequence t_lockfile, integer locktype, integer test_locktype = locktype )
 		sequence file = temp_file()
 		integer fn = open( file, "w" )
 		close(fn)
@@ -54,7 +54,7 @@ elsedef
 		test_true( sprintf("locked file with %s", {lockname}), test )
 		if test then
 			test = system_exec( build_commandline({
-					eui,
+					neu,
 					"-d=LOCK_TEST",
 					t_lockfile,
 					file,

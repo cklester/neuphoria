@@ -5,7 +5,7 @@
 -- Shader values go through memory: SetShaderValue() takes a pointer, so
 -- each value is poked first.
 --
---   eui fractal.neu [frames]
+--   neu fractal.neu [frames]
 --
 -- With a number of frames, it zooms into a spiral by itself, saves
 -- fractal.png after that many frames and stops.

@@ -1,4 +1,4 @@
-#!/usr/bin/env eui
+#!/usr/bin/env neu
 -- (c) Copyright - See License.txt
 
 -- TODO: Extract log parsing code into it's own file
@@ -454,7 +454,7 @@ function translate( sequence filename, sequence fail_list )
 	sequence exename = filebase(filename) & "-translated" & dexe
 	sequence cmd
 	if ends(".ex", translator) or ends(".neu", translator) then
-		cmd = sprintf("eui -batch \"%s\" %s %s %s -d UNITTEST -d EC -batch %s -o %s",
+		cmd = sprintf("neu -batch \"%s\" %s %s %s -d UNITTEST -d EC -batch %s -o %s",
 		{ translator, library, compiler, translator_options, filename, exename })
 	else
 		cmd = sprintf("%s %s %s %s -d UNITTEST -d EC -batch %s -o %s",
@@ -509,7 +509,7 @@ function bind( sequence filename, sequence fail_list )
 	sequence exename = fs:filebase(filename) & "-bound" & dexe
 	sequence cmd
 	if ends(".ex", binder) or ends(".neu", binder) then
-		cmd = sprintf("eui -batch \"%s\" %s %s -batch -d UNITTEST %s -out %s",
+		cmd = sprintf("neu -batch \"%s\" %s %s -batch -d UNITTEST %s -out %s",
 		{ binder, eub_path, interpreter_options, filename, exename } )
 	else
 		cmd = sprintf("\"%s\" %s %s -batch -d UNITTEST %s -out %s",
@@ -1402,11 +1402,11 @@ end procedure
 
 procedure platform_init()
 	if equal( executable, "" ) then
-		executable = "eui"
+		executable = "neu"
 	end if
 	
 	if equal(translator, "-") then
-		translator = "euc" & dexe
+		translator = "neuc" & dexe
 	end if	
 
 	-- Check for various executable names to see if we need -CON or not
@@ -1496,12 +1496,12 @@ procedure main()
 				abort(1)
 			end if
 		end if
-		executable = change_if_exists(executable, val & "eui" & dexe)
+		executable = change_if_exists(executable, val & "neu" & dexe)
 		binder = change_if_exists(binder, val & "eubind" & dexe)
-		if file_exists(val & SLASH & "eub" & dexe) then
-			eub_path = "-eub " & val & "eub" & dexe
+		if file_exists(val & SLASH & "neub" & dexe) then
+			eub_path = "-eub " & val & "neub" & dexe
 		end if
-		translator = change_if_exists(translator,val & "euc" & dexe)
+		translator = change_if_exists(translator,val & "neuc" & dexe)
 		sequence tmp = val & "eudbg.a"
 		if file_exists(tmp) then
 			library = "-lib " & tmp

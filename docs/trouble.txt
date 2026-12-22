@@ -25,7 +25,7 @@ Here are some commonly reported problems and their solutions.
 
 ==== Console window disappeared
 
-//I ran my program with ##euiw.exe## and the console window disappeared
+//I ran my program with ##neuw.exe## and the console window disappeared
 before I could read the output.//
 
 The console window will only appear if required, and will disappear immediately 
@@ -38,7 +38,7 @@ end if
 </eucode>
 at the end of your program.
 
-You may also run your console program with ##eui.exe##.
+You may also run your console program with ##neu.exe##.
 
 ==== Press Enter
 
@@ -57,7 +57,7 @@ free_console()
 
 //My Euphoria CGI program hangs or has no output//
 
-# Make sure that you are using the ##-batch## parameter to ##eui##. This causes 
+# Make sure that you are using the ##-batch## parameter to ##neu##. This causes 
 Euphoria to not present the normal "Press any key to continue..." prompt when a 
 warning or error occurs. The web server will not respond to this prompt and your
 application will hang waiting for ENTER to be pressed.
@@ -66,10 +66,10 @@ console. The warnings that Euphoria will write to the console may interfere with
 the actual output of your web content.
 # Look for an ex.err file in your cgi-bin directory. Turn on 
 ##with trace## / ##trace(3)## to see  what statements are executed (see 
-##ctrace.out## in your cgi-bin). On //Windows// you should always use ##eui.exe##
+##ctrace.out## in your cgi-bin). On //Windows// you should always use ##neu.exe##
 to run CGI programs, or you may have problems with standard output. With
 Apache Web Server, you can have a first line in your program of:
-#!.\eui.exe to run your program using eui.exe in the current (cgi-bin)
+#!.\neu.exe to run your program using neu.exe in the current (cgi-bin)
 directory. Be careful that your first line ends with the line breaking characters
 appropriate for your platform, or the ##!## won't be handled correctly. You 
 must also set the execute permissions on your program correctly, and ##ex.err## 

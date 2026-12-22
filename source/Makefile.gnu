@@ -15,11 +15,11 @@
 #   Clean up binary files     :  make clean
 #   Clean up binary and       :  make distclean clobber
 #        translated files
-#   eui, euc, eub, eu.a       :  make
-#   Interpreter          (eui):  make interpreter
-#   Translator           (euc):  make translator
+#   neu, neuc, neub, eu.a       :  make
+#   Interpreter          (neu):  make interpreter
+#   Translator           (neuc):  make translator
 #   Translator Library  (eu.a):  make library
-#   Backend              (eub):  make backend
+#   Backend              (neub):  make backend
 #   Utilities/Binder/Shrouder :  make tools (requires translator and library)
 #   Run Unit Tests            :  make test (requires interpreter, translator, backend, binder)
 #   Run Unit Tests with eu.ex :  make testeu
@@ -196,14 +196,13 @@ endif
 MKVER=$(BUILDDIR)/mkver$(EXE_EXT)
 ifeq "$(EMINGW)" "1"
 	# Windowed backend
-	EBACKENDW=eubw$(EXE_EXT)
+	EBACKENDW=neubw$(EXE_EXT)
 endif
 # Console based backend
-EBACKENDC=eub$(EXE_EXT)
-EECU=euc$(EXE_EXT)
-EEXU=eui$(EXE_EXT)
-HOST_EEXU=eui$(HOST_EXE_EXT)
-EEXUW=euiw$(EXE_EXT)
+EBACKENDC=neub$(EXE_EXT)
+EECU=neuc$(EXE_EXT)
+EEXU=neu$(EXE_EXT)
+EEXUW=neuw$(EXE_EXT)
 
 ifdef EDEBUG
   DEBUG_FLAGS=-g3 -O0 -Wall
@@ -221,7 +220,7 @@ ifdef EPROFILE
   endif
 endif
 
-# Link-time optimization for eui, euc and eub (make ELTO=1). Only the compile
+# Link-time optimization for neu, neuc and neub (make ELTO=1). Only the compile
 # step gets -flto: the objects become LLVM bitcode and the linker optimizes
 # across them. Passing -flto when linking with zig cc on Windows would also
 # LTO zig's bundled C library, which fails. The runtime library (eu.a) is
@@ -232,7 +231,7 @@ ifdef ELTO
   endif
 endif
 
-# Profile-guided optimization: see the pgo target. eui and euc each have their
+# Profile-guided optimization: see the pgo target. neu and neuc each have their
 # own profile, because the translator numbers their C functions differently.
 # The runtime library (eu.a) is left alone, as with ELTO.
 ifdef EPGO
@@ -283,13 +282,18 @@ else ifeq "$(EMINGW)" "1"
     PLAT=WINDOWS
 endif
 
-# We mustn't use eui rather than $(EEXU) in these three lines below.   When this translates from Unix, the interpreter we call to do the translation must not have a .exe extension.
+# The interpreter already installed, which builds this one: Neuphoria's neu, or
+# Euphoria 4's eui when there is no neu, in EUBIN or else on PATH. When this
+# translates from Unix, the interpreter we call to do the translation must not
+# have a .exe extension.
 ifeq  "$(EUBIN)" ""
-    EXE=$(EEXU)
-    HOST_EXE=$(HOST_EEXU)
+    INSTALLED=$(if $(shell command -v neu 2>/dev/null),neu,eui)
+    EXE=$(INSTALLED)$(EXE_EXT)
+    HOST_EXE=$(INSTALLED)$(HOST_EXE_EXT)
 else
-    EXE=$(EUBIN)/$(EEXU)
-    HOST_EXE=$(EUBIN)/$(HOST_EEXU)
+    INSTALLED=$(if $(wildcard $(EUBIN)/neu $(EUBIN)/neu.exe),neu,eui)
+    EXE=$(EUBIN)/$(INSTALLED)$(EXE_EXT)
+    HOST_EXE=$(EUBIN)/$(INSTALLED)$(HOST_EXE_EXT)
 endif
 # The -i command with the include directory in the form we need the EUPHORIA binaries to see them.
 # (Use a drive id 'C:')
@@ -304,8 +308,8 @@ ifeq "$(CREOLE)" ""
     CREOLE=creole
 endif
 
-ifeq "$(TRANSLATE)" "euc"
-	TRANSLATE="euc"
+ifeq "$(TRANSLATE)" "neuc"
+	TRANSLATE="neuc"
 else
 #   We MUST pass these arguments to $(EXE), for $(EXE) is not and shouldn't be governed by eu.cfg in BUILDDIR.
 #   Euphoria programs under Windows use paths of the form "c:\euphoria\program" even when compiling under MING or Cygwin!  This means they must take CYP* macros CYPINCDIR and CYPTRUNKDIR as arguments.
@@ -532,7 +536,7 @@ clean :
 	-rm $(BUILDDIR)/*pdf
 	-rm $(BUILDDIR)/*txt
 	-rm -r $(BUILDDIR)/*-build
-	-rm $(BUILDDIR)/eui$(EXE_EXT) $(BUILDDIR)/$(EEXUW)
+	-rm $(BUILDDIR)/neu$(EXE_EXT) $(BUILDDIR)/$(EEXUW)
 	-rm $(BUILDDIR)/$(EECU)
 	-rm $(BUILDDIR)/$(EBACKENDC) $(BUILDDIR)/$(EBACKENDW)
 	-rm $(BUILDDIR)/eu.a
@@ -611,7 +615,7 @@ shared-library : $(BUILDDIR)/$(EECUSOA)
 
 debug-shared-library : $(BUILDDIR)/$(EECUSODBGA)
 
-# Profile-guided eui and euc (Linux, with clang and llvm-profdata, not zig cc,
+# Profile-guided neu and neuc (Linux, with clang and llvm-profdata, not zig cc,
 # which has neither LLVM's profiling runtime nor llvm-profdata):
 #   make pgo                                    clang and llvm-profdata
 #   CLANG=clang-18 make pgo PGO_PROFDATA=llvm-profdata-18
@@ -647,7 +651,7 @@ endif
 code-page-db : $(BUILDDIR)/ecp.dat $(TRUNKDIR)/tests/ecp.dat
 
 $(BUILDDIR)/ecp.dat : $(BUILDDIR)/$(EEXU) $(TRUNKDIR)/source/codepage/*.ecp msgtext.e | $(BUILDDIR)
-	( $(BUILDDIR)/$(EEXU) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/buildcpdb.ex -p$(CYPTRUNKDIR)/source/codepage -o$(CYPBUILDDIR) ) || eui -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/buildcpdb.ex -p$(CYPTRUNKDIR)/source/codepage -o$(CYPBUILDDIR)
+	( $(BUILDDIR)/$(EEXU) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/buildcpdb.ex -p$(CYPTRUNKDIR)/source/codepage -o$(CYPBUILDDIR) ) || $(EXE) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/buildcpdb.ex -p$(CYPTRUNKDIR)/source/codepage -o$(CYPBUILDDIR)
 
 $(TRUNKDIR)/tests/ecp.dat : $(BUILDDIR)/ecp.dat
 	cp -fl $(BUILDDIR)/ecp.dat $(TRUNKDIR)/tests/ecp.dat || cp -f $(BUILDDIR)/ecp.dat $(TRUNKDIR)/tests/ecp.dat
@@ -810,7 +814,7 @@ ifeq "$(EUPHORIA)" "1"
 endif
 	$(MAKE) $(BUILDDIR)/$(EBACKENDC) EBACKEND=1 OBJDIR=backobj CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
 ifeq "$(EMINGW)" "1"
-# eubw links the objects that building eub leaves in backobj, so it waits for eub.
+# neubw links the objects that building neub leaves in backobj, so it waits for neub.
 $(BUILDDIR)/$(EBACKENDW) :  $(BUILDDIR)/$(EBACKENDC)
 	$(MAKE) $(BUILDDIR)/$(EBACKENDW) EBACKEND=1 OBJDIR=backobj CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
 endif

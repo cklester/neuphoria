@@ -11,7 +11,7 @@ sequence cmd = command_line()
 sequence file_names = {}
 
 if length( cmd ) < 3 then
-	puts(2, "usage: eui docs.ex path/to/manual.af\n")
+	puts(2, "usage: neu docs.ex path/to/manual.af\n")
 	abort(1)
 end if
 

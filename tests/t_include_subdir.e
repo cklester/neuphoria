@@ -8,9 +8,9 @@ chdir("include_subdir/foo")
 
 ifdef EUI then
 	-- interpret only
-	sequence eui = command_line()
+	sequence neu = command_line()
 
-	system( eui[1] & " -batch foo.ex > test.err", 2)
+	system( neu[1] & " -batch foo.ex > test.err", 2)
 
 
 	integer success = 0

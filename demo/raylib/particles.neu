@@ -2,7 +2,7 @@
 -- step moves every particle at once with sequence arithmetic (x += vx);
 -- only the drawing is one call per particle.
 --
---   eui particles.neu [frames]
+--   neu particles.neu [frames]
 --
 -- With a number of frames, it saves particles.png after that many and
 -- stops. Hold the left button to spray more.

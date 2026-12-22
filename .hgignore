@@ -9,12 +9,12 @@ bin/creole.exe
 bin/eu.a
 bin/eu.cfg
 bin/eu.lib
-bin/eub
-bin/eub.exe
+bin/neub
+bin/neub.exe
 bin/eubind
 bin/eubind.exe
-bin/euc
-bin/euc.exe
+bin/neuc
+bin/neuc.exe
 bin/eucoverage
 bin/eucoverage.exe
 bin/eudbg.a
@@ -25,8 +25,8 @@ bin/eudist
 bin/eudist.exe
 bin/eudoc
 bin/eudoc.exe
-bin/eui
-bin/eui.exe
+bin/neu
+bin/neu.exe
 bin/euloc
 bin/euloc.exe
 bin/eushroud

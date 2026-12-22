@@ -116,12 +116,12 @@ test_equal("extern variable", 42, peek_c(counter818, C_INT))
 
 -- lib818_bind.e is what eubind makes from lib818.h now
 ifdef EUI then
-	sequence eui = command_line()
-	eui = eui[1]
+	sequence neu = command_line()
+	neu = neu[1]
 	if system_exec("zig version", 2) = 0 then
 		sequence fresh = temp_file("", "t_bindgen-", "e")
 		integer rc = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/eubind.ex -lib ./lib818.dll -o \"%s\" lib818.h",
-			{eui, fresh}), 2)
+			{neu, fresh}), 2)
 		test_equal("eubind runs", 0, rc)
 		object made = read_file(fresh)
 		object kept = read_file("lib818_bind.e")
@@ -157,7 +157,7 @@ pub extern fn gone_read(f: [*c]struct_sys) c_int;
 	integer has_code = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/eubind.ex -optional " &
 		"-winlib gone-1.dll -maclib gone.1.dylib -unixlib gone.so.1 -lib gone.x " &
 		"-type gone_sock=C_UINTPTR,C_INT -from \"%s\" -o \"%s\" \"%s\"",
-		{eui, zig_file, e_file, h_file}), 2)
+		{neu, zig_file, e_file, h_file}), 2)
 	test_equal("eubind -optional runs", 0, has_code)
 	object text = read_file(e_file)
 	if sequence(text) then
@@ -182,7 +182,7 @@ pub extern fn gone_read(f: [*c]struct_sys) c_int;
 		wrote = write_file(ex_file, "include " & filename(e_file) & "\nabort(10 + " & has &
 			"_has() + " & has & "_has(\"gone_open\") + GONE_ONE)\n")
 		test_equal("a program without the library starts, and can tell", 11,
-			system_exec(sprintf("\"%s\" -batch -i ../include \"%s\"", {eui, ex_file}), 2))
+			system_exec(sprintf("\"%s\" -batch -i ../include \"%s\"", {neu, ex_file}), 2))
 	else
 		test_fail("eubind -optional made no file")
 	end if

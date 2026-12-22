@@ -5,9 +5,9 @@
 -- if the IL you are producing from the front end is correct or not.
 -- usage:
 --
---     eui showil.ex boundfile.exe
+--     neu showil.ex boundfile.exe
 -- or:
---     eui showil.ex shroudedfile.il
+--     neu showil.ex shroudedfile.il
 --
 -- The result is placed in "icode.lst".
 
@@ -392,7 +392,7 @@ sequence slist, cl
 
 cl = command_line()
 if length(cl) < 3 then
-	error("Usage: eui showil file.exe\n       eui showil file.il")
+	error("Usage: neu showil file.exe\n       neu showil file.il")
 end if
 
 f = open(cl[3], "rb")
@@ -406,7 +406,7 @@ integer OUR_SIZE
 il_file = match(".il", cl[3])
 
 if not il_file then
-	-- roughly, but must be less or equal to size of eub[w].exe
+	-- roughly, but must be less or equal to size of neub[w].exe
 	OUR_SIZE = 61500
 
 	if seek(f, OUR_SIZE) then

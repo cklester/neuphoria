@@ -76,7 +76,7 @@ public procedure hello( sequence name )
 end procedure
 </eucode>
 
-Executing ##eui eudoc -o foo.txt favorite.ex## produces:
+Executing ##neu eudoc -o foo.txt favorite.ex## produces:
 
 {{{
 %%disallow={camelcase}
@@ -93,7 +93,7 @@ public procedure hello(sequence name)
   This is my favorite routine.
 }}}
 
-Process with ##eui creole foo.txt##:
+Process with ##neu creole foo.txt##:
 
 <eucode>
 include favorite.ex

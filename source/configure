@@ -13,7 +13,7 @@ UNAME_REL=`(uname -r) 2>/dev/null` || UNAME_REL=unknown
 # CYP- versions (c:/dir/file). The normal variables are used by make itself, which can't handle the
 # mixed-mode path and can only deal with pure Cygwin or Mingw ones. (These are also used by the
 # various utilities ike cp, gcc, etc, even though they can handle either format). The CYP- versions
-# are used whenever we call eui, euc, or an euphoria program, as these can only handle mixed-mode
+# are used whenever we call neu, neuc, or an euphoria program, as these can only handle mixed-mode
 # paths.
 
 USECYPPATH="false"
@@ -133,10 +133,19 @@ else
 	 BUILDDIR=`pwd $PWDARG`
 fi
 
-if [ -x "$BUILDDIR"/euc ]; then
-	EC="${BUILDDIR}/euc"
+# The interpreter already installed: Neuphoria's neu, or else Euphoria 4's eui
+installed() { # FOLDER, or nothing for PATH
+	if [ -n "$1" ]; then
+		if [ -x "$1/neu" ]; then echo "$1/neu"; else echo "$1/eui"; fi
+	elif command -v neu > /dev/null 2>&1; then echo neu
+	else echo eui
+	fi
+}
+
+if [ -x "$BUILDDIR"/neuc ]; then
+	EC="${BUILDDIR}/neuc"
 else
-	EC="eui -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
+	EC="$(installed) -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 fi
 
  XLTTARGETCC=gcc
@@ -226,8 +235,8 @@ while [ "$1" != "" ]; do
 			fi
 		fi
 		EUBIN=$VAL
-		if [ -x "${EUBIN}/eui" ]; then
-			EC="${EUBIN}/eui -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
+		if [ -x "${EUBIN}/neu" ] || [ -x "${EUBIN}/eui" ]; then
+			EC="$(installed "$EUBIN") -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 		fi
 		;;
 
@@ -255,22 +264,24 @@ while [ "$1" != "" ]; do
 		;;
 
 	--use-binary-translator )
-		if [ -x "$BUILDDIR"/euc ]; then
-			EC="${BUILDDIR}/euc"
+		if [ -x "$BUILDDIR"/neuc ]; then
+			EC="${BUILDDIR}/neuc"
+		elif [ -x "$EUBIN/neuc" ]; then
+			EC="${EUBIN}/neuc"
 		elif [ -x "$EUBIN/euc" ]; then
 			EC="${EUBIN}/euc"
 		else
-			EC="euc"
+			EC="neuc"
 		fi
 		;;
 
 	--use-source-translator )
-		if [ -x "${BUILDDIR}"/eui ]; then
-			EC="${BUILDDIR}/eui ${SOURCEDIR}/euc.ex"
-		elif [ -x "${EUBIN}"/eui ]; then
-			EC="${EUBIN}/eui -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
+		if [ -x "${BUILDDIR}"/neu ]; then
+			EC="${BUILDDIR}/neu ${SOURCEDIR}/euc.ex"
+		elif [ -x "${EUBIN}"/neu ] || [ -x "${EUBIN}"/eui ]; then
+			EC="$(installed "$EUBIN") -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 		else
-			EC="eui -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
+			EC="$(installed) -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 		fi
 		;;
 
@@ -509,11 +520,11 @@ fi
 [ -n "$ELINUX" ] && echo ELINUX="$ELINUX" >> "$PREFIX"${CONFIG_FILE}
 [ -n "$EMINGW" ] && echo EMINGW="$EMINGW" >> "$PREFIX"${CONFIG_FILE}
 
-# if eui doesn't exist the error message goes into
+# if neither neu nor eui exists the error message goes into
 # the device file /dev/null. [works on Mingw too.]
 if [ "x$EUPHORIA" = "x" ]; then
 	if [ "x$EUBIN" = "x" ]; then
-		if eui -? 1> /dev/null 2> /dev/null; then
+		if neu -? 1> /dev/null 2> /dev/null || eui -? 1> /dev/null 2> /dev/null; then
 			 EUPHORIA=1
 		else
 			 EUPHORIA=0
@@ -646,7 +657,7 @@ else
 fi
 
 echo "[bind]"  >> $BUILDDIR/eu.cfg
-echo "-eub" $CYPBUILDDIR/eub >> $BUILDDIR/eu.cfg
+echo "-eub" $CYPBUILDDIR/neub >> $BUILDDIR/eu.cfg
 
 if [ -f "$TRUNKDIR/source/eu.cfg" ] ; then
 	rm "$TRUNKDIR/source/eu.cfg"

@@ -34,8 +34,8 @@ are immediately inserted into the file.
 In Windows, you can //associate// various types of files with ##edx.bat##. You
 will then be put into **edx** when you //double-click// on these types of files
 ~-- such as. ##.e, .neu, .pro, .doc## etc.  Main Euphoria files ending in ##.ex##, ##.exd##
-or ##.exw## might better be associated with ##eui.exe##, ##euid.exe##, or
-##euiw.exe##, respectively.
+or ##.exw## might better be associated with ##neu.exe##, ##euid.exe##, or
+##neuw.exe##, respectively.
 
 **edx** is a multi-file and multi-window text-based editor. //Esc c// will split your
 screen so you can view and edit up to ten files simultaneously, with cutting and
@@ -88,7 +88,7 @@ Press and release the //Esc// key, then press one of the following keys:
 | s | Save the file being edited in the current window, then quit the current
       window as **Esc q** above. |
 | w | Save the file but do not quit the window. |
-| e | Save the file, and then execute it with ##euid##, ##euiw## or ##eui##.
+| e | Save the file, and then execute it with ##euid##, ##neuw## or ##neu##.
       When the program finishes execution you'll hear a beep. Hit //Enter// to
       return to the editor. This operation may not work if you are very low on
       extended memory. You can't supply any command-line arguments to the

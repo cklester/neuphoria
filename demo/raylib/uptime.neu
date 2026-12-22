@@ -5,7 +5,7 @@
 --
 -- It needs raygui for its buttons, and libcurl: see README.md.
 --
---   eui uptime.neu [frames]
+--   neu uptime.neu [frames]
 
 include std/async.e
 include std/convert.e

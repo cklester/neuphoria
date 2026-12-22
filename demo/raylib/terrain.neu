@@ -4,7 +4,7 @@
 -- as a sequence. The Model, a struct of more than 100 bytes, is passed to
 -- DrawModel() by value each frame. Space makes a new landscape.
 --
---   eui terrain.neu [frames]
+--   neu terrain.neu [frames]
 --
 -- With a number of frames, it saves terrain.png after that many and stops.
 include std/convert.e

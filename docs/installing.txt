@@ -103,7 +103,7 @@ directory for the C:\EUPHORIA examples below.
 @[:modifying_the_registry|]
 ==== Modifying the Registry
  
-Updating the environment is not enough, your old installation will still be called when you open a Euphoria program in explorer or invoke the Euphoria program on the command line without typing in the interpreter (eui euiw).  Do not type in the single quotes.
+Updating the environment is not enough, your old installation will still be called when you open a Euphoria program in explorer or invoke the Euphoria program on the command line without typing in the interpreter (neu neuw).  Do not type in the single quotes.
 
 You can set these in regedit (replace C:\EUPHORIA with your Euphoria installation directory):
 {{{
@@ -112,18 +112,18 @@ HKEY_CLASSES_ROOT\.exw\(Default)
 HKEY_CLASSES_ROOT\EuWinApp\(Default) 
     => 'Euphoria Windows App'
 HKEY_CLASSES_ROOT\EUWinApp\shell\open\command\(Default) 
-    => 'C:\EUPHORIA\BIN\euiw.exe "%1"'
+    => 'C:\EUPHORIA\BIN\neuw.exe "%1"'
 HKEY_CLASSES_ROOT\EUWinApp\shell\translate\command\(Default) 
-    => 'C:\EUPHORIA\BIN\euc.exe "%1"'
+    => 'C:\EUPHORIA\BIN\neuc.exe "%1"'
 
 HKEY_CLASSES_ROOT\.ex\(Default) 
    => 'EUConsoleApp'
 HKEY_CLASSES_ROOT\EUConsoleApp\(Default) 
    => 'Euphoria Console App'
 HKEY_CLASSES_ROOT\EUConsoleApp\shell\open\command\(Default) 
-   => 'C:\EUPHORIA\BIN\eui.exe "%1"'
+   => 'C:\EUPHORIA\BIN\neu.exe "%1"'
 HKEY_CLASSES_ROOT\EUConsoleApp\shell\translate\command\(Default) 
-   => 'C:\EUPHORIA\BIN\euc.exe -con "%1"'
+   => 'C:\EUPHORIA\BIN\neuc.exe -con "%1"'
 
 HKEY_CLASSES_ROOT\.e\(Default) => 'EUInc'
 HKEY_CLASSES_ROOT\EUInc\(Default) => 'Euphoria Include File'
@@ -133,11 +133,11 @@ HKEY_CLASSES_ROOT\.ew\(Default) => 'EUInc'
 You can also set an editor for your EUPHORIA programs this way:
 {{{
 HKEY_CLASSES_ROOT\EUWinApp\shell\edit\command"\(Default) 
-   => 'C:\EUPHORIA\BIN\euiw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
+   => 'C:\EUPHORIA\BIN\neuw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
 HKEY_CLASSES_ROOT\EUConsoleApp\shell\edit\command"\(Default) 
-   => 'C:\EUPHORIA\BIN\euiw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
+   => 'C:\EUPHORIA\BIN\neuw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
 HKEY_CLASSES_ROOT\EUInc\shell\edit\command"\(Default) 
-   => 'C:\EUPHORIA\BIN\euiw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
+   => 'C:\EUPHORIA\BIN\neuw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
 }}}
 
 You can setup to allow the supplied editor program open to the line where the last failure occured in ex.err files:
@@ -147,7 +147,7 @@ HKEY_CLASSES_ROOT\EUError\(Default) => 'Error File'
 HKEY_CLASSES_ROOT\EUError\shell\debug 
     => 'Debug what created this error file'
 HKEY_CLASSES_ROOT\EUError\shell\debug\command\(Default) 
-    => 'C:\EUPHORIA\BIN\eui.exe C:\EUPHORIA\BIN\edx.ex'
+    => 'C:\EUPHORIA\BIN\neu.exe C:\EUPHORIA\BIN\edx.ex'
 HKEY_CLASSES_ROOT\EUError\DefaultIcon\(Default) 
     => 'C:\Windows\system32\shell32.dll,78'
 }}}
@@ -243,7 +243,7 @@ The Debian package installs Euphoria into these directories:
 {{{
 |
 |__ usr
-|    |__ bin                      (executables: eui, euc, ... )
+|    |__ bin                      (executables: neu, neuc, ... )
 |    |__ lib                      (executables: interpreter, binder, translator, utilities, libraries, ...)
 |    |__ share                    
 |         |__ euphoria            

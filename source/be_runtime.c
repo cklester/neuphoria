@@ -5046,8 +5046,8 @@ char *get_module_name(){
 		ns = GetModuleFileName(NULL, (LPTSTR)name, bs);
 	}
 	if (ns == 0) {
-		name = (char *)EMalloc(8); // strlen("eui.exe") + 1
-		copy_string(name, "eui.exe", 8);
+		name = (char *)EMalloc(8); // strlen("neu.exe") + 1
+		copy_string(name, "neu.exe", 8);
 	}
 	return name;
 }
