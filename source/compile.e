@@ -2274,6 +2274,12 @@ function binary_op(integer pc, integer ResAlwaysInt, sequence target_val,
 
 		else
 			-- one might be a sequence - use general call
+			if length(deref_str) and deref_type != TYPE_INTEGER and
+			   match("@ = binary_op(", gencode) = 1 then
+				-- the target is an operand, saved in _0: the runtime may
+				-- write the result over it, when nothing else refers to it
+				gencode = "@ = binary_op_to(" & gencode[15..$-3] & ", _0);\n"
+			end if
 			c_stmt(gencode, {lhs, rhs1, rhs2}, lhs)
 
 		end if
@@ -3513,7 +3519,13 @@ procedure opPLUS1()
 			target_type = TYPE_INTEGER
 		end if
 		if Code[pc] = PLUS1 then
-			c_stmt("@ = binary_op(PLUS, 1, @);\n", {Code[pc+3], Code[pc+1]})
+			if length(deref_str) and deref_type != TYPE_INTEGER then
+				-- the target is the operand, saved in _0: the runtime may
+				-- write the result over it, when nothing else refers to it
+				c_stmt("@ = binary_op_to(PLUS, @, 1, _0);\n", {Code[pc+3], Code[pc+1]})
+			else
+				c_stmt("@ = binary_op(PLUS, 1, @);\n", {Code[pc+3], Code[pc+1]})
+			end if
 		else
 			c_stmt("@ = 1+(object)(DBL_PTR(@)->dbl);\n", {Code[pc+3], Code[pc+1]})
 		end if

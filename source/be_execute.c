@@ -148,7 +148,7 @@ union pc_t {
 					  }                              \
 					  else {                         \
 						  tpc = pc;                  \
-						  top = binary_op(x, a, top);\
+						  top = binary_op_to(x, a, top, *obj_ptr);\
 						  a = *obj_ptr;              \
 						  *obj_ptr = top;            \
 						  pc += 4;                   \
@@ -2251,7 +2251,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					tpc = pc;
-					top = binary_op(PLUS, ATOM_1, top);
+					top = binary_op_to(PLUS, top, ATOM_1, *(object_ptr)a);
 				}
 				DeRefx(*(object_ptr)a);
 				*(object_ptr)a = top;
@@ -3044,7 +3044,7 @@ void do_exec(intptr_t *start_pc)
 						}
 					}
 					/* a is a sequence */
-					top = binary_op(PLUS, a, top);
+					top = binary_op_to(PLUS, a, top, *obj_ptr);
 
 				aresult:
 					/* store result and DeRef */
@@ -3106,7 +3106,7 @@ void do_exec(intptr_t *start_pc)
 						}
 					}
 					/* a is a sequence */
-					top = binary_op(MINUS, a, top);
+					top = binary_op_to(MINUS, a, top, *obj_ptr);
 					goto aresult;
 				}
 				BREAK;
@@ -3193,7 +3193,7 @@ void do_exec(intptr_t *start_pc)
 						}
 					}
 					/* a is a sequence */
-					top = binary_op(MULTIPLY, a, top);
+					top = binary_op_to(MULTIPLY, a, top, *obj_ptr);
 					goto aresult;
 				}
 				BREAK;
