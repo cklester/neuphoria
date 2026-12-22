@@ -1,0 +1,94 @@
+-- birds.neu: a flock. No bird leads and none knows the whole; each only looks
+-- at its neighbours, and the flocks form by themselves. The rules are in
+-- birds_world.neu.
+--
+--   move     the birds flee from the mouse
+--   up/down  more or fewer birds       R        start again
+--   space    pause
+--
+--   neu birds.neu [frames]
+--
+-- With a number of frames, it saves birds.png after that many and stops.
+include std/convert.e
+include std/math.e
+include raylib/raylib.e
+include birds_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 1280, H = 720
+-- Every third bird looks about in each step. A compiled program is faster and
+-- gets more birds.
+constant SHARES = 3
+ifdef EUC then
+	integer flock = 4000
+elsedef
+	integer flock = 2500
+end ifdef
+
+InitWindow(W, H, "Neuphoria + raylib: birds")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+-- a colour for each way a bird can fly
+constant WAYS = 64
+sequence tints = {}
+for i = 0 to WAYS - 1 do
+	tints = append(tints, ColorFromHSV(i * 360 / WAYS, 0.55, 1))
+end for
+
+new_birds(flock, W, H)
+integer paused = 0, frames = 0
+while not WindowShouldClose() do
+	if IsKeyPressed(KEY_SPACE) then
+		paused = not paused
+	elsif IsKeyPressed(KEY_R) then
+		new_birds(flock, W, H, frames + 1)
+	elsif IsKeyPressed(KEY_UP) and flock < 15000 then
+		flock += 500
+		new_birds(flock, W, H)
+	elsif IsKeyPressed(KEY_DOWN) and flock > 500 then
+		flock -= 500
+		new_birds(flock, W, H)
+	end if
+
+	object danger = 0
+	if shot_at then
+		danger = {W / 2, H / 2}
+	elsif IsCursorOnScreen() then
+		danger = GetMousePosition()
+	end if
+	if not paused then
+		birds:step(SHARES, danger)
+	end if
+
+	BeginDrawing()
+	ClearBackground({14, 18, 32, 255})
+	for i = 1 to length(x) do
+		atom px = x[i], py = y[i], dx = vx[i] * 1.5, dy = vy[i] * 1.5
+		integer way = floor((atan2(dy, dx) / PI + 1) * WAYS / 2)
+		-- a dart: the nose ahead, the wings behind
+		DrawTriangle({px + dx * 2, py + dy * 2}, {px - dx + dy * 0.7, py - dy - dx * 0.7},
+			{px - dx - dy * 0.7, py - dy + dx * 0.7}, tints[remainder(way, WAYS) + 1])
+	end for
+	if sequence(danger) then
+		DrawCircleLines(danger[1], danger[2], 24, {255, 255, 255, 70})
+	end if
+	DrawText(sprintf("%d fps   %d birds", {GetFPS(), length(x)}), 12, 10, 20, RAYWHITE)
+	DrawText("the birds flee from the mouse   up/down birds   R again   space pause", 12, H - 28, 20, GRAY)
+	EndDrawing()
+
+	frames += 1
+	if frames = shot_at then
+		TakeScreenshot("birds.png")
+		exit
+	end if
+end while
+CloseWindow()

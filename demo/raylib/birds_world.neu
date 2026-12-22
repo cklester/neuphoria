@@ -1,0 +1,168 @@
+-- birds_world.neu: the birds of birds.neu, with no window, so that
+-- tests/t_birds.e can check them and bench/b_birds.ex can time them.
+--
+-- No bird leads. Each looks only at the birds near it and does three things:
+-- keeps a little apart, turns the way they fly, and drifts to their middle. To
+-- find who is near without asking every bird, the sky is a grid of squares as
+-- wide as a bird can see, so only nine squares need a look.
+namespace birds
+
+public constant SEES = 40           -- how far a bird sees
+constant CLOSE = 11                 -- nearer than this is too near
+constant APART = 0.05, ALONG = 0.10, TOGETHER = 0.008
+constant SLOWEST = 1.8, FASTEST = 3.6
+constant EDGE = 60, TURN = 0.10     -- they turn back this far from the edge, this sharply
+constant FEAR = 110, FLEE = 0.4     -- and flee from this far
+
+-- the birds, one sequence for each property
+public sequence x = {}, y = {}, vx = {}, vy = {}
+
+atom width = 1, height = 1
+integer columns = 1, rows = 1
+sequence first = {}, next = {} -- the first bird in each square, and the next after each bird
+
+-- random numbers of our own, so the Python version makes the same birds
+integer seed = 1
+function random() -- 0 to 1
+	seed = remainder(seed * 16807, 2147483647)
+	return seed / 2147483647
+end function
+
+-- Starts n birds anywhere in a sky of w by h
+public procedure new_birds(integer n, atom w, atom h, integer s = 1)
+	seed = s
+	width = w
+	height = h
+	columns = floor(w / SEES) + 1
+	rows = floor(h / SEES) + 1
+	x = repeat(0, n)
+	y = x
+	vx = x
+	vy = x
+	for i = 1 to n do
+		x[i] = random() * w
+		y[i] = random() * h
+		vx[i] = random() * 4 - 2
+		vy[i] = random() * 4 - 2
+	end for
+end procedure
+
+-- the column or row of a place, kept inside the grid
+function square(atom place, integer most)
+	integer c = floor(place / SEES)
+	if c < 0 then
+		return 0
+	elsif c >= most then
+		return most - 1
+	end if
+	return c
+end function
+
+public procedure sort_birds()
+	first = repeat(0, columns * rows)
+	next = repeat(0, length(x))
+	for i = 1 to length(x) do
+		integer s = square(y[i], rows) * columns + square(x[i], columns) + 1
+		next[i] = first[s]
+		first[s] = i
+	end for
+end procedure
+
+public integer looks = 0 -- how many birds were looked at in the last step
+
+-- Turns bird i by what it sees, and away from a danger if there is one, as much as
+-- in this many steps
+procedure steer(integer i, integer steps, integer danger, atom danger_x, atom danger_y)
+	atom px = x[i], py = y[i]
+	atom ax = 0, ay = 0             -- away from those too near
+	atom sum_x = 0, sum_y = 0, sum_vx = 0, sum_vy = 0
+	integer seen = 0
+	integer column = square(px, columns), line = square(py, rows)
+	for r = line - 1 to line + 1 do
+		if r >= 0 and r < rows then
+			for c = column - 1 to column + 1 do
+				if c >= 0 and c < columns then
+					integer j = first[r * columns + c + 1]
+					while j do
+						looks += 1
+						atom dx = x[j] - px
+						atom dy = y[j] - py
+						atom d2 = dx * dx + dy * dy
+						if d2 < SEES * SEES and j != i then
+							seen += 1
+							sum_x += dx
+							sum_y += dy
+							sum_vx += vx[j]
+							sum_vy += vy[j]
+							if d2 < CLOSE * CLOSE then
+								ax -= dx
+								ay -= dy
+							end if
+						end if
+						j = next[j]
+					end while
+				end if
+			end for
+		end if
+	end for
+
+	atom sx = vx[i], sy = vy[i]
+	if seen then
+		atom gx = ax * APART + (sum_vx / seen - sx) * ALONG + sum_x / seen * TOGETHER
+		atom gy = ay * APART + (sum_vy / seen - sy) * ALONG + sum_y / seen * TOGETHER
+		sx += gx * steps
+		sy += gy * steps
+	end if
+	integer turning = px < EDGE or px > width - EDGE or py < EDGE or py > height - EDGE
+	if px < EDGE then
+		sx += TURN * steps
+	elsif px > width - EDGE then
+		sx -= TURN * steps
+	end if
+	if py < EDGE then
+		sy += TURN * steps
+	elsif py > height - EDGE then
+		sy -= TURN * steps
+	end if
+	if danger then
+		atom dx = px - danger_x, dy = py - danger_y
+		atom d2 = dx * dx + dy * dy
+		if d2 < FEAR * FEAR and d2 > 0 then
+			atom d = sqrt(d2)
+			sx += dx / d * FLEE * steps
+			sy += dy / d * FLEE * steps
+		end if
+	end if
+
+	-- never too fast, and never too slow but where it turns back
+	atom speed = sqrt(sx * sx + sy * sy)
+	if speed > FASTEST then
+		sx = sx / speed * FASTEST
+		sy = sy / speed * FASTEST
+	elsif speed < SLOWEST and speed > 0 and not turning then
+		sx = sx / speed * SLOWEST
+		sy = sy / speed * SLOWEST
+	end if
+	vx[i] = sx
+	vy[i] = sy
+end procedure
+
+-- Moves every bird on by one step. With shares above 1, only one bird in that
+-- many looks about in each step; the others fly straight on.
+integer turn_of = 0
+public procedure step(integer shares = 1, object danger = 0)
+	integer flee = sequence(danger)
+	atom dx = 0, dy = 0
+	if flee then
+		dx = danger[1]
+		dy = danger[2]
+	end if
+	sort_birds()
+	looks = 0
+	turn_of = remainder(turn_of, shares) + 1
+	for i = turn_of to length(x) by shares do
+		steer(i, shares, flee, dx, dy)
+	end for
+	x += vx
+	y += vy
+end procedure
