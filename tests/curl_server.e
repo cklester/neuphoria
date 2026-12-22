@@ -3,6 +3,7 @@
 -- open while HTTP requests come in. It is made to misbehave on request
 -- (/drop, /slow, "half"), which a real server would not be.
 include std/socket.e as sock
+public include free_port.e
 include std/sequence.e
 include std/text.e
 include std/search.e
@@ -394,6 +395,7 @@ end function
 public procedure run_server(sequence port)
 	sock:socket listener = sock:create(sock:AF_INET, sock:SOCK_STREAM, 0)
 	if sock:bind(listener, "127.0.0.1:" & port) != sock:OK then
+		printf(2, "the test server cannot have port %s: error %d\n", {port, sock:error_code()})
 		return
 	end if
 	if sock:listen(listener, 10) != sock:OK then

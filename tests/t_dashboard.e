@@ -179,7 +179,7 @@ setenv("no_proxy", "127.0.0.1", 1)
 
 -- starts a server; returns {its address, the child process}
 function serve(sequence how = {})
-	sequence port = sprintf("%d", 20000 + rand(20000))
+	sequence port = free_port()
 	object child = pipe:exec(build_commandline(start_server & {"--fake-sources", port} & how),
 		pipe:create())
 	object answer = 0

@@ -96,7 +96,7 @@ if curl_has("curl_easy_option_by_id") then
 end if
 
 -- start the server
-constant port = sprintf("%d", 20000 + rand(20000))
+constant port = free_port()
 constant base = "http://127.0.0.1:" & port, ws_base = "ws://127.0.0.1:" & port
 sequence start_server
 ifdef EUC then
@@ -559,7 +559,7 @@ else
 			"\" -keyout \"" & key & "\" -out \"" & cert & "\"") != 0 then
 		test_fail("openssl made no certificate")
 	else
-		sequence tls_port = sprintf("%d", 40001 + rand(8000))
+		sequence tls_port = free_port()
 		-- -HTTP sends a file as it is, headers included, so that the answer has a
 		-- length. The page that -www makes has none, and some versions hang up
 		-- after it in a way that libcurl has to take for a truncated answer.

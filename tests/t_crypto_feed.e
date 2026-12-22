@@ -149,7 +149,7 @@ if not web_available() then
 end if
 
 -- start the exchange
-constant port = sprintf("%d", 20000 + rand(20000)), address = "127.0.0.1:" & port
+constant port = free_port(), address = "127.0.0.1:" & port
 sequence start_server
 ifdef EUC then
 	start_server = {cmd[1]}

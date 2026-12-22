@@ -9,6 +9,7 @@ include std/search.e
 include std/socket.e as sock
 include std/text.e
 include std/unittest.e
+include free_port.e
 
 ifdef EUI then
 
@@ -44,7 +45,7 @@ function connect(sequence address)
 end function
 
 procedure try_server(sequence name)
-	sequence address = sprintf("127.0.0.1:%d", 20000 + rand(20000))
+	sequence address = "127.0.0.1:" & free_port()
 	object server = pipe:exec(build_commandline({cmd[1]} & option_switches() &
 		{"../demo/net/" & name, address}), pipe:create())
 	object ann = connect(address)
