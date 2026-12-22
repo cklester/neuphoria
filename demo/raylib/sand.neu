@@ -1,0 +1,170 @@
+-- sand.neu: a box of falling sand. Paint sand, water, oil, stone, wood, fire,
+-- smoke or a tap with the mouse and watch them pile up, flow and burn. The
+-- rules are in sand_world.neu; this file draws them. The whole grid is one
+-- texture, so a frame is one draw call however much is moving.
+--
+--   left button  paint            right button  erase
+--   wheel        brush size       1 to 8        pick a material
+--   space        pause            C             clear
+--   S            save sand-shot.png
+--
+--   neu sand.neu [frames]
+--
+-- With a number of frames, it builds a scene by itself, saves sand.png after
+-- that many and stops.
+include std/convert.e
+include std/machine.e
+include std/math.e
+include std/rand.e
+include std/sequence.e
+include std/utils.e
+include raylib/raylib.e
+include raylib/raygui.e
+include sand_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+	set_rand(1)
+end if
+
+constant SCALE = 4, GW = 320, GH = 168, BAR = 48
+constant W = GW * SCALE, H = GH * SCALE + BAR
+
+InitWindow(W, H, "Neuphoria + raylib: falling sand")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+GuiSetStyle(DEFAULT, TEXT_SIZE, 18)
+
+-- the grid's pixels: written here, row by row, and handed to raylib
+atom pixels = allocate(GW * GH * 4, 1)
+sequence image = GenImageColor(GW, GH, BLACK)
+sequence texture = LoadTextureFromImage(image)
+UnloadImage(image)
+
+atom material = allocate(4, 1) -- raygui keeps the chosen button here
+poke4(material, 0)
+integer brush = 4, paused = 0, frames = 0
+
+-- a few ledges and a tap, so there is something to pour onto
+procedure scene()
+	new_world(GW, GH)
+	for x = 40 to 140 do
+		paint(x, 60 + floor((x - 40) / 5), 1, STONE)
+	end for
+	for x = 180 to 290 do
+		paint(x, 100 - floor((x - 180) / 6), 1, STONE)
+	end for
+	for y = 140 to 160 do
+		for x = 12 to 70 do
+			put(x, y, WOOD)
+		end for
+	end for
+	put(240, 2, TAP)
+end procedure
+scene()
+
+-- what the scripted run does on each frame, so that the picture shows every material
+procedure script()
+	if frames < shot_at - 20 then
+		paint(90 + remainder(frames, 40), 4, 3, SAND)
+	end if
+	if frames >= 5 and frames < 50 then
+		paint(30, 110, 3, OIL)
+	end if
+	if frames = 60 then
+		paint(14, 136, 2, FIRE)
+	end if
+end procedure
+
+-- paints along the line from a to b, so a fast stroke leaves no gaps
+sequence last = {}
+procedure stroke(sequence b, integer m)
+	sequence a = last
+	if length(a) = 0 then
+		a = b
+	end if
+	integer n = max({1, floor(max(abs(b - a)) / 2)})
+	for k = 0 to n do
+		sequence p = a + (b - a) * k / n
+		paint(floor(p[1]), floor(p[2]), brush, m)
+	end for
+	last = b
+end procedure
+
+integer moving = 0 -- cells looked at in the last step
+
+while not WindowShouldClose() do
+	-- keys
+	for k = 1 to 8 do
+		if IsKeyPressed(KEY_ONE + k - 1) then
+			poke4(material, k - 1)
+		end if
+	end for
+	if IsKeyPressed(KEY_SPACE) then
+		paused = not paused
+	end if
+	if IsKeyPressed(KEY_C) then
+		new_world(GW, GH)
+	end if
+	if IsKeyPressed(KEY_S) then
+		TakeScreenshot("sand-shot.png")
+	end if
+	brush = max({0, min({20, brush + floor(GetMouseWheelMove())})})
+
+	-- the mouse, in cells
+	sequence m = GetMousePosition()
+	sequence at = floor({m[1] / SCALE, (m[2] - BAR) / SCALE}) + 1
+	if m[2] >= BAR and IsMouseButtonDown(MOUSE_BUTTON_LEFT) then
+		stroke(at, peek4u(material) + 1)
+	elsif m[2] >= BAR and IsMouseButtonDown(MOUSE_BUTTON_RIGHT) then
+		stroke(at, EMPTY)
+	else
+		last = {}
+	end if
+	if shot_at then
+		script()
+	end if
+
+	if not paused then
+		step()
+		moving = looked_at
+	end if
+
+	-- only the rows that changed are written again
+	integer any = 0
+	for y = 1 to GH do
+		if changed[y] then
+			poke4(pixels + (y - 1) * GW * 4, row_colours(y))
+			any = 1
+		end if
+	end for
+	if any then
+		changed = repeat(0, GH)
+		UpdateTexture(texture, pixels)
+	end if
+
+	BeginDrawing()
+	ClearBackground({30, 30, 38, 255})
+	DrawTextureEx(texture, {0, BAR}, 0, SCALE, WHITE)
+	GuiToggleGroup({8, 8, 84, 32}, join(NAMES, ";"), material)
+	DrawText(sprintf("brush %d", brush), 8 + 8 * 86, 14, 20, RAYWHITE)
+	DrawText(sprintf("%d fps   %d cells moving%s", {GetFPS(), moving,
+		iff(paused, "   paused", "")}), 900, 14, 20, RAYWHITE)
+	if m[2] >= BAR then
+		DrawCircleLines(floor(m[1]), floor(m[2]), brush * SCALE + 2, {255, 255, 255, 120})
+	end if
+	EndDrawing()
+
+	frames += 1
+	if frames = shot_at then
+		TakeScreenshot("sand.png")
+		exit
+	end if
+end while
+UnloadTexture(texture)
+CloseWindow()

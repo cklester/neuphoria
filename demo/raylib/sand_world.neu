@@ -1,0 +1,317 @@
+-- sand_world.neu: the rules of sand.neu, with no window, so that tests/t_sand.e
+-- can check them. The world is a grid of cells, each holding one material.
+-- step() moves everything once; a row where nothing happened is skipped, so a
+-- settled pile costs almost nothing.
+namespace sand
+
+include std/rand.e
+
+public enum EMPTY = 0, SAND, WATER, STONE, WOOD, FIRE, SMOKE, OIL, TAP
+
+public constant NAMES = {"Sand", "Water", "Stone", "Wood", "Fire", "Smoke", "Oil", "Tap"}
+
+-- what sinks through what: a cell moves into a lighter one; 9 never moves
+constant WEIGHT = {0, 3, 2, 9, 9, 0, 0, 1, 9} -- EMPTY .. TAP, indexed by m + 1
+
+-- the colours of each material, four shades each, as raylib's RGBA bytes read
+-- as one number (red is the lowest byte)
+function rgb(integer r, integer g, integer b)
+	return #FF000000 + b * #10000 + g * #100 + r
+end function
+
+constant COLOURS = {
+	{rgb(12, 12, 20), rgb(12, 12, 20), rgb(12, 12, 20), rgb(12, 12, 20)},
+	{rgb(222, 190, 120), rgb(212, 178, 108), rgb(230, 200, 135), rgb(200, 168, 100)},
+	{rgb(40, 110, 220), rgb(48, 120, 230), rgb(36, 100, 210), rgb(56, 128, 236)},
+	{rgb(120, 120, 128), rgb(110, 110, 118), rgb(132, 132, 140), rgb(100, 100, 108)},
+	{rgb(120, 78, 40), rgb(110, 70, 36), rgb(132, 86, 46), rgb(100, 64, 32)},
+	{rgb(255, 230, 120), rgb(255, 180, 60), rgb(250, 120, 30), rgb(220, 60, 20)},
+	{rgb(90, 90, 96), rgb(80, 80, 86), rgb(100, 100, 106), rgb(70, 70, 76)},
+	{rgb(128, 136, 40), rgb(118, 126, 36), rgb(138, 146, 46), rgb(108, 116, 32)},
+	{rgb(170, 200, 230), rgb(170, 200, 230), rgb(170, 200, 230), rgb(170, 200, 230)}
+}
+
+public integer width = 0, height = 0
+public sequence cell = {}   -- the material in each cell, row by row from the top
+sequence life = {}          -- how long fire and smoke have left
+sequence shade = {}         -- 0 to 3, so a pile is not one flat colour
+sequence moved = {}         -- the step a cell last moved in, so it moves once a step
+sequence awake = {}         -- the rows to look at in this step
+sequence wake_next = {}     -- and in the next
+public sequence changed = {} -- the rows to draw again; the window clears it
+integer clock = 0
+public integer looked_at = 0 -- the cells that step() looked at last time
+
+-- Starts an empty world of w by h cells.
+public procedure new_world(integer w, integer h)
+	width = w
+	height = h
+	cell = repeat(EMPTY, w * h)
+	life = cell
+	shade = cell
+	moved = cell
+	awake = repeat(1, h)
+	wake_next = repeat(0, h)
+	changed = repeat(1, h)
+end procedure
+
+-- rows y - 1 to y + 1 are looked at in the next step, and y is drawn again
+procedure wake(integer y)
+	if y > 1 then
+		wake_next[y - 1] = 1
+	end if
+	wake_next[y] = 1
+	if y < height then
+		wake_next[y + 1] = 1
+	end if
+	changed[y] = 1
+end procedure
+
+function new_life(integer m)
+	if m = FIRE then
+		return 30 + rand(40)
+	elsif m = SMOKE then
+		return 40 + rand(60)
+	end if
+	return 0
+end function
+
+procedure set_cell(integer i, integer y, integer m, integer how_long)
+	cell[i] = m
+	life[i] = how_long
+	shade[i] = rand(4) - 1
+	moved[i] = clock
+	wake(y)
+end procedure
+
+-- Puts material m at x, y, between steps. The cell is looked at in the next step.
+public procedure put(integer x, integer y, integer m)
+	if x < 1 or x > width or y < 1 or y > height then
+		return
+	end if
+	set_cell((y - 1) * width + x, y, m, new_life(m))
+	moved[(y - 1) * width + x] = -1
+	awake[y] = 1
+end procedure
+
+-- Returns the material at x, y; STONE outside the world.
+public function at(integer x, integer y)
+	if x < 1 or x > width or y < 1 or y > height then
+		return STONE
+	end if
+	return cell[(y - 1) * width + x]
+end function
+
+-- Paints a round brush of radius r at x, y. Sand, water and oil land as
+-- grains, every other cell; stone, wood and EMPTY fill the brush.
+public procedure paint(integer cx, integer cy, integer r, integer m)
+	for y = cy - r to cy + r do
+		for x = cx - r to cx + r do
+			if (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r + r
+					and x >= 1 and x <= width and y >= 1 and y <= height then
+				integer here = cell[(y - 1) * width + x]
+				if m = EMPTY then
+					if here != EMPTY then
+						put(x, y, EMPTY)
+					end if
+				elsif here = EMPTY or ((m = STONE or m = WOOD) and here != m) then
+					if find(m, {SAND, WATER, OIL}) = 0 or rand(2) = 1 then
+						put(x, y, m)
+					end if
+				end if
+			end if
+		end for
+	end for
+end procedure
+
+-- swaps cells i (row y) and j (row y2)
+procedure swap(integer i, integer y, integer j, integer y2)
+	integer m = cell[i], l = life[i], s = shade[i]
+	cell[i] = cell[j]
+	life[i] = life[j]
+	shade[i] = shade[j]
+	cell[j] = m
+	life[j] = l
+	shade[j] = s
+	moved[i] = clock
+	moved[j] = clock
+	wake(y)
+	if y2 != y then
+		wake(y2)
+	end if
+end procedure
+
+-- can material m move into cell j? It sinks through a lighter liquid only now
+-- and then, or oil would ride up a stream of water as each drop pushed past it
+integer later = 0 -- a move was put off this time, so the row must stay awake
+function room(integer m, integer j)
+	integer t = cell[j]
+	if WEIGHT[t + 1] >= WEIGHT[m + 1] then
+		return 0
+	elsif t = EMPTY or t = SMOKE or t = FIRE or rand(4) = 1 then
+		return 1
+	end if
+	later = 1
+	return 0
+end function
+
+-- sand, water and oil: down, then down to one side, then (liquids) along
+procedure fall(integer i, integer x, integer y, integer m, integer liquid)
+	later = 0
+	if y < height then
+		integer j = i + width
+		if room(m, j) then
+			swap(i, y, j, y + 1)
+			return
+		end if
+		integer d = rand(2) * 2 - 3
+		for k = 1 to 2 do
+			if x + d >= 1 and x + d <= width and room(m, j + d) then
+				swap(i, y, j + d, y + 1)
+				return
+			end if
+			d = -d
+		end for
+	end if
+	if later then
+		wake(y)
+	end if
+	if liquid then
+		-- as far as four cells along, to one side or the other
+		integer d = rand(2) * 2 - 3
+		for k = 1 to 2 do
+			integer go = 0
+			for n = 1 to 4 do
+				integer x2 = x + n * d
+				if x2 < 1 or x2 > width or cell[i + n * d] != EMPTY then
+					exit
+				end if
+				go = n
+			end for
+			if go then
+				swap(i, y, i + go * d, y)
+				return
+			end if
+			-- or trade places with a lighter liquid beside it, to find a way down
+			if x + d >= 1 and x + d <= width and cell[i + d] != EMPTY
+					and WEIGHT[cell[i + d] + 1] < WEIGHT[m + 1] then
+				if rand(2) = 1 then
+					swap(i, y, i + d, y)
+					return
+				end if
+				wake(y)
+			end if
+			d = -d
+		end for
+	end if
+end procedure
+
+-- fire: lights wood and oil beside it, sends flames up, and burns out
+procedure burn(integer i, integer x, integer y)
+	life[i] -= 1
+	wake(y)
+	shade[i] = (life[i] < 25) + (life[i] < 12) + (life[i] < 5) -- redder as it dies
+	if life[i] <= 0 then
+		if rand(3) = 1 then
+			set_cell(i, y, SMOKE, new_life(SMOKE))
+		else
+			set_cell(i, y, EMPTY, 0)
+		end if
+		return
+	end if
+	for k = 1 to 4 do
+		integer x2 = x, y2 = y
+		switch k do
+			case 1 then y2 -= 1
+			case 2 then y2 += 1
+			case 3 then x2 -= 1
+			case 4 then x2 += 1
+		end switch
+		if x2 >= 1 and x2 <= width and y2 >= 1 and y2 <= height then
+			integer j = (y2 - 1) * width + x2
+			switch cell[j] do
+				case WOOD then
+					if rand(25) = 1 then
+						set_cell(j, y2, FIRE, 60 + rand(60))
+					end if
+				case OIL then
+					if rand(4) = 1 then
+						set_cell(j, y2, FIRE, 20 + rand(20))
+					end if
+				case WATER then
+					set_cell(i, y, SMOKE, new_life(SMOKE)) -- steam
+					return
+			end switch
+		end if
+	end for
+	-- a short flame above, now and then
+	if y > 1 and life[i] > 8 and rand(3) = 1 and cell[i - width] = EMPTY then
+		set_cell(i - width, y - 1, FIRE, 2 + rand(8))
+	end if
+end procedure
+
+-- smoke: rises, drifts, and fades
+procedure rise(integer i, integer x, integer y)
+	life[i] -= 1
+	wake(y)
+	if life[i] <= 0 then
+		set_cell(i, y, EMPTY, 0)
+		return
+	end if
+	integer d = rand(3) - 2
+	if y > 1 and x + d >= 1 and x + d <= width and cell[i - width + d] = EMPTY then
+		swap(i, y, i - width + d, y - 1)
+	elsif x + d >= 1 and x + d <= width and cell[i + d] = EMPTY then
+		swap(i, y, i + d, y)
+	end if
+end procedure
+
+-- Moves the world on by one step.
+public procedure step()
+	clock += 1
+	looked_at = 0
+	integer x0 = 1, x1 = width, dx = 1
+	if and_bits(clock, 1) then -- the other way every other step, so piles stay even
+		x0 = width
+		x1 = 1
+		dx = -1
+	end if
+	for y = height to 1 by -1 do
+		if awake[y] then
+			integer row = (y - 1) * width
+			for x = x0 to x1 by dx do
+				integer i = row + x, m = cell[i]
+				if m != EMPTY and m != STONE and m != WOOD and moved[i] != clock then
+					looked_at += 1
+					switch m do
+						case SAND then
+							fall(i, x, y, SAND, 0)
+						case WATER, OIL then
+							fall(i, x, y, m, 1)
+						case FIRE then
+							burn(i, x, y)
+						case SMOKE then
+							rise(i, x, y)
+						case TAP then
+							wake(y)
+							if y < height and cell[i + width] = EMPTY then
+								set_cell(i + width, y + 1, WATER, 0)
+							end if
+					end switch
+				end if
+			end for
+		end if
+	end for
+	awake = wake_next
+	wake_next = repeat(0, height)
+end procedure
+
+-- Returns row y's colours, one number for each cell, as raylib's RGBA bytes.
+public function row_colours(integer y)
+	sequence out = repeat(0, width)
+	integer row = (y - 1) * width
+	for x = 1 to width do
+		out[x] = COLOURS[cell[row + x] + 1][shade[row + x] + 1]
+	end for
+	return out
+end function
