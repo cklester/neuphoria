@@ -204,10 +204,6 @@ union pc_t {
 					  top = *(object_ptr)pc[2];      \
 					  obj_ptr = (object_ptr)pc[3];   \
 
-#define END_BIN_OP_I      *obj_ptr = top;            \
-						  pc += 4;                   \
-						  thread();                  \
-
 #define START_UNARY_OP  top = *(object_ptr)pc[1]; \
 						obj_ptr = (object_ptr)pc[2]; \
 						a = *obj_ptr;             \
@@ -786,6 +782,31 @@ static void do_poke4(object a, object top)
 #define inc3pc() pc += 3
 #define BREAK goto *((void *)*pc)
 #endif  // threaded code
+
+static int IntegerCheck(object_ptr var)
+/* INTEGER_CHECK: is the value of *var, a variable declared integer, a whole
+   number in the range of an integer? The caller has set tpc. */
+{
+	object value, i;
+
+	value = *var;
+	if (IS_ATOM_INT(value))
+		return TRUE;
+	if (IS_ATOM_DBL(value)) {
+		i = DoubleToInt(value);
+		if (IS_ATOM_INT(i)) {
+			/* Store a whole number as an integer: code that uses it is
+			   slower when it is a double. One with a delete routine has
+			   to stay a double, because an integer cannot hold it. */
+			if (DBL_PTR(value)->cleanup == 0) {
+				*var = i;
+				DeRefDS(value);
+			}
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
 
 /* What to add to s->base to get to slot, a place outside s */
 #define SLOT_FROM(slot, s) ((intptr_t)((uintptr_t)(slot) - (uintptr_t)(s)->base) / (intptr_t)sizeof(object))
@@ -2037,10 +2058,20 @@ void do_exec(intptr_t *start_pc)
 				thread();
 				BREAK;
 
+			/* RHS_SUBS_I, PLUS1_I, PLUS_I and MINUS_I are RHS_SUBS, PLUS1, PLUS
+			   and MINUS followed by INTEGER_CHECK, in one op: the target is a
+			   variable declared integer (see IsDeclaredInteger() in emit.e).
+
+			   They must not assume that an operand, or the value they replace,
+			   is stored as an integer. A variable declared integer can hold a
+			   whole number that has a delete routine, which is stored as a
+			   double, and replacing it may have to run that routine (ticket
+			   937). So each does the all-integer case itself, and leaves the
+			   rest to the general code and store_checked. The tests are
+			   t_integer_ops.e, t_autoclose.e, t_937.e and t_c_integer_*.e. */
+
 			case L_RHS_SUBS_I: /* rhs subscript of a known-to-be sequence */
 			deprintf("case L_RHS_SUBS_I:");
-				/* the target is an integer variable - no DeRef,
-				   TypeCheck failure if assigned non-integer */
 				top = *(object_ptr)pc[2];  /* the subscript */
 				obj_ptr = (object_ptr)SEQ_PTR(*(object_ptr)pc[1]);/* the sequence */
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
@@ -2054,25 +2085,23 @@ void do_exec(intptr_t *start_pc)
 				}
 				top = (object)*(top + ((s1_ptr)obj_ptr)->base);
 			  rhs_i:
-				a = pc[3];
-				pc += 4;
-				*(object_ptr)a = top;
+				obj_ptr = (object_ptr)pc[3];
 				if (IS_ATOM_INT(top)) {
-					thread();
+					STORE_TOP_I
 					BREAK;
 				}
-				else {
-					if (IS_ATOM_DBL(top)) {
-						tpc = pc;
-						top = DoubleToInt(top);
-						if (IS_ATOM_INT(top)) {
-							*(object_ptr)a = top;
-							BREAK;
-						}
-					}
+				Ref(top);
+				tpc = pc;
+			  store_checked:
+				/* the rare case of all four: store top, which has a reference
+				   of its own, in *obj_ptr, and check it. tpc is set. */
+				a = *obj_ptr;
+				*obj_ptr = top;
+				pc += 4;
+				DeRef(a);
+				if (!IntegerCheck(obj_ptr))
 					RTFatalType(pc-1);
-					BREAK;
-				}
+				BREAK;
 
 			case L_PASSIGN_OP_SUBS:
 			deprintf("case L_PASSIGN_OP_SUBS:");
@@ -2323,36 +2352,22 @@ void do_exec(intptr_t *start_pc)
 
 			case L_PLUS1_I:
 			deprintf("case L_PLUS1_I:");
-				/* target must be integer var - type check */
 				top = *(object_ptr)pc[1];
-				a = (object)pc[3];
-				pc += 4;
+				obj_ptr = (object_ptr)pc[3];
 				if (IS_ATOM_INT(top)) {
-					top++;
-					if (top <= MAXINT) {
-						*(object_ptr)a = top;
-						thread();   /* common case */
+					if (top < MAXINT) {
+						top++;
+						STORE_TOP_I
 						BREAK;
 					}
-					b = top;
-					tpc = pc - 4;
-					*(object_ptr)a = NewDouble((eudouble)(INT_VAL(b)));
+					tpc = pc;
+					top = NewDouble((eudouble)INT_VAL(top) + 1); /* too big for an integer */
 				}
 				else {
-					tpc = pc - 4;
-					top = PT(binary_op(PLUS, ATOM_1, top));
-					if (IS_ATOM_DBL(top)) {
-						b = DoubleToInt(top);
-						if (IS_ATOM_INT(b)) {
-							DeRefDS(top);
-							*(object_ptr)a = b;
-							BREAK;
-						}
-					}
-					*(object_ptr)a = top;
+					tpc = pc;
+					top = PT(binary_op(PLUS, top, ATOM_1));
 				}
-				RTFatalType(pc-1); /* point at dest var */
-				BREAK;
+				goto store_checked;
 
 			case L_WHILE:
 			deprintf("case L_WHILE:");
@@ -2736,27 +2751,15 @@ void do_exec(intptr_t *start_pc)
 
 			case L_INTEGER_CHECK:
 			deprintf("case L_INTEGER_CHECK:");
-				top = *(object_ptr)pc[1];
+				obj_ptr = (object_ptr)pc[1];
 				pc += 2;
-				if (IS_ATOM_INT(top)) {
+				if (IS_ATOM_INT(*obj_ptr)) {
 					thread();
 					BREAK;
 				}
-				else if (IS_ATOM_DBL(top)) {
-					tpc = pc;
-					a = DoubleToInt(top);
-					if (IS_ATOM_INT(a)) {
-						/* Store a whole number as an integer: code that uses it is
-						   slower when it is a double. One with a delete routine has
-						   to stay a double, because an integer cannot hold it. */
-						if (DBL_PTR(top)->cleanup == 0) {
-							*(object_ptr)pc[-1] = a;
-							DeRefDS(top);
-						}
-						BREAK;
-					}
-				}
-				RTFatalType(pc-1);
+				tpc = pc;
+				if (!IntegerCheck(obj_ptr))
+					RTFatalType(pc-1);
 				BREAK;
 
 			case L_ATOM_CHECK:
@@ -3128,15 +3131,21 @@ void do_exec(intptr_t *start_pc)
 
 			case L_PLUS_I:
 			deprintf("case L_PLUS_I:");
-				/* we know that the inputs and the output must be integers */
-				START_BIN_OP_I
-				top = INT_VAL(a) + INT_VAL(top);
-				if ((intptr_t)((uintptr_t)top + (uintptr_t)HIGH_BITS) >= 0) {
-					goto dblplus_i;
+				START_BIN_OP
+					b = a + top;
+					if (IS_ATOM_INT(b) && b <= MAXINT) {
+						top = b;
+						STORE_TOP_I
+						BREAK;
+					}
+					tpc = pc;
+					top = NewDouble((eudouble)b); /* too big for an integer */
 				}
-			contplus_i:
-				END_BIN_OP_I
-				BREAK;
+				else {
+					tpc = pc;
+					top = PT(binary_op(PLUS, a, top));
+				}
+				goto store_checked;
 
 			case L_MINUS:
 			deprintf("case L_MINUS:");
@@ -3180,18 +3189,21 @@ void do_exec(intptr_t *start_pc)
 
 			case L_MINUS_I:
 			deprintf("case L_MINUS_I:");
-				START_BIN_OP_I
-				top = a - top;
-				if ((intptr_t)((uintptr_t)top + (uintptr_t)HIGH_BITS) >= 0) {
+				START_BIN_OP
+					b = a - top;
+					if (IS_ATOM_INT(b) && b <= MAXINT) {
+						top = b;
+						STORE_TOP_I
+						BREAK;
+					}
 					tpc = pc;
-					b = top;
-					top = NewDouble((eudouble)b);
-					*obj_ptr = top;
-					inc3pc();
-					RTFatalType(pc);
+					top = NewDouble((eudouble)b); /* too big for an integer */
 				}
-				END_BIN_OP_I
-				BREAK;
+				else {
+					tpc = pc;
+					top = PT(binary_op(MINUS, a, top));
+				}
+				goto store_checked;
 
 		   case L_MULTIPLY:
 		   deprintf("case L_MULTIPLY:");
@@ -5596,14 +5608,6 @@ dblplus:
 	top = NewDouble((eudouble)v);
 	goto contplus;
 
-dblplus_i:
-	tpc = pc;
-	b = top;
-	top = NewDouble((eudouble)b);
-	*obj_ptr = top;
-	inc3pc();
-	RTFatalType(pc);
-	goto contplus_i;
 }
 
 void AfterExecute()

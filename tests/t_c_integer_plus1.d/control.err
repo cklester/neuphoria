@@ -1,0 +1,5 @@
+t_c_integer_plus1.e:13
+type_check failure, aInteger is 2.25 
+
+
+Global & Local Variables

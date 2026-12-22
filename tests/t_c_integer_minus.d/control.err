@@ -1,0 +1,5 @@
+t_c_integer_minus.e:14
+type_check failure, aInteger is {3,4} 
+
+
+Global & Local Variables

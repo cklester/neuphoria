@@ -202,4 +202,31 @@ sequence w = made({1.5, 2 * whole}, 1)
 k = w[2]
 test_equal("a whole value read into an integer", 2, k)
 
+-- whole numbers kept as fractions, read into integer variables
+sequence halves = repeat(0.5, N)
+for i = 1 to N do
+	halves[i] = i - 0.5
+end for
+sequence wholes = halves + 0.5 -- 1, 2, 3 ... each a double
+integer whole_at, sum_of = 0, last = 0
+for i = 1 to N do
+	whole_at = wholes[i]
+	sum_of += whole_at
+	last = wholes[i]
+	whole_at = whole_at + 1
+	if whole_at != i + 1 or last != i then
+		test_fail("a whole number read into an integer variable")
+	end if
+end for
+test_equal("the sum of whole numbers read as integers", N * (N + 1) / 2, sum_of)
+sum_of = 0
+for times = 1 to 3 do -- enough reads to unpack it
+	for i = N to 1 by -1 do
+		whole_at = wholes[i]
+		sum_of += whole_at
+	end for
+end for
+test_equal("the same, once unpacked", 3 * N * (N + 1) / 2, sum_of)
+test_equal("the sequence is unchanged", halves + 0.5, wholes)
+
 test_report()

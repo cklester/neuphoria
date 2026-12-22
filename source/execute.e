@@ -1580,7 +1580,7 @@ end procedure
 
 procedure opRHS_SUBS()
 -- subscript a sequence to get the value of the element
--- RHS_SUBS_CHECK, RHS_SUBS, RHS_SUBS_I
+-- RHS_SUBS_CHECK, RHS_SUBS
 	object sub, x
 
 	a = Code[pc+1]
@@ -1633,6 +1633,16 @@ procedure opINTEGER_CHECK()
 		RTFatalType(pc+1)
 	end if
 	pc += 2
+end procedure
+
+procedure check_integer_result()
+-- The second half of PLUS_I, MINUS_I, PLUS1_I and RHS_SUBS_I: the target was
+-- declared integer, and no INTEGER_CHECK follows. pc is already past the op,
+-- whose last operand is the target.
+	if not integer(val[Code[pc-1]]) then
+		pc -= 1    -- back inside the op, so that the error gives its line
+		RTFatalType(pc)
+	end if
 end procedure
 
 procedure opATOM_CHECK()
@@ -1700,7 +1710,7 @@ procedure opRIGHT_BRACE_2()
 end procedure
 
 procedure opPLUS1()
---PLUS1, PLUS1_I
+--PLUS1
 	a = Code[pc+1]
 	-- [2] is not used
 	target = Code[pc+3]
@@ -2431,7 +2441,7 @@ procedure opMULTIPLY()
 end procedure
 
 procedure opPLUS()
--- PLUS, PLUS_I
+-- PLUS
 	a = Code[pc+1]
 	b = Code[pc+2]
 	target = Code[pc+3]
@@ -2440,7 +2450,7 @@ procedure opPLUS()
 end procedure
 
 procedure opMINUS()
--- MINUS, MINUS_I
+-- MINUS
 	a = Code[pc+1]
 	b = Code[pc+2]
 	target = Code[pc+3]
@@ -4333,8 +4343,12 @@ procedure do_exec()
 			case MEM_SET then
 				opMEM_SET()
 
-			case MINUS, MINUS_I then
+			case MINUS then
 				opMINUS()
+
+			case MINUS_I then
+				opMINUS()
+				check_integer_result()
 
 			case MULTIPLY then
 				opMULTIPLY()
@@ -4415,11 +4429,19 @@ procedure do_exec()
 			case PLENGTH then
 				opPLENGTH()
 
-			case PLUS, PLUS_I then
+			case PLUS then
 				opPLUS()
 
-			case PLUS1, PLUS1_I then
+			case PLUS_I then
+				opPLUS()
+				check_integer_result()
+
+			case PLUS1 then
 				opPLUS1()
+
+			case PLUS1_I then
+				opPLUS1()
+				check_integer_result()
 
 			case POKE then
 				opPOKE()
@@ -4504,8 +4526,12 @@ procedure do_exec()
 			case RHS_SLICE then
 				opRHS_SLICE()
 
-			case RHS_SUBS, RHS_SUBS_CHECK, RHS_SUBS_I then
+			case RHS_SUBS, RHS_SUBS_CHECK then
 				opRHS_SUBS()
+
+			case RHS_SUBS_I then
+				opRHS_SUBS()
+				check_integer_result()
 
 			case RIGHT_BRACE_2 then
 				opRIGHT_BRACE_2()
