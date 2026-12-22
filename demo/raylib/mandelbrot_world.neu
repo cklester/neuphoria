@@ -1,0 +1,74 @@
+-- mandelbrot_world.neu: the sums of mandelbrot.neu, with no window, so that
+-- tests/t_mandelbrot.e can check them and bench/b_mandelbrot.ex can time them.
+namespace mandel
+
+include std/math.e
+
+-- How many times z = z * z + c goes round before z runs away, starting from 0,
+-- where c is the point x, y: most when it never does. end_size is then the
+-- square of z's size, which tells how far past the edge it went.
+public atom end_size = 0
+public function turns(atom x, atom y, integer most)
+	-- the two largest parts of the black shape need no counting
+	atom y2 = y * y, xq = x - 0.25
+	atom q = xq * xq + y2
+	if q * (q + xq) <= 0.25 * y2 or (x + 1) * (x + 1) + y2 <= 0.0625 then
+		end_size = 0
+		return most
+	end if
+	atom a = 0, b = 0, a2 = 0, b2 = 0
+	for n = 1 to most do
+		b = 2 * a * b + y
+		a = a2 - b2 + x
+		a2 = a * a
+		b2 = b * b
+		if a2 + b2 > 64 then
+			end_size = a2 + b2
+			return n
+		end if
+	end for
+	end_size = 0
+	return most
+end function
+
+-- how many turns to count to: deeper views need more
+public function enough(atom zoom)
+	return floor(150 + 80 * log(zoom) / log(2))
+end function
+
+-- the colours, as raylib keeps them: one number, red in its lowest byte
+constant SHADES = 1024
+sequence colours = repeat(0, SHADES)
+for i = 1 to SHADES do
+	atom t = 2 * PI * i / SHADES
+	colours[i] = #FF000000 + floor(127 + 127 * cos(t + 3.6)) * #10000 +
+		floor(115 + 115 * cos(t + 4.1)) * #100 + floor(127 + 127 * cos(t + 4.9))
+end for
+
+-- The colour of a point. The part of a turn between two counts makes the bands blend.
+public function colour(atom x, atom y, integer most)
+	atom n = turns(x, y, most)
+	if n = most then
+		return #FF000000
+	end if
+	n += 1 - log(log(end_size) / 2) / log(2)
+	return colours[remainder(floor(sqrt(n + 4) * 150), SHADES) + 1]
+end function
+
+-- One row of a picture w wide: y is the row's height, x that of its first
+-- pixel, and one pixel is size wide. In blocks larger than 1, one point
+-- serves a block of pixels.
+public function row(atom x, atom y, atom size, integer w, integer most, integer block = 1)
+	sequence line = repeat(0, w)
+	for i = 0 to w - 1 by block do
+		integer c = colour(x + i * size, y, most)
+		integer last = i + block
+		if last > w then
+			last = w
+		end if
+		for k = i + 1 to last do
+			line[k] = c
+		end for
+	end for
+	return line
+end function

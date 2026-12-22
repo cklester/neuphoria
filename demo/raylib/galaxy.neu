@@ -1,0 +1,156 @@
+-- galaxy.neu: two galaxies meet. Thousands of stars, each pulled by all the
+-- others, swing round their heavy centres, crash through each other and throw
+-- long arms of stars into space. How the pull is worked out fast enough is in
+-- galaxy_world.neu.
+--
+--   click    drop a heavy star         wheel    zoom, where the mouse points
+--   drag     (right button) move the view
+--   up/down  more or fewer stars       R        start again
+--   space    pause                     T        trails on and off
+--
+--   neu galaxy.neu [frames]
+--
+-- With a number of frames, it saves galaxy.png after that many and stops.
+include std/convert.e
+include std/math.e
+include raylib/raylib.e
+include galaxy_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 1280, H = 720, STEP = 1 / 60
+-- A star's pull is worked out every third step. A compiled program is faster
+-- and gets more stars.
+constant SHARES = 3
+ifdef EUC then
+	integer stars = 5000
+elsedef
+	integer stars = 3000
+end ifdef
+
+InitWindow(W, H, "Neuphoria + raylib: galaxies")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+-- a star is a soft round spot, and what overlaps adds up to brighter light
+function spot(integer size)
+	sequence image = GenImageGradientRadial(size, size, 0, WHITE, BLACK)
+	sequence texture = LoadTextureFromImage(image)
+	UnloadImage(image)
+	return texture
+end function
+constant SMALL = spot(8), LARGE = spot(48)
+constant TINTS = {{150, 92, 45, 255}, {45, 85, 160, 255}, {90, 150, 90, 255}}
+constant HEAVY = 100000 -- from this mass on, a star is drawn as a large spot
+
+sequence sky = LoadRenderTexture(W, H)
+procedure wipe()
+	BeginTextureMode(sky)
+	ClearBackground(BLACK)
+	EndTextureMode()
+end procedure
+
+sequence middle = {W / 2, H / 2} -- where the world's 0, 0 is on the window
+atom zoom = 1
+integer paused = 0, trails = 1, frames = 0
+
+procedure restart()
+	set_seed(1)
+	two_galaxies(stars)
+	wipe()
+end procedure
+restart()
+
+while not WindowShouldClose() do
+	sequence mouse = GetMousePosition()
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+		sequence spot_at = (mouse - middle) / zoom
+		add_star(spot_at[1], spot_at[2], 0, 0, 400000, 3)
+	end if
+	if IsMouseButtonDown(MOUSE_BUTTON_RIGHT) then
+		sequence moved = GetMouseDelta()
+		if not equal(moved, {0, 0}) then
+			middle += moved
+			wipe()
+		end if
+	end if
+	atom wheel = GetMouseWheelMove()
+	if wheel != 0 then
+		atom f = power(1.1, wheel)
+		if zoom * f > 0.1 and zoom * f < 20 then
+			zoom *= f
+			middle = mouse + (middle - mouse) * f
+			wipe()
+		end if
+	end if
+	if IsKeyPressed(KEY_SPACE) then
+		paused = not paused
+	elsif IsKeyPressed(KEY_T) then
+		trails = not trails
+	elsif IsKeyPressed(KEY_R) then
+		restart()
+	elsif IsKeyPressed(KEY_UP) and stars < 20000 then
+		stars += 1000
+		restart()
+	elsif IsKeyPressed(KEY_DOWN) and stars > 1000 then
+		stars -= 1000
+		restart()
+	end if
+
+	if not paused then
+		galaxy:step(STEP, SHARES)
+	end if
+
+	-- where each star is on the window, all at once
+	sequence sx = x * zoom + (middle[1] - 4), sy = y * zoom + (middle[2] - 4)
+	BeginTextureMode(sky)
+	if trails then
+		if not paused then
+			DrawRectangle(0, 0, W, H, {0, 0, 0, 60}) -- what was there fades
+		end if
+	else
+		ClearBackground(BLACK)
+	end if
+	if not (paused and trails) then
+		BeginBlendMode(BLEND_ADDITIVE)
+		for i = 1 to length(sx) do
+			atom px = sx[i], py = sy[i]
+			if px > -30 and px < W + 30 and py > -30 and py < H + 30 then
+				if mass[i] >= HEAVY then
+					DrawTextureV(LARGE, {px - 20, py - 20}, TINTS[home[i]])
+				else
+					DrawTextureV(SMALL, {px, py}, TINTS[home[i]])
+				end if
+			end if
+		end for
+		EndBlendMode()
+	end if
+	EndTextureMode()
+
+	BeginDrawing()
+	ClearBackground(BLACK)
+	-- a render texture is stored upside down
+	DrawTextureRec(sky[2], {0, 0, W, -H}, {0, 0}, WHITE)
+	DrawText(sprintf("%d fps   %d stars   %.1f million pulls a second",
+		{GetFPS(), length(x), sums * GetFPS() / 1e6}), 12, 10, 20, RAYWHITE)
+	DrawText("click a heavy star   wheel zoom   right drag move   up/down stars   R again   space pause   T trails",
+		12, H - 28, 20, GRAY)
+	EndDrawing()
+
+	frames += 1
+	if frames = shot_at then
+		TakeScreenshot("galaxy.png")
+		exit
+	end if
+end while
+UnloadRenderTexture(sky)
+UnloadTexture(SMALL)
+UnloadTexture(LARGE)
+CloseWindow()

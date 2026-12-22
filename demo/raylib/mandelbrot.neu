@@ -1,0 +1,200 @@
+-- mandelbrot.neu: explore the Mandelbrot set, far deeper than fractal.neu can.
+-- That one leaves the sums to the graphics card, whose numbers have 7 digits;
+-- here Neuphoria works out each point itself with 16, so the picture stays
+-- sharp up to a zoom of a million million. The sums are in mandelbrot_world.neu.
+--
+--   click        zoom in there           right click  zoom out
+--   wheel        zoom a little           drag         move
+--   R            the whole set again     G            go to a pretty place
+--   S            save the picture as mandelbrot-picture.png
+--
+--   neu mandelbrot.neu [frames]
+--
+-- With a number of frames, it finishes one picture, saves mandelbrot.png after
+-- that many and stops.
+include std/convert.e
+include std/machine.e
+include std/math.e
+include raylib/raylib.e
+include mandelbrot_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant PW = 640, PH = 360, SCALE = 2 -- the picture, and how much larger the window shows it
+constant W = PW * SCALE, H = PH * SCALE
+constant BUDGET = 0.012 -- seconds of sums a frame, so the window stays quick
+constant DEEPEST = 1e13 -- beyond this even 16 digits run out
+
+InitWindow(W, H, "Neuphoria + raylib: Mandelbrot explorer")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+atom pixels = allocate(PW * PH * 4, 1)
+sequence image = GenImageColor(PW, PH, BLACK)
+sequence texture = LoadTextureFromImage(image)
+UnloadImage(image)
+SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR)
+sequence shown = repeat(repeat(#FF000000, PW), PH) -- the rows of the picture
+
+-- the view: its middle, and how many times larger than the whole set
+constant WHOLE = 2.6 / PH
+constant PLACES = {
+	{-0.743643887037151, 0.131825904205330, 2e4},
+	{-1.768778833, -0.001738996, 4e5},
+	{-0.10109636384562, 0.95628651080914, 5e4},
+	{0.281717921930775, 0.5771052841488505, 1e5}
+}
+atom mid_x = -0.7, mid_y = 0, zoom = 1
+integer place = 0
+
+-- The picture comes in passes: blocks of 8 pixels, of 2, then single pixels
+constant PASSES = {8, 2, 1}
+integer pass = 1, next_y = 0
+atom started = 0, took = 0
+
+-- Goes to a new view. What the old picture showed of it is stretched at once,
+-- as a first idea of the new one.
+procedure view(atom nx, atom ny, atom nz)
+	nz = max({0.5, min({DEEPEST, nz})})
+	atom old = WHOLE / zoom, new = WHOLE / nz
+	sequence columns = repeat(0, PW)
+	for i = 1 to PW do
+		atom from = ((i - PW / 2) * new + nx - mid_x) / old + PW / 2
+		if from >= 1 and from <= PW then
+			columns[i] = floor(from)
+		end if
+	end for
+	sequence was = shown
+	for j = 1 to PH do
+		sequence line = repeat(#FF000000, PW)
+		atom from = ((j - PH / 2) * new - ny + mid_y) / old + PH / 2
+		if from >= 1 and from <= PH then
+			sequence source = was[floor(from)]
+			for i = 1 to PW do
+				if columns[i] then
+					line[i] = source[columns[i]]
+				end if
+			end for
+		end if
+		shown[j] = line
+		poke4(pixels + (j - 1) * PW * 4, line)
+	end for
+	mid_x = nx
+	mid_y = ny
+	zoom = nz
+	pass = 1
+	next_y = 0
+	started = GetTime()
+end procedure
+
+procedure next_line()
+	integer block = PASSES[pass]
+	atom size = WHOLE / zoom
+	sequence line = row(mid_x + ((block - 1) / 2 - PW / 2) * size,
+		mid_y - (next_y + (block - 1) / 2 - PH / 2) * size, size, PW, enough(max({zoom, 1})), block)
+	for k = 0 to block - 1 do
+		if next_y + k < PH then
+			shown[next_y + k + 1] = line
+			poke4(pixels + (next_y + k) * PW * 4, line)
+		end if
+	end for
+	next_y += block
+	if next_y >= PH then
+		next_y = 0
+		pass += 1
+		took = GetTime() - started
+	end if
+end procedure
+
+-- the point of the set under the mouse
+function under(sequence mouse)
+	return {mid_x + (mouse[1] / SCALE - PW / 2) * WHOLE / zoom,
+		mid_y - (mouse[2] / SCALE - PH / 2) * WHOLE / zoom}
+end function
+
+view(mid_x, mid_y, 1)
+if shot_at then
+	view(PLACES[1][1], PLACES[1][2], 2000)
+end if
+integer frames = 0, saved = 0, dragged = 0
+while not WindowShouldClose() do
+	sequence mouse = GetMousePosition(), moved = GetMouseDelta()
+	sequence p = under(mouse)
+	atom wheel = GetMouseWheelMove()
+	atom f = 0
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+		dragged = 0
+	end if
+	if IsMouseButtonDown(MOUSE_BUTTON_LEFT) and not equal(moved, {0, 0}) then
+		dragged += abs(moved[1]) + abs(moved[2])
+		if dragged > 6 then
+			atom size = WHOLE / zoom / SCALE
+			view(mid_x - moved[1] * size, mid_y + moved[2] * size, zoom)
+		end if
+	elsif IsMouseButtonReleased(MOUSE_BUTTON_LEFT) and dragged <= 6 then
+		f = 4
+	elsif IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) then
+		f = 0.25
+	elsif wheel != 0 then
+		f = power(1.25, wheel)
+	end if
+	if f and zoom * f <= DEEPEST then
+		-- the point under the mouse stays there
+		view(p[1] + (mid_x - p[1]) / f, p[2] + (mid_y - p[2]) / f, zoom * f)
+	end if
+	if IsKeyPressed(KEY_R) then
+		view(-0.7, 0, 1)
+	elsif IsKeyPressed(KEY_G) then
+		place = remainder(place, length(PLACES)) + 1
+		view(PLACES[place][1], PLACES[place][2], PLACES[place][3])
+	elsif IsKeyPressed(KEY_S) then
+		image = LoadImageFromTexture(texture)
+		if ExportImage(image, "mandelbrot-picture.png") then
+			saved = 120
+		end if
+		UnloadImage(image)
+	end if
+
+	if pass <= length(PASSES) then
+		atom until_time = GetTime() + BUDGET
+		-- a test must finish its picture in the frames it has
+		integer lines = 0
+		while pass <= length(PASSES) and
+				(GetTime() < until_time or (shot_at and lines < 700 / max({1, shot_at - 5}))) do
+			next_line()
+			lines += 1
+		end while
+	end if
+	UpdateTexture(texture, pixels)
+
+	BeginDrawing()
+	DrawTextureEx(texture, {0, 0}, 0, SCALE, WHITE)
+	DrawRectangle(0, H - 34, W, 34, {0, 0, 0, 170})
+	sequence status = sprintf("zoom %.15gx   ", floor(zoom))
+	if saved then
+		saved -= 1
+		status = "saved mandelbrot-picture.png"
+	elsif pass > length(PASSES) then
+		status &= sprintf("done in %.1f s", took)
+	else
+		status &= sprintf("pass %d of 3", pass)
+	end if
+	DrawText(status, 12, H - 26, 20, RAYWHITE)
+	DrawText("click to zoom   right click out   drag to move   G places   R whole   S save", 440, H - 26, 20, LIGHTGRAY)
+	EndDrawing()
+
+	frames += 1
+	if frames = shot_at then
+		TakeScreenshot("mandelbrot.png")
+		exit
+	end if
+end while
+UnloadTexture(texture)
+CloseWindow()
