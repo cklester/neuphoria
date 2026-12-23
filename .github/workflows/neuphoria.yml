@@ -391,8 +391,9 @@ jobs:
         if: matrix.name == 'windows-x64' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         run: |
           # The zip gets these files as they are now: the tests must not have
-          # changed them.
-          git diff --exit-code -- bin demo include tutorial LICENSE packaging
+          # changed them. (Two .bat files are stored with CRLF, which alone
+          # makes git call them changed.)
+          git diff --ignore-cr-at-eol --exit-code -- bin demo include tutorial LICENSE packaging
           export PATH="$PWD/source/zig:$PATH"
           version=dev-$(git log -1 --format=%cd --date=format:%Y%m%d)-${GITHUB_SHA::8}
           bash packaging/win32/release.sh --version "$version" --out "$RUNNER_TEMP/zip"
