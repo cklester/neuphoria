@@ -418,7 +418,13 @@ procedure one(integer form, integer n)
 end procedure
 
 set_rand(20261221)
-for round = 1 to 60 do
+-- The coverage run in CI only needs each line to run: see neuphoria.yml
+ifdef FEW_ROUNDS then
+	constant ROUNDS = 3
+elsedef
+	constant ROUNDS = 60
+end ifdef
+for round = 1 to ROUNDS do
 	for form = 1 to length(NAMES) do
 		for n = 0 to 40 do
 			one(form, n)
@@ -427,7 +433,7 @@ for round = 1 to 60 do
 	end for
 end for
 test_equal("sequence arithmetic agrees with working element by element", 0, failures)
-test_true("every case ran", ran > 100000)
+test_true("every case ran", ran > ROUNDS * 1600)
 
 -- a sequence with a delete_routine is cleaned up exactly once
 integer cleaned = 0

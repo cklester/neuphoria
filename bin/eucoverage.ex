@@ -105,7 +105,7 @@ constant opts = {
 integer verbose = 0
 
 sequence output_directory = ""
-sequence coverage_db_name = ""
+sequence coverage_db_names = {}
 sequence stylesheet = ""
 sequence markdown_name = ""
 sequence markdown_title = "Coverage"
@@ -144,12 +144,14 @@ procedure process_cmd_line()
 	end if
 
 	sequence extras = map:get( cmd, cmdline:EXTRAS )
-	if length( extras ) != 1 then
-		puts( 2, "Expected a single input coverage database\n" )
+	if length( extras ) = 0 then
+		puts( 2, "Expected one or more input coverage databases\n" )
 		abort( 1 )
 	end if
 
-	coverage_db_name = canonical_path( extras[1] )
+	for i = 1 to length( extras ) do
+		coverage_db_names = append( coverage_db_names, canonical_path( extras[i] ) )
+	end for
 end procedure
 
 procedure read_table( sequence table_name )
@@ -177,14 +179,14 @@ procedure read_table( sequence table_name )
 
 	integer records = db_table_size()
 	for i = 1 to records do
-		map:put( coverage, db_record_key( i ), db_record_data( i ) )
+		map:put( coverage, db_record_key( i ), db_record_data( i ), map:ADD )
 	end for
 	if verbose then
 		printf( 1, "%d records in table %s\n", { records, table_name } )
 	end if
 end procedure
 
-procedure read_db()
+procedure read_db( sequence coverage_db_name )
 	if db_open( coverage_db_name ) != DB_OK then
 		printf( 2, "Could not open coverage DB %s\n", { coverage_db_name } )
 		abort( 1 )
@@ -194,6 +196,7 @@ procedure read_db()
 	for i = 1 to length( table_list ) do
 		read_table( table_list[i] )
 	end for
+	db_close()
 end procedure
 
 enum
@@ -600,7 +603,7 @@ end procedure
 
 procedure write_html()
 	if equal( output_directory, "" ) then
-		output_directory = dirname( coverage_db_name ) & SLASH & filebase( coverage_db_name )
+		output_directory = dirname( coverage_db_names[1] ) & SLASH & filebase( coverage_db_names[1] )
 	end if
 
 	output_dir( output_directory )
@@ -623,7 +626,9 @@ end procedure
 
 procedure main()
 	process_cmd_line()
-	read_db()
+	for i = 1 to length( coverage_db_names ) do
+		read_db( coverage_db_names[i] )
+	end for
 	analyze_coverage()
 	shorten_names()
 	write_html()

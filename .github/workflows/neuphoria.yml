@@ -14,6 +14,10 @@ on:
   pull_request:
     paths-ignore: *docs
   workflow_dispatch:
+  # Once a day if main has changed: main is not tested again after a merge (see
+  # already-tested), and this renews the caches and shows changes in the runners.
+  schedule:
+    - cron: '17 9 * * *'
 
 # A new push to a branch cancels that branch's older run. Runs on main all
 # finish: each one's group is its own.
@@ -29,39 +33,110 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # A branch is merged by moving main to a commit that has passed here already,
+  # so testing it again would only repeat that run. This finds that run. If there
+  # is none, or it cannot be found, everything runs.
+  already-tested:
+    name: already tested
+    if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions
+        run: |
+          # The daily run repeats a commit unless main itself has tested it.
+          from='.event == "push" or .event == "workflow_dispatch" or .event == "schedule"'
+          [ "$GITHUB_EVENT_NAME" = schedule ] && from="($from) and .head_branch == \"main\""
+          runs=$(gh api "$RUNS/workflows/neuphoria.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
+            -q ".workflow_runs[] | select($from) | .id") || runs=
+          for r in $runs; do
+            # a run that skipped the tests succeeds too, so look at its jobs
+            passed=$(gh api "$RUNS/runs/$r/jobs?per_page=100" \
+              -q '.jobs[] | select(.conclusion == "success") | .name') || continue
+            all=yes
+            for p in linux-x64 windows-x64 macos-x64 macos-arm64 linux-arm64; do
+              grep -qx "$p" <<< "$passed" || all=no
+            done
+            if [ $all = yes ]; then
+              echo "run=$r" >> "$GITHUB_OUTPUT"
+              echo "This commit passed in [run $r]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$r)." |
+                tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "No earlier run has tested this commit: testing it."
+
   build-test:
+    needs: already-tested
+    if: ${{ !cancelled() && !needs.already-tested.outputs.run }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180  # a hung test or benchmark would otherwise run for 6 hours
     strategy:
       fail-fast: false
       matrix:
+        # The slowest platforms are split in jobs that run side by side. part says
+        # which steps a job has: main (all but the translated tests), translated,
+        # coverage, or all (all but coverage).
         include:
           - name: linux-x64
+            part: all
+            os: ubuntu-latest
+            plat: LINUX
+            arch: x86_64
+            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
+            exe: ''
+          - name: linux-x64 coverage
+            part: coverage
             os: ubuntu-latest
             plat: LINUX
             arch: x86_64
             bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
             exe: ''
           - name: windows-x64
+            part: main
+            os: windows-latest
+            plat: WINDOWS
+            arch: x86_64
+            bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
+            exe: .exe
+          - name: windows-x64 translated
+            part: translated
             os: windows-latest
             plat: WINDOWS
             arch: x86_64
             bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
             exe: .exe
           - name: macos-x64
+            part: main
             os: macos-15-intel   # the 4.1.0 bootstrap is x64-only
             plat: OSX
             arch: x86_64
             bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
+          - name: macos-x64 translated
+            part: translated
+            os: macos-15-intel
+            plat: OSX
+            arch: x86_64
+            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
+            exe: ''
           - name: macos-arm64
+            part: all
             os: macos-15         # Apple Silicon; the x64 bootstrap runs under Rosetta
             plat: OSX
             arch: ARM64
             bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
           - name: linux-arm64
+            part: all
             os: ubuntu-24.04-arm
             plat: LINUX
             arch: ARM64
@@ -78,6 +153,7 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
+          cache-key: ${{ matrix.part }}
 
       - name: Install make (Windows)
         if: runner.os == 'Windows'
@@ -136,6 +212,7 @@ jobs:
 
       # A library translated with neuc -dll, and programs that use it.
       - name: Check that translated shared libraries work
+        if: matrix.part == 'all' || matrix.part == 'main'
         run: |
           R=$PWD
           if [ "$RUNNER_OS" = Windows ]; then
@@ -190,6 +267,7 @@ jobs:
           grep -q "addone(41) = 42" out.txt
 
       - name: Test (interpreted)
+        if: matrix.part == 'all' || matrix.part == 'main'
         timeout-minutes: 30
         working-directory: tests
         run: |
@@ -229,6 +307,7 @@ jobs:
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
       - name: Test (translated)
+        if: matrix.part == 'all' || matrix.part == 'translated'
         timeout-minutes: 90   # a slow runner needs a wide margin
         working-directory: tests
         run: |
@@ -281,26 +360,6 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
-      # Coverage runs on linux-x64 only: the numbers barely differ between
-      # platforms, and a macOS minute costs ten Linux ones. Each summary goes
-      # to the job summary; the HTML reports are in the artifact.
-      - name: Coverage of include
-        if: matrix.name == 'linux-x64'
-        timeout-minutes: 30
-        working-directory: tests
-        run: |
-          R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
-          B=$R/source/build
-          export EUDIR=$R
-          "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
-            -i "$R/include" -exe "$B/neu" -d NOINET_TESTS \
-            -coverage-db "$RUNNER_TEMP/include.edb" -coverage "$R/include" \
-            -coverage-erase > /dev/null || true
-          "$B/neu" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
-            -o "$RUNNER_TEMP/coverage/include" -md "$RUNNER_TEMP/include.md" \
-            -title "Coverage of include/" "$RUNNER_TEMP/include.edb"
-          cat "$RUNNER_TEMP/include.md" >> "$GITHUB_STEP_SUMMARY"
-
       # eu.ex has its own code for tasks and delete routines, and the coverage
       # run below does not fail when a test does.
       - name: Tasks in the interpreter written in Euphoria
@@ -316,36 +375,82 @@ jobs:
               -batch -i "$R/include" $t.e
           done
 
+      # Coverage runs on linux-x64 only: the numbers barely differ between
+      # platforms, and a macOS minute costs ten Linux ones. Each summary goes
+      # to the job summary; the HTML reports are in the artifact.
       # The same tests run through source/eu.ex, the front end interpreted,
       # to see which lines of source/ run. eutest wants -exe to name a file,
       # so a small script carries the coverage options.
       - name: Coverage of the front end
-        if: matrix.name == 'linux-x64'
+        if: matrix.part == 'coverage'
         timeout-minutes: 90
-        working-directory: tests
         run: |
-          R=$(cd .. && pwd)
+          R=$PWD
           B=$R/source/build
           export EUDIR=$R
-          printf '#!/bin/sh\nexec "%s" -coverage-db "%s" -coverage "%s" "%s" "$@"\n' \
-            "$B/neu" "$RUNNER_TEMP/front-end.edb" "$R/source" "$R/source/eu.ex" \
-            > "$RUNNER_TEMP/eui-front-end"
-          chmod +x "$RUNNER_TEMP/eui-front-end"
-          "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
-            -i "$R/include" -exe "$RUNNER_TEMP/eui-front-end" -d NOINET_TESTS \
-            > /dev/null || true
+          # Four parts at the same time, each in its own copy of tests/ and with
+          # its own counts. This comes before the other coverage step, whose tests
+          # leave files in tests/ that cannot be copied. The tests that
+          # open network ports stay together.
+          # FEW_ROUNDS shortens a test that repeats the same lines for minutes.
+          parts=4
+          cd tests
+          net=$(grep -lE 'std/(net|socket)|sock:' t_*.e)
+          for k in $(seq 1 $parts); do
+            mkdir "$RUNNER_TEMP/part$k"
+            ls t_*.e | grep -vxF "$net" | awk -v n=$parts -v k=$k 'NR % n == k - 1' > "$RUNNER_TEMP/part$k/files"
+          done
+          echo "$net" >> "$RUNNER_TEMP/part1/files"
+          cd ..
+          for k in $(seq 1 $parts); do cp -r tests "tests_$k"; done
+          for k in $(seq 1 $parts); do
+            P=$RUNNER_TEMP/part$k
+            printf '#!/bin/sh\nexec "%s" -coverage-db "%s" -coverage "%s" "%s" -D FEW_ROUNDS "$@"\n' \
+              "$B/neu" "$P/front-end.edb" "$R/source" "$R/source/eu.ex" > "$P/eui-front-end"
+            chmod +x "$P/eui-front-end"
+            ( cd "tests_$k" && "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
+                -i "$R/include" -exe "$P/eui-front-end" -d NOINET_TESTS $(cat "$P/files") \
+                > "$P/log" 2>&1 || true ) &
+          done
+          wait
+          # every test must have run in one of them
+          for k in $(seq 1 $parts); do
+            n=$(wc -l < "$RUNNER_TEMP/part$k/files" | tr -d ' ')
+            grep -aEq "^Files \(run: $n\)" "$RUNNER_TEMP/part$k/log" ||
+              { echo "part $k stopped before its summary"; tail -20 "$RUNNER_TEMP/part$k/log"; exit 1; }
+          done
+          [ "$(cat "$RUNNER_TEMP"/part*/files | sort -u | wc -l)" -eq "$(ls tests/t_*.e | wc -l)" ]
           "$B/neu" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
             -o "$RUNNER_TEMP/coverage/front-end" -md "$RUNNER_TEMP/front-end.md" \
-            -title "Coverage of the front end (source/, interpreted)" "$RUNNER_TEMP/front-end.edb"
+            -title "Coverage of the front end (source/, interpreted)" "$RUNNER_TEMP"/part*/front-end.edb
           cat "$RUNNER_TEMP/front-end.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Coverage of include
+        if: matrix.part == 'coverage'
+        timeout-minutes: 30
+        working-directory: tests
+        run: |
+          R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
+          B=$R/source/build
+          export EUDIR=$R
+          "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
+            -i "$R/include" -exe "$B/neu" -d NOINET_TESTS \
+            -coverage-db "$RUNNER_TEMP/include.edb" -coverage "$R/include" \
+            -coverage-erase > /dev/null || true
+          "$B/neu" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
+            -o "$RUNNER_TEMP/coverage/include" -md "$RUNNER_TEMP/include.md" \
+            -title "Coverage of include/" "$RUNNER_TEMP/include.edb"
+          cat "$RUNNER_TEMP/include.md" >> "$GITHUB_STEP_SUMMARY"
 
       # The benchmarks also time the same work in Python (bench/python), on
       # one pinned version everywhere, so the platforms' ratios compare.
       - uses: actions/setup-python@v6
+        if: matrix.part == 'all' || matrix.part == 'main'
         with:
           python-version: '3.13'
 
       - name: Benchmarks
+        if: matrix.part == 'all' || matrix.part == 'main'
         timeout-minutes: 45
         working-directory: bench
         run: |
@@ -383,12 +488,15 @@ jobs:
           path: ${{ runner.temp }}/bench.csv
           if-no-files-found: ignore
 
-      # A zip to download and run, for each change to main that passed the tests
-      # above. release.sh tries it out before it succeeds. To make one from a
-      # branch, start this workflow by hand on that branch.
+      # A zip to download and run, for each commit that passed the tests above.
+      # release.sh tries it out before it succeeds. After a merge, the job
+      # windows-zip below gives main the one made here.
       - name: Make the Windows zip
         id: zip
-        if: matrix.name == 'windows-x64' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        if: matrix.name == 'windows-x64' && github.event_name != 'pull_request'
+        # It downloads libraries, and a site that has removed one should not stop
+        # work on a branch. Without a zip, windows-zip fails after the merge.
+        continue-on-error: ${{ github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch' }}
         run: |
           # The zip gets these files as they are now: the tests must not have
           # changed them. (Two .bat files are stored with CRLF, which alone
@@ -413,18 +521,52 @@ jobs:
         if: failure() || cancelled()
         run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }
 
+  windows-zip:
+    # README.md sends people to main's latest run for the Windows zip. When main
+    # skips the tests, this puts the zip of the run that did them there.
+    name: windows zip
+    needs: already-tested
+    if: ${{ needs.already-tested.outputs.run && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - id: get
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACTS: repos/${{ github.repository }}/actions
+          RUN: ${{ needs.already-tested.outputs.run }}
+        run: |
+          found=$(gh api "$ARTIFACTS/runs/$RUN/artifacts?per_page=100" \
+            -q '[.artifacts[] | select(.name | test("^neuphoria-dev-.*-windows-x64[.]zip$"))][0] | "\(.id) \(.name)"')
+          read -r id name <<< "$found"
+          [ "$id" != null ] || { echo "run $RUN has no Windows zip"; exit 1; }
+          gh api "$ARTIFACTS/artifacts/$id/zip" > "$name"
+          unzip -tq "$name"
+          unzip -l "$name" | grep -q 'neu\.exe'   # the zip itself, not one around it
+          echo "file=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.get.outputs.file }}
+          archive: false   # it is a zip already
+          if-no-files-found: error
+
   bench-history:
     # Appends each push to main's benchmark results to history.csv on the
     # bench-data branch and warns about results more than 15% slower than the
     # median of the last five main runs (bench/history.sh). Linux only, so it
     # costs a minute at the Linux rate; it never fails the run over a slowdown.
     name: bench history
-    needs: build-test
+    needs: [already-tested, build-test]
+    # After a merge the results are those of the branch's run.
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write   # to push bench-data
+      actions: read     # to fetch another run's results
     concurrency:
       group: bench-history   # one writer at a time
       cancel-in-progress: false
@@ -437,6 +579,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           pattern: bench-*
+          run-id: ${{ needs.already-tested.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/bench
 
       - name: Record and compare
