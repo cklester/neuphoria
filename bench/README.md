@@ -46,9 +46,10 @@ Every CI job runs the suite (3 runs each, interpreted and translated). On a
 push to `main`, the `bench history` job collects the five platforms' results,
 appends them to `history.csv` on the `bench-data` branch, and compares each
 with the median of the last five `main` runs on the same platform
-(`history.sh`). The run's summary page shows the comparison, and a result more
-than 15% slower, or one whose `check` value changed, gets a warning
-annotation. Nothing fails over it: runners are shared, so a warning means
+(`history.sh`). CI machines differ in speed by more than a factor of two, so
+the comparison allows for how fast that run's Python versions were. The run's
+summary page shows it, and a result more than 30% slower than expected, or one
+whose `check` value changed, gets a warning annotation. Nothing fails over it: runners are shared, so a warning means
 "look closer", not "regression".
 
 ```
@@ -70,8 +71,8 @@ Their rows have the mode `python`. After the usual table, run.ex prints each
 benchmark's interpreted, translated and Python times with how many times as
 long Python took, and `-md FILE` writes that as a Markdown table. CI runs
 them on Python 3.13 on every platform and puts the table in each job's
-summary; `history.sh` records the Python rows but never warns about them,
-since Python is not what changes here.
+summary; `history.sh` uses the Python rows to tell how fast the machine was and
+never warns about them, since Python is not what changes here.
 
 The Python versions are written the way a Python programmer would write the
 same loops, with lists, dicts, generators (for `b_tasks`) and `ctypes` (for
