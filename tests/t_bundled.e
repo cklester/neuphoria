@@ -36,6 +36,7 @@ sequence base_demos = {
 	"net/google_tts.neu",
 	"net/httpd.ex",
 	"net/pastey.neu",
+	"net/web_app.neu",
 	"net/sock_client.ex",
 	"net/sock_server.ex",
 	"net/udp_client.ex",

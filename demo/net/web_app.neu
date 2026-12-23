@@ -1,0 +1,95 @@
+--****
+-- === net/web_app.neu
+--
+-- A small web app: a guest book, with pages, a form, a cookie that remembers
+-- the visitor's name, and the same entries as JSON for other programs.
+--
+-- ==== Usage
+-- {{{
+-- neu web_app.neu [port]
+-- }}}
+--
+-- Then open http:~//127.0.0.1:8080 in a browser. The entries are kept in the
+-- memory only, so they are gone when the program ends.
+--
+
+include std/convert.e
+include std/datetime.e as dt
+include std/json.e
+include std/net/server.e
+include std/text.e
+
+sequence entries = {
+	{"name" => "Ada", "text" => "What a fine engine this runs on.", "time" => "10:00"}
+}
+
+function page(sequence title, sequence content)
+	return html_reply(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>` & escape_html(title) & `</title>
+<style>
+	body { font: 1.05rem/1.6 system-ui, sans-serif; max-width: 38rem; margin: 3rem auto; padding: 0 1rem;
+		color: #222; background: #faf8f4 }
+	article { border-left: 3px solid #b5651d; padding: .2rem 1rem; margin: 1.2rem 0; background: #fff }
+	article p { margin: .2rem 0; overflow-wrap: anywhere } small { color: #666 }
+	input, textarea, button { font: inherit; width: 100%; box-sizing: border-box; padding: .5rem; margin: .2rem 0 .8rem }
+	button { background: #b5651d; color: #fff; border: 0; cursor: pointer } a { color: #8a4a12 }
+</style>
+<h1>` & escape_html(title) & "</h1>" & content & "</html>")
+end function
+
+-- GET /
+function show_book(map request)
+	sequence content = ""
+	for i = length(entries) to 1 by -1 do
+		map item = entries[i]
+		content &= "<article><p>" & escape_html(item["text"]) & "</p><small>" &
+			escape_html(item["name"]) & ", " & item["time"] & "</small></article>"
+	end for
+	-- the name from the last time, if there was one
+	sequence name = cookie(request, "name")
+	return page("Guest book", `<form method="post" action="/entries">
+		<label>Your name <input name="name" required maxlength="40" value="` & escape_html(name) & `"></label>
+		<label>Your message <textarea name="text" required maxlength="500" rows="3"></textarea></label>
+		<button>Sign the book</button></form>` & content &
+		`<p><a href="/api/entries">The same as JSON</a></p>`)
+end function
+
+-- POST /entries, from the form
+function add_entry(map request)
+	sequence name = trim(param(request, "name")), text = trim(param(request, "text"))
+	if length(name) = 0 or length(name) > 200 or length(text) = 0 or length(text) > 2000 then
+		return error_reply(400, "Please give a name and a message that is not too long.")
+	end if
+	entries = append(entries, {"name" => name, "text" => text,
+		"time" => dt:format(dt:now(), "%H:%M")})
+	-- Send the browser back to the page: then reloading it does not send the
+	-- form again.
+	return set_cookie(redirect_reply("/"), "name", name, {"max_age" => 365 * 86400})
+end function
+
+-- GET /api/entries
+function list_entries(map request)
+	return json_reply(json_array(entries))
+end function
+
+-- GET /api/entries/1
+function one_entry(map request)
+	object number = to_number(param(request, "number"))
+	if not integer(number) or number < 1 or number > length(entries) then
+		return 404
+	end if
+	return entries[number]
+end function
+
+route("GET /", routine_id("show_book"))
+route("POST /entries", routine_id("add_entry"))
+route("GET /api/entries", routine_id("list_entries"))
+route("GET /api/entries/:number", routine_id("one_entry"))
+
+sequence cmd = command_line()
+integer port = 8080
+if length(cmd) > 2 then
+	port = to_number(cmd[3])
+end if
+serve(port)

@@ -34,6 +34,9 @@
 -- So ##`{"a": [1, true]}`## is
 -- ##{JSON_OBJECT, {"a"}, {{JSON_ARRAY, {1, JSON_TRUE}}}}##.
 --
+-- For everyday work, [[:json_to_data]] and [[:json_from_data]] turn this form into
+-- maps and plain sequences, and back.
+--
 -- You can work on this form directly, or use the routines below.
 -- [[:json_text]] turns it back into text, and ##json_parse(json_text(x))##
 -- always equals ##x##.
@@ -466,4 +469,125 @@ public function json_bool(atom test)
 		return JSON_TRUE
 	end if
 	return JSON_FALSE
+end function
+
+--****
+-- === Maps and JSON
+
+--**
+-- turns a value from [[:json_parse]] into maps and plain sequences.
+--
+-- Parameters:
+--   # ##x## : a value in the form described at the top
+--
+-- Returns:
+--   An **object**. An object becomes a map, an array a sequence, true 1 and
+--   false 0. ##JSON_NULL## stays as it is. If an object has the same key more
+--   than once, the last one counts.
+--
+-- Comments:
+--   This is the easy form to work with. It does not tell a string from an array
+--   of small numbers, nor 1 from true: where that matters, use the value as
+--   ##json_parse## returned it.
+--
+-- Example 1:
+-- <eucode>
+-- map user = json_to_data(json_parse(`{"name": "Ann", "langs": ["en", "fr"]}`))
+-- puts(1, user["name"])        -- Ann
+-- puts(1, user["langs"][2])    -- fr
+-- </eucode>
+--
+-- See Also:
+--   [[:json_from_data]]
+
+public function json_to_data(object x)
+	if atom(x) or length(x) = 0 then
+		return x
+	elsif equal(x[1], JSON_OBJECT) then
+		neu:map m = {=>}
+		for i = 1 to length(x[2]) do
+			m[x[2][i]] = json_to_data(x[3][i])
+		end for
+		return m
+	elsif equal(x[1], JSON_ARRAY) then
+		sequence items = x[2]
+		for i = 1 to length(items) do
+			if sequence(items[i]) then
+				items[i] = json_to_data(items[i])
+			end if
+		end for
+		return items
+	elsif equal(x, JSON_TRUE) then
+		return 1
+	elsif equal(x, JSON_FALSE) then
+		return 0
+	end if
+	return x
+end function
+
+--**
+-- turns maps and plain sequences into the form that [[:json_text]] writes.
+--
+-- Parameters:
+--   # ##x## : an object: a number, a map whose keys are strings, or a sequence,
+--     with more of these in it. Values in the form described at the top can be
+--     anywhere in it, and stay as they are.
+--
+-- Returns:
+--   An **object**, for ##json_text##.
+--
+-- Comments:
+--   A sequence that has only integers from 0 to 255 is taken for a string, and so
+--   is an empty one. Any other sequence becomes an array. For a **list of
+--   numbers**, and for a list that can be empty, say so with [[:json_array]]:
+--
+-- <eucode>
+-- json_from_data({"ages" => json_array({31, 45}), "names" => json_array(names)})
+-- </eucode>
+--
+-- Example 1:
+-- <eucode>
+-- map user = {"name" => "Ann", "langs" => {"en", "fr"}, "admin" => JSON_TRUE}
+-- puts(1, json_text(json_from_data(user)))
+-- -- {"name":"Ann","langs":["en","fr"],"admin":true}
+-- </eucode>
+--
+-- See Also:
+--   [[:json_to_data]], [[:json_array]], [[:json_bool]]
+
+public function json_from_data(object x)
+	if neu:map(x) then
+		sequence keys = {}, values = {}
+		for key => value in x do
+			if not sequence(key) then
+				error:crash("json_from_data: the key %g is a number, but keys in JSON are strings", key)
+			end if
+			keys = append(keys, key)
+			values = append(values, json_from_data(value))
+		end for
+		return {JSON_OBJECT, keys, values}
+	elsif atom(x) or length(x) = 0 then
+		return x
+	elsif find(x, {JSON_NULL, JSON_TRUE, JSON_FALSE}) then
+		return x
+	elsif length(x) = 2 and equal(x[1], JSON_ARRAY) and sequence(x[2]) then
+		return {JSON_ARRAY, items_from_data(x[2])}
+	elsif length(x) = 3 and equal(x[1], JSON_OBJECT) and sequence(x[2]) and sequence(x[3]) then
+		return {JSON_OBJECT, x[2], items_from_data(x[3])}
+	end if
+	for i = 1 to length(x) do
+		if not integer(x[i]) or x[i] < 0 or x[i] > 255 then
+			return {JSON_ARRAY, items_from_data(x)}
+		end if
+	end for
+	return x
+end function
+
+function items_from_data(sequence items)
+	for i = 1 to length(items) do
+		if not atom(items[i]) then
+			items[i] = json_from_data(items[i])
+		end if
+	end for
+	return items
 end function

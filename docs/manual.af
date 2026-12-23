@@ -138,6 +138,7 @@ ifdef HTML
 ../demo/net/sock_server.ex
 ../demo/net/udp_client.ex
 ../demo/net/udp_server.ex
+../demo/net/web_app.neu
 ../demo/net/wget.neu
 end ifdef
 
@@ -226,6 +227,7 @@ end ifdef
 ../include/std/net/common.e
 ../include/std/net/dns.e
 ../include/std/net/webclient.e
+../include/std/net/server.e
 ../include/std/net/url.e
 
 # Low Level Routines

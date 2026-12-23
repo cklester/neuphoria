@@ -157,6 +157,12 @@ the known list carried over from Euphoria 4.2.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
   waits for a job, a timer or an event while the rest of the program goes on.
   `http_get()` holds up only the task that calls it.
+- **`std/net/server.e` is new**, a web server: `route("GET /hello/:name", routine_id("hello"))`
+  says which function answers an address, and `serve(8080)` starts it. It has forms,
+  file uploads, cookies, JSON and folders of files, and serves many visitors at
+  once. `neu bin/neuserve.ex folder` shows a folder in the browser with nothing to
+  write. `demo/net/web_app.neu` is a small example.
+- **A program can have as many files open as the system allows**, not 37.
 - **The programs are called `neu`, `neuw`, `neuc` and `neub`**, instead of `eui`,
   `euiw`, `euc` and `eub`, so both languages can be on `PATH` together. Programs
   still test for `EUI` and `EUC` with `ifdef`, and `eu.cfg` and `EUDIR` keep their
