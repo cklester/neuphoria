@@ -1,0 +1,44 @@
+-- latin_text.neu: text for raylib's own font. It is not a demo itself:
+-- chat.neu and dashboard.neu use it.
+
+-- the plain letter of each of U+0100 to U+017F (Ā to ſ)
+constant PLAIN = "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlL" &
+	"lLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs"
+
+-- UTF-8 text with only the letters raylib's own font has, which are those of
+-- Latin-1: "Erci\u015f" becomes "Ercis" and "\u014carai" "Oarai". Other letters
+-- become '?'.
+public function for_font(sequence s)
+	sequence out = ""
+	integer i = 1
+	while i <= length(s) do
+		integer c = s[i], n = 0
+		if c >= #F0 then
+			c = and_bits(c, #07)
+			n = 3
+		elsif c >= #E0 then
+			c = and_bits(c, #0F)
+			n = 2
+		elsif c >= #C0 then
+			c = and_bits(c, #1F)
+			n = 1
+		end if
+		for k = 1 to n do
+			if i + k <= length(s) then
+				c = c * 64 + and_bits(s[i + k], #3F)
+			end if
+		end for
+		i += n + 1
+		if c >= #100 and c <= #17F then
+			c = PLAIN[c - #FF]
+		elsif c > #FF then
+			c = '?'
+		end if
+		if c < #80 then
+			out &= c
+		else
+			out &= {#C0 + floor(c / 64), #80 + and_bits(c, #3F)}
+		end if
+	end while
+	return out
+end function

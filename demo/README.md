@@ -21,7 +21,7 @@ Its first lines say what is different.
 | Demo | What the `.neu` version shows |
 | --- | --- |
 | `hash.ex` / `hash.neu` | Counts the words in a file. The `.ex` version builds its own hash table. The `.neu` version uses the built-in `map` type and lists the words from most to least frequent. |
-| `net/chat_server.ex` / `net/chat_server.neu` | A chat server for `net/chat_client.ex`. The `.ex` version keeps track of every socket in one loop. The `.neu` version uses `std/async.e` and gives each person a job of their own. |
+| `net/chat_server.ex` / `net/chat_server.neu` | A chat server for `net/chat_client.ex`. The `.ex` version keeps track of every socket in one loop. The `.neu` version uses `std/async.e` and gives each person a job of their own; someone who stops reading holds up nobody. `raylib/chat.neu` is a client with a window. |
 
 ## Demos that need Neuphoria
 
@@ -37,6 +37,7 @@ telling you what to use instead.
 | Demo | What it does |
 | --- | --- |
 | `news.neu` | Counts a word on several news sites, reading all the pages at the same time with `std/async.e`. |
+| `net/live.neu` | A program that works, and a Web page that shows its numbers and a chart live, with buttons that change what it does. `neu live.neu share` lets a phone in your network see it too. It uses the WebSockets of `std/net/server.e`. |
 | `net/web_app.neu` | A small web app made with `std/net/server.e`: a guest book with pages, a form, a cookie, and the same entries as JSON. |
 | `net/wget.neu` | Downloads a Web page. |
 | `net/webget.neu` | Downloads a page, or listens to a WebSocket. |
@@ -45,7 +46,8 @@ telling you what to use instead.
 
 The `raylib` folder has more demos that need Neuphoria: games, graphics,
 falling sand, a ray tracer, colliding galaxies, a flock of birds, a live
-dashboard of weather, earthquakes and prices, and an application with buttons.
+dashboard of weather, earthquakes and prices, a chat, a drawing board to share,
+and an application with buttons.
 Its own README lists them.
 
 ## The other demos

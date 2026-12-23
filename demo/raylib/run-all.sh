@@ -31,15 +31,22 @@ start_sources() {
 	"$neu" -batch -i "$inc" ../../tests/t_dashboard.e --fake-sources "${DASHBOARD_TEST_SERVER#*:}" > /dev/null 2>&1 < /dev/null &
 	fake=$!
 }
+# chat.neu gets a chat server of its own
+start_chat() {
+	export CHAT_TEST_SERVER=127.0.0.1:$((20000 + RANDOM % 20000))
+	"$neu" -batch -i "$inc" ../net/chat_server.neu "$CHAT_TEST_SERVER" > /dev/null 2>&1 < /dev/null &
+	fake=$!
+}
 trap stop_exchange EXIT
 
 failed=0
 for demo in *.neu; do
-	case $demo in check_*|*_feed.neu|*_world.neu) continue ;; esac   # not demos
+	case $demo in check_*|*_feed.neu|*_world.neu|*_text.neu) continue ;; esac   # not demos
 	name=${demo%.neu}
 	rm -f "$name.png" ex.err
 	[ "$name" = crypto ] && start_exchange
 	[ "$name" = dashboard ] && start_sources
+	[ "$name" = chat ] && start_chat
 	if "$neu" -batch -i "$inc" "$demo" "$frames" > "$out/$name.log" 2>&1 && [ -s "$name.png" ]; then
 		mv "$name.png" "$out/"
 		echo "ok      $name"

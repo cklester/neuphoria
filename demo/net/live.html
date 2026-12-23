@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Pi, live</title>
+<style>
+	:root {
+		color-scheme: light dark;
+		--page: light-dark(#f4f4f2, #101010); --card: light-dark(#ffffff, #191919);
+		--ink: light-dark(#191919, #efefef); --quiet: light-dark(#666666, #9c9c9c);
+		--rule: light-dark(#e4e4e0, #333333); --line: light-dark(#257de0, #338ced);
+		--bad: light-dark(#b3261e, #f2958d);
+	}
+	* { box-sizing: border-box }
+	body { margin: 0 auto; padding: 1.5rem 1rem 3rem; max-width: 56rem;
+		background: var(--page); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif }
+	h1 { margin: 0; font-size: 1.1rem; font-weight: 600 }
+	p { margin: .25rem 0; color: var(--quiet); max-width: 40rem }
+	#estimate { font-size: clamp(2.6rem, 12vw, 5.5rem); font-weight: 650; line-height: 1.1;
+		letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 1rem 0 0 }
+	#estimate .off { color: var(--quiet); font-weight: 350 }
+	.card { background: var(--card); border: 1px solid var(--rule); border-radius: 10px;
+		padding: 1rem; margin-top: 1rem }
+	dl { display: flex; flex-wrap: wrap; gap: .5rem 2.5rem; margin: 1rem 0 0 }
+	dt { color: var(--quiet); font-size: .875rem }
+	dd { margin: 0; font-size: 1.35rem; font-weight: 550; font-variant-numeric: tabular-nums }
+	figure { margin: 0; position: relative }
+	figcaption { color: var(--quiet); font-size: .875rem }
+	svg { display: block; width: 100%; height: 240px; overflow: visible; touch-action: pan-y }
+	svg text { fill: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums }
+	#tip { position: absolute; top: 1.6rem; pointer-events: none; background: var(--card);
+		border: 1px solid var(--rule); border-radius: 6px; padding: .2rem .5rem;
+		font-size: .875rem; font-variant-numeric: tabular-nums; white-space: nowrap }
+	form { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem }
+	button { font: inherit; color: inherit; background: transparent; min-height: 2.75rem;
+		border: 1px solid var(--quiet); border-radius: 8px; padding: 0 1.1rem; cursor: pointer }
+	button:hover { background: var(--page) }
+	label { display: flex; align-items: center; gap: .6rem; flex: 1 1 16rem }
+	input { flex: 1; min-width: 6rem; min-height: 2.75rem; accent-color: var(--line) }
+	output { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums }
+	:focus-visible { outline: 2px solid var(--line); outline-offset: 2px }
+	#state { color: var(--bad); min-height: 1.5rem }
+</style>
+
+<h1>Pi, from random points</h1>
+<p>A Neuphoria program throws points at a square and counts those inside the quarter circle.
+These are its numbers as it works.</p>
+<div id="estimate">&nbsp;</div>
+<dl>
+	<div><dt>Points</dt><dd id="points">0</dd></div>
+	<div><dt>Points a second</dt><dd id="speed">0</dd></div>
+	<div><dt>Pages watching</dt><dd id="watching">0</dd></div>
+</dl>
+
+<figure class="card">
+	<figcaption>The estimate in the last minute</figcaption>
+	<svg id="chart" role="img" aria-label="Line chart of the estimate of pi in the last minute">
+		<g id="grid"></g>
+		<path id="path" fill="none" stroke="var(--line)" stroke-width="2" stroke-linejoin="round"/>
+		<line id="hair" stroke="var(--quiet)" hidden/>
+		<circle id="dot" r="4" fill="var(--line)" stroke="var(--card)" stroke-width="2" hidden/>
+	</svg>
+	<div id="tip" hidden></div>
+</figure>
+
+<form class="card" onsubmit="return false">
+	<button type="button" id="pause">Pause</button>
+	<button type="button" id="again">Start over</button>
+	<label>Effort <input id="effort" type="range" min="5" max="95" step="5"><output id="percent"></output></label>
+</form>
+<p id="state" role="status">Connecting to the program…</p>
+
+<script>
+const $ = id => document.getElementById(id), KEPT = 300;
+let history_ = [], paused = 0, link, under = null;
+
+function draw() {
+	const svg = $("chart"), w = svg.clientWidth, h = svg.clientHeight;
+	const left = 62, right = w - 8, top = 12, bottom = h - 24;
+	// Pi stays in the middle. The scale fits the newer part, as the first guesses are far off.
+	const recent = history_.slice(-Math.max(20, Math.floor(history_.length * .9)));
+	let far = 1e-6;
+	for (const v of recent) far = Math.max(far, Math.abs(v - Math.PI));
+	far *= 1.15;
+	const digits = Math.min(9, Math.max(2, Math.ceil(-Math.log10(far)) + 1));
+	const x = i => right - (history_.length - 1 - i) * (right - left) / (KEPT - 1);
+	const y = v => (top + bottom) / 2 - Math.max(-1, Math.min(1, (v - Math.PI) / far)) * (bottom - top) / 2;
+	let grid = "";
+	for (const [v, name] of [[Math.PI + far * .8, 0], [Math.PI, "π"], [Math.PI - far * .8, 0]])
+		grid += `<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" stroke="var(--${name ? "quiet" : "rule"})"` +
+			`${name ? ' stroke-dasharray="4 4"' : ""}/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${name || v.toFixed(digits)}</text>`;
+	grid += `<text x="${left}" y="${h - 4}">a minute ago</text><text x="${right}" y="${h - 4}" text-anchor="end">now</text>`;
+	$("grid").innerHTML = grid;
+	$("path").setAttribute("d", history_.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(""));
+
+	const i = under === null ? -1 : Math.round(history_.length - 1 - (right - under) / ((right - left) / (KEPT - 1)));
+	const show = i >= 0 && i < history_.length;
+	for (const id of ["hair", "dot"]) $(id).toggleAttribute("hidden", !show), $(id).style.display = show ? "" : "none";
+	$("tip").hidden = !show;
+	if (show) {
+		const at = x(i), hair = $("hair"), tip = $("tip");
+		hair.setAttribute("x1", at); hair.setAttribute("x2", at);
+		hair.setAttribute("y1", top); hair.setAttribute("y2", bottom);
+		$("dot").setAttribute("cx", at); $("dot").setAttribute("cy", y(history_[i]));
+		tip.textContent = history_[i].toFixed(8);
+		tip.style.left = Math.min(at + 10, w - tip.offsetWidth) + "px";
+	}
+}
+
+function show(m) {
+	if (m.history) history_ = m.history;
+	else if (m.points === 0) history_ = [];
+	else if (m.tick && !m.paused) history_ = [...history_, 4 * m.inside / m.points].slice(-KEPT);
+	paused = m.paused;
+	if (m.points) {
+		// the digits that are right so far stand out
+		const text = (4 * m.inside / m.points).toFixed(8), pi = Math.PI.toFixed(8);
+		let n = 0;
+		while (n < text.length && text[n] === pi[n]) n++;
+		$("estimate").innerHTML = text.slice(0, n) + `<span class="off">${text.slice(n)}</span>`;
+	} else $("estimate").innerHTML = "&nbsp;";
+	$("points").textContent = m.points.toLocaleString("en");
+	$("speed").textContent = Math.round(m.speed).toLocaleString("en");
+	$("watching").textContent = m.watching;
+	$("pause").textContent = paused ? "Go on" : "Pause";
+	if (document.activeElement !== $("effort") || !$("effort").matches(":active")) {
+		$("effort").value = m.effort;
+		$("percent").textContent = m.effort + "%";
+	}
+	draw();
+}
+
+function connect() {
+	link = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/numbers");
+	link.onopen = () => $("state").textContent = "";
+	link.onmessage = event => show(JSON.parse(event.data));
+	link.onclose = () => {
+		$("state").textContent = "The program has stopped. Start it again, and this page goes on.";
+		setTimeout(connect, 1000);
+	};
+}
+const send = text => link.readyState === 1 && link.send(text);
+$("pause").onclick = () => send(paused ? "go on" : "pause");
+$("again").onclick = () => send("start over");
+$("effort").oninput = event => { $("percent").textContent = event.target.value + "%"; send("effort " + event.target.value); };
+$("chart").onpointermove = event => { under = event.clientX - $("chart").getBoundingClientRect().left; draw(); };
+$("chart").onpointerleave = () => { under = null; draw(); };
+addEventListener("resize", draw);
+connect();
+</script>
+</html>
