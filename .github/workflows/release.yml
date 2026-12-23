@@ -237,6 +237,7 @@ jobs:
           pattern: neuphoria-*
           path: files
           merge-multiple: true
+          skip-decompress: true   # or it unpacks the Windows zip
       - run: |
           cd files; ls -l
           for p in linux-x64.tar.gz linux-arm64.tar.gz macos-x64.tar.gz macos-arm64.tar.gz windows-x64.zip; do
