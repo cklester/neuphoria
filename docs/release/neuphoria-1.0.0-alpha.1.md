@@ -40,7 +40,7 @@ These programs are not signed yet.
 - **Several things at once** with `std/async.e`: a download can go on while the rest of the program runs.
 - **JSON** in `std/json.e`.
 - **Graphics and games** with [raylib](https://www.raylib.com/), and buttons and lists with raygui. The Windows download includes both. See `demo/raylib`.
-- **C libraries are easier to use.** Structs can be passed by value, and `bin/eubind.ex` makes a binding from a C header.
+- **C libraries are easier to use.** Structs can be passed by value, whole lists of numbers can be handed over at once, and `bin/eubind.ex` makes a binding from a C header.
 - **One compiler everywhere.** `neuc` uses Zig on Windows, Linux and macOS.
 - **ARM64** Linux and Macs are supported, alongside x64.
 - **Many fixes**, some for bugs that Euphoria 4.1 has too.
