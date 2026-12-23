@@ -555,6 +555,7 @@ static void SimpleRTFatal(char *msg, va_list ap)
 /* Fatal errors for translated code */
 {
 	va_list aq;
+	int quiet = TempErrName != NULL && TempErrName[0] == 0;  /* crash_file("") */
 #	ifdef va_copy
 		va_copy(aq, ap);
 #	else
@@ -564,7 +565,9 @@ static void SimpleRTFatal(char *msg, va_list ap)
 
 #	endif
 
-	if (crash_msg == NULL || crash_count > 0) {
+	if (quiet) {
+	}
+	else if (crash_msg == NULL || crash_count > 0) {
 		screen_output(stderr, "\nFatal run-time error:\n");
 		screen_output_va(stderr, msg, aq);
 		screen_output(stderr, "\n\n");
@@ -573,7 +576,7 @@ static void SimpleRTFatal(char *msg, va_list ap)
 		screen_output(stderr, crash_msg);
 	}
 	va_end(aq);
-	if (TempErrFile == NULL)
+	if (TempErrFile == NULL && !quiet)
 	{
 		TempErrFile = iopen(TempErrName, "w");
 	}

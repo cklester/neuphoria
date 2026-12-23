@@ -70,11 +70,10 @@ function run(sequence option)
 	return {code, text, file_exists("task_error.ran")}
 end function
 
-integer interpreted = not equal(cmd[1], cmd[2])
 sequence r = run("--quiet")
 test_equal("crash_file(\"\"): the exit code", 1, r[1])
 test_true("crash_file(\"\"): crash routines run", r[3])
-test_false("crash_file(\"\"): nothing is written", match("on purpose", r[2]) and interpreted)
+test_false("crash_file(\"\"): nothing is written", match("on purpose", r[2]))
 
 r = run("--no-file")
 test_equal("no error file: the exit code", 1, r[1])
