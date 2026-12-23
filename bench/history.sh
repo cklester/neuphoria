@@ -16,7 +16,8 @@
 # keeps the times as they were measured.
 #
 # A result more than $BENCH_SLOWER (default 1.3, i.e. 30%) times what is
-# expected on that machine, or one whose check value differs from the last
+# expected on that machine, and above the usual time as measured (a machine that
+# is fast at Python is not always as fast at everything else), or one whose check value differs from the last
 # recorded one, is printed as a GitHub Actions ::warning:: line. GitHub shows
 # only ten of those for a step, so changed checks come first, then the largest
 # slowdowns, and the tenth counts the rest. They are hints to look closer, never
@@ -113,7 +114,7 @@ END {
 				warned++
 			}
 			# Python is not what changes here: its rows only give the speed
-			if (f[6] != "python" && ratio > slower) {
+			if (f[6] != "python" && ratio > slower && f[9] > usual(key, 0)) {
 				status = (status ? status "; " : "") "slower"
 				for (i = ++nslow; i > 1 && slowratio[i - 1] < ratio; i--) {
 					slowratio[i] = slowratio[i - 1]
