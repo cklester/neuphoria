@@ -3,9 +3,12 @@
 # To update one: change its version, url and sha256 (from the project's own
 # download page), then run release.sh, which tests the result.
 #
-# url      tried in order until one works. curl.se deletes a build once there
-#          is a newer one, so keep a copy somewhere lasting and add its address.
-# sha256   of the downloaded zip. release.sh stops if it differs.
+# url      tried in order until one gives the file that sha256 describes.
+#          curl.se deletes a build once there is a newer one, so its zip is also
+#          in the "build-files" release on Neuphoria's GitHub. When updating
+#          curl, add the new zip there too (gh release upload build-files FILE)
+#          and leave the old one, which older commits use.
+# sha256   of the downloaded zip. release.sh stops if no url gives that file.
 # dll      goes to bin/. The path is inside the zip; * matches one folder.
 # build    for a library without a ready-made dll: the header that
 #          demo/raylib/build-raygui.sh makes into bin/NAME.dll. It must come
@@ -15,6 +18,7 @@
 [libcurl]
 version = 8.24.0_3
 url     = https://curl.se/windows/dl-8.24.0_3/curl-8.24.0_3-win64-mingw.zip
+url     = https://github.com/cklester/neuphoria/releases/download/build-files/curl-8.24.0_3-win64-mingw.zip
 sha256  = bb0c8b1cfd86738ec66486a307f03b3cdeb0ec22483136e108816a391d5840a5
 dll     = */bin/libcurl-x64.dll
 licence = */COPYING.txt
