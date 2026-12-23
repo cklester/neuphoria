@@ -251,7 +251,7 @@ jobs:
             msys=$(cd .. && pwd)
             sed -i "s#$msys#$S#g" Makefile config.gnu
           fi
-          make -j4 HOSTCC=zig-cc interpreter translator testaux
+          make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
           # Each neu reads the eu.cfg beside it, which names its own tree, so
           # run copies that have none, in the same folder: the C names it.
@@ -266,7 +266,7 @@ jobs:
             echo "Stage 1 and stage 2 translate the compiler differently:"
             head -40 "$F/diff.txt"; exit 1
           }
-          echo "Stage 1 and stage 2 translate the compiler to the same C ($(ls "$F/c1" | wc -l) files)."
+          echo "Stage 1 and stage 2 translate the compiler to the same C ($(ls "$F/c1" | wc -l | tr -d " ") files)."
 
           cd "$S/tests"
           export EUDIR=$S
