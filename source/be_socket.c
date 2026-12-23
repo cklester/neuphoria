@@ -14,6 +14,9 @@
 #ifndef timeval
 #include <sys/time.h>
 #endif
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/resource.h>
 #endif
 
 #include "alldefs.h"
@@ -111,6 +114,7 @@ static int IS_SOCKET(object sock_obj) {
 #define ERR_SOCKTNOSUPPORT        -38
 #define ERR_TIMEDOUT              -39
 #define ERR_WOULDBLOCK            -40
+#define ERR_NOT_BYTES             -41
 
 #define ESOCK_UNDEFINED_VALUE	-9999
 #define ESOCK_UNKNOWN_FLAG	-9998
@@ -1764,8 +1768,62 @@ object eusock_select(object x)
 }
 
 
+/* Bytes move between a socket and a sequence through this buffer. */
+#define PIECE 65536
+static char piece[PIECE];
+
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0  /* macOS has an option for the socket: see eusock_blocking() */
+#endif
+
+/* no error: the socket would only have made the program wait */
+static int would_wait(int code)
+{
+	return code == ERR_WOULDBLOCK || code == ERR_AGAIN || code == ERR_INTR;
+}
+
+/* Is every element a byte? */
+static int all_bytes(s1_ptr s)
+{
+	intptr_t i;
+	for (i = 1; i <= s->length; i++)
+		if (!IS_ATOM_INT(s->base[i]) || (uintptr_t)s->base[i] > 255)
+			return 0;
+	return 1;
+}
+
+/* send(sock, buf, flags, from), where from is 1 or more: send as much as the
+   socket takes without waiting, from that element on. The result is the number
+   of elements sent, which may be 0. */
+static object send_from(SOCKET s, s1_ptr data, int flags, intptr_t from)
+{
+	intptr_t i, n, done = from;
+	int sent, code;
+
+	if (from == 1 && !all_bytes(data))
+		return ERR_NOT_BYTES;
+	while (done <= data->length) {
+		n = data->length - done + 1;
+		if (n > PIECE)
+			n = PIECE;
+		for (i = 0; i < n; i++)
+			piece[i] = (char)data->base[done + i];
+		sent = send(s, piece, (int)n, flags | MSG_NOSIGNAL);
+		if (sent == SOCKET_ERROR) {
+			code = eusock_geterror();
+			if (would_wait(code) || done > from)
+				break;  /* an error comes back at the next call */
+			return code;
+		}
+		done += sent;
+		if (sent < n)
+			break;
+	}
+	return done - from;
+}
+
 /*
- * send(sock, buf, flags)
+ * send(sock, buf, flags [, from])
  */
 
 object eusock_send(object x)
@@ -1775,21 +1833,28 @@ object eusock_send(object x)
 	int result;
 	char *buf;
 
-	s1_ptr buf_s;
+	s1_ptr buf_s, args = SEQ_PTR_U(x);
 
-	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
+	if (!IS_SOCKET(args->base[1]))
 		RTFatal("first argument to send must be a socket");
-	if (!IS_SEQUENCE(SEQ_PTR_U(x)->base[2]))
+	if (!IS_SEQUENCE(args->base[2]))
 		RTFatal("second argument to send must be a sequence");
-	if (!IS_ATOM_INT(flags = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[3])))
+	if (!IS_ATOM_INT(flags = ATOM_TO_ATOM_INT(args->base[3])))
 		RTFatal("third argument to send must be an integer");
 
-	s     = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
-	buf_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
-	buf   = EMalloc(buf_s->length+1);
-	MakeCString(buf, SEQ_PTR_U(x)->base[2], buf_s->length + 1);
+	s     = ATOM_INT_VAL(SEQ_PTR_U(args->base[1])->base[SOCK_SOCKET]);
+	buf_s = SEQ_PTR_U(args->base[2]);
 
 	eusock_ensure_init();
+	if (args->length > 3) {
+		intptr_t from = (intptr_t)get_pos_int("the first element to send", args->base[4]);
+		if (from < 1)
+			RTFatal("the first element to send must be 1 or more");
+		return send_from(s, buf_s, INT_VAL(flags), from);
+	}
+
+	buf   = EMalloc(buf_s->length+1);
+	MakeCString(buf, args->base[2], buf_s->length + 1);
 	result = send(s, buf, buf_s->length, INT_VAL(flags));
 
 	EFree(buf);
@@ -1803,33 +1868,177 @@ object eusock_send(object x)
 }
 
 /*
- * recv(sock, flags)
+ * recv(sock, flags [, most])
  */
 
 object eusock_recv(object x)
 {
 	SOCKET s;
 	object flags, base1;
-	int result;
-	char buf[BUFF_SIZE];
+	int result, most = BUFF_SIZE - 1;
+	s1_ptr args = SEQ_PTR_U(x);
 
-	if (!IS_SOCKET(base1 = SEQ_PTR_U(x)->base[1]))
+	if (!IS_SOCKET(base1 = args->base[1]))
 		RTFatal("first argument to recv must be a socket");
-	if (!IS_ATOM_INT(flags = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[2])))
+	if (!IS_ATOM_INT(flags = ATOM_TO_ATOM_INT(args->base[2])))
 		RTFatal("second argument to recv must be an integer");
+	if (args->length > 2) {
+		uintptr_t wanted = get_pos_int("the most bytes to receive", args->base[3]);
+		if (wanted < 1)
+			RTFatal("the most bytes to receive must be 1 or more");
+		most = wanted > PIECE ? PIECE : (int)wanted;
+	}
 
 	s     = ATOM_INT_VAL(SEQ_PTR_U(base1)->base[SOCK_SOCKET]);
 	
 	eusock_ensure_init();
-	result = recv(s, buf, BUFF_SIZE - 1, INT_VAL(flags));
+	result = recv(s, piece, most, INT_VAL(flags));
 
 	if (result > 0) {
-		return NewSequence(buf, result);
+		return NewSequence(piece, result);
 	} else if (result == 0) {
 		return ATOM_0;
 	} else {
 		return eusock_geterror();
 	}
+}
+
+/*
+ * blocking(sock, on)
+ */
+
+object eusock_blocking(object x)
+{
+	s1_ptr args = SEQ_PTR_U(x);
+	SOCKET s;
+	int on, failed;
+
+	if (!IS_SOCKET(args->base[1]))
+		RTFatal("first argument to set_blocking must be a socket");
+	s  = ATOM_INT_VAL(SEQ_PTR_U(args->base[1])->base[SOCK_SOCKET]);
+	on = get_pos_int("second argument to set_blocking", args->base[2]) != 0;
+
+	eusock_ensure_init();
+#ifdef _WIN32
+	{
+		u_long nonblocking = !on;
+		typedef int (WINAPI *ioctl_t)(SOCKET, long, u_long *);
+		static ioctl_t ioctl = NULL;
+		if (ioctl == NULL)
+			ioctl = (ioctl_t)(void *)GetProcAddress(eusock_wsastarted, "ioctlsocket");
+		failed = ioctl == NULL || ioctl(s, FIONBIO, &nonblocking) == SOCKET_ERROR;
+	}
+#else
+	{
+		int flags = fcntl(s, F_GETFL, 0);
+		failed = flags == -1 ||
+			fcntl(s, F_SETFL, on ? flags & ~O_NONBLOCK : flags | O_NONBLOCK) == -1;
+#ifdef SO_NOSIGPIPE
+		/* or sending to someone who has left would end the program */
+		flags = 1;
+		setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &flags, sizeof(flags));
+#endif
+	}
+#endif
+	return failed ? eusock_geterror() : ERR_OK;
+}
+
+/*
+ * poll(sockets, wanted, milliseconds)
+ *
+ * Unlike select(), it has no limit of 64 sockets (Windows) or 1024 (others).
+ */
+
+#define EPOLL_READ  1
+#define EPOLL_WRITE 2
+#define EPOLL_GONE  4
+
+#ifdef _WIN32
+/* windows.h brings the first Winsock, which does not have this. */
+typedef struct { SOCKET fd; short events, revents; } POLL_ENTRY;
+typedef int (WINAPI *wsapoll_t)(POLL_ENTRY *, ULONG, INT);
+#define WANT_IN     0x0300  /* POLLRDNORM | POLLRDBAND */
+#define WANT_OUT    0x0010  /* POLLWRNORM */
+#define GONE_BITS (0x0001 | 0x0002 | 0x0004)  /* POLLERR, POLLHUP, POLLNVAL */
+#else
+typedef struct pollfd POLL_ENTRY;
+#define WANT_IN     POLLIN
+#define WANT_OUT    POLLOUT
+#define GONE_BITS (POLLERR | POLLHUP | POLLNVAL)
+#endif
+
+object eusock_poll(object x)
+{
+	static POLL_ENTRY *list = NULL;
+	static intptr_t room = 0;
+	s1_ptr args = SEQ_PTR_U(x), socks, wanted, result_p;
+	intptr_t i, n, k;
+	int timeout, ready;
+
+	if (!IS_SEQUENCE(args->base[1]) || !IS_SEQUENCE(args->base[2]))
+		RTFatal("poll needs a sequence of sockets and one of what to wait for");
+	socks  = SEQ_PTR_U(args->base[1]);
+	wanted = SEQ_PTR_U(args->base[2]);
+	n = socks->length;
+	if (wanted->length != n)
+		RTFatal("poll needs as many things to wait for as sockets");
+	timeout = (int)get_pos_int("the time to wait", args->base[3]);
+
+	if (n > room) {
+		if (list != NULL)
+			EFree((char *)list);
+		room = n + n / 2 + 16;
+		list = (POLL_ENTRY *)EMalloc(room * sizeof(POLL_ENTRY));
+	}
+	for (i = 0; i < n; i++) {
+		object want = wanted->base[i + 1];
+		if (!IS_SOCKET(socks->base[i + 1]))
+			RTFatal("the first argument to poll must be a sequence of sockets");
+		if (!IS_ATOM_INT(want))
+			RTFatal("the second argument to poll must be a sequence of integers");
+		list[i].fd = ATOM_INT_VAL(SEQ_PTR_U(socks->base[i + 1])->base[SOCK_SOCKET]);
+		list[i].events = (want & EPOLL_READ ? WANT_IN : 0) | (want & EPOLL_WRITE ? WANT_OUT : 0);
+		list[i].revents = 0;
+	}
+
+	eusock_ensure_init();
+#ifdef _WIN32
+	{
+		static wsapoll_t wsapoll = NULL;
+		if (wsapoll == NULL) {
+			wsapoll = (wsapoll_t)(void *)GetProcAddress(eusock_wsastarted, "WSAPoll");
+			if (wsapoll == NULL)
+				RTFatal("this version of Windows has no WSAPoll");
+		}
+		if (n == 0) {
+			Sleep(timeout);  /* WSAPoll refuses an empty list */
+			ready = 0;
+		}
+		else
+			ready = wsapoll(list, (ULONG)n, timeout);
+	}
+#else
+	ready = poll(list, n, timeout);
+#endif
+	if (ready < 0) {
+		int code = eusock_geterror();
+		if (!would_wait(code))
+			return code;
+		ready = 0;
+	}
+
+	result_p = NewS1(2 * (intptr_t)ready);
+	for (i = 0, k = 0; i < n && k < 2 * ready; i++) {
+		if (list[i].revents) {
+			result_p->base[++k] = i + 1;
+			result_p->base[++k] = (list[i].revents & WANT_IN ? EPOLL_READ : 0) |
+				(list[i].revents & WANT_OUT ? EPOLL_WRITE : 0) |
+				(list[i].revents & GONE_BITS ? EPOLL_GONE : 0);
+		}
+	}
+	while (k < 2 * ready)
+		result_p->base[++k] = 0;
+	return MAKE_SEQ(result_p);
 }
 
 /* ============================================================================
@@ -1998,6 +2207,16 @@ object eusock_listen(object x)
 	s       = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
 
 	eusock_ensure_init();
+#ifndef _WIN32
+	{
+		/* A server has a file for each visitor, and macOS allows 256 unless asked. */
+		struct rlimit files;
+		if (getrlimit(RLIMIT_NOFILE, &files) == 0 && files.rlim_cur < 10240) {
+			files.rlim_cur = files.rlim_max < 10240 ? files.rlim_max : 10240;
+			setrlimit(RLIMIT_NOFILE, &files);
+		}
+	}
+#endif
 	if (listen(s, INT_VAL(backlog)) == SOCKET_ERROR)
 	{
 		return eusock_geterror();

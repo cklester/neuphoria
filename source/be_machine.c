@@ -995,7 +995,7 @@ typedef struct _SYSTEMTIME {
 	/* x will be sequence if called via dir() */
 
 	if (SEQ_PTR_U(x)->length > MAX_FILE_NAME)
-		RTFatal("name for dir() is too long");
+		return ATOM_M1;  /* there is no such file */
 
 	MakeCString(path, x, MAX_FILE_NAME + 8); // Add a little extra space too.
 
@@ -1203,7 +1203,7 @@ static object Dir(object x)
 	/* x will be sequence if called via dir() */
 
 	if (SEQ_PTR_U(x)->length > MAX_FILE_NAME)
-		RTFatal("name for dir() is too long");
+		return ATOM_M1;  /* there is no such file */
 
 	MakeCString(path, x, MAX_FILE_NAME+1);
 
@@ -3572,6 +3572,12 @@ object machine(object opcode, object x)
 
 			case M_SOCK_SELECT:
 				return eusock_select(x);
+
+			case M_SOCK_BLOCKING:
+				return eusock_blocking(x);
+
+			case M_SOCK_POLL:
+				return eusock_poll(x);
 
             case M_SOCK_SENDTO:
                 return eusock_sendto(x);

@@ -29,7 +29,9 @@ enum
 	M_SOCK_SELECT,
 	M_SOCK_SENDTO,
 	M_SOCK_RECVFROM,
-	M_SOCK_ERROR_CODE = 96
+	M_SOCK_ERROR_CODE = 96,
+	M_SOCK_BLOCKING = 118,
+	M_SOCK_POLL
 
 constant M_SOCK_INFO = 4
 
@@ -266,6 +268,11 @@ public constant ERR_TIMEDOUT = -39
 
 public constant ERR_WOULDBLOCK = -40
 
+--**
+-- What was to be sent has an element that is not a byte, 0 to 255.
+
+public constant ERR_NOT_BYTES = -41
+
 --****
 -- === Socket Backend Constants
 --
@@ -411,11 +418,11 @@ public enum
 public constant
 	--**
 	-- Shutdown the send operations.
-	SD_SEND = 0,
+	SD_SEND = 1,
 
 	--**
 	-- Shutdown the receive operations.
-	SD_RECEIVE = 1,
+	SD_RECEIVE = 0,
 
 	--**
 	-- Shutdown both send and receive operations.
@@ -529,6 +536,15 @@ public constant
 	SO_ERROR = sockinfo[ESO_ERROR],
 	SO_TYPE = sockinfo[ESO_TYPE],
 	SO_OOBINLINE = sockinfo[ESO_OOBINLINE]
+
+--****
+-- ====  Options for TCP
+--
+-- ##set_option(sock, IPPROTO_TCP, TCP_NODELAY, 1)## sends small pieces at once
+-- instead of waiting for more to go with them.
+public constant
+	IPPROTO_TCP = 6,
+	TCP_NODELAY = 1
 
 --****
 -- ====  Windows Socket Options
@@ -894,12 +910,23 @@ end function
 --   # ##sock## : the socket to send data to
 --   # ##data## : a sequence of atoms, what to send
 --   # ##flags## : flags (see [[:Send Flags]])
+--   # ##from## : an integer, the index in ##data## to start at. See below.
 --
 -- Returns:
---   An **integer**, the number of characters sent, or -1 for an error.
+--   An **integer**, the number of characters sent, or a negative number for an
+--   error: see [[:error_code]].
 --
+-- Comments:
+--   With ##from##, a socket that does not block ([[:set_blocking]]) can send a
+--   long text in pieces: it sends as much as the system takes now, which may be
+--   nothing, and returns how much that was. Then the other end having left
+--   never stops the program, and an element that is not a byte is an error,
+--   [[:ERR_NOT_BYTES]].
 
-public function send(socket sock, sequence data, atom flags=0)
+public function send(socket sock, sequence data, atom flags=0, integer from=0)
+	if from then
+		return machine_func(M_SOCK_SEND, { sock, data, flags, from })
+	end if
 	return machine_func(M_SOCK_SEND, { sock, data, flags })
 end function
 
@@ -909,10 +936,11 @@ end function
 -- Parameters:
 --   # ##sock## : the socket to get data from
 --   # ##flags## : flags (see [[:Send Flags]])
+--   # ##most## : an integer, the most bytes to get at once, up to 65536
 --
 -- Returns:
 --   A **sequence**, either a full string of data on success, or an atom indicating
---   the error code.
+--   the error code. 0 means that the other end has closed the connection.
 --
 -- Comments:
 --   This function will not return until data is actually received on the socket,
@@ -923,8 +951,69 @@ end function
 --   waiting.
 --
 
-public function receive(socket sock, atom flags=0)
-	return machine_func(M_SOCK_RECV, { sock, flags })
+public function receive(socket sock, atom flags=0, integer most=1023)
+	return machine_func(M_SOCK_RECV, { sock, flags, most })
+end function
+
+--**
+-- tells whether a socket makes the program wait.
+--
+-- Parameters:
+--   # ##sock## : the socket
+--   # ##on## : an integer, 0 for a socket that never waits, and 1 for one that
+--     does, as every new socket
+--
+-- Returns:
+--   An **integer**, 0 on success and an error code if not.
+--
+-- Comments:
+--   When a socket that does not block has nothing to give, [[:receive]] and
+--   [[:accept]] return [[:ERR_WOULDBLOCK]] or [[:ERR_AGAIN]] at once. Use
+--   [[:poll]] to learn when to try again.
+
+public function set_blocking(socket sock, integer on)
+	return machine_func(M_SOCK_BLOCKING, { sock, on })
+end function
+
+--**
+-- What to wait for with [[:poll]], and what it found
+
+public constant
+	--** there is something to receive or accept, or the other end has closed
+	POLL_READ = 1,
+	--** the socket takes more to send
+	POLL_WRITE = 2,
+	--** the connection is over. [[:poll]] always tells this.
+	POLL_GONE = 4
+
+--**
+-- waits until one of many sockets has something to do.
+--
+-- Parameters:
+--   # ##sockets## : a sequence of sockets
+--   # ##wanted## : a sequence as long, with ##POLL_READ##, ##POLL_WRITE## or
+--     their sum for each socket
+--   # ##seconds## : an atom, the most seconds to wait. 0 only looks.
+--
+-- Returns:
+--   A **sequence** of pairs in a row, ##{index, found, index, found, ...}##:
+--   the index of a socket in ##sockets##, and a sum of ##POLL_~## values. It is
+--   empty if the time was up. An atom is an error code.
+--
+-- Comments:
+--   [[:select]] does the same for a few sockets, but at most 64 on Windows and
+--   1024 elsewhere. This has no limit.
+--
+-- Example 1:
+-- <eucode>
+-- sequence found = poll({a, b}, {POLL_READ, POLL_READ}, 0.5)
+-- for i = 1 to length(found) by 2 do
+--     -- socket number found[i] is ready
+-- end for
+-- </eucode>
+
+public function poll(sequence sockets, sequence wanted, atom seconds)
+	return machine_func(M_SOCK_POLL, { sockets, wanted, floor(seconds * 1000 + 0.999) })
 end function
 
 --**

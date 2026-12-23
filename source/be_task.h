@@ -83,5 +83,6 @@ void InitTask();
 void terminate_task(int task);
 void scheduler(double now);
 void restore_privates(symtab_ptr this_routine);
+int has_private_block(symtab_ptr routine, int task);
 double Wait(double t);
 #endif

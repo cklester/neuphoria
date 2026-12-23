@@ -103,6 +103,7 @@ sequence pollers = {}         -- routine ids
 
 -- the task that wakes the others
 atom watcher = -1
+integer woken = 0             -- how many were woken and have not had their turn yet
 integer stuck = 0             -- nothing could wake anyone any more
 
 --****
@@ -199,6 +200,7 @@ end function
 procedure wake(integer w)
 	atom t = waiters[w][W_TASK]
 	waiters = eu:remove(waiters, w)
+	woken += 1
 	task_schedule(t, 1)
 end procedure
 
@@ -285,6 +287,7 @@ end function
 -- when no other task has anything to do.
 procedure watch()
 	while 1 do
+		woken = 0
 		sweep()
 
 		for i = length(timers) to 1 by -1 do
@@ -359,8 +362,13 @@ constant WATCH = routine_id("watch")
 procedure look_soon()
 	if watcher = -1 then
 		watcher = task_create(WATCH, {})
+		task_schedule(watcher, {0.002, 0.002})
 	end if
-	task_schedule(watcher, {0, 0})
+	-- Not before all who were woken had a turn: those whom it wakes go first, so
+	-- that a few busy ones could keep the others waiting.
+	if woken = 0 then
+		task_schedule(watcher, {0, 0})
+	end if
 end procedure
 
 --****
@@ -431,6 +439,9 @@ procedure park(sequence ids, atom stop_at)
 	look_soon()
 	task_suspend(me)
 	task_yield()
+	if woken then
+		woken -= 1
+	end if
 	if stuck then
 		error:crash("wait_for: nothing is left that could end this wait")
 	end if
@@ -639,6 +650,9 @@ procedure run_job(atom id, integer rid, integer is_procedure, sequence args)
 		result = call_func(rid, args)
 	end if
 	finish(id, result)
+	if watcher != -1 then
+		look_soon()
+	end if
 	map:remove(jobs, task_self())
 	sequence op = map:get(ops, id)
 	if op[O_KEPT] then

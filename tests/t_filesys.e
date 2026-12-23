@@ -47,6 +47,7 @@ if sequence(home) then
 	end if
 end if
 
+test_equal("dir() of a name that is too long", -1, dir(repeat('a', 5000)))
 test_not_equal("dir() #1", dir(home & '*'),-1)
 if file_exists(lower(home)) then
 	test_not_equal("dir() #2", dir(lower(home) & '*'),-1)

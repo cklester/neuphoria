@@ -1,4 +1,5 @@
 include std/unittest.e
+include free_port.e
 include std/console.e
 include std/os.e
 include std/socket.e as sock
@@ -113,6 +114,52 @@ else
 end if
 
 test_equal("close", sock:OK, sock:close(socket))
+
+-- both ends in this program: sockets that do not wait, and poll()
+procedure not_waiting()
+	sock:socket server = sock:create(sock:AF_INET, sock:SOCK_STREAM, 0)
+	sequence address = "127.0.0.1:" & free_port()
+	test_equal("poll: bind", sock:OK, sock:bind(server, address))
+	test_equal("poll: listen", sock:OK, sock:listen(server, 5))
+	test_equal("set_blocking", sock:OK, sock:set_blocking(server, 0))
+	test_true("nobody to accept", find(sock:accept(server), {sock:ERR_WOULDBLOCK, sock:ERR_AGAIN}))
+	atom began = time()
+	test_equal("poll: nothing", {}, sock:poll({server}, {POLL_READ}, 0.1))
+	test_true("poll: waits", time() - began > 0.08)
+	test_equal("poll: no sockets", {}, sock:poll({}, {}, 0))
+
+	sock:socket a = sock:create(sock:AF_INET, sock:SOCK_STREAM, 0)
+	test_equal("poll: connect", sock:OK, sock:connect(a, address))
+	test_equal("poll: someone to accept, and room to send", {1, POLL_READ, 2, POLL_WRITE},
+		sock:poll({server, a}, {POLL_READ, POLL_WRITE}, 5))
+	sequence client = sock:accept(server)
+	sock:socket b = client[1]
+	test_equal("set_blocking, the other end", sock:OK, sock:set_blocking(b, 0))
+	test_true("nothing to receive", find(sock:receive(b), {sock:ERR_WOULDBLOCK, sock:ERR_AGAIN}))
+
+	test_equal("send from an index", 3, sock:send(a, "abcde", 0, 3))
+	test_equal("poll: something to receive", {1, POLL_READ}, sock:poll({b}, {POLL_READ}, 5))
+	test_equal("receive a part", "cd", sock:receive(b, 0, 2))
+	test_equal("receive the rest", "e", sock:receive(b, 0, 100000))
+	test_equal("send what is no byte", sock:ERR_NOT_BYTES, sock:send(a, {1, 256}, 0, 1))
+	test_equal("send a fraction", sock:ERR_NOT_BYTES, sock:send(a, {1.5}, 0, 1))
+	test_equal("send nothing", 0, sock:send(a, "", 0, 1))
+
+	-- more than the system keeps
+	sequence much = repeat('x', 30_000_000)
+	integer sent = sock:send(b, much, 0, 1)
+	test_true("sends what there is room for", sent > 0 and sent < length(much))
+	test_equal("no more room", 0, sock:send(b, much, 0, sent + 1))
+
+	test_equal("shutdown", sock:OK, sock:shutdown(a, sock:SD_SEND))
+	test_equal("poll: the end", 1, length(sock:poll({b}, {POLL_READ}, 5)) / 2)
+	test_equal("the other end has sent all", 0, sock:receive(b))
+	test_true("but can still receive", sequence(sock:receive(a, 0, 10)))
+	object ignored = sock:close(a)
+	ignored = sock:close(b)
+	ignored = sock:close(server)
+end procedure
+not_waiting()
 
 procedure ticket680()
 	test_false("atom not a valid socket", sock:socket( 0 ) )

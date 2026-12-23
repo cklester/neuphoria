@@ -138,6 +138,8 @@ static void ShowName();
 /* Defined functions */
 /*********************/
 
+static int no_err_file = FALSE;  // it could not be made
+
 void OpenErrFile()
 // open the error diagnostics file - normally "ex.err"
 {
@@ -159,7 +161,15 @@ void OpenErrFile()
 				screen_output(stderr, buff);
 			}
 		}
-		Cleanup(1);
+		no_err_file = TRUE;
+		// The rest is for the screen, and the program's crash routines still have to run.
+#ifdef _WIN32
+		TempErrFile = iopen("NUL", "w");
+#else
+		TempErrFile = iopen("/dev/null", "w");
+#endif
+		if (TempErrFile == NULL)
+			Cleanup(1);
 	}
 }
 
@@ -1297,6 +1307,14 @@ static void CheckSubsError(){
 	}
 }
 
+static void own_privates(symtab_ptr routine)
+// Several tasks can be in the same routine: have the variables of the current one
+{
+	if (routine->u.subp.resident_task != current_task &&
+		has_private_block(routine, current_task))
+		restore_privates(routine);
+}
+
 static void TraceBack(char *msg, symtab_ptr s_ptr)
 // stack traceback when an error occurs
 // Note: msg must be read in this routine, before TempBuff is written
@@ -1379,6 +1397,7 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 		
 		iflush(TempErrFile); // in case we crash later
 		
+		own_privates(current_proc);
 		DumpPrivates(TempErrFile, current_proc);
 	
 		iflush(TempErrFile); // in case we crash later
@@ -1392,11 +1411,10 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 			expr_top -= 2;
 			new_pc = (intptr_t *)*expr_top;
 			
-			if (current_proc->u.subp.saved_privates != NULL) {
-				// called recursively or multiple tasks - restore privates
-				current_proc->u.subp.resident_task = -1;
-				restore_privates(current_proc);
-			}
+			// This call is done with. If the routine called itself, get the
+			// variables of the call before it.
+			current_proc->u.subp.resident_task = -1;
+			own_privates(current_proc);
 			
 			if (*new_pc == (intptr_t)opcode(CALL_BACK_RETURN)) {
 				// we're in a callback routine
@@ -1425,7 +1443,8 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 				sf_output("\n... called from ");
 				TracePrint(current_proc, new_pc - 1); 
 				sf_output(" \n");
-				DumpPrivates(TempErrFile, current_proc);        
+				own_privates(current_proc);
+				DumpPrivates(TempErrFile, current_proc);
 				levels++;
 			}
 			else {
@@ -1500,7 +1519,7 @@ void RTInternal_va(char *msg, va_list ap)
 
 	debug_msg(msgtext);
 	
-	OpenErrFile();  // exits if error file name is ""
+	OpenErrFile();
 
 	TraceBack(msgtext, NULL);
 	
@@ -1544,6 +1563,12 @@ void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
 		ClearScreen();
 		screen_output(stderr, crash_msg);
 	}
+	if (strlen(TempErrName) == 0) {
+		// crash_file("") asks for no diagnostics
+		call_crash_routines();
+		gameover = TRUE;
+		Cleanup(1);
+	}
 	OpenErrFile();
 	TraceBack(msgtext, s_ptr);
 	
@@ -1555,7 +1580,9 @@ void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
 	
 	iclose(TempErrFile);
 	
-	if (crash_msg == NULL) {
+	if (no_err_file)
+		screen_output(stderr, "\n");
+	else if (crash_msg == NULL) {
 		screen_output(stderr, "\n--> See ");
 		screen_output(stderr, TempErrName);
 		screen_output(stderr, " \n");

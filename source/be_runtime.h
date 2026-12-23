@@ -9,8 +9,8 @@ void de_reference(s1_ptr a);
 
 
 #define FIRST_USER_FILE 3
-#define MAX_USER_FILE 40
-extern struct file_info user_file[MAX_USER_FILE];
+extern struct file_info *user_file;  /* it grows as files are opened */
+extern int max_user_file;
 
 extern struct routine_list *rt00;
 

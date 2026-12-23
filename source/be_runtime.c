@@ -352,7 +352,9 @@ object last_w_file_no = NOVALUE;
 IFILE last_w_file_ptr;
 object last_r_file_no = NOVALUE;
 IFILE last_r_file_ptr;
-struct file_info user_file[MAX_USER_FILE];
+static struct file_info first_user_files[40];
+struct file_info *user_file = first_user_files;
+int max_user_file = 40;
 int32_t seed1, seed2;  /* current value of first and second random generators */
 int rand_was_set = FALSE;   /* TRUE if user has called set_rand() */
 int con_was_opened = FALSE; /* TRUE if CON device was ever opened */
@@ -625,7 +627,7 @@ void InitFiles()
 	user_file[1].mode = EF_WRITE;
 	user_file[2].fptr = stderr;
 	user_file[2].mode = EF_WRITE;
-	for (i = FIRST_USER_FILE; i < MAX_USER_FILE; i++)
+	for (i = FIRST_USER_FILE; i < max_user_file; i++)
 		user_file[i].mode = EF_CLOSED;
 }
 
@@ -635,7 +637,7 @@ int NumberOpen()
 	int i, op;
 
 	op = 0;
-	for (i = FIRST_USER_FILE; i < MAX_USER_FILE; i++) {
+	for (i = FIRST_USER_FILE; i < max_user_file; i++) {
 		if (user_file[i].mode != EF_CLOSED)
 			op++;
 	}
@@ -4685,7 +4687,7 @@ int CheckFileNumber(object a)
 		file_no = (long)DBL_PTR(a)->dbl;
 	else
 		RTFatal("file number must be an atom");
-	if (file_no < 0 || file_no >= MAX_USER_FILE) {
+	if (file_no < 0 || file_no >= max_user_file) {
 		RTFatal("bad file number (%ld)", file_no);
 	}
 	return (int)file_no;
@@ -4806,11 +4808,27 @@ object EOpen(object filename, object mode_obj, object cleanup)
 	else
 		RTFatal("invalid open mode");
 
-	for (i = FIRST_USER_FILE; i < MAX_USER_FILE; i++) {
+	for (i = FIRST_USER_FILE; i < max_user_file; i++) {
 		if (user_file[i].mode == EF_CLOSED)
 			break;
 	}
-	if (i < MAX_USER_FILE) {
+	if (i == max_user_file) {
+		/* make room: only the system limits how many files can be open */
+		int j, more = 2 * max_user_file;
+		struct file_info *larger = (struct file_info *)EMalloc(more * sizeof(struct file_info));
+		memcpy(larger, user_file, max_user_file * sizeof(struct file_info));
+		for (j = max_user_file; j < more; j++)
+			larger[j].mode = EF_CLOSED;
+#ifdef _WIN32
+		if (max_user_file == 40)
+			_setmaxstdio(2048);  /* it is 512 */
+#endif
+		if (user_file != first_user_files)
+			EFree((char *)user_file);
+		user_file = larger;
+		max_user_file = more;
+	}
+	{
 		if (strcmp_ins("con", cname) == 0) {
 			// opening console
 #ifdef _WIN32
@@ -4842,9 +4860,6 @@ object EOpen(object filename, object mode_obj, object cleanup)
 				return MAKE_INT(i);
 			}
 		}
-	}
-	else {
-		RTFatal("can't open -- too many open files");
 	}
 }
 
@@ -6956,7 +6971,7 @@ void Cleanup(int status)
 	}
 #endif
 	/* Close all user-opened files */
-	for (fh = FIRST_USER_FILE; fh < MAX_USER_FILE; fh++) {
+	for (fh = FIRST_USER_FILE; fh < max_user_file; fh++) {
 		EClose(fh);
 	}
 

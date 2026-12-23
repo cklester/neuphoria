@@ -42,7 +42,7 @@ files[1] = 0
 test_equal("still open", "one\n", gets(number))
 close(number)
 
--- used at once: more often than there can be open files, so they have to be closed
+-- used at once: they have to be closed, so that the same few places are used again
 integer opened = 0
 object x
 for i = 1 to 100 do
@@ -55,6 +55,7 @@ end for
 test_equal("in a condition", 100, opened)
 test_true("in a sequence", x[1] >= first)
 x = 0
+test_true("places are used again", first < 20)
 first = open(NAME, "r") -- one of those may be open until its place is used again
 close(first)
 
@@ -79,6 +80,21 @@ delete(a)
 test_true("delete()", closed(first))
 a = 0
 test_equal("no such file", -1, open("no such file", "r", 1))
+
+-- more files at once than the 37 that used to be the most
+sequence many = {}
+for i = 1 to 150 do
+	many &= open(NAME, "r")
+end for
+test_false("many files", find(-1, many))
+test_equal("the last one can be read", "one\n", gets(many[$]))
+for i = 1 to length(many) do
+	close(many[i])
+end for
+first = open(NAME, "r")
+test_true("and their places are free again", first < 20)
+close(first)
+
 
 delete_file(NAME)
 test_report()

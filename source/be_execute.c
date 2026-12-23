@@ -1795,6 +1795,17 @@ static void load_private_block(symtab_ptr routine, int task)
 	}
 }
 
+int has_private_block(symtab_ptr routine, int task)
+// Is there a block for this task on the private list for this routine?
+{
+	struct private_block *p;
+
+	for (p = routine->u.subp.saved_privates; p != NULL; p = p->next)
+		if (p->task_number == task)
+			return TRUE;
+	return FALSE;
+}
+
 void restore_privates(symtab_ptr this_routine)
 // kick out the current private data and
 // restore the private data for the current task
