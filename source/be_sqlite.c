@@ -60,9 +60,81 @@ enum {
 /* the last argument of DO_QUERY and DO_ALL */
 #define NO_LIMIT 0
 
-/*********************/
+/******************/
+/* Bytes and text */
+/******************/
+
+/* The bytes of x, with a zero after them, or NULL if an element is not a byte;
+   then *length is its index. Free the result with sqlite3_free(). */
+static char *get_bytes(object x, sqlite3_int64 *length)
+{
+	s1_ptr s = SEQ_PTR_U(x);
+	intptr_t i, c, n = s->length;
+	char *buf = sqlite3_malloc64((sqlite3_uint64)n + 1);
+	if (buf == NULL)
+		SpaceMessage();
+	for (i = 0; i < n; i++) {
+		c = s->base[i + 1];
+		if ((uintptr_t)c > 255 && (!int_value(c, &c) || (uintptr_t)c > 255)) {
+			sqlite3_free(buf);
+			*length = i + 1;
+			return NULL;
+		}
+		buf[i] = (char)c;
+	}
+	buf[n] = '\0';
+	*length = n;
+	return buf;
+}
+
+static object bytes_object(const unsigned char *p, int n)
+{
+	int i;
+	s1_ptr s = NewS1(n);
+	object_ptr to = s->base + 1;
+	for (i = 0; i < n; i++)
+		to[i] = p[i];
+	return MAKE_SEQ(s);
+}
+
+/* All text goes through the next two, and blobs do not. To SQLite text is UTF-8.
+   To a program it is a sequence of the same bytes, as in std/json.e: if that
+   changes, it changes here. */
+
+/* As get_bytes(), but the bytes have to be UTF-8. If they are not, returns NULL
+   and *length is 0. */
+static char *get_text(object x, sqlite3_int64 *length)
+{
+	size_t at, len, n;
+	char *buf = get_bytes(x, length);
+	if (buf == NULL)
+		return NULL;
+	n = (size_t)*length;
+	for (at = 0; at < n; at += len) {
+		len = utf8_length((unsigned char *)buf + at, n - at);
+		if (len == 0) {
+			sqlite3_free(buf);
+			*length = 0;
+			return NULL;
+		}
+	}
+	return buf;
+}
+
+static object text_object(const char *p, size_t n)
+{
+	return bytes_object((const unsigned char *)p, (int)n);
+}
+
+/* The same, for text that ends with a zero */
+static object string_object(const char *p)
+{
+	return text_object(p, strlen(p));
+}
+
+/**********************/
 /* Numbers for things */
-/*********************/
+/**********************/
 
 typedef struct {
 	intptr_t number;        /* what the program has; 0 if this place is free */
@@ -135,11 +207,10 @@ static item *find_item(const char *who, object x, int statement)
 	item *it;
 	if (is_error(x)) {
 		char message[300];
-		s1_ptr from = SEQ_PTR_U(SEQ_PTR_U(x)->base[3]);
-		int i;
-		for (i = 0; i < from->length && i < (int)sizeof(message) - 1; i++)
-			message[i] = (char)from->base[i + 1];
-		message[i] = '\0';
+		sqlite3_int64 n_bytes;
+		char *text = get_text(SEQ_PTR_U(x)->base[3], &n_bytes);
+		sqlite3_snprintf(sizeof(message), message, "%s", text != NULL ? text : "");
+		sqlite3_free(text);
 		RTFatal("%s: this is an error, not a %s: %s", who, what, message);
 	}
 	if (!int_value(x, &n) || n <= 0)
@@ -164,7 +235,7 @@ static object new_error(int code, char *message)
 	s1_ptr s = NewS1(3);
 	s->base[1] = SQL_ERROR;
 	s->base[2] = MAKE_INT(code);
-	s->base[3] = NewString(message != NULL ? message : "out of memory");
+	s->base[3] = string_object(message != NULL ? message : "out of memory");
 	sqlite3_free(message);
 	return MAKE_SEQ(s);
 }
@@ -182,7 +253,8 @@ static object sql_error(sqlite3 *db, const char *sql, const char *part)
 	if (offset < 0)
 		return db_error(db);
 	for (p = sql; p < part + offset; p++) {
-		column++;
+		if ((*p & 0xC0) != 0x80)    /* one for each character */
+			column++;
 		if (*p == '\n') {
 			line++;
 			column = 1;
@@ -196,30 +268,7 @@ static object sql_error(sqlite3 *db, const char *sql, const char *part)
 /* Values to SQLite */
 /********************/
 
-/* The bytes of x, with a zero after them, or NULL if an element is not a byte;
-   then *length is its index. Free the result with sqlite3_free(). */
-static char *get_bytes(object x, sqlite3_int64 *length)
-{
-	s1_ptr s = SEQ_PTR_U(x);
-	intptr_t i, c, n = s->length;
-	char *buf = sqlite3_malloc64((sqlite3_uint64)n + 1);
-	if (buf == NULL)
-		SpaceMessage();
-	for (i = 0; i < n; i++) {
-		c = s->base[i + 1];
-		if ((uintptr_t)c > 255 && (!int_value(c, &c) || (uintptr_t)c > 255)) {
-			sqlite3_free(buf);
-			*length = i + 1;
-			return NULL;
-		}
-		buf[i] = (char)c;
-	}
-	buf[n] = '\0';
-	*length = n;
-	return buf;
-}
-
-/* SQL or a file name: bytes, none of them zero. If it is not, *error is set. */
+/* SQL or a file name: text without a zero in it. If it is not, *error is set. */
 static char *get_string(object x, const char *what, object *error)
 {
 	sqlite3_int64 n;
@@ -228,7 +277,11 @@ static char *get_string(object x, const char *what, object *error)
 		*error = new_error(SQLITE_MISMATCH, sqlite3_mprintf("%s is not a string", what));
 		return NULL;
 	}
-	buf = get_bytes(x, &n);
+	buf = get_text(x, &n);
+	if (buf == NULL && n == 0) {
+		*error = new_error(SQLITE_MISMATCH, sqlite3_mprintf("%s is not valid UTF-8", what));
+		return NULL;
+	}
 	if (buf == NULL) {
 		*error = new_error(SQLITE_MISMATCH,
 			sqlite3_mprintf("element %lld of %s is not a byte (0 to 255)", n, what));
@@ -301,18 +354,11 @@ static object bind_value(sqlite3_stmt *stmt, int i, object x)
 				return bad_parameter(stmt, i, "is a sequence that starts with a negative number, but not SQL_NULL or a blob");
 		}
 		else {
-			sqlite3_int64 at;
-			size_t len;
-			bytes = get_bytes(x, &length);
+			bytes = get_text(x, &length);
+			if (bytes == NULL && length == 0)
+				return bad_parameter(stmt, i, "is not valid UTF-8 text: store other bytes with sqlite_blob()");
 			if (bytes == NULL)
 				return bad_parameter(stmt, i, "is a sequence with an element that is not a byte (0 to 255)");
-			for (at = 0; at < length; at += (sqlite3_int64)len) {
-				len = utf8_length((unsigned char *)bytes + at, (size_t)(length - at));
-				if (len == 0) {
-					sqlite3_free(bytes);
-					return bad_parameter(stmt, i, "is not valid UTF-8 text: store other bytes with sqlite_blob()");
-				}
-			}
 			status = sqlite3_bind_text64(stmt, i, bytes, (sqlite3_uint64)length, sqlite3_free, SQLITE_UTF8);
 		}
 	}
@@ -334,11 +380,11 @@ static object bind_all(sqlite3_stmt *stmt, object params)
 			object_ptr value;
 			if (name == NULL)
 				return bad_parameter(stmt, i, "is a ? without a name, but the values are in a map");
-			key = NewString((char *)name + 1);
+			key = string_object(name + 1);
 			value = neu_map_find(MAP_PTR(params), key);
 			DeRefDS(key);
 			if (value == NULL) {
-				key = NewString((char *)name);
+				key = string_object(name);
 				value = neu_map_find(MAP_PTR(params), key);
 				DeRefDS(key);
 			}
@@ -373,16 +419,6 @@ static object bind_all(sqlite3_stmt *stmt, object params)
 /* Values from SQLite */
 /**********************/
 
-static object bytes_object(const unsigned char *p, int n)
-{
-	int i;
-	s1_ptr s = NewS1(n);
-	object_ptr to = s->base + 1;
-	for (i = 0; i < n; i++)
-		to[i] = p[i];
-	return MAKE_SEQ(s);
-}
-
 static object column_value(sqlite3_stmt *stmt, int i)
 {
 	switch (sqlite3_column_type(stmt, i)) {
@@ -401,8 +437,8 @@ static object column_value(sqlite3_stmt *stmt, int i)
 			return NewDouble((eudouble)d);
 		}
 		case SQLITE_TEXT: {
-			const unsigned char *p = sqlite3_column_text(stmt, i);
-			return bytes_object(p, sqlite3_column_bytes(stmt, i));
+			const char *p = (const char *)sqlite3_column_text(stmt, i);
+			return text_object(p, (size_t)sqlite3_column_bytes(stmt, i));
 		}
 		case SQLITE_BLOB: {
 			const unsigned char *p = sqlite3_column_blob(stmt, i);
@@ -428,7 +464,7 @@ static object column_names(sqlite3_stmt *stmt)
 		const char *name = sqlite3_column_name(stmt, i - 1);
 		if (name == NULL)
 			SpaceMessage();
-		s->base[i] = NewString((char *)name);
+		s->base[i] = string_object(name);
 	}
 	return MAKE_SEQ(s);
 }
@@ -799,6 +835,6 @@ object neu_sqlite(object x)
 		}
 
 		default:
-			return NewString((char *)sqlite3_libversion());
+			return string_object(sqlite3_libversion());
 	}
 }
