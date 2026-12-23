@@ -62,6 +62,7 @@
 --
 -- === Security
 --
+-- * Pages of other sites cannot open a [[:websocket]] of this server.
 -- * What a visitor sends can be anything. Put it in a page only through
 --   [[:escape_html]], or a visitor could add a program of their own to the page.
 --   A plain sequence is sent as text, not as a page, for this reason.
@@ -76,6 +77,7 @@
 namespace server
 
 include std/async.e
+include std/base64.e as base64
 include std/data.e as data
 include std/datetime.e as dt
 include std/dll.e
@@ -92,6 +94,7 @@ constant
 
 constant REASONS = {
 	100 => "Continue",
+	101 => "Switching Protocols",
 	200 => "OK",
 	201 => "Created",
 	202 => "Accepted",
@@ -119,6 +122,7 @@ constant REASONS = {
 	416 => "Range Not Satisfiable",
 	417 => "Expectation Failed",
 	422 => "Unprocessable Content",
+	426 => "Upgrade Required",
 	429 => "Too Many Requests",
 	431 => "Request Header Fields Too Large",
 	500 => "Internal Server Error",
@@ -355,6 +359,7 @@ end function
 --****
 -- === Routes
 
+-- R_EXTRA is {path, options} for a WebSocket, and 0 for others
 enum R_METHOD, R_SEGMENTS, R_HANDLER, R_EXTRA
 sequence routes = {}      -- those with parameters, in the order they were added
 map exact = {=>}          -- "GET /about" => a route without parameters
@@ -409,6 +414,10 @@ end procedure
 
 public procedure route(sequence pattern, integer handler)
 	check_handler("route(\"" & pattern & "\")", handler, 1, "one parameter, the request")
+	add_route(pattern, handler, 0)
+end procedure
+
+procedure add_route(sequence pattern, integer handler, object extra)
 	integer k = find(' ', pattern)
 	if k < 2 or k = length(pattern) or pattern[k + 1] != '/' then
 		error:crash("route: \"%s\" should be a method, a space and a path that starts with a slash, such as \"GET /users\"",
@@ -416,7 +425,7 @@ public procedure route(sequence pattern, integer handler)
 	end if
 	sequence method = pattern[1 .. k - 1], path = pattern[k + 1 .. $]
 	if not match("/:", path) and not match("/*", path) then
-		exact[pattern] = {method, {}, handler, 0}
+		exact[pattern] = {method, {}, handler, extra}
 		exact_paths[path] = data:get(exact_paths, path, {}) & {method}
 		return
 	end if
@@ -426,8 +435,90 @@ public procedure route(sequence pattern, integer handler)
 			error:crash("route: in \"%s\", the part with the star must be the last", {pattern})
 		end if
 	end for
-	routes = append(routes, {method, segments, handler, 0})
+	routes = append(routes, {method, segments, handler, extra})
 end procedure
+
+--****
+-- === WebSockets
+--
+-- A page can keep a connection open, over which it and the program send each
+-- other messages at any time:
+--
+-- <eucode>
+-- procedure talk(atom visitor, map request)
+--     while 1 do
+--         object message = receive_message(visitor)
+--         if atom(message) then
+--             exit -- the page was closed
+--         end if
+--         send_to_all("/chat", message)
+--     end while
+-- end procedure
+-- websocket("/chat", routine_id("talk"))
+-- </eucode>
+--
+-- In the page:
+--
+-- {{{
+-- const chat = new WebSocket("ws://" + location.host + "/chat");
+-- chat.onmessage = event => show(event.data);
+-- chat.send("Hello");
+-- }}}
+--
+-- * Sending never waits. What a visitor cannot take yet is kept, and one who
+--   leaves too much of it is sent away, so nobody holds up the others.
+-- * Any web page that somebody has open could try to connect to a server on their
+--   computer or in their network. The server only lets its own pages in: see
+--   ##"origins"## in [[:websocket]]. Programs, which are not web pages, can
+--   always connect.
+
+--**
+-- lets web pages open a WebSocket at an address.
+--
+-- Parameters:
+--   # ##path## : a sequence, the path. It can have parts such as ##:room##, as in
+--     [[:route]].
+--   # ##handler## : an integer, the routine id of a procedure that gets the
+--     visitor, an atom, and the request. The connection is closed when the
+--     procedure returns.
+--   # ##options## : a map
+--     * ##"origins"## ~=> a sequence of the sites whose pages may connect, such as
+--       ##{"https:~//example.com"}##, or ##"*"## for all. By default only pages
+--       from this server may, and only if they were opened by an IP address, by
+--       ##localhost## or by the computer's own name. A site with a name of its own
+--       must be given here.
+--     * ##"max_message"## ~=> the most bytes in one message from a visitor. The
+--       default is 1 MB. A visitor who sends more is disconnected.
+--     * ##"max_waiting"## ~=> the most bytes that are kept for a visitor who does
+--       not take them. The default is 4 MB.
+--
+-- Comments:
+--   A handler runs for each visitor, as a job of [[:std/async.e]]. A visitor who
+--   sends nothing is asked now and then whether they are still there, after as
+--   many seconds as the server's ##"timeout"##.
+--
+-- See Also:
+--   [[:receive_message]], [[:send_message]], [[:send_to_all]]
+
+public procedure websocket(sequence path, integer handler, neu:map options = {=>})
+	object info = machine_func(M_ROUTINE_INFO, handler)
+	if atom(info) then
+		error:crash("websocket(\"%s\"): %d is not a routine id. Is the procedure defined above this line, and its name spelled right?",
+			{path, handler})
+	elsif info[2] != 2 or not info[1] then
+		error:crash("websocket(\"%s\"): %s() must be a procedure with two parameters, the visitor and the request",
+			{path, info[3]})
+	end if
+	for name => value in options do
+		if not find(name, {"origins", "max_message", "max_waiting"}) then
+			error:crash("websocket: there is no option \"%s\"", {name})
+		end if
+	end for
+	add_route("GET " & path, handler, {path, options})
+end procedure
+
+--****
+-- === Files and checks
 
 --**
 -- makes the files in a folder available.
@@ -1785,6 +1876,13 @@ function not_allowed(neu:map request, sequence methods)
 	return with_header(reply, "Allow", join_with(methods, ", "))
 end function
 
+function use_route(sequence found, neu:map request)
+	if sequence(found[R_EXTRA]) then
+		return upgrade_reply(request, found)
+	end if
+	return to_reply(call_func(found[R_HANDLER], {request}), request)
+end function
+
 function answer(neu:map request)
 	if before_handler != -1 then
 		object checked = call_func(before_handler, {request})
@@ -1803,7 +1901,7 @@ function answer(neu:map request)
 	-- a slash that was sent as %2F belongs to a part, and does not separate two
 	integer plain = not find('%', request["raw_path"])
 	if plain and data:has(exact, method & " " & path) then
-		return to_reply(call_func(exact[method & " " & path][R_HANDLER], {request}), request)
+		return use_route(exact[method & " " & path], request)
 	end if
 
 	sequence segments = split_at(request["raw_path"][2 .. $], '/')
@@ -1813,7 +1911,7 @@ function answer(neu:map request)
 		end for
 		sequence again = "/" & join_with(segments, "/")
 		if data:has(exact, method & " " & again) then
-			return to_reply(call_func(exact[method & " " & again][R_HANDLER], {request}), request)
+			return use_route(exact[method & " " & again], request)
 		end if
 		path = again
 	end if
@@ -1822,7 +1920,7 @@ function answer(neu:map request)
 		if neu:map(found) then
 			if equal(routes[i][R_METHOD], method) then
 				request["params"] = found
-				return to_reply(call_func(routes[i][R_HANDLER], {request}), request)
+				return use_route(routes[i], request)
 			end if
 			if not find(routes[i][R_METHOD], methods) then
 				methods = append(methods, routes[i][R_METHOD])
@@ -2039,7 +2137,605 @@ function on_crash(object ignored)
 	return 0
 end function
 
+-- WebSockets (RFC 6455) --------------------------------------------------------
+
+function rol(atom x, integer n)
+	return and_bits(x * power(2, n), #FFFFFFFF) + floor(x / power(2, 32 - n))
+end function
+
+-- SHA-1, which only the handshake needs
+function sha1(sequence s)
+	atom h0 = #67452301, h1 = #EFCDAB89, h2 = #98BADCFE, h3 = #10325476, h4 = #C3D2E1F0
+	integer n = length(s) * 8 -- of a short text
+	s &= #80
+	while remainder(length(s), 64) != 60 do
+		s &= 0
+	end while
+	s &= {0, 0, floor(n / 256), remainder(n, 256)}
+	for p = 1 to length(s) by 64 do
+		sequence w = repeat(0, 80)
+		for i = 1 to 16 do
+			integer q = p + (i - 1) * 4
+			w[i] = s[q] * #1000000 + s[q + 1] * #10000 + s[q + 2] * #100 + s[q + 3]
+		end for
+		for i = 17 to 80 do
+			w[i] = rol(positive(xor_bits(xor_bits(w[i - 3], w[i - 8]), xor_bits(w[i - 14], w[i - 16]))), 1)
+		end for
+		atom a = h0, b = h1, c = h2, d = h3, e = h4, f, k
+		for i = 1 to 80 do
+			if i <= 20 then
+				f = or_bits(and_bits(b, c), and_bits(#FFFFFFFF - b, d))
+				k = #5A827999
+			elsif i <= 40 then
+				f = xor_bits(xor_bits(b, c), d)
+				k = #6ED9EBA1
+			elsif i <= 60 then
+				f = or_bits(or_bits(and_bits(b, c), and_bits(b, d)), and_bits(c, d))
+				k = #8F1BBCDC
+			else
+				f = xor_bits(xor_bits(b, c), d)
+				k = #CA62C1D6
+			end if
+			f = positive(f)
+			atom t = remainder(rol(a, 5) + f + e + k + w[i], #100000000)
+			e = d
+			d = c
+			c = rol(b, 30)
+			b = a
+			a = t
+		end for
+		h0 = remainder(h0 + a, #100000000)
+		h1 = remainder(h1 + b, #100000000)
+		h2 = remainder(h2 + c, #100000000)
+		h3 = remainder(h3 + d, #100000000)
+		h4 = remainder(h4 + e, #100000000)
+	end for
+	sequence h = {h0, h1, h2, h3, h4}, bytes = ""
+	for i = 1 to 5 do
+		bytes &= {floor(h[i] / #1000000), remainder(floor(h[i] / #10000), 256),
+			remainder(floor(h[i] / 256), 256), remainder(h[i], 256)}
+	end for
+	return bytes
+end function
+
+function positive(atom x)
+	return remainder(x + #100000000, #100000000)
+end function
+
+-- whether a header such as "keep-alive, Upgrade" has a word, in lower case
+function has_word(sequence value, sequence word)
+	sequence parts = split_at(value, ',')
+	for i = 1 to length(parts) do
+		if equal(lowercase(trimmed(parts[i])), word) then
+			return 1
+		end if
+	end for
+	return 0
+end function
+
+-- A page from anywhere can have a name that leads to this computer. So a name
+-- only counts as this server's own if it cannot belong to a site.
+function is_local_name(sequence host)
+	integer k = find(']', host)
+	if length(host) and host[1] = '[' and k then
+		return 1 -- an IPv6 address
+	end if
+	k = find(':', host)
+	if k then
+		host = host[1 .. k - 1]
+	end if
+	host = lowercase(host)
+	if length(host) = 0 then
+		return 0
+	elsif not find('.', host) then
+		return 1 -- localhost, or a computer in this network
+	elsif length(host) > 6 and equal(host[$ - 5 .. $], ".local") then
+		return 1
+	end if
+	sequence parts = split_at(host, '.')
+	for i = 1 to length(parts) do
+		if digits_value(parts[i]) < 0 then
+			return 0
+		end if
+	end for
+	return length(parts) = 4
+end function
+
+function origin_allowed(neu:map request, object origins)
+	sequence origin = header(request, "Origin")
+	if length(origin) = 0 or equal(origins, "*") then
+		return 1 -- without one it is no web page
+	elsif sequence(origins) then
+		return find(origin, origins) > 0
+	end if
+	sequence host = header(request, "Host")
+	integer k = match("://", origin)
+	return k and equal(lowercase(origin[k + 3 .. $]), lowercase(host)) and is_local_name(host)
+end function
+
+-- the reply to a request to open a WebSocket
+function upgrade_reply(neu:map request, sequence found)
+	map options = found[R_EXTRA][2]
+	sequence key = header(request, "Sec-WebSocket-Key")
+	if not equal(request["method"], "GET") or not request["newer"]
+			or not has_word(header(request, "Upgrade"), "websocket")
+			or not has_word(header(request, "Connection"), "upgrade") then
+		return with_header(with_header(error_reply(426, "This address is for WebSockets."),
+			"Upgrade", "websocket"), "Connection", "Upgrade")
+	elsif not equal(header(request, "Sec-WebSocket-Version"), "13") then
+		return with_header(error_reply(426, "The server speaks version 13 of WebSockets."),
+			"Sec-WebSocket-Version", "13")
+	elsif length(key) != 24 or not equal(key[23 .. 24], "==") then
+		return error_reply(400)
+	elsif not origin_allowed(request, data:get(options, "origins", 0)) then
+		return error_reply(403, "This server does not take WebSockets from pages of other sites.")
+	end if
+	return {
+		"status" => 101,
+		"headers" => {
+			"Upgrade" => "websocket",
+			"Connection" => "Upgrade",
+			"Sec-WebSocket-Accept" =>
+				base64:encode(sha1(key & "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))},
+		"body" => "",
+		"websocket" => {found[R_HANDLER], found[R_EXTRA][1], request,
+			data:get(options, "max_message", 1024 * 1024),
+			data:get(options, "max_waiting", 4 * 1024 * 1024)}}
+end function
+
+enum U_HANDLER, U_PATH, U_REQUEST, U_MAX_MESSAGE, U_MAX_WAITING
+
+enum
+	V_PATH,
+	V_STATE,
+	V_MAX_MESSAGE,
+	V_MAX_WAITING,
+	V_READING,   -- whether the job that reads still runs
+	V_WRITING,   -- whether the job that sends what waits still runs
+	V_WAITING    -- how many bytes wait to be sent
+
+-- FAREWELL: a close frame was sent, or came. GONE: nothing can be sent any more.
+enum OPEN, FAREWELL, GONE
+
+map visitors = {=>}     -- by connection number
+map inboxes = {=>}      -- the messages that came and nobody has taken
+map outboxes = {=>}     -- the frames that wait to be sent
+map wakers = {=>}       -- the events of those who wait for a message
+
+constant F_TEXT = 1, F_BINARY = 2, F_CLOSE = 8, F_PING = 9, F_PONG = 10
+constant MOST_MESSAGES = 1000 -- before the server stops reading for a while
+
+function frame(integer kind, sequence bytes)
+	integer n = length(bytes)
+	if n < 126 then
+		return {#80 + kind, n} & bytes
+	elsif n < 65536 then
+		return {#80 + kind, 126, floor(n / 256), remainder(n, 256)} & bytes
+	end if
+	return {#80 + kind, 127, 0, 0, 0, floor(n / #100000000),
+		remainder(floor(n / #1000000), 256), remainder(floor(n / #10000), 256),
+		remainder(floor(n / 256), 256), remainder(n, 256)} & bytes
+end function
+
+procedure wake_receivers(integer c)
+	sequence events = wakers[c]
+	wakers[c] = {}
+	for i = 1 to length(events) do
+		signal(events[i])
+	end for
+end procedure
+
+-- nothing more can be sent to this visitor or come from them
+procedure lose(integer c)
+	if visitors[c][V_STATE] = GONE then
+		return
+	end if
+	visitors[c][V_STATE] = GONE
+	outboxes[c] = {}
+	object ignored = sock:shutdown(sockets[c], sock:SD_BOTH)
+	for k = length(w_sockets) to 1 by -1 do
+		if equal(w_sockets[k], sockets[c]) then
+			atom event = w_events[k]
+			stop_watching(k)
+			signal(event, 0)
+		end if
+	end for
+	wake_receivers(c)
+end procedure
+
+-- the job that sends what a visitor could not take at once
+procedure send_waiting(integer c)
+	while visitors[c][V_STATE] != GONE and length(outboxes[c]) do
+		sequence next = outboxes[c]
+		outboxes[c] = {}
+		for i = 1 to length(next) do
+			if not send_all(c, next[i]) then
+				lose(c)
+				exit
+			end if
+			visitors[c][V_WAITING] -= length(next[i])
+		end for
+	end while
+	visitors[c][V_WRITING] = 0
+end procedure
+constant SEND_WAITING = routine_id("send_waiting")
+
+-- The result is 0 if the visitor is gone.
+function send_frame(integer c, sequence bytes)
+	if visitors[c][V_STATE] = GONE then
+		return 0
+	end if
+	if not visitors[c][V_WRITING] then
+		integer n = sock:send(sockets[c], bytes, 0, 1)
+		if n = length(bytes) then
+			return 1
+		elsif n >= 0 then
+			bytes = bytes[n + 1 .. $]
+		elsif not find(n, {sock:ERR_WOULDBLOCK, sock:ERR_AGAIN, sock:ERR_INTR}) then
+			lose(c)
+			return 0
+		end if
+		visitors[c][V_WRITING] = 1
+		visitors[c][V_WAITING] = 0
+		outboxes[c] = {bytes}
+		visitors[c][V_WAITING] = length(bytes)
+		async(SEND_WAITING, {c})
+		return 1
+	end if
+	if visitors[c][V_WAITING] + length(bytes) > visitors[c][V_MAX_WAITING] then
+		lose(c)
+		return 0
+	end if
+	visitors[c][V_WAITING] += length(bytes)
+	outboxes[c] = append(outboxes[c], bytes)
+	return 1
+end function
+
+procedure say_goodbye(integer c, integer code)
+	if visitors[c][V_STATE] = OPEN then
+		integer ignored = send_frame(c, frame(F_CLOSE, {floor(code / 256), remainder(code, 256)}))
+		if visitors[c][V_STATE] = OPEN then
+			visitors[c][V_STATE] = FAREWELL
+		end if
+		wake_receivers(c)
+	end if
+end procedure
+
+function is_text(sequence s)
+	integer i = 1
+	while i <= length(s) do
+		if s[i] < #80 then
+			i += 1
+		else
+			integer n = utf8_length(s, i)
+			if n = 0 then
+				return 0
+			end if
+			i += n
+		end if
+	end while
+	return 1
+end function
+
+function unmask(sequence bytes, sequence key)
+	integer n = length(bytes)
+	while length(key) < n do
+		key &= key
+	end while
+	return xor_bits(bytes, key[1 .. n])
+end function
+
+-- Whether a visitor may send this code in a close frame
+function close_code_ok(integer code)
+	return (code >= 1000 and code <= 1014 and not find(code, {1004, 1005, 1006}))
+		or (code >= 3000 and code <= 4999)
+end function
+
+-- Read frames until the connection ends. The result is the code to close with,
+-- or 0 if there is nobody to tell.
+function read_frames(integer c)
+	sequence buffer = pending[c], message = {}
+	integer kind = 0, asked = 0, most = visitors[c][V_MAX_MESSAGE]
+	pending[c] = ""
+	while 1 do
+		integer at = 1
+		while length(buffer) - at >= 1 do
+			integer first = buffer[at], second = buffer[at + 1], start = at + 2
+			integer op = and_bits(first, #0F), final = first >= #80
+			atom size = second - #80
+			if and_bits(first, #70) or size < 0 or not find(op, {0, 1, 2, 8, 9, 10}) then
+				return 1002
+			elsif op >= 8 and (not final or size > 125) then
+				return 1002
+			elsif (op = 0 and kind = 0) or ((op = 1 or op = 2) and kind) then
+				return 1002
+			end if
+			integer extra = 0
+			if size = 126 then
+				extra = 2
+			elsif size = 127 then
+				extra = 8
+			end if
+			if length(buffer) < start + extra - 1 then
+				exit
+			end if
+			if extra then
+				size = 0
+				for i = start to start + extra - 1 do
+					size = size * 256 + buffer[i]
+				end for
+				start += extra
+			end if
+			if op < 8 and size + length(message) > most then
+				return 1009
+			end if
+			if length(buffer) < start + 3 + size then
+				exit
+			end if
+			sequence bytes = ""
+			if size then
+				bytes = unmask(buffer[start + 4 .. start + 3 + size], buffer[start .. start + 3])
+			end if
+			at = start + 4 + size
+
+			if op = F_CLOSE then
+				if size = 0 then
+					return 1000
+				elsif size = 1 or not close_code_ok(bytes[1] * 256 + bytes[2])
+						or not is_text(bytes[3 .. $]) then
+					return 1002
+				end if
+				return bytes[1] * 256 + bytes[2]
+			elsif op = F_PING then
+				if visitors[c][V_STATE] = OPEN and not send_frame(c, frame(F_PONG, bytes)) then
+					return 0
+				end if
+			elsif op != F_PONG then
+				if op then
+					kind = op
+				end if
+				message &= bytes
+				if final then
+					if kind = F_TEXT and not is_text(message) then
+						return 1007
+					end if
+					if visitors[c][V_STATE] = OPEN then
+						inboxes[c] = append(inboxes[c], message)
+						wake_receivers(c)
+					end if
+					message = {}
+					kind = 0
+				end if
+			end if
+		end while
+		buffer = buffer[at .. $]
+		task_yield() -- or somebody who sends all the time would hold up the others
+
+		-- Do not take more than the program can deal with.
+		while visitors[c][V_STATE] = OPEN and not stopping and too_many(inboxes[c], most) do
+			wait_for(after(0.02))
+		end while
+		if visitors[c][V_STATE] = GONE then
+			return 0
+		end if
+		object more = read_more(c, time() + patience, visitors[c][V_STATE] = OPEN)
+		if sequence(more) then
+			buffer &= more
+			asked = 0
+		elsif more = CLOSED or asked or visitors[c][V_STATE] != OPEN then
+			return 0
+		elsif stopping then
+			return 1001
+		else
+			asked = 1
+			if not send_frame(c, frame(F_PING, "")) then
+				return 0
+			end if
+		end if
+	end while
+end function
+
+function too_many(sequence messages, integer most)
+	if length(messages) >= MOST_MESSAGES then
+		return 1
+	end if
+	atom size = 0
+	for i = 1 to length(messages) do
+		size += length(messages[i])
+	end for
+	return size > 2 * most
+end function
+
+procedure read_job(integer c)
+	integer code = read_frames(c)
+	if code then
+		say_goodbye(c, code)
+	else
+		lose(c)
+	end if
+	visitors[c][V_READING] = 0
+end procedure
+constant READ_JOB = routine_id("read_job")
+
+-- The connection is one of these from now on, until the handler returns.
+procedure serve_websocket(integer c, sequence how)
+	visitors[c] = {how[U_PATH], OPEN, how[U_MAX_MESSAGE], how[U_MAX_WAITING], 1, 0, 0}
+	inboxes[c] = {}
+	outboxes[c] = {}
+	wakers[c] = {}
+	async(READ_JOB, {c})
+	call_proc(how[U_HANDLER], {c, how[U_REQUEST]})
+	if stopping then
+		say_goodbye(c, 1001)
+	else
+		say_goodbye(c, 1000)
+	end if
+	-- Give the visitor time to take what still waits, and to say goodbye too.
+	atom deadline = time() + 2
+	while visitors[c][V_STATE] != GONE and time() < deadline
+			and (visitors[c][V_READING] or visitors[c][V_WRITING]) do
+		wait_for(after(0.01))
+	end while
+	if visitors[c][V_STATE] != GONE then
+		object ignored = sock:shutdown(sockets[c], sock:SD_SEND)
+		linger(c)
+	end if
+	lose(c)
+	while visitors[c][V_READING] or visitors[c][V_WRITING] do
+		wait_for(after(0.01))
+	end while
+	visitors = remove(visitors, c)
+	inboxes = remove(inboxes, c)
+	outboxes = remove(outboxes, c)
+	wakers = remove(wakers, c)
+end procedure
+
+--**
+-- waits for the next message from a visitor of a WebSocket.
+--
+-- Parameters:
+--   # ##visitor## : an atom, which the handler got
+--   # ##seconds## : an atom, how long to wait at most. By default there is no
+--     limit.
+--
+-- Returns:
+--   An **object**:
+--   * a sequence of bytes, the message. Text is UTF-8.
+--   * 0 if the visitor has left, or the server stops
+--   * -1 if no message came in time
+--
+-- See Also:
+--   [[:send_message]], [[:websocket]]
+
+public function receive_message(atom visitor, atom seconds = 0)
+	atom deadline = time() + seconds
+	while data:has(visitors, visitor) do
+		sequence waiting = inboxes[visitor]
+		if length(waiting) then
+			inboxes[visitor] = waiting[2 .. $]
+			return waiting[1]
+		elsif visitors[visitor][V_STATE] != OPEN or stopping then
+			return 0
+		end if
+		atom left = 0
+		if seconds > 0 then
+			left = deadline - time()
+			if left <= 0 then
+				return -1
+			end if
+		end if
+		atom event = new_event()
+		wakers[visitor] = append(wakers[visitor], event)
+		object ignored = wait_for(event, left)
+	end while
+	return 0
+end function
+
+--**
+-- sends a message to a visitor of a WebSocket.
+--
+-- Parameters:
+--   # ##visitor## : an atom, which the handler got
+--   # ##message## : a sequence of bytes. Text must be UTF-8; bytes that are not are
+--     replaced.
+--   # ##binary## : an integer, 1 to send it as binary data. The page then gets a
+--     ##Blob## or an ##ArrayBuffer## rather than a string.
+--
+-- Returns:
+--   An **integer**, 1, or 0 if the visitor has left or the server stops.
+--
+-- Comments:
+--   This does not wait, so 1 does not mean that the message has arrived.
+--
+-- Example 1:
+-- <eucode>
+-- while send_message(visitor, json_text(readings())) do
+--     wait_for(after(0.5))
+-- end while
+-- </eucode>
+--
+-- See Also:
+--   [[:send_to_all]], [[:receive_message]]
+
+public function send_message(atom visitor, sequence message, integer binary = 0)
+	if stopping or not data:has(visitors, visitor) or visitors[visitor][V_STATE] != OPEN then
+		return 0
+	end if
+	return send_frame(visitor, message_frame(message, binary))
+end function
+
+function message_frame(sequence message, integer binary)
+	if binary then
+		for i = 1 to length(message) do
+			if not integer(message[i]) or message[i] < 0 or message[i] > 255 then
+				error:crash("send_message: element %d of the message is not a byte (0 to 255)", i)
+			end if
+		end for
+		return frame(F_BINARY, message)
+	end if
+	return frame(F_TEXT, clean_text(message))
+end function
+
+--**
+-- sends a message to everyone who is connected to a WebSocket.
+--
+-- Parameters:
+--   # ##path## : a sequence, the path as it was given to [[:websocket]]
+--   # ##message## : a sequence of bytes, as for [[:send_message]]
+--   # ##except## : an atom, a visitor who should not get it
+--   # ##binary## : an integer, 1 to send it as binary data
+--
+-- See Also:
+--   [[:send_message]], [[:visitors_of]]
+
+public procedure send_to_all(sequence path, sequence message, atom except = 0, integer binary = 0)
+	if stopping then
+		return
+	end if
+	sequence bytes = message_frame(message, binary), all = visitors_of(path)
+	for i = 1 to length(all) do
+		if all[i] != except then
+			integer ignored = send_frame(all[i], bytes)
+		end if
+	end for
+end procedure
+
+--**
+-- tells who is connected to a WebSocket.
+--
+-- Parameters:
+--   # ##path## : a sequence, the path as it was given to [[:websocket]]
+--
+-- Returns:
+--   A **sequence** of visitors, for [[:send_message]].
+--
+-- See Also:
+--   [[:send_to_all]]
+
+public function visitors_of(sequence path)
+	sequence all = {}
+	for c => v in visitors do
+		if v[V_STATE] = OPEN and equal(v[V_PATH], path) then
+			all = append(all, c)
+		end if
+	end for
+	return all
+end function
+
 constant NO_REQUEST = {"method" => "-", "target" => "-", "newer" => 1}
+
+-- Closing at once could throw away what was sent if more is on its way here.
+procedure linger(integer c)
+	atom deadline = time() + 2
+	integer rest = 0
+	while rest < 1000000 do
+		object more = read_more(c, deadline)
+		if atom(more) then
+			exit
+		end if
+		rest += length(more)
+	end while
+end procedure
 
 procedure serve_connection(integer c, sequence address)
 	integer going = 1
@@ -2051,17 +2747,8 @@ procedure serve_connection(integer c, sequence address)
 				map reply = error_reply(request)
 				going = send_reply(c, reply, NO_REQUEST, 0)
 				log_line(address, NO_REQUEST, request, began)
-				-- Closing now could throw the reply away if more is on its way.
 				object ignored = sock:shutdown(sockets[c], sock:SD_SEND)
-				atom deadline = time() + 2
-				integer rest = 0
-				while rest < 1000000 do
-					object more = read_more(c, deadline)
-					if atom(more) then
-						exit
-					end if
-					rest += length(more)
-				end while
+				linger(c)
 			end if
 			exit
 		end if
@@ -2072,6 +2759,10 @@ procedure serve_connection(integer c, sequence address)
 		running = remove(running, me)
 		going = send_reply(c, reply, request, request["keep"] and not stopping)
 		log_line(address, request, reply["status"], began)
+		if going and data:has(reply, "websocket") then
+			serve_websocket(c, reply["websocket"])
+			exit
+		end if
 	end while
 	object ignored = sock:close(sockets[c])
 	sockets = remove(sockets, c)
@@ -2197,13 +2888,17 @@ public function start_server(integer port = 8080, neu:map options = {=>})
 end function
 
 --**
--- stops the server. Requests that are being answered are finished first.
+-- stops the server. Requests that are being answered are finished first, and
+-- WebSockets are closed.
 --
 -- Comments:
 --   A handler can call this too. ##serve## then returns.
 
 public procedure stop_server()
 	stopping = 1
+	for c => v in visitors do
+		wake_receivers(c)
+	end for
 	for i = length(w_idle) to 1 by -1 do
 		if w_idle[i] then
 			atom event = w_events[i]

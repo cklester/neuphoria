@@ -18,6 +18,8 @@ on:
     branches: [main, 'neuphoria-*']
     paths:
       - demo/raylib/**
+      - demo/net/chat_server.neu
+      - include/std/net/server.e
       - include/raylib/**
       - bench/ffi/**
       - include/std/dll.e
@@ -34,6 +36,8 @@ on:
   pull_request:
     paths:
       - demo/raylib/**
+      - demo/net/chat_server.neu
+      - include/std/net/server.e
       - include/raylib/**
       - bench/ffi/**
       - include/std/dll.e
