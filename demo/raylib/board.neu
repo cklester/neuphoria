@@ -1,0 +1,330 @@
+-- board.neu: a drawing board for several people. One window keeps the board, and
+-- others join it: from another window, or from a browser, on this computer or on
+-- a phone in the same network.
+--
+--   neu board.neu [frames]
+--
+-- There is no password and nothing is encrypted: it is for your own network, and
+-- only this computer can join unless you say otherwise. The board itself is in
+-- board_feed.neu, and the Web page is board.html. It needs raygui: see README.md.
+
+include std/async.e
+include std/convert.e
+include std/machine.e
+include std/math.e
+include raylib/raylib.e
+include raylib/raygui.e
+include ../net/share.neu
+include board_feed.neu
+include latin_text.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant BAR = 56, W = BOARD_W, H = BOARD_H + BAR
+constant
+	INK = {35, 38, 47, 255},
+	MUTED = {115, 118, 128, 255},
+	WRONG = {190, 50, 40, 255},
+	BAR_COLOUR = {240, 240, 236, 255},
+	-- the same as in board.html; the last one is the paper's, to rub out
+	PENS = {{25, 25, 25, 255}, {134, 142, 150, 255}, {224, 49, 49, 255}, {240, 140, 0, 255},
+		{47, 158, 68, 255}, {25, 113, 194, 255}, {156, 54, 181, 255}, WHITE},
+	WIDTHS = {4, 10, 28}
+
+InitWindow(W, H, "Neuphoria: drawing board")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+GuiSetStyle(DEFAULT, TEXT_SIZE, 20)
+
+sequence canvas = LoadRenderTexture(BOARD_W, BOARD_H)
+
+procedure draw_line(sequence line)
+	sequence colour = PENS[line[1]], from = line[3 .. 4]
+	atom width = WIDTHS[line[2]]
+	DrawCircleV(from, width / 2, colour)
+	for i = 5 to length(line) by 2 do
+		sequence to_ = line[i .. i + 1]
+		DrawLineEx(from, to_, width, colour)
+		DrawCircleV(to_, width / 2, colour)
+		from = to_
+	end for
+end procedure
+
+procedure draw_news()
+	sequence news = board_news()
+	if length(news) then
+		BeginTextureMode(canvas)
+		for i = 1 to length(news) do
+			if atom(news[i]) then
+				ClearBackground(WHITE)
+			else
+				draw_line(news[i])
+			end if
+		end for
+		EndTextureMode()
+	end if
+end procedure
+
+BeginTextureMode(canvas)
+ClearBackground(WHITE)
+EndTextureMode()
+
+-- The first screen ----------------------------------------------------------------
+
+-- a text box: raygui keeps its text in memory
+enum BOX_TEXT, BOX_SIZE
+function new_box(integer size, sequence text)
+	atom at = allocate(size, 1)
+	poke(at, text & 0)
+	return {at, size}
+end function
+sequence name_box = new_box(24, ""), address_box = new_box(48, "127.0.0.1:8090")
+enum NOTHING, NAME_BOX, ADDRESS_BOX
+integer editing = NAME_BOX
+atom shared = allocate(4, 1) -- a C bool
+poke(shared, {0, 0, 0, 0})
+
+integer port = 0
+sequence shown_address = ""
+
+procedure text_box(sequence bounds, sequence box, integer which)
+	if GuiTextBox(bounds, box[BOX_TEXT], box[BOX_SIZE], editing = which) then
+		if editing = which then
+			editing = NOTHING
+		else
+			editing = which
+		end if
+	end if
+end procedure
+
+sequence problem = ""
+
+procedure start_own()
+	if port = 0 then
+		port = keep_board(8090, peek(shared), file_beside("board.html"))
+		if port = 0 then
+			problem = "The board cannot be served: is there a network?"
+			return
+		end if
+		shown_address = sprintf("127.0.0.1:%d", port)
+		sequence list = {}
+		if peek(shared) then
+			list = addresses()
+		end if
+		for i = 1 to length(list) do
+			printf(1, "Others can join at http://%s:%d\n", {list[i], port})
+			shown_address = sprintf("%s:%d", {list[i], port})
+		end for
+	end if
+	problem = ""
+	join_own_board(peek_string(name_box[BOX_TEXT]))
+end procedure
+
+procedure first_screen()
+	integer x = 330
+	DrawText("Drawing board", x, 130, 40, INK)
+	DrawText("Your name", x, 206, 20, MUTED)
+	text_box({x, 230, 300, 40}, name_box, NAME_BOX)
+	if port then
+		DrawText("Your board is still open at " & shown_address, x, 304, 20, MUTED)
+	else
+		integer ignored = GuiCheckBox({x, 302, 24, 24}, "Others in my network may join (there is no password)", shared)
+	end if
+	if GuiButton({x, 340, 300, 44}, "Start a board") then
+		start_own()
+	end if
+	DrawText("or join somebody else's, at", x, 440, 20, MUTED)
+	text_box({x, 466, 300, 40}, address_box, ADDRESS_BOX)
+	if GuiButton({x + 312, 466, 130, 40}, "Join") then
+		problem = ""
+		join_board(peek_string(address_box[BOX_TEXT]), peek_string(name_box[BOX_TEXT]))
+	end if
+	sequence why = board_state()
+	if length(problem) = 0 then
+		problem = why[2]
+	end if
+	DrawText(for_font(problem), x, 530, 20, WRONG)
+end procedure
+
+-- The board ---------------------------------------------------------------------
+
+integer pen = 1, size = 1, drawing = 0
+sequence stroke = {}              -- the points that were not sent yet
+atom sent_at = 0
+sequence last_at = {-1, -1}
+
+procedure send_stroke()
+	if length(stroke) >= 2 then
+		board_do({"do" => "line", "colour" => pen, "size" => size, "points" => stroke})
+		stroke = stroke[$ - 1 .. $] -- the next part begins where this one ends
+	end if
+	sent_at = GetTime()
+end procedure
+
+procedure use_mouse()
+	sequence m = GetMousePosition()
+	integer over = m[2] >= BAR and m[1] >= 0 and m[1] <= W and m[2] <= H and IsCursorOnScreen()
+	sequence p = {floor(max({0, min({BOARD_W, m[1]})})), floor(max({0, min({BOARD_H, m[2] - BAR})}))}
+	if drawing then
+		if not equal(p, stroke[$ - 1 .. $]) then
+			BeginTextureMode(canvas)
+			draw_line(pen & size & stroke[$ - 1 .. $] & p)
+			EndTextureMode()
+			stroke &= p
+		end if
+		if not IsMouseButtonDown(MOUSE_BUTTON_LEFT) then
+			if length(stroke) > 2 then
+				send_stroke()
+			end if
+			drawing = 0
+			stroke = {}
+		elsif length(stroke) > 2 and GetTime() - sent_at > 0.04 then
+			send_stroke()
+		end if
+	elsif over and IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+		drawing = 1
+		stroke = p
+		BeginTextureMode(canvas)
+		draw_line(pen & size & p)
+		EndTextureMode()
+		send_stroke() -- a dot
+	end if
+	if over and not equal(p, last_at) and GetTime() - sent_at > 0.04 then
+		last_at = p
+		sent_at = GetTime()
+		board_do({"do" => "at", "x" => p[1], "y" => p[2]})
+	end if
+end procedure
+
+procedure draw_people()
+	for who => one in board_others() do
+		if one[O_X] >= 0 then
+			sequence colour = PENS[3 + remainder(who, 5)]
+			atom x = one[O_X], y = one[O_Y] + BAR
+			sequence name = for_font(one[O_NAME])
+			DrawTriangle({x, y}, {x + 5, y + 17}, {x + 14, y + 11}, colour)
+			DrawRectangleRounded({x + 12, y + 16, MeasureText(name, 20) + 14, 24}, 0.4, 6, colour)
+			DrawText(name, x + 19, y + 18, 20, WHITE)
+		end if
+	end for
+end procedure
+
+procedure draw_bar()
+	DrawRectangle(0, 0, W, BAR, BAR_COLOUR)
+	integer pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+	sequence m = GetMousePosition()
+	for i = 1 to COLOURS do
+		integer x = 34 + (i - 1) * 40
+		if pressed and CheckCollisionPointCircle(m, {x, 28}, 18) then
+			pen = i
+		end if
+		if pen = i then
+			DrawCircleV({x, 28}, 18, INK)
+			DrawCircleV({x, 28}, 16, BAR_COLOUR)
+		end if
+		DrawCircleV({x, 28}, 13, PENS[i])
+		if i = COLOURS then
+			DrawCircleLines(x, 28, 13, MUTED)
+		end if
+	end for
+	for i = 1 to SIZES do
+		integer x = 370 + (i - 1) * 44
+		if pressed and CheckCollisionPointCircle(m, {x, 28}, 20) then
+			size = i
+		end if
+		if size = i then
+			DrawCircleV({x, 28}, 20, INK)
+			DrawCircleV({x, 28}, 18, BAR_COLOUR)
+		end if
+		DrawCircleV({x, 28}, WIDTHS[i] / 2, INK)
+	end for
+	if GuiButton({504, 10, 90, 36}, "Clear") then
+		BeginTextureMode(canvas)
+		ClearBackground(WHITE)
+		EndTextureMode()
+		board_do({"do" => "clear"})
+	end if
+	if GuiButton({604, 10, 90, 36}, "Leave") then
+		leave_board()
+	end if
+	integer n = length(board_others()) + 1
+	sequence note = sprintf("%d here", n)
+	if length(shown_address) then
+		note &= "   " & shown_address
+	end if
+	DrawText(note, W - 16 - MeasureText(note, 20), 18, 20, MUTED)
+end procedure
+
+-- For a picture: Björn draws a house in Ann's window ----------------------------------
+
+integer frames = 0
+constant HOUSE = {
+	{6, 2, 380, 560, 380, 330, 740, 330, 740, 560, 380, 560},
+	{3, 2, 340, 340, 560, 160, 780, 340},
+	{4, 2, 520, 560, 520, 430, 600, 430, 600, 560},
+	{5, 3, 60, 590, 1060, 590}}
+
+procedure act()
+	if frames = 5 then
+		poke(name_box[BOX_TEXT], "Ann" & 0)
+		start_own()
+		board_take(1000, {"do" => "hello", "name" => "Björn"})
+	elsif frames > 10 and frames <= 10 + length(HOUSE) then
+		sequence line = HOUSE[frames - 10]
+		board_take(1000, {"do" => "line", "colour" => line[1], "size" => line[2], "points" => line[3 .. $]})
+	elsif frames = 20 then
+		sequence sun = {}
+		for i = 0 to 40 do
+			sun &= {round(930 + 60 * cos(i * PI / 20)), round(140 + 60 * sin(i * PI / 20))}
+		end for
+		board_take(1000, {"do" => "line", "colour" => 4, "size" => 2, "points" => sun})
+		board_take(1000, {"do" => "at", "x" => 992, "y" => 146})
+	end if
+end procedure
+
+while not WindowShouldClose() do
+	frames += 1
+	if shot_at then
+		act()
+	end if
+	draw_news()
+	sequence state = board_state()
+	if state[1] = HERE and not shot_at then
+		use_mouse()
+	end if
+
+	BeginDrawing()
+	ClearBackground(WHITE)
+	if state[1] = HERE then
+		DrawTextureRec(canvas[2], {0, 0, BOARD_W, -BOARD_H}, {0, BAR}, WHITE)
+		draw_people()
+		draw_bar()
+	elsif state[1] = JOINING then
+		DrawText("Joining...", 330, 230, 20, MUTED)
+	else
+		drawing = 0
+		first_screen()
+	end if
+	EndDrawing()
+	task_yield() -- the others' turn
+
+	if shot_at and frames = shot_at then
+		TakeScreenshot("board.png")
+		exit
+	end if
+end while
+
+if shot_at and board_size() != 5 then
+	printf(2, "the drawing has %d lines instead of 5\n", board_size())
+	CloseWindow()
+	abort(1)
+end if
+UnloadRenderTexture(canvas)
+CloseWindow()

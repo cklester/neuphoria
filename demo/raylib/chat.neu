@@ -253,23 +253,29 @@ integer frames = 0, friend = 0
 sequence lines = {}, me = ""
 
 -- for a picture: two people have a short talk
+integer said = 0
 procedure act()
-	if frames = 5 then
-		object server = getenv("CHAT_TEST_SERVER")
-		if sequence(server) then
-			poke(address_box[BOX_TEXT], server & 0)
+	if frames < 5 then
+		return
+	elsif talking = 0 then
+		if frames = 5 then
+			object server = getenv("CHAT_TEST_SERVER")
+			if sequence(server) then
+				poke(address_box[BOX_TEXT], server & 0)
+			end if
+			poke(name_box[BOX_TEXT], "Ann" & 0)
 		end if
-		poke(name_box[BOX_TEXT], "Ann" & 0)
-		start()
-	elsif frames = 40 then
+		start() -- again, if the server was not there yet
+	elsif length(lines) = 2 and friend = 0 then
 		friend = open_chat(peek_string(address_box[BOX_TEXT]), "Björn")
-	elsif frames = 70 then
-		say(talking, "Hello! Can you see this window?")
-	elsif frames = 85 then
-		say(friend, "Yes, and mine is written in Neuphoria too. A longer line like " &
-			"this one is broken at its spaces, so that it always fits.")
-	elsif frames = 100 then
-		say(talking, "Nice.")
+	elsif length(lines) = 3 + said then
+		said += 1
+		switch said do
+			case 1 then say(talking, "Hello! Can you see this window?")
+			case 2 then say(friend, "Yes, and mine is written in Neuphoria too. A longer line like " &
+				"this one is broken at its spaces, so that it always fits.")
+			case 3 then say(talking, "Nice.")
+		end switch
 	end if
 end procedure
 

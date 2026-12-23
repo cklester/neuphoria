@@ -1,0 +1,71 @@
+-- share.neu: helps a demo to show its page. It is not a demo itself: live.neu and
+-- ../raylib/board.neu use it.
+
+include std/filesys.e
+include std/io.e
+include std/net/dns.e
+include std/net/server.e
+include std/os.e
+include std/search.e
+
+-- the text of a file that lies next to the program, or in the current folder
+public function file_beside(sequence name)
+	sequence cmd = command_line()
+	sequence places = {dirname(cmd[2]) & SLASH & name, name}
+	for i = 1 to length(places) do
+		object text = read_file(places[i])
+		if sequence(text) then
+			return text
+		end if
+	end for
+	printf(2, "%s should lie next to this program\n", {name})
+	abort(1)
+end function
+
+-- the port that was asked for, or any other if a program has it; 0 is an error
+public function start_page_server(integer port, integer shared)
+	map options = {"log" => 0}
+	if shared then
+		options["address"] = "0.0.0.0" -- other computers too
+	end if
+	integer used = start_server(port, options)
+	if used = 0 then
+		used = start_server(0, options)
+	end if
+	return used
+end function
+
+-- this computer's addresses in the network, as far as it knows them
+public function addresses()
+	object name = getenv("COMPUTERNAME")
+	if atom(name) then
+		name = read_file("/etc/hostname")
+		if atom(name) then
+			return {}
+		end if
+		integer k = find('\n', name)
+		if k then
+			name = name[1 .. k - 1]
+		end if
+	end if
+	object found = host_by_name(name)
+	sequence list = {}
+	if sequence(found) and length(found) >= 3 then
+		for i = 1 to length(found[3]) do
+			if not begins("127.", found[3][i]) then
+				list = append(list, found[3][i])
+			end if
+		end for
+	end if
+	return list
+end function
+
+public procedure open_browser(sequence address)
+	ifdef WINDOWS then
+		system(`start "" "` & address & `"`, 2)
+	elsifdef OSX then
+		system("open '" & address & "' > /dev/null 2>&1 &", 2)
+	elsedef
+		system("xdg-open '" & address & "' > /dev/null 2>&1 &", 2)
+	end ifdef
+end procedure

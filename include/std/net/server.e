@@ -2216,11 +2216,10 @@ end function
 -- A page from anywhere can have a name that leads to this computer. So a name
 -- only counts as this server's own if it cannot belong to a site.
 function is_local_name(sequence host)
-	integer k = find(']', host)
-	if length(host) and host[1] = '[' and k then
-		return 1 -- an IPv6 address
+	if length(host) and host[1] = '[' then
+		return find(']', host) > 0 -- an IPv6 address
 	end if
-	k = find(':', host)
+	integer k = find(':', host)
 	if k then
 		host = host[1 .. k - 1]
 	end if
@@ -2250,7 +2249,10 @@ function origin_allowed(neu:map request, object origins)
 	end if
 	sequence host = header(request, "Host")
 	integer k = match("://", origin)
-	return k and equal(lowercase(origin[k + 3 .. $]), lowercase(host)) and is_local_name(host)
+	if k and equal(lowercase(origin[k + 3 .. $]), lowercase(host)) then
+		return is_local_name(host)
+	end if
+	return 0
 end function
 
 -- the reply to a request to open a WebSocket

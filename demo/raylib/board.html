@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Drawing board</title>
+<style>
+	:root { color-scheme: light; --ink: #23262f; --quiet: #666a75; --bar: #f0f0ec; --edge: #cfcfc8 }
+	* { box-sizing: border-box }
+	body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column;
+		background: #dcdcd6; color: var(--ink); font: 1rem/1.4 system-ui, sans-serif }
+	#bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem;
+		padding: .4rem .75rem; background: var(--bar) }
+	fieldset { display: flex; border: 0; margin: 0; padding: 0; min-width: 0 }
+	legend { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden }
+	.pick { position: relative; width: 2.5rem; height: 2.75rem; display: grid; place-items: center }
+	.pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+	.pick span { width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1px solid transparent;
+		display: grid; place-items: center }
+	.pick input:checked + span { outline: 2px solid var(--ink); outline-offset: 3px }
+	.pick input:focus-visible + span { outline: 3px solid #1971c2; outline-offset: 3px }
+	.pick i { background: var(--ink); border-radius: 50% }
+	button { font: inherit; color: inherit; background: #fff; border: 1px solid var(--edge);
+		border-radius: 8px; min-height: 2.5rem; padding: 0 1rem; cursor: pointer }
+	label.name { display: flex; align-items: center; gap: .5rem; color: var(--quiet) }
+	label.name input { font: inherit; color: var(--ink); width: 8rem; min-height: 2.5rem;
+		border: 1px solid var(--edge); border-radius: 8px; padding: 0 .6rem; background: #fff }
+	#here { margin-left: auto; color: var(--quiet) }
+	main { flex: 1; display: grid; place-items: center; padding: .5rem }
+	#board { position: relative; width: min(100%, 1120px, calc((100dvh - 5rem) * 1.6)); aspect-ratio: 1120 / 700;
+		background: #fff; overflow: hidden }
+	canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair }
+	.other { position: absolute; left: 0; top: 0; pointer-events: none; color: #fff; font-size: .875rem;
+		padding: 0 .5rem; border-radius: 0 8px 8px 8px; white-space: nowrap }
+	#state { position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+		padding: 1rem; background: #fffffff0; font-size: 1.1rem }
+	#state[hidden] { display: none }
+</style>
+
+<div id="bar">
+	<fieldset id="pens"><legend>Colour</legend></fieldset>
+	<fieldset id="sizes"><legend>Brush</legend></fieldset>
+	<button id="clear">Clear</button>
+	<label class="name">Name <input id="name" maxlength="20" autocomplete="nickname"></label>
+	<span id="here"></span>
+</div>
+<main>
+	<div id="board">
+		<canvas id="canvas" width="1120" height="700"></canvas>
+		<div id="state" role="status">Connecting…</div>
+	</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id), W = 1120, H = 700;
+// the same as in board.neu
+const PENS = ["#191919", "#868e96", "#e03131", "#f08c00", "#2f9e44", "#1971c2", "#9c36b5", "#ffffff"];
+const NAMES = ["Black", "Grey", "Red", "Orange", "Green", "Blue", "Violet", "Rub out"];
+const WIDTHS = [4, 10, 28], SIZES = ["Thin", "Medium", "Thick"];
+const canvas = $("canvas"), ctx = canvas.getContext("2d"), others = new Map();
+let link, pen = 1, size = 1, stroke = null, sentAt = 0;
+
+NAMES.forEach((name, i) => $("pens").insertAdjacentHTML("beforeend",
+	`<label class="pick" title="${name}"><input type="radio" name="pen" value="${i + 1}" aria-label="${name}"${i ? "" : " checked"}>` +
+	`<span style="background:${PENS[i]};${i === 7 ? "border-color:#868e96" : ""}"></span></label>`));
+SIZES.forEach((name, i) => $("sizes").insertAdjacentHTML("beforeend",
+	`<label class="pick" title="${name}"><input type="radio" name="size" value="${i + 1}" aria-label="${name}"${i ? "" : " checked"}>` +
+	`<span><i style="width:${WIDTHS[i] * .85}px;height:${WIDTHS[i] * .85}px"></i></span></label>`));
+$("pens").onchange = event => pen = +event.target.value;
+$("sizes").onchange = event => size = +event.target.value;
+
+function wipe() { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); }
+function draw([colour, width, ...p]) {
+	ctx.strokeStyle = PENS[colour - 1];
+	ctx.lineWidth = WIDTHS[width - 1];
+	ctx.lineCap = ctx.lineJoin = "round";
+	ctx.beginPath();
+	ctx.moveTo(p[0], p[1]);
+	for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+	ctx.stroke();
+}
+
+function add(who, name) {
+	const label = document.createElement("div");
+	label.className = "other";
+	label.textContent = name; // never as HTML: anyone can choose any name
+	label.style.background = PENS[2 + who % 5];
+	label.hidden = true;
+	$("board").append(label);
+	others.set(who, label);
+}
+function count() { $("here").textContent = `${others.size + 1} here`; }
+
+const actions = {
+	people(m) {
+		for (const label of others.values()) label.remove();
+		others.clear();
+		for (const [who, name] of m.people) if (who !== m.you) add(who, name);
+		wipe();
+		$("state").hidden = true;
+	},
+	drawing(m) { m.lines.forEach(draw); },
+	line(m) {
+		draw([m.colour, m.size, ...m.points]);
+		actions.at({ who: m.who, x: m.points.at(-2), y: m.points.at(-1) });
+	},
+	clear: wipe,
+	joined(m) { others.has(m.who) ? others.get(m.who).textContent = m.name : add(m.who, m.name); },
+	left(m) { others.get(m.who)?.remove(); others.delete(m.who); },
+	at(m) {
+		const label = others.get(m.who);
+		if (!label) return;
+		label.hidden = false;
+		label.style.left = m.x / W * 100 + "%";
+		label.style.top = m.y / H * 100 + "%";
+	},
+};
+
+const send = m => link.readyState === 1 && link.send(JSON.stringify(m));
+function connect() {
+	link = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/board");
+	link.onopen = () => send({ do: "hello", name: $("name").value });
+	link.onmessage = event => { const m = JSON.parse(event.data); actions[m.do]?.(m); count(); };
+	link.onclose = () => {
+		stroke = null;
+		$("state").hidden = false;
+		$("state").textContent = "The board is closed. This page joins again when it opens.";
+		setTimeout(connect, 1000);
+	};
+}
+
+function spot(event) {
+	const box = canvas.getBoundingClientRect(), within = (v, most) => Math.max(0, Math.min(most, Math.round(v)));
+	return [within((event.clientX - box.left) / box.width * W, W), within((event.clientY - box.top) / box.height * H, H)];
+}
+function flush() {
+	if (stroke && stroke.length >= 2) {
+		send({ do: "line", colour: pen, size, points: stroke });
+		stroke = stroke.slice(-2); // the next part begins where this one ends
+	}
+	sentAt = performance.now();
+}
+canvas.onpointerdown = event => {
+	if (event.button || !event.isPrimary) return;
+	canvas.setPointerCapture(event.pointerId);
+	stroke = spot(event);
+	draw([pen, size, ...stroke]);
+	flush();
+};
+canvas.onpointermove = event => {
+	if (!event.isPrimary) return;
+	const p = spot(event), late = performance.now() - sentAt > 40;
+	if (stroke) {
+		draw([pen, size, ...stroke.slice(-2), ...p]);
+		stroke.push(...p);
+		if (late || stroke.length > 900) flush();
+	}
+	if (late) { send({ do: "at", x: p[0], y: p[1] }); sentAt = performance.now(); }
+};
+canvas.onpointerup = canvas.onpointercancel = event => {
+	if (!event.isPrimary) return;
+	if (stroke && stroke.length > 2) flush();
+	stroke = null;
+};
+$("clear").onclick = () => { wipe(); send({ do: "clear" }); };
+$("name").value = localStorage.getItem("name") || "";
+$("name").onchange = () => {
+	localStorage.setItem("name", $("name").value);
+	send({ do: "hello", name: $("name").value });
+};
+wipe();
+connect();
+</script>
+</html>

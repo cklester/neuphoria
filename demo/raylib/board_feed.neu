@@ -1,0 +1,353 @@
+-- board_feed.neu: the parts of board.neu that need no window. The first keeps the
+-- drawing and serves it to Web pages and other windows. The second is what one
+-- window sees of a board: its own, or somebody else's.
+--
+-- The messages are JSON, such as {"do": "line", "colour": 3, "size": 2, "points":
+-- [10, 10, 40, 25]}. What the board passes on also says "who".
+
+include std/async.e
+include std/data.e as data
+include std/json.e
+include std/net/server.e
+include std/net/webclient.e
+include std/text.e
+include ../net/share.neu
+
+public constant BOARD_W = 1120, BOARD_H = 700, COLOURS = 8, SIZES = 3
+
+-- The board -----------------------------------------------------------------
+
+constant PLACE = "/board", MOST_NUMBERS = 400_000, MOST_IN_LINE = 1000
+constant ME = 0 -- the window that keeps the board. Visitors have higher numbers.
+
+sequence drawing = {}      -- each line is {colour, size, x, y, x, y, ...}
+integer numbers = 0        -- how many of these numbers there are
+map people = {=>}          -- number -> name
+sequence html = ""
+
+function is_between(object x, integer low, integer high)
+	-- only the condition of an "if" stops at the first part that is false
+	if integer(x) and x >= low and x <= high then
+		return 1
+	end if
+	return 0
+end function
+
+function good_points(object points)
+	if atom(points) or length(points) < 2 or length(points) > MOST_IN_LINE
+			or remainder(length(points), 2) then
+		return 0
+	end if
+	for i = 1 to length(points) by 2 do
+		if not is_between(points[i], 0, BOARD_W) or not is_between(points[i + 1], 0, BOARD_H) then
+			return 0
+		end if
+	end for
+	return 1
+end function
+
+function good_name(object name, atom who)
+	if sequence(name) then
+		sequence s = ""
+		for i = 1 to length(name) do
+			if is_between(name[i], 32, 255) then
+				s &= name[i]
+			end if
+		end for
+		s = trim(s)
+		if length(s) and length(s) <= 60 then
+			return s
+		end if
+	end if
+	return sprintf("Guest %d", who)
+end function
+
+-- tell everybody but one
+procedure tell(map message, atom except)
+	send_to_all(PLACE, json_text(message), except)
+	if except != ME then
+		see(message)
+	end if
+end procedure
+
+procedure add_to_drawing(sequence line)
+	drawing = append(drawing, line)
+	numbers += length(line)
+	if numbers > MOST_NUMBERS then
+		-- forget the oldest tenth
+		integer n = 0, k = 0
+		while n < MOST_NUMBERS / 10 do
+			k += 1
+			n += length(drawing[k])
+		end while
+		drawing = drawing[k + 1 .. $]
+		numbers -= n
+	end if
+end procedure
+
+-- Somebody did something. It can come from anyone, so nothing is taken for granted.
+public procedure board_take(atom who, object message)
+	if not map(message) then
+		return
+	end if
+	object what = data:get(message, "do", 0)
+	if not data:has(people, who) then
+		if equal(what, "hello") then
+			people[who] = good_name(data:get(message, "name", 0), who)
+			welcome(who)
+			tell({"do" => "joined", "who" => who, "name" => people[who]}, who)
+		end if
+	elsif equal(what, "hello") then
+		-- another name
+		people[who] = good_name(data:get(message, "name", 0), who)
+		tell({"do" => "joined", "who" => who, "name" => people[who]}, who)
+	elsif equal(what, "line") then
+		object points = data:get(message, "points", 0)
+		object colour = data:get(message, "colour", 0), size = data:get(message, "size", 0)
+		if good_points(points) and is_between(colour, 1, COLOURS) and is_between(size, 1, SIZES) then
+			add_to_drawing(colour & size & points)
+			tell({"do" => "line", "who" => who, "colour" => colour, "size" => size,
+				"points" => json_array(points)}, who)
+		end if
+	elsif equal(what, "at") then
+		object x = data:get(message, "x", -1), y = data:get(message, "y", -1)
+		if is_between(x, 0, BOARD_W) and is_between(y, 0, BOARD_H) then
+			tell({"do" => "at", "who" => who, "x" => x, "y" => y}, who)
+		end if
+	elsif equal(what, "clear") then
+		drawing = {}
+		numbers = 0
+		tell({"do" => "clear", "who" => who}, who)
+	end if
+end procedure
+
+-- a newcomer gets the names and the whole drawing, in parts
+procedure welcome(atom who)
+	sequence names = {}
+	for number => name in people do
+		names = append(names, json_array({number, name}))
+	end for
+	give(who, {"do" => "people", "you" => who, "people" => json_array(names)})
+	for i = 1 to length(drawing) by 500 do
+		sequence part = {}
+		for k = i to i + 499 do
+			if k > length(drawing) then
+				exit
+			end if
+			part = append(part, json_array(drawing[k]))
+		end for
+		give(who, {"do" => "drawing", "lines" => json_array(part)})
+	end for
+end procedure
+
+procedure give(atom who, map message)
+	if who = ME then
+		see(message)
+	else
+		integer ignored = send_message(who, json_text(message))
+	end if
+end procedure
+
+public procedure board_leave(atom who)
+	if data:has(people, who) then
+		people = remove(people, who)
+		tell({"do" => "left", "who" => who}, who)
+	end if
+end procedure
+
+function parsed(sequence text)
+	object x = json_parse(text)
+	if json_is_error(x) then
+		return 0
+	end if
+	return json_to_data(x)
+end function
+
+procedure visit(atom visitor, map request)
+	while 1 do
+		object message = receive_message(visitor)
+		if atom(message) then
+			exit
+		end if
+		board_take(visitor, parsed(message))
+	end while
+	board_leave(visitor)
+end procedure
+
+function page(map request)
+	return html_reply(html)
+end function
+
+-- Keep a board, and serve it. The result is the port, or 0.
+public function keep_board(integer port, integer shared, sequence page_text)
+	html = page_text
+	route("GET /", routine_id("page"))
+	-- a lot can wait for a newcomer, who gets the whole drawing
+	websocket(PLACE, routine_id("visit"), {"max_message" => 20_000, "max_waiting" => 20_000_000})
+	return start_page_server(port, shared)
+end function
+
+public function board_size()
+	return length(drawing)
+end function
+
+-- What a window sees ----------------------------------------------------------
+
+public enum AWAY, JOINING, HERE
+public enum O_NAME, O_X, O_Y      -- somebody else; O_X is -1 until they move
+
+integer state = AWAY, keeps = 0
+sequence problem = ""
+map others = {=>}
+sequence news = {}                -- lines to draw, and 0 to clear everything
+sequence outbox = {}
+object job = 0
+
+public function board_state()
+	return {state, problem}
+end function
+
+public function board_others()
+	return others
+end function
+
+-- what changed since the last time
+public function board_news()
+	sequence n = news
+	news = {}
+	return n
+end function
+
+procedure see(object message)
+	if not map(message) then
+		return
+	end if
+	object what = data:get(message, "do", 0), who = data:get(message, "who", -1)
+	switch what do
+		case "line" then
+			sequence points = numbers_of(message["points"])
+			news = append(news, message["colour"] & message["size"] & points)
+			if data:has(others, who) then
+				others[who][O_X] = points[$ - 1]
+				others[who][O_Y] = points[$]
+			end if
+		case "drawing" then
+			sequence lines = numbers_of(message["lines"])
+			for i = 1 to length(lines) do
+				news = append(news, numbers_of(lines[i]))
+			end for
+		case "clear" then
+			news = {0}
+		case "at" then
+			if data:has(others, who) then
+				others[who][O_X] = message["x"]
+				others[who][O_Y] = message["y"]
+			end if
+		case "joined" then
+			if data:has(others, who) then
+				others[who][O_NAME] = message["name"]
+			else
+				others[who] = {message["name"], -1, -1}
+			end if
+		case "left" then
+			others = remove(others, who)
+		case "people" then
+			others = {=>}
+			sequence list = numbers_of(message["people"])
+			for i = 1 to length(list) do
+				sequence one = numbers_of(list[i])
+				if one[1] != message["you"] then
+					others[one[1]] = {one[2], -1, -1}
+				end if
+			end for
+	end switch
+end procedure
+
+-- Inside the program a list is still marked as JSON. From outside it is not.
+function numbers_of(sequence list)
+	if length(list) and equal(list[1], JSON_ARRAY) then
+		return list[2]
+	end if
+	return list
+end function
+
+procedure join_job(sequence address, sequence name)
+	object ws = ws_connect("ws://" & address & PLACE, {}, 10)
+	if is_error(ws) then
+		problem = "There is no board at " & address
+		if not ws_available(0) then
+			problem = "This computer's libcurl has no WebSockets. Open http://" & address & " in a browser instead."
+		end if
+		state = AWAY
+		return
+	end if
+	object failed = ws_send(ws, json_text({"do" => "hello", "name" => name}))
+	state = HERE
+	while not cancelled() do
+		while length(outbox) and not is_error(failed) do
+			sequence text = outbox[1]
+			outbox = outbox[2 .. $]
+			failed = ws_send(ws, text)
+		end while
+		object message = ws_recv(ws)
+		if is_error(failed) or is_error(message) then
+			problem = "The connection was lost"
+			exit
+		elsif sequence(message) and message[1] = WS_CLOSE then
+			problem = "The board was closed"
+			exit
+		elsif sequence(message) then
+			see(parsed(message[2]))
+		else
+			wait_for(after(0.01))
+		end if
+	end while
+	ws_close(ws)
+	state = AWAY
+end procedure
+
+public procedure join_board(sequence address, sequence name)
+	if not find(':', address) then
+		address &= ":8090"
+	end if
+	state = JOINING
+	problem = ""
+	keeps = 0
+	news = {0}
+	outbox = {}
+	job = async(routine_id("join_job"), {address, name})
+end procedure
+
+-- see the board that this program keeps
+public procedure join_own_board(sequence name)
+	state = HERE
+	problem = ""
+	keeps = 1
+	news = {0}
+	board_take(ME, {"do" => "hello", "name" => name})
+end procedure
+
+public procedure leave_board()
+	if keeps then
+		board_leave(ME)
+		state = AWAY
+	elsif state != AWAY then
+		cancel(job)
+		state = AWAY
+	end if
+	others = {=>}
+end procedure
+
+-- what the person at this window did
+public procedure board_do(map message)
+	if state != HERE then
+		return
+	elsif keeps then
+		board_take(ME, message)
+	else
+		if data:has(message, "points") then
+			message["points"] = json_array(message["points"])
+		end if
+		outbox = append(outbox, json_text(message))
+	end if
+end procedure

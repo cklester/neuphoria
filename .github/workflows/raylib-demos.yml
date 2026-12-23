@@ -19,6 +19,7 @@ on:
     paths:
       - demo/raylib/**
       - demo/net/chat_server.neu
+      - demo/net/share.neu
       - include/std/net/server.e
       - include/raylib/**
       - bench/ffi/**
@@ -37,6 +38,7 @@ on:
     paths:
       - demo/raylib/**
       - demo/net/chat_server.neu
+      - demo/net/share.neu
       - include/std/net/server.e
       - include/raylib/**
       - bench/ffi/**

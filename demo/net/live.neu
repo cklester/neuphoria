@@ -1,0 +1,137 @@
+-- live.neu: a program that works, and a Web page that shows it live.
+--
+--   neu live.neu            and the page opens in your browser
+--   neu live.neu share      other computers and phones in your network can see it too
+--   neu live.neu 8123       only serves the page, at this port
+--
+-- The program throws points at a square and counts those inside the quarter
+-- circle: that is a quarter of pi. The page, live.html, gets the numbers over a
+-- WebSocket five times a second, and its buttons change what the program does.
+-- Open it in two windows: a change in one shows in the other.
+
+include std/async.e
+include std/json.e
+include std/math.e
+include std/convert.e
+include std/net/server.e
+include std/utils.e
+include share.neu
+
+constant PLACE = "/numbers", HISTORY = 300
+
+atom points = 0, inside = 0, speed = 0
+integer paused = 0, effort = 25        -- percent of one processor
+sequence history = {}                  -- the last minute's estimates
+
+procedure start_over()
+	points = 0
+	inside = 0
+	history = {}
+end procedure
+
+function numbers()
+	return {"points" => points, "inside" => inside, "speed" => speed, "paused" => paused,
+		"effort" => effort, "watching" => length(visitors_of(PLACE))}
+end function
+
+-- Runs once for each page that is open
+procedure watch(atom visitor, map request)
+	-- a new page gets the last minute at once
+	map first = numbers()
+	first["history"] = json_array(history)
+	integer there = send_message(visitor, json_text(first))
+	while 1 do
+		object message = receive_message(visitor)
+		if atom(message) then
+			exit
+		end if
+		-- anybody can send anything, so only what makes sense is used
+		switch message do
+			case "pause" then paused = 1
+			case "go on" then paused = 0
+			case "start over" then start_over()
+			case else
+				if length(message) > 7 and length(message) < 11 and equal(message[1 .. 7], "effort ") then
+					effort = max({5, min({95, floor(to_number(message[8 .. $]))})})
+				end if
+		end switch
+		send_to_all(PLACE, json_text(numbers()))
+	end while
+end procedure
+
+function page(map request)
+	return html_reply(file_beside("live.html"))
+end function
+
+-- Work for a while. Coordinates are whole numbers, up to a million.
+procedure throw_points(atom seconds)
+	atom stop_at = time() + seconds
+	while time() < stop_at do
+		integer hits = 0
+		for i = 1 to 1000 do
+			atom x = rand(1_000_000) - 0.5, y = rand(1_000_000) - 0.5
+			if x * x + y * y < 1_000_000_000_000 then
+				hits += 1
+			end if
+		end for
+		inside += hits
+		points += 1000
+	end while
+end procedure
+
+sequence cmd = command_line()
+integer shared = 0, port = 0
+if length(cmd) >= 3 then
+	if equal(cmd[3], "share") then
+		shared = 1
+	else
+		port = to_number(cmd[3])
+	end if
+end if
+
+route("GET /", routine_id("page"))
+websocket(PLACE, routine_id("watch"))
+integer used = start_page_server(iff(port, port, 8080), shared)
+if used = 0 then
+	puts(2, "The page cannot be served: is there a network?\n")
+	abort(1)
+end if
+printf(1, "The page is at http://127.0.0.1:%d (Ctrl+C stops the program)\n", used)
+if shared then
+	sequence list = addresses()
+	for i = 1 to length(list) do
+		printf(1, "From another computer or a phone: http://%s:%d\n", {list[i], used})
+	end for
+end if
+if port = 0 then
+	open_browser(sprintf("http://127.0.0.1:%d", used))
+end if
+
+atom told = time(), points_then = 0
+while 1 do
+	-- work for a part of the time, and let the server work in the rest
+	if paused then
+		wait_for(after(0.05))
+	else
+		atom began = time()
+		throw_points(0.0005 * effort)
+		atom worked = time() - began
+		wait_for(after(worked * (100 - effort) / effort))
+	end if
+
+	atom now = time()
+	if now - told >= 0.2 then
+		speed = max({0, (points - points_then) / (now - told)})
+		points_then = points
+		told = now
+		if points and not paused then
+			history = append(history, 4 * inside / points)
+			if length(history) > HISTORY then
+				history = history[2 .. $]
+			end if
+		end if
+		map m = numbers()
+		m["tick"] = 1 -- one more estimate for the chart
+		send_to_all(PLACE, json_text(m))
+	end if
+end while

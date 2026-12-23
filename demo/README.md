@@ -37,6 +37,7 @@ telling you what to use instead.
 | Demo | What it does |
 | --- | --- |
 | `news.neu` | Counts a word on several news sites, reading all the pages at the same time with `std/async.e`. |
+| `net/live.neu` | A program that works, and a Web page that shows its numbers and a chart live, with buttons that change what it does. `neu live.neu share` lets a phone in your network see it too. It uses the WebSockets of `std/net/server.e`. |
 | `net/web_app.neu` | A small web app made with `std/net/server.e`: a guest book with pages, a form, a cookie, and the same entries as JSON. |
 | `net/wget.neu` | Downloads a Web page. |
 | `net/webget.neu` | Downloads a page, or listens to a WebSocket. |
@@ -45,7 +46,8 @@ telling you what to use instead.
 
 The `raylib` folder has more demos that need Neuphoria: games, graphics,
 falling sand, a ray tracer, colliding galaxies, a flock of birds, a live
-dashboard of weather, earthquakes and prices, and an application with buttons.
+dashboard of weather, earthquakes and prices, a chat, a drawing board to share,
+and an application with buttons.
 Its own README lists them.
 
 ## The other demos
