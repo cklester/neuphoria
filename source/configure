@@ -667,8 +667,6 @@ else
 	echo "-lib" $CYPBUILDDIR/eu.a >> $BUILDDIR/eu.cfg
 fi
 
-echo "[bind]"  >> $BUILDDIR/eu.cfg
-echo "-eub" $CYPBUILDDIR/neub >> $BUILDDIR/eu.cfg
 
 if [ -f "$TRUNKDIR/source/eu.cfg" ] ; then
 	rm "$TRUNKDIR/source/eu.cfg"

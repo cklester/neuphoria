@@ -397,15 +397,6 @@ export function load_euphoria_config( sequence file )
 				case "interpret:unix" then
 					needed = INTERPRET and TUNIX
 					
-				case "bind" then
-					needed = BIND
-					
-				case "bind:windows" then
-					needed = BIND and TWINDOWS
-			
-				case "bind:unix" then
-					needed = BIND and TUNIX
-			
 			end switch
 			
 			if needed then

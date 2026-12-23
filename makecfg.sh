@@ -34,7 +34,5 @@ echo -com $EUDIR >> $CONFIG
 echo -con >> $CONFIG
 echo -lib-pic $EUDIR/bin/euso.a >> $CONFIG
 echo -lib $EUDIR/bin/eu.a >> $CONFIG
-echo [bind] >> $CONFIG
-echo -eub $EUDIR/bin/neub >> $CONFIG
 cat $CONFIG
 read -p "Press any key to continue . . ."

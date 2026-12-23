@@ -28,7 +28,7 @@ cd ..
 rm -rf docs
 rm -rf packaging
 
-BINS=`ls ${ROOTDIR}/bin/eu{b,bind,c,i,shroud} ${ROOTDIR}/bin/eu{coverage,dis,dist,doc,loc,test} ${ROOTDIR}/bin/creole`
+BINS=`ls ${ROOTDIR}/bin/eu{c,i} ${ROOTDIR}/bin/eu{coverage,dis,dist,doc,loc,test} ${ROOTDIR}/bin/creole`
 for f in ${BINS}; do
 	echo Stripping/copying ${f}
 	strip ${f}

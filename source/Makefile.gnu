@@ -15,13 +15,12 @@
 #   Clean up binary files     :  make clean
 #   Clean up binary and       :  make distclean clobber
 #        translated files
-#   neu, neuc, neub, eu.a       :  make
+#   neu, neuc, eu.a             :  make
 #   Interpreter          (neu):  make interpreter
 #   Translator           (neuc):  make translator
 #   Translator Library  (eu.a):  make library
-#   Backend              (neub):  make backend
-#   Utilities/Binder/Shrouder :  make tools (requires translator and library)
-#   Run Unit Tests            :  make test (requires interpreter, translator, backend, binder)
+#   Utilities                 :  make tools (requires translator and library)
+#   Run Unit Tests            :  make test (requires interpreter, translator)
 #   Run Unit Tests with eu.ex :  make testeu
 #   Run coverage analysis     :  make coverage
 #   Code Page Database        :  make code-page-db
@@ -87,10 +86,6 @@ ifdef ERUNTIME
   RUNTIME_FLAGS = -DERUNTIME
 endif
 
-ifdef EBACKEND
-  BACKEND_FLAGS = -DBACKEND
-endif
-
 ifeq "$(EBSD)" "1"
   LDLFLAG=
   EBSDFLAG=-DEBSD -DEBSD62
@@ -140,8 +135,6 @@ ifeq "$(EMINGW)" "1"
 			LIBRARY_NAME=eu.a
 		endif
 	endif
-	EUBW_RES=$(BUILDDIR)/eubw.res
-	EUB_RES=$(BUILDDIR)/eub.res
 	EUC_RES=$(BUILDDIR)/euc.res
 	EUI_RES=$(BUILDDIR)/eui.res
 	EUIW_RES=$(BUILDDIR)/euiw.res
@@ -193,12 +186,6 @@ else
 endif
 
 MKVER=$(BUILDDIR)/mkver$(EXE_EXT)
-ifeq "$(EMINGW)" "1"
-	# Windowed backend
-	EBACKENDW=neubw$(EXE_EXT)
-endif
-# Console based backend
-EBACKENDC=neub$(EXE_EXT)
 EECU=neuc$(EXE_EXT)
 EEXU=neu$(EXE_EXT)
 EEXUW=neuw$(EXE_EXT)
@@ -219,7 +206,7 @@ ifdef EPROFILE
   endif
 endif
 
-# Link-time optimization for neu, neuc and neub (make ELTO=1). Only the compile
+# Link-time optimization for neu and neuc (make ELTO=1). Only the compile
 # step gets -flto: the objects become LLVM bitcode and the linker optimizes
 # across them. Passing -flto when linking with zig cc on Windows would also
 # LTO zig's bundled C library, which fails. The runtime library (eu.a) is
@@ -364,7 +351,7 @@ endif
 # where the linker happens to put them changes with every edit anywhere, and
 # single benchmarks get 10 to 40% slower or faster for no other reason.
 BE_ALIGN = -falign-functions=64
-BE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(OPT) $(LTO_FLAGS) -c -Wall $(EOSTYPE) $(EBSDFLAG) $(RUNTIME_FLAGS) $(EOSFLAGS) $(BACKEND_FLAGS) -fsigned-char -ffast-math $(FP_FLAGS) $(DEBUG_FLAGS) $(MEM_FLAGS) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(FPIC) $(BE_ALIGN) -I$(TRUNKDIR)/source $(FFI_FLAGS)
+BE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(OPT) $(LTO_FLAGS) -c -Wall $(EOSTYPE) $(EBSDFLAG) $(RUNTIME_FLAGS) $(EOSFLAGS) -fsigned-char -ffast-math $(FP_FLAGS) $(DEBUG_FLAGS) $(MEM_FLAGS) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(FPIC) $(BE_ALIGN) -I$(TRUNKDIR)/source $(FFI_FLAGS)
 
 # Disable Position Independent Executable (PIE)
 ifneq (,$(shell $(CC) -v 2>&1 | grep default-pie))
@@ -424,19 +411,6 @@ EU_TRANSLATOR_FILES = \
 	$(TRUNKDIR)/source/traninit.e \
 	$(TRUNKDIR)/source/euc.ex
 
-EU_BACKEND_RUNNER_FILES = \
-	$(TRUNKDIR)/source/backend.e \
-	$(TRUNKDIR)/source/il.e \
-	$(TRUNKDIR)/source/cominit.e \
-	$(TRUNKDIR)/source/neuversion.e \
-	$(TRUNKDIR)/source/compress.e \
-	$(TRUNKDIR)/source/error.e \
-	$(TRUNKDIR)/source/intinit.e \
-	$(TRUNKDIR)/source/mode.e \
-	$(TRUNKDIR)/source/reswords.e \
-	$(TRUNKDIR)/source/pathopen.e \
-	$(TRUNKDIR)/source/common.e \
-	$(TRUNKDIR)/source/backend.ex
 PREFIXED_PCRE_OBJECTS = $(addprefix $(BUILDDIR)/pcre$(FPIC)/,$(PCRE_OBJECTS))
 
 EU_BACKEND_OBJECTS = \
@@ -516,11 +490,10 @@ EU_DOC_SOURCE = \
 	$(wildcard $(DOCDIR)/release/*.txt)
 
 EU_TRANSLATOR_OBJECTS = $(patsubst %.c,%.o,$(wildcard $(BUILDDIR)/transobj/*.c))
-EU_BACKEND_RUNNER_OBJECTS = $(patsubst %.c,%.o,$(wildcard $(BUILDDIR)/backobj/*.c))
 EU_INTERPRETER_OBJECTS = $(patsubst %.c,%.o,$(wildcard $(BUILDDIR)/intobj/*.c))
 
 all :
-	$(MAKE) code-page-db interpreter translator library debug-library backend lib818
+	$(MAKE) code-page-db interpreter translator library debug-library lib818
 	$(MAKE) shared-library debug-shared-library
 	$(MAKE) tools
 
@@ -534,8 +507,6 @@ BUILD_DIRS = \
 	$(BUILDDIR)/libobj/back/ \
 	$(BUILDDIR)/libobjdbg/ \
 	$(BUILDDIR)/libobjdbg/back/ \
-	$(BUILDDIR)/backobj/ \
-	$(BUILDDIR)/backobj/back/ \
 	$(BUILDDIR)/libobj-fPIC/ \
 	$(BUILDDIR)/libobj-fPIC/back/ \
 	$(BUILDDIR)/libobjdbg-fPIC/ \
@@ -552,7 +523,6 @@ clean :
 	-rm -r $(BUILDDIR)/*-build
 	-rm $(BUILDDIR)/neu$(EXE_EXT) $(BUILDDIR)/$(EEXUW)
 	-rm $(BUILDDIR)/$(EECU)
-	-rm $(BUILDDIR)/$(EBACKENDC) $(BUILDDIR)/$(EBACKENDW)
 	-rm $(BUILDDIR)/eu.a
 	-rm $(BUILDDIR)/eudbg.a
 	-rm $(BUILDDIR)/euso.a
@@ -674,19 +644,11 @@ interpreter : $(BUILDDIR)/$(EEXU)
 
 translator : $(BUILDDIR)/$(EECU)
 
-EUBIND=eubind$(EXE_EXT)
-EUSHROUD=eushroud$(EXE_EXT)
-
-binder : $(BUILDDIR)/$(EUBIND)
-
-shrouder : $(BUILDDIR)/$(EUSHROUD)
-
 .PHONY : library debug-library
 .PHONY : builddirs
 .PHONY : interpreter
 .PHONY : translator
 .PHONY : code-page-db
-.PHONY : binder
 
 
 $(BUILDDIR)/intobj/main-.c : EU_TARGET=eui.ex
@@ -699,15 +661,9 @@ $(BUILDDIR)/transobj/main-.c : $(BUILDDIR)/include/be_ver.h
 
 eucsource : $(BUILDDIR)/transobj/main-.c
 
-$(BUILDDIR)/backobj/main-.c : EU_TARGET=backend.ex
-$(BUILDDIR)/backobj/main-.c : $(BUILDDIR)/include/be_ver.h
-
-backendsource : $(BUILDDIR)/backobj/main-.c
-
 source : builddirs
 	$(MAKE) $(BUILDDIR)/intobj/main-.c OBJDIR=intobj EBSD=$(EBSD) CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
 	$(MAKE) $(BUILDDIR)/transobj/main-.c OBJDIR=transobj EBSD=$(EBSD) CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
-	$(MAKE) $(BUILDDIR)/backobj/main-.c OBJDIR=backobj EBSD=$(EBSD) CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
 
 HASH := $(shell git show --format='%H' | head -1)
 SHORT_HASH := $(shell git show --format='%h' | head -1)
@@ -728,7 +684,7 @@ endif
 
 source-tarball : $(BUILDDIR)/$(SOURCEDIR)-src.tar.gz
 
-$(BUILDDIR)/$(SOURCEDIR)-src.tar.gz : $(MKVER) $(EU_BACKEND_RUNNER_FILES) $(EU_TRANSLATOR_FILES) $(EU_INTERPRETER_FILES) $(EU_CORE_FILES) $(EU_STD_INC) $(wildcard *.c) $(BUILDDIR)/intobj/main-.c $(BUILDDIR)/transobj/main-.c $(BUILDDIR)/backobj/main-.c | $(BUILDDIR)
+$(BUILDDIR)/$(SOURCEDIR)-src.tar.gz : $(MKVER) $(EU_TRANSLATOR_FILES) $(EU_INTERPRETER_FILES) $(EU_CORE_FILES) $(EU_STD_INC) $(wildcard *.c) $(BUILDDIR)/intobj/main-.c $(BUILDDIR)/transobj/main-.c | $(BUILDDIR)
 	rm -rf $(BUILDDIR)/$(SOURCEDIR)
 	mkdir -p $(BUILDDIR)/$(SOURCEDIR)/build
 	(cd ..;git archive --format=tar $(HASH) . ) | tar xf - -C $(BUILDDIR)/$(SOURCEDIR)
@@ -793,47 +749,6 @@ endif
 	$(MAKE) $(BUILDDIR)/$(EECU) OBJDIR=transobj EBSD=$(EBSD) CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
 endif
 
-# Each back end has its own recipe. With one recipe for both, make -j runs it
-# twice at once, and both runs translate backend.ex into backobj.
-EU_BACKENDS = $(BUILDDIR)/$(EBACKENDC)
-ifeq "$(EMINGW)" "1"
-EU_BACKENDS += $(BUILDDIR)/$(EBACKENDW)
-endif
-
-backend :  $(EU_BACKENDS)
-
-ifeq "$(EMINGW)" "1"
-$(EUB_RES) :  $(TRUNKDIR)/source/eub.rc  $(TRUNKDIR)/source/version_info.rc  $(TRUNKDIR)/source/eu.manifest
-$(EUBW_RES) :  $(TRUNKDIR)/source/eubw.rc  $(TRUNKDIR)/source/version_info.rc  $(TRUNKDIR)/source/eu.manifest
-endif
-
-$(EU_BACKENDS) :  EU_TARGET=backend.ex
-$(EU_BACKENDS) :  EU_MAIN=$(EU_CORE_FILES) $(EU_BACKEND_RUNNER_FILES)  $(EU_TRANSLATOR_FILES) $(EU_STD_INC)
-$(EU_BACKENDS) :  $(CYPBUILDDIR)/$(LIBRARY_NAME)
-$(EU_BACKENDS) :  $(wildcard $(BUILDDIR)/backobj/*.c) $(EU_MAIN)
-$(EU_BACKENDS) :  $(BUILDDIR)/include/be_ver.h $(TRUNKDIR)/source/pcre/*.c
-ifeq "$(OBJDIR)" "backobj"
-$(EU_BACKENDS) :  EU_OBJS="$(EU_BACKEND_RUNNER_OBJECTS) $(EU_BACKEND_OBJECTS) $(PREFIXED_PCRE_OBJECTS)"
-$(EU_BACKENDS) :  $(EU_BACKEND_RUNNER_OBJECTS) $(EU_BACKEND_OBJECTS) $(PREFIXED_PCRE_OBJECTS)
-$(BUILDDIR)/$(EBACKENDC) :  $(EUB_RES)
-	$(CC) $(EOSFLAGSCONSOLE) $(EUB_RES) $(EU_BACKEND_RUNNER_OBJECTS) $(EU_BACKEND_OBJECTS) -lm $(LDLFLAG) $(COVERAGELIB) $(DEBUG_FLAGS) $(MSIZE) $(PROFILE_FLAGS) -o $(BUILDDIR)/$(EBACKENDC)
-ifeq "$(EMINGW)" "1"
-$(BUILDDIR)/$(EBACKENDW) :  $(EUBW_RES)
-	$(CC) $(EOSFLAGS) $(EUBW_RES) $(EU_BACKEND_RUNNER_OBJECTS) $(EU_BACKEND_OBJECTS) -lm $(LDLFLAG) $(COVERAGELIB) $(DEBUG_FLAGS) $(MSIZE) $(PROFILE_FLAGS) -o $(BUILDDIR)/$(EBACKENDW)
-endif
-else
-$(BUILDDIR)/$(EBACKENDC) : | $(BUILDDIR)/backobj $(BUILDDIR)/backobj/back
-ifeq "$(EUPHORIA)" "1"
-	$(MAKE) backendsource EBACKEND=1 OBJDIR=backobj CONFIG=$(CONFIG)  EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
-endif
-	$(MAKE) $(BUILDDIR)/$(EBACKENDC) EBACKEND=1 OBJDIR=backobj CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
-ifeq "$(EMINGW)" "1"
-# neubw links the objects that building neub leaves in backobj, so it waits for neub.
-$(BUILDDIR)/$(EBACKENDW) :  $(BUILDDIR)/$(EBACKENDC)
-	$(MAKE) $(BUILDDIR)/$(EBACKENDW) EBACKEND=1 OBJDIR=backobj CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
-endif
-endif
-
 ifeq "$(HG)" ""
 HG=git
 endif
@@ -844,7 +759,7 @@ update-version-cache : $(BUILDDIR)/ver.cache
 $(MKVER): mkver.c | $(BUILDDIR)/include/
 	$(HOSTCC) -o $@ $<
 
-$(BUILDDIR)/include/be_ver.h $(BUILDDIR)/ver.cache : $(EU_BACKEND_RUNNER_FILES) $(EU_TRANSLATOR_FILES) $(EU_INTERPRETER_FILES) $(EU_CORE_FILES) $(EU_STD_INC) $(wildcard $(TRUNKDIR)/source/be_*.c) $(wildcard $(TRUNKDIR)/.git/index) | $(MKVER) $(BUILD_DIRS)
+$(BUILDDIR)/include/be_ver.h $(BUILDDIR)/ver.cache : $(EU_TRANSLATOR_FILES) $(EU_INTERPRETER_FILES) $(EU_CORE_FILES) $(EU_STD_INC) $(wildcard $(TRUNKDIR)/source/be_*.c) $(wildcard $(TRUNKDIR)/.git/index) | $(MKVER) $(BUILD_DIRS)
 	$(MKVER) "$(HG)" "$(BUILDDIR)/ver.cache" "$(BUILDDIR)/include/be_ver.h" $(EREL_TYPE)$(RELEASE)
 
 ###############################################################################
@@ -950,8 +865,8 @@ $(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : C_INCLUDE_PATH=$(TRUN
 $(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : LIBRARY_PATH=$(%LIBRARY_PATH)
 $(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : $(TRUNKDIR)/tests/lib818.dll
 $(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : $(TRUNKDIR)/tests/ecp.dat
-$(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : $(BUILDDIR)/$(EEXU) $(BUILDDIR)/$(EUBIND)
-$(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : $(BUILDDIR)/$(EBACKENDC) $(BUILDDIR)/$(EECU)
+$(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : $(BUILDDIR)/$(EEXU)
+$(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : $(BUILDDIR)/$(EECU)
 $(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : $(BUILDDIR)/$(LIBRARY_NAME)
 $(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html : $(TRUNKDIR)/tests/return15$(EXE_EXT)
 $(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html :
@@ -960,7 +875,6 @@ $(BUILDDIR)/test-report.txt $(BUILDDIR)/test-report.html :
 		$(EXE) -i $(CYPTRUNKDIR)/include $(TRUNKDIR)/source/eutest.ex $(CYPINCDIR) -cc gcc $(VERBOSE_TESTS) \
 		-exe "$(CYPBUILDDIR)/$(EEXU)" \
 		-ec "$(CYPBUILDDIR)/$(EECU)" \
-		-eubind "$(CYPBUILDDIR)/$(EUBIND)" -eub $(CYPBUILDDIR)/$(EBACKENDC) \
 		-lib "$(CYPBUILDDIR)/$(LIBRARY_NAME)" \
 		-log $(TESTFILE) ; \
 	$(EXE) -i $(CYPTRUNKDIR)/include $(TRUNKDIR)/source/eutest.ex -exe "$(CYPBUILDDIR)/$(EEXU)" -process-log  > $(CYPBUILDDIR)/test-report.txt ; \
@@ -976,7 +890,6 @@ test-311 :
 		$(EXE) -i $(TRUNKDIR)/include $(CYPTRUNKDIR)/source/eutest.ex -i $(CYPTRUNKDIR)/include -cc gcc $(VERBOSE_TESTS) \
 		-exe "$(CYPBUILDDIR)/$(EEXU)" \
 		-ec "$(CYPBUILDDIR)/$(EECU)" \
-		-eubind $(CYPBUILDDIR)/$(EUBIND) -eub $(CYPBUILDDIR)/$(EBACKENDC) \
 		-lib "$(CYPBUILDDIR)/$(LIBRARY_NAME)" \
 		$(TESTFILE)
 
@@ -1043,18 +956,12 @@ ifneq "$(EMINGW)" "1"
 endif
 	install $(BUILDDIR)/$(EEXU) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EECU) $(DESTDIR)$(PREFIX)/bin
-	install $(BUILDDIR)/$(EBACKENDC) $(DESTDIR)$(PREFIX)/bin
-	install $(BUILDDIR)/$(EUBIND) $(DESTDIR)$(PREFIX)/bin
-	install $(BUILDDIR)/$(EUSHROUD) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUTEST) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUDIS) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUDIST) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUCOVERAGE) $(DESTDIR)$(PREFIX)/bin
 	install -m 755 $(TRUNKDIR)/bin/*.ex $(DESTDIR)$(PREFIX)/bin
 	install -m 755 $(TRUNKDIR)/bin/ecp.dat $(DESTDIR)$(PREFIX)/bin
-ifeq "$(EMINGW)" "1"
-	install $(BUILDDIR)/$(EBACKENDW) $(DESTDIR)$(PREFIX)/bin
-endif
 	install $(TRUNKDIR)/include/*e  $(DESTDIR)$(PREFIX)/share/euphoria/include
 	install $(TRUNKDIR)/include/std/*e  $(DESTDIR)$(PREFIX)/share/euphoria/include/std
 	install $(TRUNKDIR)/include/std/net/*e  $(DESTDIR)$(PREFIX)/share/euphoria/include/std/net
@@ -1116,22 +1023,6 @@ $(BUILDDIR)/eudis-build/main-.c : $(EU_INTERPRETER_FILES)
 $(BUILDDIR)/$(EUDIS) : $(BUILDDIR)/eudis-build/main-.c | $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA)
 	$(MAKE) -C "$(BUILDDIR)/eudis-build" -f dis.mak CC="$(CC)" LINKER="$(CC)"
 
-$(BUILDDIR)/bind-build/main-.c : $(TRUNKDIR)/source/eubind.ex $(EU_INTERPRETER_FILES) $(EU_BACKEND_RUNNER_FILES) $(EU_CORE_FILES)
-	$(TRANSLATE) -arch $(TARCH_FLAG) -build-dir "$(CYPBUILDDIR)/bind-build" -c "$(CYPBUILDDIR)/eu.cfg" -o "$(CYPBUILDDIR)/$(EUBIND)" -lib "$(CYPBUILDDIR)/eu.a" \
-		-silent -makefile -eudir $(CYPTRUNKDIR) $(EUC_CFLAGS) $(EUC_LFLAGS) $(MINGW_FLAGS) $(CYPTRUNKDIR)/source/eubind.ex
-
-$(BUILDDIR)/$(EUBIND) : $(BUILDDIR)/bind-build/main-.c | $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA)
-	$(MAKE) -C "$(CYPBUILDDIR)/bind-build" -f eubind.mak CC="$(CC)" LINKER="$(CC)"
-
-
-$(BUILDDIR)/shroud-build/main-.c : $(TRUNKDIR)/source/eushroud.ex $(EU_BACKEND_RUNNER_FILES) $(EU_CORE_FILES)
-	$(TRANSLATE) -arch $(TARCH_FLAG) -build-dir "$(CYPBUILDDIR)/shroud-build" -c "$(CYPBUILDDIR)/eu.cfg" -o "$(CYPBUILDDIR)/$(EUSHROUD)" -lib "$(CYPBUILDDIR)/eu.a" \
-		-silent -makefile -eudir $(CYPTRUNKDIR) $(EUC_CFLAGS) $(EUC_LFLAGS) $(MINGW_FLAGS) $(CYPTRUNKDIR)/source/eushroud.ex
-
-$(BUILDDIR)/$(EUSHROUD) : $(BUILDDIR)/shroud-build/main-.c | $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA)
-	$(MAKE) -C "$(CYPBUILDDIR)/shroud-build" -f eushroud.mak CC="$(CC)" LINKER="$(CC)"
-
-
 $(BUILDDIR)/eutest-build/main-.c : $(TRUNKDIR)/source/eutest.ex
 	$(TRANSLATE) -arch $(TARCH_FLAG) -build-dir "$(CYPBUILDDIR)/eutest-build" -c "$(CYPBUILDDIR)/eu.cfg" -o "$(CYPBUILDDIR)/$(EUTEST)" -lib "$(CYPBUILDDIR)/eu.a" \
 		-silent -makefile -eudir $(CYPTRUNKDIR) $(EUC_CFLAGS) $(EUC_LFLAGS) $(MINGW_FLAGS) $(CYPTRUNKDIR)/source/eutest.ex
@@ -1152,8 +1043,6 @@ EU_TOOLS= \
 	$(BUILDDIR)/$(EUDIST) \
 	$(BUILDDIR)/$(EUDIS) \
 	$(BUILDDIR)/$(EUTEST) \
-	$(BUILDDIR)/$(EUBIND) \
-	$(BUILDDIR)/$(EUSHROUD) \
 	$(BUILDDIR)/$(EUCOVERAGE)
 
 tools : $(EU_TOOLS)
@@ -1185,12 +1074,8 @@ install-docs :
 		$(DESTDIR)$(PREFIX)/share/doc/euphoria/html/js
 
 
-# This doesn't seem right. What about eushroud ?
 uninstall :
-	-rm $(PREFIX)/bin/$(EEXU) $(PREFIX)/bin/$(EECU) $(PREFIX)/lib/$(EECUA) $(PREFIX)/lib/$(EECUDBGA) $(PREFIX)/bin/$(EBACKENDC)
-ifeq "$(EMINGW)" "1"
-	-rm $(PREFIX)/lib/$(EBACKENDW)
-endif
+	-rm $(PREFIX)/bin/$(EEXU) $(PREFIX)/bin/$(EECU) $(PREFIX)/lib/$(EECUA) $(PREFIX)/lib/$(EECUDBGA)
 	-rm -r $(PREFIX)/share/euphoria
 
 uninstall-docs :
@@ -1202,7 +1087,6 @@ uninstall-docs :
 ifeq "$(EUPHORIA)" "1"
 $(BUILDDIR)/intobj/main-.c : $(EU_CORE_FILES) $(EU_INTERPRETER_FILES) $(EU_TRANSLATOR_FILES) $(EU_STD_INC)
 $(BUILDDIR)/transobj/main-.c : $(EU_CORE_FILES) $(EU_TRANSLATOR_FILES) $(EU_STD_INC)
-$(BUILDDIR)/backobj/main-.c : $(EU_CORE_FILES) $(EU_BACKEND_RUNNER_FILES) $(EU_TRANSLATOR_FILES) $(EU_STD_INC)
 endif
 
 %obj :
@@ -1247,9 +1131,6 @@ $(BUILDDIR)/intobj/main-.c : $(EU_MAIN)
 
 $(BUILDDIR)/transobj/main-.c : $(EU_MAIN)
 	$(MAKE) $(BUILDDIR)/transobj/main-.c OBJDIR=transobj EBSD=$(EBSD) CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
-
-$(BUILDDIR)/backobj/main-.c : $(EU_MAIN)
-	$(MAKE) $(BUILDDIR)/backobj/main-.c OBJDIR=backobj EBSD=$(EBSD) CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
 
 endif
 endif
@@ -1476,93 +1357,6 @@ $(BUILDDIR)/transobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/sourc
 $(BUILDDIR)/transobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/transobj/back/echoversion.o: $(TRUNKDIR)/source/version.h
 
-$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/be_pool.h
-$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_pool.h
-$(BUILDDIR)/backobj/back/be_alloc.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_pool.h
-$(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_coverage.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/global.h
-$(BUILDDIR)/backobj/back/be_coverage.o: $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h
-$(BUILDDIR)/backobj/back/be_debug.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_debug.o: $(TRUNKDIR)/source/redef.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_debug.h
-$(BUILDDIR)/backobj/back/be_debug.o: $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_rterror.h
-$(BUILDDIR)/backobj/back/be_debug.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_symtab.h
-$(BUILDDIR)/backobj/back/be_decompress.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h
-$(BUILDDIR)/backobj/back/be_decompress.o: $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h
-$(BUILDDIR)/backobj/back/be_decompress.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_decompress.h
-$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/be_inline.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_task.h
-$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_symtab.h $(TRUNKDIR)/source/be_w.h
-$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/be_callc.h $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_execute.h
-$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/be_debug.h
-$(BUILDDIR)/backobj/back/be_json.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_json.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/backobj/back/be_json.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_inline.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_inline.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/alldefs.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/version.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_main.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_w.h $(TRUNKDIR)/source/be_symtab.h $(TRUNKDIR)/source/be_machine.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_pcre.h $(TRUNKDIR)/source/pcre/pcre.h $(TRUNKDIR)/source/be_task.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_socket.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_syncolor.h $(TRUNKDIR)/source/be_debug.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_map.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h
-$(BUILDDIR)/backobj/back/be_seqops.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_seqops.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_seqops.h
-$(BUILDDIR)/backobj/back/be_map.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_map.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_map.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/backobj/back/be_main.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_main.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/backobj/back/be_main.o: $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_rterror.h
-$(BUILDDIR)/backobj/back/be_main.o: $(TRUNKDIR)/source/be_w.h
-$(BUILDDIR)/backobj/back/be_pcre.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_pcre.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_pcre.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_pcre.h $(TRUNKDIR)/source/pcre/pcre.h
-$(BUILDDIR)/backobj/back/be_pcre.o: $(TRUNKDIR)/source/be_machine.h
-$(BUILDDIR)/backobj/back/be_rterror.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_rterror.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_rterror.h
-$(BUILDDIR)/backobj/back/be_rterror.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_task.h $(TRUNKDIR)/source/be_w.h
-$(BUILDDIR)/backobj/back/be_rterror.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_symtab.h
-$(BUILDDIR)/backobj/back/be_rterror.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_syncolor.h $(TRUNKDIR)/source/be_debug.h
-$(BUILDDIR)/backobj/back/be_runtime.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_runtime.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_runtime.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_inline.h
-$(BUILDDIR)/backobj/back/be_runtime.o: $(TRUNKDIR)/source/be_w.h $(TRUNKDIR)/source/be_callc.h $(TRUNKDIR)/source/be_task.h
-$(BUILDDIR)/backobj/back/be_runtime.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_coverage.h
-$(BUILDDIR)/backobj/back/be_runtime.o: $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_symtab.h
-$(BUILDDIR)/backobj/back/be_socket.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_socket.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/be_socket.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_socket.h
-$(BUILDDIR)/backobj/back/be_symtab.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_symtab.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_execute.h
-$(BUILDDIR)/backobj/back/be_symtab.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h
-$(BUILDDIR)/backobj/back/be_syncolor.o: $(TRUNKDIR)/source/be_w.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_syncolor.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/reswords.h
-$(BUILDDIR)/backobj/back/be_syncolor.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_syncolor.h
-$(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h
-$(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_task.h
-$(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_execute.h
-$(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/be_symtab.h $(TRUNKDIR)/source/alldefs.h
-$(BUILDDIR)/backobj/back/be_try.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_try.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_try.h
-$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/be_try.h
-$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_try.h
-$(BUILDDIR)/backobj/back/be_runtime.o: $(TRUNKDIR)/source/be_try.h
-$(BUILDDIR)/backobj/back/be_rterror.o: $(TRUNKDIR)/source/be_try.h
-$(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/be_try.h
-$(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/be_try.h
-$(BUILDDIR)/backobj/back/be_debug.o: $(TRUNKDIR)/source/be_try.h
-$(BUILDDIR)/backobj/back/be_w.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
-$(BUILDDIR)/backobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_w.h $(TRUNKDIR)/source/be_machine.h
-$(BUILDDIR)/backobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h
-$(BUILDDIR)/backobj/back/echoversion.o: $(TRUNKDIR)/source/version.h
 
 $(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/be_pool.h
 $(BUILDDIR)/libobj/back/be_alloc.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_pool.h

@@ -208,7 +208,7 @@ jobs:
         working-directory: source
         run: |
           export PATH="$PWD/zig:$PATH"
-          make -j4 HOSTCC=zig-cc interpreter translator library backend testaux
+          make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
       # A library translated with neuc -dll, and programs that use it.
       - name: Check that translated shared libraries work

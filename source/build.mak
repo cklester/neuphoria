@@ -120,7 +120,6 @@ CONFIG_FILE = config-$(PLATFORM).gnu
 CONFIG_PARAMS = --arch=$(ARCH) --plat=$(PLAT) --build=$(BUILDDIR) --release=$(RELEASE) --cc-prefix='$(CCACHE) $(CC_PREFIX)'
 
 COMPILED_FILES = \
-  $(BUILDDIR)/neub$(EXE_EXT) \
   $(BUILDDIR)/neu$(EXE_EXT) \
   $(BUILDDIR)/neuc$(EXE_EXT)
 
@@ -131,15 +130,12 @@ LIBRARY_FILES = \
   $(BUILDDIR)/eusodbg$(LIB_EXT)
 
 TRANSLATED_FILES = \
-  $(BUILDDIR)/eubind$(EXE_EXT) \
   $(BUILDDIR)/eucoverage$(EXE_EXT) \
   $(BUILDDIR)/eudis$(EXE_EXT) \
   $(BUILDDIR)/eudist$(EXE_EXT) \
-  $(BUILDDIR)/eushroud$(EXE_EXT) \
   $(BUILDDIR)/eutest$(EXE_EXT)
 
 ifeq ($(PLATFORM),$(filter windows-%,$(PLATFORM)))
-  TRANSLATED_FILES += $(BUILDDIR)/neubw$(EXE_EXT)
   TRANSLATED_FILES += $(BUILDDIR)/neuw$(EXE_EXT)
 endif
 
@@ -147,7 +143,7 @@ BUILD_FILES = $(LIBRARY_FILES) $(COMPILED_FILES) $(TRANSLATED_FILES)
 BUILD_TARGETS = $(patsubst $(BUILDDIR)/%,$(PACKAGE_PATH)/bin/%,$(BUILD_FILES))
 
 ifeq ($(PLATFORM),$(filter windows-%,$(PLATFORM)))
-  RESOURCE_FILES = $(BUILDDIR)/eub.res $(BUILDDIR)/eubw.res $(BUILDDIR)/euc.res \
+  RESOURCE_FILES = $(BUILDDIR)/euc.res \
     $(BUILDDIR)/eui.res $(BUILDDIR)/euiw.res
   RESOURCE_TARGETS = $(patsubst $(BUILDDIR)/%,$(PACKAGE_PATH)/bin/%,$(RESOURCE_FILES))
 endif
@@ -268,7 +264,6 @@ debug-static-library: $(BUILDDIR)/eudbg$(LIB_EXT)
 $(LIBRARY_FILES) : | $(CONFIG_FILE) $(EUCFG_FILE) $(BUILDDIR)/mkver$(EXE_EXT)
 	$(ECHO)$(MAKE) CONFIG_FILE=$(CONFIG_FILE) $@
 
-backend: $(BUILDDIR)/neub$(EXE_EXT)
 interpreter: $(BUILDDIR)/neu$(EXE_EXT)
 translator: $(BUILDDIR)/neuc$(EXE_EXT)
 
@@ -278,12 +273,10 @@ $(BUILDDIR)/mkver$(EXE_EXT) : | $(CONFIG_FILE) $(EUCFG_FILE)
 $(COMPILED_FILES) : | $(LIBRARY_FILES) $(CONFIG_FILE) $(EUCFG_FILE) $(BUILDDIR)/mkver$(EXE_EXT)
 	$(ECHO)$(MAKE) CONFIG_FILE=$(CONFIG_FILE) TRANSLATE="$(TRANSLATE)" $@
 
-tools: eubind eucoverage eudis eudist eushroud eutest
-eubind: $(BUILDDIR)/eubind$(EXE_EXT)
+tools: eucoverage eudis eudist eutest
 eucoverage: $(BUILDDIR)/eucoverage$(EXE_EXT)
 eudis: $(BUILDDIR)/eudis$(EXE_EXT)
 eudist: $(BUILDDIR)/eudist$(EXE_EXT)
-eushroud: $(BUILDDIR)/eushroud$(EXE_EXT)
 eutest: $(BUILDDIR)/eutest$(EXE_EXT)
 
 $(TRANSLATED_FILES) : | $(LIBRARY_FILES) $(CONFIG_FILE) $(EUCFG_FILE)
@@ -337,8 +330,8 @@ clear-cache:
 	$(ECHO)rm -rf $(HOME)/.cache/ccache/*
 endif
 
-.PHONY : all clean dist-clean backend debug-library debug-shared-library debug-static-library eubind eucoverage eudis \
- eudist eushroud eutest htmldoc interpreter library shared-library static-library tools translator $(PLATFORMS)
+.PHONY : all clean dist-clean debug-library debug-shared-library debug-static-library eucoverage eudis \
+ eudist eutest htmldoc interpreter library shared-library static-library tools translator $(PLATFORMS)
 
 ifeq ($(WITH_EUBIN),1)
 

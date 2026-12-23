@@ -5,7 +5,7 @@
 -- usage:
 --        neu eu.ex prog.ex    -- run a Euphoria program
 
--- You can make this into a stand-alone .exe using the binder or the
+-- You can make this into a stand-alone .exe using the
 -- Euphoria To C Translator. When translated/compiled it will run
 -- much faster, but not as fast as the official RDS interpreter
 -- which uses the same Euphoria-coded front-end, combined 

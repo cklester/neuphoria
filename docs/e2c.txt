@@ -133,7 +133,8 @@ neuc -check myapp.ex
 
 This makes a program about 5% slower on average, and up to 20% if it does little else than call
 small routines or take elements from sequences. A program that has a [[:try statement]]
-always gets these checks, because errors that are not found cannot be caught.
+always gets these checks, because errors that are not found cannot be caught. It is about 10% slower
+than without either, and up to 40% in the worst case that we measured.
 
 Values are not checked against the types that the program defines.
 

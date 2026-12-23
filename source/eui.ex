@@ -28,7 +28,6 @@ include parser.e
 include intinit.e
 
 -- INTERPRETER C-backend interface:
-include compress.e
 include backend.e
 
 global procedure OutputIL()

@@ -19,4 +19,4 @@ It will build a package with either i386 or amd64, depending upon the
 host machine.
 
 TODO:
-Bind, shroud, man pages
+man pages

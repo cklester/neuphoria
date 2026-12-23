@@ -49,7 +49,7 @@ test_true("get_option #5", get_option(socket, SOL_SOCKET, SO_KEEPALIVE*3.1/3.1) 
 --
 sequence list = command_line()
 sequence interpreter
-ifdef EUC or EUB then
+ifdef EUC then
 	-- The tests test are here to test interpreters and libraries as we do not know where the
 	-- interpreter is we just quit.
 	test_report()
