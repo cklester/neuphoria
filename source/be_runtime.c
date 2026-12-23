@@ -604,8 +604,14 @@ void RTFatal_va(char *msg, va_list ap)
 /* handle run time fatal errors */
 {
 #ifndef ERUNTIME
-	if (Executing)
+	if (Executing) {
+		va_list copy;
+
+		va_copy(copy, ap);
+		catch_error_va(msg, copy); // goes to a catch, if there is one
+		va_end(copy);
 		CleanUpError_va(msg, NULL, ap);
+	}
 	else
 #endif
 		SimpleRTFatal(msg, ap);
@@ -783,6 +789,40 @@ void Append(object_ptr target, object s1, object a)
 	ASSIGN_SEQ(target, new_seq);
 }
 
+/* Values that only C code knows of while it works. An error that is caught
+   leaves that code at once, and then lets go of them (see go_to_catch()). They
+   are only kept while a try is active, and never while the program's own code
+   runs, so an error can let go of them all. */
+int catching = 0;     /* how many try blocks are active */
+int held_count = 0;
+static object_ptr held = NULL;
+static int held_size = 0;
+
+void Hold(object x)
+{
+	if (held_count == held_size) {
+		int bigger = held_size == 0 ? 64 : 2 * held_size;
+
+		held = held == NULL ? (object_ptr)EMalloc(bigger * sizeof(object))
+		                    : (object_ptr)ERealloc((char *)held, bigger * sizeof(object));
+		held_size = bigger;
+	}
+	held[held_count++] = x;
+}
+
+void DropHeld(void)
+{
+	while (held_count > 0) {
+		object x = held[--held_count];
+
+		DeRef(x);
+	}
+}
+
+/* c is a new sequence of n elements, to be filled in by code that can fail */
+#define HOLD_RESULT(c, n) do { if (catching) {                               \
+	memset((c)->base + 1, 0, (n) * sizeof(object)); Hold(MAKE_SEQ(c)); } } while (0)
+
 /**
  * Adds some room at at for len in seq.  If a has refcount > 1,
  * it makes a copy and derefs a.
@@ -851,57 +891,6 @@ s1_ptr Add_internal_space(object a,int at,int len)
 	return new_seq;
 }
 
-
-s1_ptr Copy_elements(int start,s1_ptr source, int replace )
-{
-	object_ptr t_elem, s_elem;
-	s1_ptr s1 = *assign_slice_seq;
-	object temp;
-	int i;
-
-	if (s1->ref != 1 || !replace) {
-		s1_ptr new_seq = NewS1(s1->length);
-		object_ptr next_pos;
-		t_elem = new_seq->base;
-		s_elem = s1->base;
-		for (i=1;i<start;i++) {
-			temp = *(++s_elem);
-			*(++t_elem) = temp;
-			if (!IS_ATOM_INT(temp))
-				RefDS(temp);
-		}
-		next_pos = s_elem+source->length;
-		s_elem = source->base;
-		for (i=1;i<=source->length;i++) {
-			temp = *(++s_elem);
-			*(++t_elem) = temp;
-			if (!IS_ATOM_INT(temp))
-				RefDS(temp);
-		}
-		s_elem = next_pos;
-		while (TRUE) {
-			temp = *(++s_elem);
-			*(++t_elem) = temp;
-			if (!IS_ATOM_INT(temp)) {
-				if (temp == NOVALUE)
-					break;
-				RefDS(temp);
-			}
-		}
-		return new_seq;
-	}
-	else {
-		t_elem = (*assign_slice_seq)->base+start;
-		s_elem = source->base+1;
-		for (i=1;i<=source->length;i++) {
-			temp = *(s_elem++);
-			*(t_elem++) = temp;
-			if (!IS_ATOM_INT(temp))
-				RefDS(temp);
-		}
-		return s1;
-	}
-}
 
 /**
   * Insert b into, the sequence, a at position pos.  If a has a ref > 1, Insert makes a copy of 
@@ -1419,7 +1408,7 @@ void udt_clean( object o, uintptr_t rid ){
 	++expr_top;
 
 	save_tpc = tpc;
-	do_exec(code);  // execute routine without setting up new stack
+	run_exec(code);  // execute routine without setting up new stack
 	EFree((char *)code);
 
 	tpc = save_tpc;
@@ -2989,6 +2978,7 @@ object unary_op_in(int fn, object a)
 	object x;
 	s1_ptr c;
 	object (*int_fn)();
+	int mark = held_count;
 
 	if (IS_ATOM_DBL(a))
 		return (*optable[fn].dblfn)(DBL_PTR(a));
@@ -3002,6 +2992,7 @@ object unary_op_in(int fn, object a)
 		a = (object)SEQ_PTR_U(a);
 		length = ((s1_ptr)a)->length;
 		c = NewS1(length);
+		HOLD_RESULT(c, length);
 		cp = c->base;
 		ap = ((s1_ptr)a)->base;
 		int_fn = optable[fn].intfn;
@@ -3016,6 +3007,7 @@ object unary_op_in(int fn, object a)
 				*(++cp) = unary_op_in(fn, x);
 			}
 		}
+		held_count = mark;
 		return MAKE_SEQ(c);
 	}
 }
@@ -3091,6 +3083,7 @@ object binary_op_in(int fn, object a, object b)
 	s1_ptr c;
 	object (*int_fn)();
 	object x;
+	int mark = held_count;
 
 	/* handle all ATOM:ATOM cases except INT:INT - not allowed
 	   n.b. IS_ATOM_DBL actually only distinguishes ATOMS from the rest */
@@ -3125,6 +3118,7 @@ object binary_op_in(int fn, object a, object b)
 		b = (object)SEQ_PTR_U(b);
 		length = ((s1_ptr)b)->length;
 		c = NewS1(length);
+		HOLD_RESULT(c, length);
 		cp = c->base;
 		bp = ((s1_ptr)b)->base;
 		if (IS_ATOM_INT(a)) {
@@ -3152,6 +3146,7 @@ object binary_op_in(int fn, object a, object b)
 		a = (object)SEQ_PTR_U(a);
 		length = ((s1_ptr)a)->length;
 		c = NewS1(length);
+		HOLD_RESULT(c, length);
 		cp = c->base;
 		ap = ((s1_ptr)a)->base;
 		if (IS_ATOM_INT(b)) {
@@ -3184,6 +3179,7 @@ object binary_op_in(int fn, object a, object b)
 					length, ((s1_ptr)b)->length);
 		}
 		c = NewS1(length);
+		HOLD_RESULT(c, length);
 		cp = c->base;
 		ap = ((s1_ptr)a)->base;
 		bp = ((s1_ptr)b)->base+1;
@@ -3199,6 +3195,7 @@ object binary_op_in(int fn, object a, object b)
 			}
 		}
 	}
+	held_count = mark;
 	return MAKE_SEQ(c);
 }
 
@@ -3394,6 +3391,7 @@ object seq_op_new(int fn, object a, object b)
 	object yb = 0;
 	intptr_t n;
 	s1_ptr r;
+	int can_fail;
 
 	if (!reusable_op(fn))
 		return NOVALUE;
@@ -3422,7 +3420,13 @@ object seq_op_new(int fn, object a, object b)
 	else
 		return NOVALUE;
 	r = NewS1(n);
+	/* it can only fail when an element is not a number */
+	can_fail = catching && !(all_atoms(xp, n) && (yp == NULL || all_atoms(yp, n)));
+	if (can_fail)
+		HOLD_RESULT(r, n);
 	OP_OVER(fn, 1, r->base + 1, xp, yp, yb, n);
+	if (can_fail)
+		held_count--;
 	return MAKE_SEQ(r);
 }
 
@@ -6662,7 +6666,7 @@ uintptr_t general_call_back(
 	// at all to the main Euphoria code.
 	save_tpc = tpc;
 
-	do_exec((intptr_t *)code);  // execute routine without setting up new stack
+	run_exec((intptr_t *)code);  // execute routine without setting up new stack
 
 	tpc = save_tpc;
 	expr_top -= 2;
@@ -6749,7 +6753,7 @@ object neu_invoke_routine(uintptr_t cb_routine, int nargs, object *args, int wan
 	*expr_top++ = (object)tpc;    // needed for traceback
 	*expr_top++ = (object)NULL;   // prevents restore_privates()
 	save_tpc = tpc;               // a C library may call back twice in a row
-	do_exec((intptr_t *)code);
+	run_exec((intptr_t *)code);
 	tpc = save_tpc;
 	expr_top -= 2;
 
@@ -7460,11 +7464,80 @@ object e_match_from(object aobj, object bobj, object c)
 	return 0; /* couldn't match */
 }
 
+static void join_objects( object_ptr target, object a, object b )
+// a & b, where one of the two is a sequence
+{
+	if (IS_SEQUENCE(a) && IS_SEQUENCE(b))
+		Concat(target, a, b);
+	else if (IS_SEQUENCE(a)) {
+		Ref(b);
+		Append(target, a, b);
+	}
+	else {
+		Ref(a);
+		Prepend(target, b, a);
+	}
+}
+
+void InsertAt( object_ptr target, object a, object b, intptr_t pos )
+// target = insert(a, b, pos)
+{
+	object old = *target;
+
+	Ref( b );
+	if (pos <= 0)
+		Prepend( target, a, b );
+	else if (pos > SEQ_PTR_U( a )->length)
+		Append( target, a, b );
+	else if (old == a && SEQ_PTR( a )->ref == 1)
+		*target = Insert( a, b, pos );
+	else {
+		RefDS( a ); // Insert() makes a copy, and lets go of this one
+		*target = Insert( a, b, pos );
+		DeRef( old );
+	}
+}
+
+void Splice( object_ptr target, object a, object b, intptr_t pos )
+// target = splice(a, b, pos)
+{
+	object old = *target;
+	s1_ptr s1, s2;
+	intptr_t i;
+	int in_place;
+
+	if (!IS_SEQUENCE( b ))
+		InsertAt( target, a, b, pos );
+	else if (pos <= 0)
+		Concat( target, b, a );
+	else if (pos > SEQ_PTR_U( a )->length)
+		Concat( target, a, b );
+	else {
+		RefDS( b ); // it may be a or the target
+		in_place = old == a && SEQ_PTR( a )->ref == 1;
+		if (!in_place)
+			RefDS( a ); // for the copy, as above
+		s2 = SEQ_PTR_U( b );
+		s1 = Add_internal_space( a, pos, s2->length );
+		for (i = 1; i <= s2->length; i++) {
+			object x = s2->base[i];
+
+			Ref( x );
+			s1->base[pos + i - 1] = x;
+		}
+		*target = MAKE_SEQ( s1 );
+		DeRefDS( b );
+		if (!in_place)
+			DeRef( old );
+	}
+}
+
 void Replace( replace_ptr rb )
 {
 //  normalise arguments, dispatch special cases
-	int start_pos, end_pos, seqlen, replace_len;
+	int start_pos, end_pos, seqlen, replace_len, replaced, i;
 	object copy_from, copy_to, target;
+	object_ptr from;
 	s1_ptr s1, s2;
 
 	start_pos = (IS_ATOM_INT(*rb->start)) ? *rb->start : (int)(DBL_PTR(*rb->start)->dbl);
@@ -7476,7 +7549,7 @@ void Replace( replace_ptr rb )
 	seqlen = SEQ_PTR_U( copy_to )->length;
 
 	if (end_pos < 0 && start_pos <= seqlen) {  // return (replacement & target)
-		Concat( rb->target, copy_from, copy_to );
+		join_objects( rb->target, copy_from, copy_to );
 		return;
 	}
 
@@ -7493,7 +7566,7 @@ void Replace( replace_ptr rb )
 	}
 
 	if (start_pos > seqlen) {  // return (target & replacement)
-		Concat( rb->target, copy_to, copy_from );
+		join_objects( rb->target, copy_to, copy_from );
 		return;
 	}
 
@@ -7506,150 +7579,71 @@ void Replace( replace_ptr rb )
 				DeRef(target);
 			}
 			else{
-				if( IS_SEQUENCE( target ) && UNIQUE( SEQ_PTR_U(target) ) ){
-					s1 = SEQ_PTR_U( target );
-					s1->postfill += (s1->length - 1);
-					s1->length = 1;
-					s1->base[1] = copy_from;
-					s1->base[2] = NOVALUE;
-				}
-				else{
-					s1 = NewS1( 1 );
-					s1->base[1] = copy_from;
-					*rb->target = MAKE_SEQ( s1 );
-					DeRef( target );
-				}
+				s1 = NewS1( 1 );
+				s1->base[1] = copy_from;
+				*rb->target = MAKE_SEQ( s1 );
+				DeRef( target );
 			}
 			return;
 		}
 		else if( end_pos < 1 ){
-			Concat( rb->target, copy_from, copy_to );
+			join_objects( rb->target, copy_from, copy_to );
 			return;
 			}
 
 	}
 	if (start_pos > end_pos) {  // just splice
-		if (IS_SEQUENCE( copy_from )) {
-			s2 = SEQ_PTR_U( copy_from );
-			if( (target != copy_to) || ( SEQ_PTR( copy_to )->ref != 1 ) ){
-				// not in place: need to deref the target and ref the orig seq
-				if( target != NOVALUE ){
-					DeRef(target);
-				}
-
-				// ensures that Add_internal_space will make a copy
-				RefDS( copy_to );
-
-			}
-			s1 = Add_internal_space( copy_to, start_pos, s2->length );
-
-			assign_slice_seq = &s1;
-
-			s1 = Copy_elements( start_pos, s2, 1 );
-			*rb->target = MAKE_SEQ( s1 );
-		}
-		else if( (target == copy_to) && ( SEQ_PTR( copy_to )->ref == 1 ) ){
-			// in place
-			*rb->target = Insert( copy_to, copy_from, start_pos );
-		}
-		else{
-			if( target != NOVALUE ){
-				DeRef(target);
-			}
-			RefDS( copy_to );
-			*rb->target = Insert( copy_to, copy_from, start_pos);
-		}
+		Splice( rb->target, copy_to, copy_from, start_pos );
 		return;
 	}
+
 	// actual inner replacing
+	Ref( copy_from ); // it may be the target, or part of it
 	if (IS_SEQUENCE( copy_from )) {
-
 		s2 = SEQ_PTR_U( copy_from );
+		from = s2->base + 1;
 		replace_len = s2->length;
-		assign_slice_seq = &s1;
-		if (replace_len > end_pos - start_pos+1) { //replacement longer than replaced
-		/**												a->ref != 1		a->ref==1
-			Assigning to something else	*obj_ptr != a	D(o)			D(o) R(a)
-			Assigning to same var		*obj_ptr == a	R(a)			N/A
-		*/
-			if( target != copy_to ){
-				if( target != NOVALUE ){
-					DeRef(target);
-				}
-				RefDS( copy_to );
-			}
-			else if( SEQ_PTR( copy_to )->ref != 1 ){
-				RefDS( copy_to );
-			}
-			s1 = Add_internal_space( copy_to, end_pos + 1, replace_len + start_pos - end_pos - 1);
-			assign_slice_seq = &s1;
-			s1 = Copy_elements( start_pos, s2, 1);
-			*rb->target = MAKE_SEQ(s1);
-		}
-		else { // remove any extra elements, and then assign a regular slice
-
-			long c;
-			if( target != copy_to ){
-				// ensures that Add_internal_space will make a copy
-				RefDS( copy_to );
-				c = 1;
-			}
-			else{
-				c = 0;
-			}
-			s1 = SEQ_PTR_U( copy_to );
-			assign_slice_seq = &s1;
-			if (replace_len < end_pos - start_pos+1) {
-
-				if( copy_to == target && SEQ_PTR( target )->ref == 1 ){
-					Remove_elements( start_pos + replace_len, end_pos, 1 );
-				}
-				else{
-					*rb->target = Remove_elements( start_pos + replace_len, end_pos, 0 );
-					DeRef( target );
-				}
-				s1 = SEQ_PTR_U(*rb->target);
-				assign_slice_seq = &s1;
-				s1 = Copy_elements( start_pos, s2, 1 );
-			}
-			else {
-				int replace_elements = target == copy_to;
-				if( !replace_elements ){
-					DeRef( target );
-				}
-				else if( !UNIQUE( SEQ_PTR_U( target ) ) ){
-					DeRef( target );
-					replace_elements = 0;
-				}
-				s1 = Copy_elements( start_pos, s2, replace_elements );
-			}
-			*rb->target = MAKE_SEQ( s1 );
-			if( c ){
-				DeRefDS(copy_to);
-			}
-		}
 	}
-	else {  // replacing by an atom
-		s1 = SEQ_PTR_U(copy_to);
-		assign_slice_seq = &s1;
-		Ref( copy_from );
-		if (start_pos < end_pos) {
-			object_ptr optr;
-			if( copy_to == target && SEQ_PTR( target )->ref == 1 ){
-				Remove_elements( start_pos + 1, end_pos, 1);
-			}
-			else{
-				*rb->target = Remove_elements( start_pos + 1, end_pos, 0);
-				DeRef( target );
-			}
-			optr = SEQ_PTR_U( *rb->target )->base+start_pos;
-			DeRef(*optr);
-			*optr = copy_from;
-		}
-		else{
-			AssignElement( copy_from, start_pos, rb->target);
-		}
+	else {
+		from = &copy_from;
+		replace_len = 1;
 	}
+	replaced = end_pos - start_pos + 1;
+	for (i = 0; i < replace_len; i++)
+		Ref( from[i] );
+	if (target == copy_to && SEQ_PTR( target )->ref == 1) {
+		// in place
+		s1 = SEQ_PTR_U( target );
+		for (i = start_pos; i <= end_pos; i++) {
+			object old = s1->base[i];
+
+			s1->base[i] = ATOM_0;
+			DeRef( old );
+		}
+		if (replace_len > replaced)
+			s1 = Add_internal_space( target, end_pos + 1, replace_len - replaced );
+		else if (replace_len < replaced) {
+			assign_slice_seq = &s1;
+			Remove_elements( start_pos + replace_len, end_pos, 1 );
+		}
+		memcpy( s1->base + start_pos, from, replace_len * sizeof(object) );
+		*rb->target = MAKE_SEQ( s1 );
+	}
+	else {
+		s1 = SEQ_PTR_U( copy_to );
+		s2 = NewS1( seqlen - replaced + replace_len );
+		memcpy( s2->base + 1, s1->base + 1, (start_pos - 1) * sizeof(object) );
+		memcpy( s2->base + start_pos, from, replace_len * sizeof(object) );
+		memcpy( s2->base + start_pos + replace_len, s1->base + end_pos + 1,
+				(seqlen - end_pos) * sizeof(object) );
+		for (i = 1; i < start_pos; i++)
+			Ref( s1->base[i] );
+		for (i = end_pos + 1; i <= seqlen; i++)
+			Ref( s1->base[i] );
+		*rb->target = MAKE_SEQ( s2 );
+		DeRef( target );
+	}
+	DeRef( copy_from );
 }
 
 cleanup_ptr DeleteRoutine( int e_index ){

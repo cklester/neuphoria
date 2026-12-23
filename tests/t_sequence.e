@@ -715,5 +715,78 @@ end procedure
 test_add_item()
 
 
+-- replace(), splice(), insert() and remove(), when the target is or is not the
+-- source, and when the same sequence has more than one part in it
+function changed( integer kind, object x, object y, object z )
+	object target = x, keep = x
+	switch kind do
+		case 1 then target = replace( x, y, 2, 3 )
+		case 2 then x = replace( x, y, 2, 3 )  target = x
+		case 3 then y = replace( x, y, 2, 3 )  target = y
+		case 4 then target = splice( x, y, 2 )
+		case 5 then x = splice( x, y, 2 )  target = x
+		case 6 then y = splice( x, y, 2 )  target = y
+		case 7 then target = insert( x, y, 2 )
+		case 8 then x = insert( x, y, 2 )  target = x
+		case 9 then y = insert( x, y, 2 )  target = y
+		case 10 then target = remove( x, 2, 3 )
+		case 11 then x = remove( x, 2, 3 )  target = x
+	end switch
+	return { target, equal( keep, z ) }
+end function
+
+procedure try_all( sequence x )
+	sequence added = { 7, { 1.5 }, "ab", {}, { 1, 2.5 }, { { 1.5 }, "x", 3 }, { 1, 2, 3, 4.5, 5 } }
+	for i = 1 to length( added ) do
+		object y = added[i]
+		sequence list = y & {}
+		sequence right = x[1..1] & list & x[4..$]
+		for kind = 1 to 3 do
+			test_equal( sprintf( "replace way %d, %d", { kind, i } ), { right, 1 }, changed( kind, x, y, x ) )
+		end for
+		right = x[1..1] & list & x[2..$]
+		for kind = 4 to 6 do
+			test_equal( sprintf( "splice way %d, %d", { kind, i } ), { right, 1 }, changed( kind, x, y, x ) )
+		end for
+		right = append( x[1..1], y ) & x[2..$]
+		for kind = 7 to 9 do
+			test_equal( sprintf( "insert way %d, %d", { kind, i } ), { right, 1 }, changed( kind, x, y, x ) )
+		end for
+	end for
+	for kind = 10 to 11 do
+		test_equal( sprintf( "remove way %d", kind ), { x[1..1] & x[4..$], 1 }, changed( kind, x, 0, x ) )
+	end for
+end procedure
+try_all( { { 1.5, 2 }, { 2.5 }, "abc", 4.5, 5 } )
+try_all( { 1.5, 2.5, 3.5, 4.5 } )
+try_all( { 1, 2, 3 } )
+
+-- nothing else refers to the sequence, and it is changed where it is
+function built( integer n )
+	sequence s = {}
+	for i = 1 to n do
+		s = append( s, { i, i + 0.5 } )
+	end for
+	return s
+end function
+sequence own = built( 6 )
+own = replace( own, { 1.5, { 2.5 } }, 2, 3 )
+own = replace( own, { 1.5, { 2.5 }, 3.5, {} }, 5, 6 )
+own = replace( own, 9.5, 1, 1 )
+own = replace( own, { "z" }, 2, 4 )
+test_equal( "replace where it is", { 9.5, "z", 1.5, { 2.5 }, 3.5, {} }, own )
+own = splice( own, own, 2 )
+own = replace( own, own, 3, 12 )
+test_equal( "a sequence into itself", { 9.5, 9.5, 9.5, 9.5, "z", 1.5, { 2.5 }, 3.5, {}, "z", 1.5, { 2.5 }, 3.5, {} }, own )
+
+-- positions outside of the sequence
+own = built( 2 )
+test_equal( "replace after the end, atom", { { 1, 1.5 }, { 2, 2.5 }, 7.5 }, replace( own, 7.5, 5, 9 ) )
+test_equal( "replace after the end, sequence", { { 1, 1.5 }, { 2, 2.5 }, 7.5 }, replace( own, { 7.5 }, 5, 9 ) )
+test_equal( "replace before the start, atom", { 7.5, { 1, 1.5 }, { 2, 2.5 } }, replace( own, 7.5, -3, -2 ) )
+test_equal( "splice after the end, atom", { { 1, 1.5 }, { 2, 2.5 }, 7.5 }, splice( own, 7.5, 9 ) )
+test_equal( "splice before the start, atom", { 7.5, { 1, 1.5 }, { 2, 2.5 } }, splice( own, 7.5, 0 ) )
+test_equal( "insert before the start, atom", { 7.5, { 1, 1.5 }, { 2, 2.5 } }, insert( own, 7.5, 0 ) )
+
 test_report()
 

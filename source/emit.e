@@ -1043,7 +1043,7 @@ export procedure emit_op(integer op)
 	ERASE_PRIVATE_NAMES, BADRETURNF, ERASE_SYMBOL, UPDATE_GLOBALS,
 	DISPLAY_VAR, CALL_BACK_RETURN, END_PARAM_CHECK,
 	TASK_YIELD, TASK_CLOCK_START, TASK_CLOCK_STOP, NOPSWITCH,
-	COVERAGE_LINE, COVERAGE_ROUTINE, MAP_NEXT then
+	COVERAGE_LINE, COVERAGE_ROUTINE, MAP_NEXT, TRY_BEGIN, TRY_END, TRY_CATCH then
 		emit_opcode(op)
 		assignable = FALSE
 		if op = UPDATE_GLOBALS then
@@ -1820,7 +1820,7 @@ export procedure emit_op(integer op)
 		Push(c)
 		emit_addr(c)
 
-	case CLOSE, ABORT, CALL, DELETE_OBJECT then
+	case CLOSE, ABORT, CALL, DELETE_OBJECT, THROW then
 		emit_opcode(op)
 		emit_addr(Pop())
 		assignable = FALSE

@@ -90,7 +90,7 @@ static object last_call_stack = 0;
 
 object_ptr debugger_call_stack( int debugger ){
 	object old = last_call_stack;
-	last_call_stack = eu_call_stack( debugger );
+	last_call_stack = eu_call_stack( debugger, INT_MAX );
 	DeRef( old );
 	return &last_call_stack;
 }
@@ -115,6 +115,7 @@ int is_novalue( object_ptr obj ){
 }
 
 void abort_program(){
+	forget_tries();
 	RTFatal("program aborted");
 }
 
@@ -285,7 +286,7 @@ int add_to_call_stack( object_ptr stack_seq_ptr, intptr_t *pc, int debugger ){
 
 
 // Return the current call stack
-object eu_call_stack( int debugger ){
+object eu_call_stack( int debugger, int most ){
 	object_ptr stack_top;
 	intptr_t *new_pc;
 	s1_ptr stack_s1;
@@ -300,7 +301,7 @@ object eu_call_stack( int debugger ){
 	// Each call has two entries: its return address and its routine. There is
 	// nothing to return to at the bottom of the stack: see TraceBack().
 	stack_top = expr_top;
-	while (stack_top > expr_stack + 3) {
+	while (stack_top > expr_stack + 3 && --most > 0) {
 		// unwind the stack for this task
 		stack_top -= 2;
 		new_pc = (intptr_t *)*stack_top;

@@ -70,6 +70,7 @@ public constant keywords = {
 public constant builtins = {
 	"?",
 	"abort",
+	"throw",
 	"and_bits",
 	"append",
 	"arctan",

@@ -565,7 +565,7 @@ constant StdErrMsgs = {
     { LINKING_100_1                                , "Linking 100% [1]" },
     { LINK_RESOURCE_FILE_INTO_RESULTING_EXECUTABLE , "Link resource file into resulting executable" },
     { LIST_UNUSED_DELETED_SYMBOLS_IN_DELETEDTXT    , "List unused (deleted) symbols in 'deleted.txt'" },
-    { MAY_NOT_ASSIGN_TO_A_FORLOOP_VARIABLE         , "may not assign to a for-loop variable" },
+    { MAY_NOT_ASSIGN_TO_A_FORLOOP_VARIABLE         , "may not assign to the variable of a for loop or a catch" },
     { MAY_NOT_CHANGE_THE_VALUE_OF_A_CONSTANT       , "may not change the value of a constant" },
     { MISMATCHED_ELSE_SHOULD_THIS_BE_AN_ELSEDEF_TO_MATCH_IFDEF_ON_LINE_1, "Mismatched 'else'. Should this be an 'elsedef' to match 'ifdef' on line [1]" },
     { MISMATCHED_END_IF_SHOULD_THIS_BE_AN_END_IFDEF_TO_MATCH_IFDEF_ON_LINE_1, "Mismatched 'end if'. Should this be an 'end ifdef' to match 'ifdef' on line [1]" },

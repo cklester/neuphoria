@@ -181,6 +181,10 @@ procedure init_op_info()
 	op_info[MAP_GET             ] = { FIXED_SIZE, 5, {}, {4}, {} }
 	op_info[MAP_HAS             ] = { FIXED_SIZE, 4, {}, {3}, {} }
 	op_info[MAP_NEXT            ] = { FIXED_SIZE, 6, {5}, {}, {} }
+	op_info[THROW               ] = { FIXED_SIZE, 2, {}, {}, {} }
+	op_info[TRY_BEGIN           ] = { FIXED_SIZE, 3, {1}, {}, {2} }   -- address, routine
+	op_info[TRY_END             ] = { FIXED_SIZE, 1, {}, {}, {} }
+	op_info[TRY_CATCH           ] = { FIXED_SIZE, 2, {}, {1}, {} }
 	op_info[PEEK_POINTER        ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[PLENGTH             ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[PLUS                ] = { FIXED_SIZE, 4, {}, {3}, {} }
@@ -497,7 +501,7 @@ end function
 export function find_ops( integer pc, integer op, sequence code=Code )
 	sequence ops = {}
 	while pc <= length(code) do
-		sequence found_op = current_op( pc )
+		sequence found_op = current_op( pc, code )
 		if found_op[1] = op then
 			ops = append( ops, { pc, found_op } )
 		end if
