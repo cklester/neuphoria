@@ -16,6 +16,6 @@ void ExternalErasePrivates( symtab_ptr proc_sym );
 object init_debug_addr();
 void set_debugger( char *name );
 int load_debugger();
-object eu_call_stack();
+object eu_call_stack( int debugger );
 
 #endif

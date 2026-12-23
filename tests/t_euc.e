@@ -199,6 +199,9 @@ puts(1, s[3])
 			for i = 1 to length(commands) do
 				r = run(commands[i])
 				test_equal("a program runs in the debugger", 0, r[1])
+				if r[1] then
+					puts(1, commands[i] & "\n" & r[2] & r[3])
+				end if
 				test_equal("it shows variables", 3, length(match_all(`"hello"`, r[2])))
 				test_true("and a compact list", match("{0.75,0.75", r[2]))
 				test_equal("and the call stack", 2, length(match_all("(sdb 2)", r[2])))

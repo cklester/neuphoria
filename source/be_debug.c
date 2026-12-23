@@ -286,27 +286,24 @@ int add_to_call_stack( object_ptr stack_seq_ptr, intptr_t *pc, int debugger ){
 
 // Return the current call stack
 object eu_call_stack( int debugger ){
-	object_ptr stack_top, stack;
+	object_ptr stack_top;
 	intptr_t *new_pc;
 	s1_ptr stack_s1;
 	object stack_seq;
 	
-	stack_top = expr_top;
-	stack     = expr_stack;
+	stack_seq = MAKE_SEQ( NewS1(0) );
 	
-	stack_s1 = NewS1(0);
-	stack_seq = MAKE_SEQ( stack_s1 );
-	
-	new_pc = (intptr_t*)*stack_top;
 	if( 0 == add_to_call_stack( &stack_seq, tpc, debugger ) ){
 		return stack_seq;
 	}
 	
-	stack_top -= 2;
-	while (stack_top >= stack) {
+	// Each call has two entries: its return address and its routine. There is
+	// nothing to return to at the bottom of the stack: see TraceBack().
+	stack_top = expr_top;
+	while (stack_top > expr_stack + 3) {
 		// unwind the stack for this task
-		new_pc = (intptr_t *)*stack_top;
 		stack_top -= 2;
+		new_pc = (intptr_t *)*stack_top;
 		
 		if (*new_pc == (intptr_t)opcode(CALL_BACK_RETURN)) {
 			// we're in a callback routine
@@ -316,19 +313,21 @@ object eu_call_stack( int debugger ){
 #else           
 			copy_string(TempBuff, "\n^^^ call-back from external source\n", TEMP_SIZE);
 #endif          
-			if( debugger ){
-				stack_s1 = NewS1( 4 );
-			}
-			else{
-				stack_s1 = NewS1( 2 );
-			}
+			stack_s1 = NewS1( debugger ? 6 : 3 );
 			stack_s1->base[1] = NewString( TempBuff );
 			stack_s1->base[2] = MAKE_SEQ( NewS1( 0 ) );
+			stack_s1->base[3] = -1;
+			if( debugger ){
+				stack_s1->base[4] = 0;
+				stack_s1->base[5] = 0;
+				stack_s1->base[6] = 0;
+			}
 			
 			Append( &stack_seq, stack_seq, MAKE_SEQ( stack_s1 ) );
 			
 		}
-		else if( 0 == add_to_call_stack( &stack_seq, new_pc, debugger ) ){
+		// the call itself is just before the return address
+		else if( 0 == add_to_call_stack( &stack_seq, new_pc - 1, debugger ) ){
 			return stack_seq;
 		}
 		
