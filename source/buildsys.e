@@ -552,8 +552,6 @@ function setup_build()
 				l_flags &= " -ldl -lm"
 			elsif TBSD then
 				l_flags &= " -lm"
-			elsif TOSX then
-				l_flags &= " -lresolv"
 			elsif TWINDOWS then
 				if mno_cygwin then
 					-- we must use this option to avoid linking to the cygwin dll.

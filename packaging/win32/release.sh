@@ -184,6 +184,13 @@ expect_ok() { # WHAT COMMAND...
 	[ "$answer" = ok ] || { rm -f "$zip"; die "$what failed, so there is no release: $answer"; }
 	echo "tried $what: ok"
 }
+case $version in
+	[0-9]*)
+		for p in neu neuc; do
+			run "$bin/$p.exe" --version 2>&1 | grep -qF " v$version " ||
+				{ rm -f "$zip"; die "$p --version does not say $version, so there is no release"; }
+		done ;;
+esac
 expect_ok "neu with libcurl, raylib and raygui" "$bin/neu.exe" -batch check.ex
 run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
