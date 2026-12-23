@@ -360,26 +360,6 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
-      # Coverage runs on linux-x64 only: the numbers barely differ between
-      # platforms, and a macOS minute costs ten Linux ones. Each summary goes
-      # to the job summary; the HTML reports are in the artifact.
-      - name: Coverage of include
-        if: matrix.part == 'coverage'
-        timeout-minutes: 30
-        working-directory: tests
-        run: |
-          R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
-          B=$R/source/build
-          export EUDIR=$R
-          "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
-            -i "$R/include" -exe "$B/neu" -d NOINET_TESTS \
-            -coverage-db "$RUNNER_TEMP/include.edb" -coverage "$R/include" \
-            -coverage-erase > /dev/null || true
-          "$B/neu" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
-            -o "$RUNNER_TEMP/coverage/include" -md "$RUNNER_TEMP/include.md" \
-            -title "Coverage of include/" "$RUNNER_TEMP/include.edb"
-          cat "$RUNNER_TEMP/include.md" >> "$GITHUB_STEP_SUMMARY"
-
       # eu.ex has its own code for tasks and delete routines, and the coverage
       # run below does not fail when a test does.
       - name: Tasks in the interpreter written in Euphoria
@@ -395,6 +375,9 @@ jobs:
               -batch -i "$R/include" $t.e
           done
 
+      # Coverage runs on linux-x64 only: the numbers barely differ between
+      # platforms, and a macOS minute costs ten Linux ones. Each summary goes
+      # to the job summary; the HTML reports are in the artifact.
       # The same tests run through source/eu.ex, the front end interpreted,
       # to see which lines of source/ run. eutest wants -exe to name a file,
       # so a small script carries the coverage options.
@@ -406,7 +389,9 @@ jobs:
           B=$R/source/build
           export EUDIR=$R
           # Four parts at the same time, each in its own copy of tests/ and with
-          # its own counts. The tests that open network ports stay together.
+          # its own counts. This comes before the other coverage step, whose tests
+          # leave files in tests/ that cannot be copied. The tests that
+          # open network ports stay together.
           # FEW_ROUNDS shortens a test that repeats the same lines for minutes.
           parts=4
           cd tests
@@ -439,6 +424,23 @@ jobs:
             -o "$RUNNER_TEMP/coverage/front-end" -md "$RUNNER_TEMP/front-end.md" \
             -title "Coverage of the front end (source/, interpreted)" "$RUNNER_TEMP"/part*/front-end.edb
           cat "$RUNNER_TEMP/front-end.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Coverage of include
+        if: matrix.part == 'coverage'
+        timeout-minutes: 30
+        working-directory: tests
+        run: |
+          R=$(cd .. && pwd)   # no "..": some tests compare messages containing it
+          B=$R/source/build
+          export EUDIR=$R
+          "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
+            -i "$R/include" -exe "$B/neu" -d NOINET_TESTS \
+            -coverage-db "$RUNNER_TEMP/include.edb" -coverage "$R/include" \
+            -coverage-erase > /dev/null || true
+          "$B/neu" -batch -i "$R/include" "$R/bin/eucoverage.ex" \
+            -o "$RUNNER_TEMP/coverage/include" -md "$RUNNER_TEMP/include.md" \
+            -title "Coverage of include/" "$RUNNER_TEMP/include.edb"
+          cat "$RUNNER_TEMP/include.md" >> "$GITHUB_STEP_SUMMARY"
 
       # The benchmarks also time the same work in Python (bench/python), on
       # one pinned version everywhere, so the platforms' ratios compare.
