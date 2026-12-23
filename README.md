@@ -77,8 +77,7 @@ Builds run on any CPU of their architecture. For a build tuned to your own machi
 set `ZIG_MCPU=native` when running `make`. The translator does the same for the
 programs it compiles; `neuc -extra-cflags -mcpu=native` tunes one for your machine.
 
-Add `ELTO=1` to the `make` command for a link-time-optimized `neu`, `neuc` and
-`neub`. It is off by default because the results are mixed. In the benchmark suite,
+Add `ELTO=1` to the `make` command for a link-time-optimized `neu` and `neuc`. It is off by default because the results are mixed. In the benchmark suite,
 string, map and call-heavy code runs 3–6% faster, but floating-point and
 sequence arithmetic run 6–12% slower.
 
@@ -167,10 +166,13 @@ the known list carried over from Euphoria 4.2.
   once. `neu bin/neuserve.ex folder` shows a folder in the browser with nothing to
   write. `demo/net/web_app.neu` is a small example.
 - **A program can have as many files open as the system allows**, not 37.
-- **The programs are called `neu`, `neuw`, `neuc` and `neub`**, instead of `eui`,
-  `euiw`, `euc` and `eub`, so both languages can be on `PATH` together. Programs
+- **The programs are called `neu`, `neuw` and `neuc`**, instead of `eui`,
+  `euiw` and `euc`, so both languages can be on `PATH` together. Programs
   still test for `EUI` and `EUC` with `ifdef`, and `eu.cfg` and `EUDIR` keep their
   names. Building Neuphoria from source still works with Euphoria 4's `eui`.
+- **Binding and shrouding are gone**, with `eub`, `eubind` and `eushroud`. To make one
+  executable file from a program, translate it with `neuc`. (`bin/eubind.ex` is
+  another program, which makes bindings for C libraries.)
 - **`.neu` is a new file extension**, for programs and include files that need
   Neuphoria. `neu prog` looks for `prog.neu` first, then `prog.ex` and `prog.exw`.
   The old extensions stay valid, and the standard library keeps `.e`.

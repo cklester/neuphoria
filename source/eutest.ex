@@ -43,8 +43,6 @@ end ifdef
 constant cmdopts = {
 	{ "eui",              0, "Interpreter command", { HAS_PARAMETER, "command" } },
 	{ "eubin",            0, "Euphoria binary directory", { HAS_PARAMETER, "directory" } },
-	{ "eubind",           0, "Binder command", { HAS_PARAMETER, "command" } },
-	{ "eub",              0, "Path to backend runner", { HAS_PARAMETER, "command" } },
 	{ "euc",              0, "Translator command", { HAS_PARAMETER, "command" } },
 	{ "trans",            0, "Translate using default translator", { } },
 	{ "cc",               0, "C compiler (wat or gcc)", { HAS_PARAMETER, "compiler name" } },
@@ -76,11 +74,10 @@ constant cmdopts = {
 	{ "coverage-exclude", 0, "Pattern for files to exclude from coverage", { MULTIPLE, HAS_PARAMETER, "pattern"}},
 	{ HEADER,                "Deprecated options (will be removed in 1.1.0)" },
 	{ "exe",              0, "Interpreter path", { HAS_PARAMETER, "command" } },
-	{ "bind",             0, "Path to eubind", { HAS_PARAMETER, "command"} },
 	{ "ec",               0, "Translator path",  { HAS_PARAMETER, "command" } },
 	{ HEADER,                "Miscellaneous" },
 	{ "verbose",          0, "Verbose output", { } },
-	{ "n",        "nocheck", "Don't check the supplied interpreter, translator, binder", {} },
+	{ "n",        "nocheck", "Don't check the supplied interpreter and translator", {} },
 	{ "v",        "version", "Display the version number", { VERSIONING, "eutest v" & APP_VERSION } },
 	$
 }
@@ -164,7 +161,6 @@ integer verbose_switch = 0
 object void
 integer ctcfh = 0
 sequence error_list = repeat({},4)
-sequence eub_path = ""
 sequence exclude_patterns = {}
 integer no_check = 0
 object html_filename = 0 
@@ -179,7 +175,7 @@ sequence
 
 integer html_fn = 1
 
-enum E_NOERROR, E_INTERPRET, E_TRANSLATE, E_COMPILE, E_EXECUTE, E_BIND, E_BOUND, E_EUTEST
+enum E_NOERROR, E_INTERPRET, E_TRANSLATE, E_COMPILE, E_EXECUTE, E_EUTEST
 
 type error_class(object i)
 	return integer(i) and i >= 1 and i <= E_EUTEST
@@ -504,59 +500,6 @@ function translate( sequence filename, sequence fail_list )
 	return fail_list
 end function
 
-function bind( sequence filename, sequence fail_list )
-	printf(1, "\nbinding %s:\n", {filename})
-	sequence exename = fs:filebase(filename) & "-bound" & dexe
-	sequence cmd
-	if ends(".ex", binder) or ends(".neu", binder) then
-		cmd = sprintf("neu -batch \"%s\" %s %s -batch -d UNITTEST %s -out %s",
-		{ binder, eub_path, interpreter_options, filename, exename } )
-	else
-		cmd = sprintf("\"%s\" %s %s -batch -d UNITTEST %s -out %s",
-		{ binder, eub_path, interpreter_options, filename, exename } )
-	end if
-	total += 1
-	verbose_printf(1, "CMD '%s'\n", {cmd})
-	integer status = system_exec(cmd, 0)
-
-	filename = filebase(filename)
-	integer log_where = 0
-	if status = 0 then
-		verbose_printf(1, "executing %s:\n", {exename})
-		cmd = sprintf("./%s %s", {exename, test_options})
-		status = invoke(cmd, exename,  E_EXECUTE) 
-		if status then
-			failed += 1
-			fail_list = append(fail_list, "bound" & " " & exename)
-		else
-			object token
-			if logging_activated then
-				token = check_log(log_where)
-			else
-				token = 0
-			end if
-
-			if sequence(token) then
-				failed += 1
-				fail_list = append(fail_list, "bound" & " " & exename)					
-				error(exename, E_BOUND, token, {}, "ex.err")
-			else
-				log_where = token
-				error(exename, E_NOERROR, "all tests successful", {})
-			end if -- sequence(token)
-		end if
-			
-		void = delete_file(exename)
-		
-	else
-		failed += 1
-		fail_list = append(fail_list, "binding " & filename)
-		error(filename, E_BIND, "program binding terminated with a bad status %d", {status})                               
-	end if
-	report_last_error(filename)
-	return fail_list
-end function
-
 function test_file( sequence filename, sequence fail_list )
 
 	integer log_where = 0 -- keep track of unittest.log
@@ -624,10 +567,6 @@ function test_file( sequence filename, sequence fail_list )
 
 	report_last_error(filename)
 	
-	if length(binder) and expected_status = 0 then
-		fail_list = bind( filename, fail_list )
-	end if
-	
 	if length(translator) and expected_status = 0 then
 		fail_list = translate( filename, fail_list )
 	end if
@@ -641,7 +580,6 @@ sequence test_options = ""
 sequence translator = "", library = "", compiler = ""
 sequence interpreter_os_name
 
-sequence binder = ""
 sequence coverage_db    = ""
 sequence coverage_pp    = ""
 sequence coverage_erase = ""
@@ -1366,8 +1304,6 @@ procedure do_process_log( sequence cmds, sequence output_class)
 	summarize_error(output_class, "Test files could not be translated.........: %d", E_TRANSLATE)
 	summarize_error(output_class, "Translated test files could not be compiled: %d", E_COMPILE)  
 	summarize_error(output_class, "Compiled test files failed unexpectedly....: %d", E_EXECUTE)  
-	summarize_error(output_class, "Test files could not be bound..............: %d", E_BIND)    
-	summarize_error(output_class, "Bound test files failed unexpectedly.......: %d", E_BOUND)   
 	summarize_error(output_class, "Test files run successfully................: %d", E_NOERROR)  
 	
 	if eu:find(1, error_list[3] = E_EUTEST) then
@@ -1497,10 +1433,6 @@ procedure main()
 			end if
 		end if
 		executable = change_if_exists(executable, val & "neu" & dexe)
-		binder = change_if_exists(binder, val & "eubind" & dexe)
-		if file_exists(val & SLASH & "neub" & dexe) then
-			eub_path = "-eub " & val & "neub" & dexe
-		end if
 		translator = change_if_exists(translator,val & "neuc" & dexe)
 		sequence tmp = val & "eudbg.a"
 		if file_exists(tmp) then
@@ -1511,7 +1443,7 @@ procedure main()
 				library = "-lib " & tmp
 			end if
 		end if
-		verbose_printf(1, "Setting new parameters: executable = %s, binder = %s, translator = %s, backend %s, library %s\n", { executable, binder, translator, eub_path, library } )
+		verbose_printf(1, "Setting new parameters: executable = %s, translator = %s, library %s\n", { executable, translator, library } )
 	end if
 	for i = 1 to length( keys ) do
 		sequence param = keys[i]
@@ -1546,27 +1478,6 @@ procedure main()
 					end if
 				end if
 				
-			case "eubind", "bind" then
-				binder = canonical_path(val)
-				verbose_printf(1, "Setting eubind to \'%s\'\n", {binder})
-				if not file_exists(binder) then
-					printf(1, "Specified binder via -eubind parameter was not found\n")
-					if not no_check then
-						abort(1)
-					end if
-				end if
-				
-			case "eub" then
-				sequence tmp = canonical_path(val)
-				if not file_exists(tmp) then
-					printf(1, "Specified backend via -eub parameter was not found\n")
-					if not no_check then
-						abort(1)
-					end if
-				end if
-
-				eub_path = "-eub " & tmp
-			
 			case "euc", "ec" then
 				translator = canonical_path(val)
 				if not file_exists(translator) then

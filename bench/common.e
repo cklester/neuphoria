@@ -18,8 +18,6 @@ end function
 public function mode_name()
 	ifdef EUC then
 		return "translated"
-	elsifdef EUB then
-		return "bound"
 	elsedef
 		return "interpreted"
 	end ifdef

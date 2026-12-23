@@ -8,7 +8,6 @@
 #   Interpreter          (eui):  make interpreter
 #   Translator           (euc):  make translator
 #   Translator Library  (eu.a):  make library
-#   Backend              (eub):  make backend
 #
 #  FreeBSD (6.2)
 #   NOTE:  Versions before 6.2 may not need EBSD=1
@@ -17,13 +16,12 @@
 #   Interpreter          (eui):  gmake interpreter EBSD=1
 #   Translator           (euc):  gmake translator EBSD=1
 #   Translator Library  (eu.a):  gmake library
-#   Backend              (eub):  gmake backend EBSD=1
 #
 #   The make process will adjust common.e to set EBSD to the
 #   correct value.  To reset this value, run gmake clean.
 export
-all clean library interpreter translator backend source install install-docs uninstall distclean tools install-tools :
+all clean library interpreter translator source install install-docs uninstall distclean tools install-tools :
 	cd source && $(MAKE) $@
 
 
-.PHONY : all clean library interpreter translator backend source install install-docs uninstall distclean tools install-tools
+.PHONY : all clean library interpreter translator source install install-docs uninstall distclean tools install-tools

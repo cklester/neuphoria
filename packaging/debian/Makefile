@@ -11,7 +11,7 @@ binclean :
 	do \
 	    -rm "$$d"/*o; \
 	done
-	-rm eui euc eu.a eub
+	-rm eui euc eu.a
 
 clean : 
 	-rm -rf $(DEB_SOURCE_DIR) Makefile.eu	

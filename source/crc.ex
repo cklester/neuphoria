@@ -26,8 +26,6 @@ constant src_files = {
 "parser.e",
 "backend.e",
 "compress.e",
-"il.e",
-"backend.ex", -- might be different on FreeBSD
 --"global.e",   -- might be different on FreeBSD
 "keylist.e",
 "reswords.e",

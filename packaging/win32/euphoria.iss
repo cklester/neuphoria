@@ -90,15 +90,11 @@ Source: "cleanbranch\license.txt"; DestDir: {app}; Flags: ignoreversion;
 ; Windows Binaries
 Source: "..\..\source\build\eu.a"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
 Source: "..\..\source\build\eu.lib"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
-Source: "..\..\source\build\eub.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
-Source: "..\..\source\build\eubind.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
-Source: "..\..\source\build\eubw.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
 Source: "..\..\source\build\euc.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
 Source: "..\..\source\build\eudbg.a"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
 Source: "..\..\source\build\eudbg.lib"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
 Source: "..\..\source\build\eui.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main; AfterInstall: InstallEuCfg
 Source: "..\..\source\build\euiw.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
-Source: "..\..\source\build\eushroud.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
 Source: "cleanbranch\source\eufile.ico"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
 Source: "cleanbranch\source\euphoria.ico"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_main
 

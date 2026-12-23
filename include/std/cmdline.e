@@ -655,10 +655,10 @@ end procedure
 -- returns sequence of strings containing each word entered at the command-line that started your program.
 --
 -- Returns:
--- # The ##path##, to either the Euphoria executable (##neu##, ##neu.exe##, ##euid.exe##, ##neuw.exe##) or to your bound
---   executable file.
+-- # The ##path##, to either the Euphoria executable (##neu##, ##neu.exe##, ##euid.exe##, ##neuw.exe##) or to your
+--   translated executable file.
 -- # The ##next word##, is either the name of your Euphoria main file or
--- (again) the path to your bound executable file.
+-- (again) the path to your executable file.
 -- # Any ##extra words##, typed by the user. You can use these words in your program.
 --
 -- There are as many entries as words, plus the two mentioned above.
@@ -668,7 +668,7 @@ end procedure
 --
 -- The user can put quotes around a series of words to make them into a single argument.
 --
--- If you convert your program into an executable file, either by binding it, or translationg it to C,
+-- If you convert your program into an executable file, by translating it to C,
 -- you will find that all command-line arguments remain the same, except for the first two,
 -- even though your user no longer types "neu" on the command-line (see examples below).
 --
@@ -688,7 +688,7 @@ end procedure
 --
 -- Example 2:
 -- <eucode>
--- -- Your program is bound with the name "myprog.exe"
+-- -- Your program is translated with the name "myprog.exe"
 -- -- and is stored in the directory c:\myfiles
 -- -- The user types:  myprog myfile.dat 12345 "the end"
 --
@@ -706,7 +706,7 @@ end procedure
 -- -- except for the first two. The second argument is always
 -- -- the same as the first and is inserted to keep the numbering
 -- -- of the subsequent arguments the same, whether your program
--- -- is bound or translated as a .exe, or not.
+-- -- is translated as a .exe, or not.
 -- </eucode>
 --
 -- See Also:
