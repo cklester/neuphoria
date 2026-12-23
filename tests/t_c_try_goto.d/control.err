@@ -1,0 +1,4 @@
+t_c_try_goto.e:9
+goto cannot jump into a try block
+<end-of-file>
+^

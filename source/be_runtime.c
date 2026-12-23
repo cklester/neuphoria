@@ -67,6 +67,7 @@
 #include "be_callc.h"
 #include "be_task.h"
 #include "be_map.h"
+#include "be_try.h"
 
 #ifndef ERUNTIME
 #include "be_rterror.h"
@@ -604,14 +605,19 @@ void RTFatal_va(char *msg, va_list ap)
 /* handle run time fatal errors */
 {
 #ifndef ERUNTIME
-	if (Executing) {
+	if (Executing)
+#endif
+	{
 		va_list copy;
 
 		va_copy(copy, ap);
 		catch_error_va(msg, copy); // goes to a catch, if there is one
 		va_end(copy);
+#ifndef ERUNTIME
 		CleanUpError_va(msg, NULL, ap);
+#endif
 	}
+#ifndef ERUNTIME
 	else
 #endif
 		SimpleRTFatal(msg, ap);
@@ -1336,6 +1342,7 @@ object Repeat(object item, object repcount)
  */
 void udt_clean_rt( object o, int rid ){
 	int pre_ref;
+	ENTER_C_LEVEL();
 
 	pre_ref = SEQ_PTR( o )->ref;
 	if( pre_ref == 0 ){
@@ -1354,6 +1361,8 @@ void udt_clean_rt( object o, int rid ){
 	{ // cdecl
 		(*(int ( *)())rt00[rid].addr)( o );
 	}
+
+	LEAVE_C_LEVEL();
 
 	/* The routine has let go of its parameter, which was one of the references. */
 	if( pre_ref == 0 ){
@@ -3510,7 +3519,9 @@ object binary_op_to_in(int fn, object a, object b, object old)
  * a Euphoria integer, and casting a double beyond the range of object is
  * undefined behavior, which clang may fold into "is it a whole number".
  */
+/* (A map counts as a number that is the same for equal maps.) */
 #define IS_DOUBLE_AN_INTEGER( X ) \
+if( IS_MAP( X ) ) X = (object)(neu_map_hash( MAP_PTR( X ) ) >> 2); else \
 if( !IS_ATOM_INT( X ) && IS_ATOM( X ) ){ \
 	eudouble TMP_dbl = DBL_PTR( X )->dbl; \
 	if( TMP_dbl >= MININT_DBL && TMP_dbl < MAXINT_DBL_PLUS1 && \
@@ -4014,6 +4025,8 @@ object calc_hash(object a, object b)
 	object av, lv;
 
 	IS_DOUBLE_AN_INTEGER(a)
+	if (IS_MAP(b))
+		b = (object)(neu_map_hash(MAP_PTR(b)) >> 2);
 	if (IS_ATOM_INT(b)) {
 		if (b == -6)
 			return calc_hsieh30(a);	// Will always return a Euphoria integer.
@@ -4395,7 +4408,14 @@ object e_match(s1_ptr a, s1_ptr b)
 	return 0; /* couldn't match */
 }
 
-#ifndef ERUNTIME
+#ifdef ERUNTIME
+/* a translated program that is made with checks sets it */
+int run_time_checks = FALSE;
+#define CHECK_SLICES run_time_checks
+#else
+#define CHECK_SLICES TRUE
+#endif
+
 static void CheckSlice(object a, int startval, int endval, int length)
 /* check legality of a slice, return integer values of start, length */
 /* startval and endval are deref'd */
@@ -4427,7 +4447,6 @@ static void CheckSlice(object a, int startval, int endval, int length)
 		RTFatal("slice ends past end of sequence (%ld > %ld)", endval, n);
 	}
 }
-#endif
 
 static int slice_index(eudouble d)
 /* A slice index given as a double. One too big for an int becomes the most
@@ -4479,9 +4498,8 @@ void RHS_Slice( object a, object start, object end)
 		unpack_seq(olda);
 	}
 
-#ifndef ERUNTIME
-	CheckSlice( a, startval, endval, length);
-#endif
+	if (CHECK_SLICES)
+		CheckSlice( a, startval, endval, length);
 
 
 	if (*rhs_slice_target == a &&
@@ -4567,9 +4585,8 @@ void AssignSlice(object start, object end, object val)
 
 	length = endval - startval + 1;
 
-#ifndef ERUNTIME
-	CheckSlice((object)*seq_ptr, startval, endval, length);
-#endif
+	if (CHECK_SLICES)
+		CheckSlice((object)*seq_ptr, startval, endval, length);
 
 	sp = SEQ_PTR_U(*seq_ptr);
 	if (!UNIQUE(sp)) {
@@ -6500,6 +6517,7 @@ uintptr_t general_call_back(
 
 #ifdef ERUNTIME
 // translator call-back
+	ENTER_C_LEVEL();
 	num_args = rt00[cb_routine].num_args;
 	addr = rt00[cb_routine].addr;
 	if (num_args >= 1) {
@@ -6597,6 +6615,7 @@ uintptr_t general_call_back(
 											call_back_arg9->obj);
 			break;
 	}
+	LEAVE_C_LEVEL();
 
 #else
 	call_back_sym.obj = NOVALUE;

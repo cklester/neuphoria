@@ -41,10 +41,7 @@ void do_exec(intptr_t *start_pc);
 void run_exec(intptr_t *start_pc);
 
 /* try and catch */
-int can_catch(void);
-void raise_error(object message, object value, int skip_routines);
-void catch_error_va(char *msg, va_list ap);
-void throw_value(object value);
+#include "be_try.h"
 void forget_tries(void);
 void fe_set_pointers( void );
 void Execute(intptr_t *start_index);

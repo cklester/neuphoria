@@ -39,6 +39,7 @@
 #include "symtab.h"
 #include "reswords.h"
 #include "be_runtime.h"
+#include "be_try.h"
 #include "be_task.h"
 #include "be_alloc.h"
 #include "be_machine.h"
@@ -928,6 +929,12 @@ object ctask_create(object r_id, object args)
 	if (!IS_SEQUENCE(args))
 		RTFatal("Argument list must be a sequence");
 
+#ifdef ERUNTIME
+	if (r_id < 0 || r_id >= routine_count())
+		RTFatal("invalid routine id");
+	if (!_00[r_id].is_proc)
+		RTFatal("specify the routine id of a procedure, not a function or type");
+#endif
 	proc_args = _00[r_id].num_args;
 
 	
@@ -1090,8 +1097,11 @@ void run_task( int tx ){
 #ifdef _WIN32
 
 static void run_current_task( int task ){
+	intptr_t level = c_level;
+
 	current_task = task;
 	SwitchToFiber( tcb[current_task].impl.translated.task );
+	c_level = level;
 }
 
 void WINAPI exec_task( void *task ){
@@ -1142,6 +1152,7 @@ static void init_task( intptr_t tx ){
  * task switches back to this one.
  */
 static void run_current_task( int task ){
+	intptr_t level = c_level;
 	struct task_context *from = running_ctx;
 	struct task_context *to = (struct task_context *)tcb[task].impl.translated.task;
 
@@ -1150,6 +1161,7 @@ static void run_current_task( int task ){
 	if( swapcontext( &from->uc, &to->uc ) != 0 ){
 		RTFatal("Couldn't switch to task %d", task);
 	}
+	c_level = level;
 	reap_zombie();
 }
 #endif

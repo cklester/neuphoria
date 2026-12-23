@@ -1240,6 +1240,24 @@ export procedure DeclareRoutineList()
 	end if
 	c_puts("  {\"\", 0, 999999999, 0, 0, 0, 0, 0}\n};\n\n")  -- end marker
 
+	if uses_try then
+		-- the names of the routines, for the "stack" of an error
+		c_hputs("#define NEU_TRY\n#include \"include/euphoria.h\"\n")
+		c_hputs("extern struct routine_place _03[];\n")
+		c_puts("struct routine_place _03[] = {\n")
+		for f = 1 to length( file_routines ) do
+			for r = 1 to length( file_routines[f] ) do
+				s = file_routines[f][r]
+				if SymTab[s][S_USAGE] != U_DELETED then
+					c_printf("  {(void *)_%d", f)
+					c_puts(SymTab[s][S_NAME] & ", \"" & SymTab[s][S_NAME] & "\", \"")
+					c_puts(name_ext(known_files[f]) & "\"},\n")
+				end if
+			end for
+		end for
+		c_puts("  {0, \"<TopLevel>\", \"" & name_ext(known_files[1]) & "\"}\n};\n\n")
+	end if
+
 	c_hputs("extern char ** _02;\n")
 	c_puts("char ** _02;\n")
 
@@ -1606,6 +1624,14 @@ procedure check_file_routines()
 	end if
 end procedure
 
+function c_type(symtab_index sym)
+-- what a variable is declared as in a C function
+	if uses_try and Owns(sym) then
+		return "OWNED "
+	end if
+	return "object "
+end function
+
 export procedure GenerateUserRoutines()
 	symtab_index s, sp
 	integer next_c_char, q, temps
@@ -1747,7 +1773,11 @@ export procedure GenerateUserRoutines()
 					-- declare the parameters
 					sp = SymTab[s][S_NEXT]
 					for p = 1 to SymTab[s][S_NUM_ARGS] do
-						c_puts("object _")
+						if uses_try then
+							c_puts("object p_")
+						else
+							c_puts("object _")
+						end if
 						c_puts(SymTab[sp][S_NAME])
 						if p != SymTab[s][S_NUM_ARGS] then
 							c_puts(", ")
@@ -1758,11 +1788,21 @@ export procedure GenerateUserRoutines()
 					c_puts(")\n")
 					c_stmt0("{\n")
 
+					FindTries(s)
+					if uses_try then
+						-- (only a local variable can have a cleanup function)
+						symtab_index arg = SymTab[s][S_NEXT]
+						for p = 1 to SymTab[s][S_NUM_ARGS] do
+							c_stmt0(c_type(arg) & "_" & SymTab[arg][S_NAME] & " = p_" & SymTab[arg][S_NAME] & ";\n")
+							arg = SymTab[arg][S_NEXT]
+						end for
+					end if
+
 					NewBB(0, E_ALL_EFFECT, 0)
 					Initializing = TRUE
 
 					-- (the types are known by now)
-					if LAST_PASS then
+					if LAST_PASS and not length( try_ops ) then
 						FindUnboxed(s, g_has_delete)
 					end if
 
@@ -1773,16 +1813,23 @@ export procedure GenerateUserRoutines()
 							case SC_LOOP_VAR, SC_UNDEFINED then
 								-- don't need to declare this
 								-- an undefined var is a forward reference
+								if uses_try and scope = SC_LOOP_VAR then
+									c_stmt0(c_type(sp) & "_" & SymTab[sp][S_NAME] & " = NOVALUE;\n")
+								end if
 								break
 
 							case SC_PRIVATE then
-								c_stmt0("object ")
+								c_stmt0(c_type(sp))
 								c_puts("_")
 								c_puts(SymTab[sp][S_NAME])
 								-- avoid DeRef in 1st BB
 								c_puts(" = NOVALUE;\n")
 								if IsUnboxed( sp ) then
-									c_stmt0("eudouble ud_" & SymTab[sp][S_NAME] & " = 0;\n")
+									if run_time_checks then
+										c_stmt0("eudouble ud_" & SymTab[sp][S_NAME] & " = NOT_SET;\n")
+									else
+										c_stmt0("eudouble ud_" & SymTab[sp][S_NAME] & " = 0;\n")
+									end if
 								end if
 								if IsBorrower( sp ) then
 									c_stmt0("struct d box_" & SymTab[sp][S_NAME] & ";\n")
@@ -1808,7 +1855,7 @@ export procedure GenerateUserRoutines()
 							if temp_name_type[SymTab[temps][S_TEMP_NAME]][T_GTYPE]
 																!= TYPE_NULL
 								and not find( name, names ) then
-								c_stmt0("object ")
+								c_stmt0(c_type(temps))
 								c_puts( name )
 								c_puts(" = NOVALUE")
 								-- avoids DeRef in 1st BB, but may hurt global type:
@@ -1838,6 +1885,7 @@ export procedure GenerateUserRoutines()
 						temps = SymTab[temps][S_NEXT]
 					end while
 					Initializing = FALSE
+					DeclareTries( names )
 
 					if SymTab[s][S_LHS_SUBS2] then
 						c_stmt0("object _0, _1, _2, _3;\n\n")

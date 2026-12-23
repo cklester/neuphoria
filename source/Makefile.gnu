@@ -457,6 +457,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_rterror.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_syncolor.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_try.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_socket.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_w.o \
@@ -478,6 +479,8 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_socket.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_syncolor.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_try.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_unwind.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_task.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_debug.o \
@@ -1369,6 +1372,15 @@ $(BUILDDIR)/intobj/back/be_task.o: $(TRUNKDIR)/source/global.h $(TRUNKDIR)/sourc
 $(BUILDDIR)/intobj/back/be_task.o: $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_task.h
 $(BUILDDIR)/intobj/back/be_task.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_execute.h
 $(BUILDDIR)/intobj/back/be_task.o: $(TRUNKDIR)/source/be_symtab.h $(TRUNKDIR)/source/alldefs.h
+$(BUILDDIR)/intobj/back/be_try.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/intobj/back/be_try.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/intobj/back/be_execute.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/intobj/back/be_runtime.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/intobj/back/be_rterror.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/intobj/back/be_task.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/intobj/back/be_ffi.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/intobj/back/be_debug.o: $(TRUNKDIR)/source/be_try.h
 $(BUILDDIR)/intobj/back/be_w.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/intobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_w.h $(TRUNKDIR)/source/be_machine.h
 $(BUILDDIR)/intobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h
@@ -1450,6 +1462,15 @@ $(BUILDDIR)/transobj/back/be_task.o: $(TRUNKDIR)/source/global.h $(TRUNKDIR)/sou
 $(BUILDDIR)/transobj/back/be_task.o: $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_task.h
 $(BUILDDIR)/transobj/back/be_task.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_execute.h
 $(BUILDDIR)/transobj/back/be_task.o: $(TRUNKDIR)/source/be_symtab.h $(TRUNKDIR)/source/alldefs.h
+$(BUILDDIR)/transobj/back/be_try.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/transobj/back/be_try.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/transobj/back/be_execute.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/transobj/back/be_runtime.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/transobj/back/be_rterror.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/transobj/back/be_task.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/transobj/back/be_ffi.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/transobj/back/be_debug.o: $(TRUNKDIR)/source/be_try.h
 $(BUILDDIR)/transobj/back/be_w.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/transobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_w.h $(TRUNKDIR)/source/be_machine.h
 $(BUILDDIR)/transobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h
@@ -1529,6 +1550,15 @@ $(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/global.h $(TRUNKDIR)/sour
 $(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_task.h
 $(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_execute.h
 $(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/be_symtab.h $(TRUNKDIR)/source/alldefs.h
+$(BUILDDIR)/backobj/back/be_try.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/backobj/back/be_try.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/backobj/back/be_execute.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/backobj/back/be_machine.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/backobj/back/be_runtime.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/backobj/back/be_rterror.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/backobj/back/be_task.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/backobj/back/be_ffi.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/backobj/back/be_debug.o: $(TRUNKDIR)/source/be_try.h
 $(BUILDDIR)/backobj/back/be_w.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/backobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_w.h $(TRUNKDIR)/source/be_machine.h
 $(BUILDDIR)/backobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h
@@ -1608,6 +1638,17 @@ $(BUILDDIR)/libobj/back/be_task.o: $(TRUNKDIR)/source/global.h $(TRUNKDIR)/sourc
 $(BUILDDIR)/libobj/back/be_task.o: $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_task.h
 $(BUILDDIR)/libobj/back/be_task.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_execute.h
 $(BUILDDIR)/libobj/back/be_task.o: $(TRUNKDIR)/source/be_symtab.h $(TRUNKDIR)/source/alldefs.h
+$(BUILDDIR)/libobj/back/be_try.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/libobj/back/be_try.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_unwind.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/libobj/back/be_unwind.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_execute.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_runtime.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_rterror.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_task.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_ffi.o: $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_debug.o: $(TRUNKDIR)/source/be_try.h
 $(BUILDDIR)/libobj/back/be_w.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_w.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_w.h $(TRUNKDIR)/source/be_machine.h
 $(BUILDDIR)/libobj/back/be_w.o: $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_alloc.h

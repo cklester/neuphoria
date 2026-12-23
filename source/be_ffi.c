@@ -39,6 +39,7 @@
 #include "be_runtime.h"
 #include "be_machine.h"
 #include "be_alloc.h"
+#include "be_try.h"
 
 #ifndef EUFFI
 #error "be_ffi.c needs EUFFI and libffi: the makefile defines it"
@@ -1008,7 +1009,9 @@ object neu_invoke_routine(uintptr_t r, int nargs, object *args, int want_result)
 		RTFatal("call-back: libffi cannot call the routine");
 	{
 		ffi_arg rv = 0;
+		ENTER_C_LEVEL();
 		ffi_call(&cif, FFI_FN(rt00[r].addr), &rv, vals);
+		LEAVE_C_LEVEL();
 		result = want_result ? (object)rv : 0;
 	}
 	if (types != stacktypes)

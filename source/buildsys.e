@@ -576,6 +576,10 @@ function setup_build()
 		c_flags = cflags
 	end if
 
+	if uses_try then
+		c_flags &= " -fexceptions" -- see be_unwind.c
+	end if
+
 	if length(extra_cflags) then
 		c_flags &= " " & extra_cflags
 	end if
@@ -583,6 +587,10 @@ function setup_build()
 	if length(lflags) then
 		l_flags = lflags
 		l_flags_begin = ""
+	end if
+
+	if uses_try and use_zig then
+		l_flags &= " -lunwind"
 	end if
 
 	if length(extra_lflags) then

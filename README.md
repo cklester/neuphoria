@@ -156,8 +156,10 @@ the known list carried over from Euphoria 4.2.
   stops with a message.
 - **`try` and `catch` are new.** An error in a `try` block goes to its `catch`, and
   the program goes on. `throw(value)` makes an error of your own. The caught error is
-  a map with the message, the line and the call stack. Programs made with `neuc`
-  cannot use `try` yet.
+  a map with the message, the line and the call stack.
+- **`neuc -check` is new.** The translated program finds the errors that the
+  interpreter finds, such as a wrong subscript, and stops with a message instead of
+  crashing. A program with a `try` always does.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
   waits for a job, a timer or an event while the rest of the program goes on.
   `http_get()` holds up only the task that calls it.
