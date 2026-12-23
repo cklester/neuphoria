@@ -96,7 +96,6 @@ ifeq "$(EBSD)" "1"
   EBSDFLAG=-DEBSD -DEBSD62
   SEDFLAG=-Ei
   ifeq "$(EOSX)" "1"
-    LDLFLAG=-lresolv
     EBSDFLAG=-DEBSD -DEBSD62 -DEOSX
   endif
   ifeq "$(EOPENBSD)" "1"
@@ -406,6 +405,7 @@ EU_INTERPRETER_FILES = \
 	$(TRUNKDIR)/source/backend.e \
 	$(TRUNKDIR)/source/c_out.e \
 	$(TRUNKDIR)/source/cominit.e \
+	$(TRUNKDIR)/source/neuversion.e \
 	$(TRUNKDIR)/source/compress.e \
 	$(TRUNKDIR)/source/global.e \
 	$(TRUNKDIR)/source/intinit.e \
@@ -416,6 +416,7 @@ EU_TRANSLATOR_FILES = \
 	$(TRUNKDIR)/source/c_decl.e \
 	$(TRUNKDIR)/source/c_out.e \
 	$(TRUNKDIR)/source/cominit.e \
+	$(TRUNKDIR)/source/neuversion.e \
 	$(TRUNKDIR)/source/compile.e \
 	$(TRUNKDIR)/source/compress.e \
 	$(TRUNKDIR)/source/global.e \
@@ -426,6 +427,7 @@ EU_BACKEND_RUNNER_FILES = \
 	$(TRUNKDIR)/source/backend.e \
 	$(TRUNKDIR)/source/il.e \
 	$(TRUNKDIR)/source/cominit.e \
+	$(TRUNKDIR)/source/neuversion.e \
 	$(TRUNKDIR)/source/compress.e \
 	$(TRUNKDIR)/source/error.e \
 	$(TRUNKDIR)/source/intinit.e \

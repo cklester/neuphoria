@@ -1,0 +1,53 @@
+Neuphoria for Linux and macOS (64-bit)
+======================================
+
+There is nothing to install. Keep this folder anywhere you like, then run a
+program with bin/neu:
+
+    bin/neu demo/sanity.ex
+
+Add the bin folder to your PATH to write just "neu" from any folder:
+
+    export PATH="/the/path/to/this/folder/bin:$PATH"
+
+It runs on Linux with glibc 2.28 or later (Debian 10, Ubuntu 20.04, RHEL 8 and
+newer; not Alpine), and on macOS 13 or later.
+
+On a Mac
+--------
+
+The programs are not signed by Apple, so macOS may refuse to open them when the
+download came through a Web browser. This allows them, for this folder only:
+
+    xattr -dr com.apple.quarantine /the/path/to/this/folder
+
+What is in it
+-------------
+
+bin/        neu (the interpreter), neuc (the translator), and tools
+include/    the standard library
+demo/       example programs
+tutorial/   short programs that teach the language
+
+Making programs that run on their own
+-------------------------------------
+
+    bin/neuc myprogram.ex
+
+neuc needs Zig 0.17 or later on your PATH, which is not in this folder:
+https://ziglang.org/download/
+
+Libraries
+---------
+
+HTTPS and WebSockets (std/net/webclient.e) use the system's libcurl, which macOS
+and nearly every Linux have. The demos in demo/raylib need raylib, and some need
+raygui: demo/raylib/README.md says how to get them.
+
+If you also have Euphoria
+-------------------------
+
+This folder does not touch it. bin/eu.cfg makes neu and neuc use this folder's
+files, even when EUDIR names another one.
+
+More: https://github.com/cklester/neuphoria

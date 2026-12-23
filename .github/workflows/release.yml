@@ -1,0 +1,275 @@
+name: Release
+
+# Makes the files of a release: a zip for Windows, and a .tar.gz each for Linux
+# and macOS on x64 and ARM64.
+#
+# To release, set the version in source/neuversion.e and source/version_info.rc,
+# write docs/release/neuphoria-VERSION.md, and merge that to main. Then push the
+# tag, "v" and the version:
+#
+#   git tag v1.0.0-alpha.1 COMMIT && git push neuphoria v1.0.0-alpha.1
+#
+# This makes a DRAFT, which only the repository's owner sees, and only when all
+# five platforms have passed. Publishing it is a click on GitHub.
+#
+# Everywhere else it is a dry run: it does everything except the draft, and the
+# files are in the run's artifacts. Start one by hand, or push a change to the
+# packaging to a branch. If a machine was not available, "Re-run failed jobs"
+# goes on from there.
+
+on:
+  push:
+    tags: ['v*']
+    branches: ['neuphoria-*']
+    paths:
+      - .github/workflows/release.yml
+      - packaging/unix/release.sh
+      - packaging/win32/release.sh
+      - packaging/win32/libraries.txt
+      - packaging/test-build.sh
+      - source/neuversion.e
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: 0.17.1
+  BOOTSTRAP_URL: https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true   # for mlugg/setup-zig, as in neuphoria.yml
+
+jobs:
+  check:
+    name: check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: version
+        run: |
+          version=$(sed -n 's/^export constant NEUPHORIA_VERSION = "\(.*\)"$/\1/p' source/neuversion.e)
+          [ -n "$version" ] || { echo "source/neuversion.e has no version"; exit 1; }
+          grep -qF "\"$version\\0\"" source/version_info.rc || { echo "source/version_info.rc does not say $version"; exit 1; }
+          [ -s "docs/release/neuphoria-$version.md" ] || { echo "docs/release/neuphoria-$version.md is missing"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Neuphoria $version"
+
+      - name: Check the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          [ "$GITHUB_REF_NAME" = "v$VERSION" ] || { echo "the tag is $GITHUB_REF_NAME, but the version is $VERSION"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "this commit is not in main"; exit 1; }
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/neuphoria.yml/runs?head_sha=$GITHUB_SHA&status=success" -q .total_count)
+          [ "$passed" -gt 0 ] || { echo "the Neuphoria workflow has not passed for this commit: start it by hand, then run this again"; exit 1; }
+
+  build:
+    needs: check
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # target is the oldest system the programs run on. Without it zig builds
+        # for the runner's own: macOS 15 and glibc 2.34, too new for many.
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            plat: LINUX
+            arch: x86_64
+            target: x86_64-linux-gnu.2.28
+            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            plat: LINUX
+            arch: ARM64
+            target: aarch64-linux-gnu.2.28
+            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz   # runs under qemu
+          - name: macos-x64
+            os: macos-15-intel
+            plat: OSX
+            arch: x86_64
+            target: x86_64-macos.13.0
+            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
+          - name: macos-arm64
+            os: macos-15
+            plat: OSX
+            arch: ARM64
+            target: aarch64-macos.13.0
+            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz     # runs under Rosetta
+          - name: windows-x64
+            os: windows-latest
+            plat: WINDOWS
+            arch: x86_64
+            target: ''
+            bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Install what the build needs
+        run: |
+          case ${{ matrix.name }} in
+            windows-*)   choco install make --no-progress ;;
+            macos-arm64) /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license ;;
+            linux-arm64)
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq qemu-user-static libc6-amd64-cross > /dev/null
+              echo "QEMU_LD_PREFIX=/usr/x86_64-linux-gnu" >> "$GITHUB_ENV" ;;
+          esac
+
+      - name: Install the 4.1.0 bootstrap
+        run: |
+          mkdir -p "$RUNNER_TEMP/eu410" && cd "$RUNNER_TEMP/eu410"
+          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors "$BOOTSTRAP_URL/${{ matrix.bootstrap }}"
+          case ${{ matrix.bootstrap }} in
+            *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
+            *)     tar -xzf "${{ matrix.bootstrap }}" ;;
+          esac
+          bin=$(dirname "$(find "$PWD" \( -name eui -o -name eui.exe \) -path '*bin*' | head -1)")
+          [ "$RUNNER_OS" = Windows ] && bin=$(cygpath -m "$bin")
+          echo "EU410_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH" ZIG_TARGET=${{ matrix.target }}
+          root=$(cd .. && pwd) extra=shared-library
+          [ "$RUNNER_OS" = Windows ] && root=$(cygpath -m "$root") extra=
+          ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
+            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$root/source/build"
+          if [ "$RUNNER_OS" = Windows ]; then   # as in neuphoria.yml
+            sed -i "s#$(cd .. && pwd)#$root#g" Makefile config.gnu
+          fi
+          make -j4 HOSTCC=zig-cc interpreter translator library testaux
+          if [ -n "$extra" ]; then make -j4 HOSTCC=zig-cc $extra; fi
+
+      # Before the tests, so nothing they leave behind gets into the package.
+      - name: Package, and try it out
+        id: package
+        run: |
+          export PATH="$PWD/source/zig:$PATH"
+          case ${{ matrix.name }} in
+            windows-*) script=packaging/win32/release.sh; file=neuphoria-$VERSION-${{ matrix.name }}.zip ;;
+            *)         script=packaging/unix/release.sh;  file=neuphoria-$VERSION-${{ matrix.name }}.tar.gz ;;
+          esac
+          bash $script --version "$VERSION" --out "$RUNNER_TEMP/release"
+          [ -s "$RUNNER_TEMP/release/$file" ] || { echo "$file was not made"; exit 1; }
+          echo "file=${RUNNER_TEMP//\\//}/release/$file" >> "$GITHUB_OUTPUT"
+
+      # The oldest system in packaging/unix/README.txt. zig has no needs of its own.
+      - name: Try it on an old Linux
+        if: runner.os == 'Linux'
+        run: |
+          mkdir "$RUNNER_TEMP/old"
+          tar -xzf "${{ steps.package.outputs.file }}" -C "$RUNNER_TEMP/old" --strip-components 1
+          echo 'puts(1, "hello\n")' > "$RUNNER_TEMP/old/hello.ex"
+          docker run --rm -v "$RUNNER_TEMP/old:/neuphoria" -v "$(dirname "$(readlink -f "$(command -v zig)")"):/zig:ro" \
+            debian:10 sh -ec '
+              cd /tmp; export PATH="/neuphoria/bin:/zig:$PATH"
+              neu --version
+              [ "$(neu -batch /neuphoria/hello.ex)" = hello ]
+              neuc -batch /neuphoria/hello.ex
+              [ "$(./hello)" = hello ]
+              echo "neu and neuc work here"'
+
+      - name: Check the oldest macOS it runs on
+        if: runner.os == 'macOS'
+        run: |
+          for p in neu neuc; do
+            min=$(otool -l source/build/$p | awk '/minos/ { print $2; exit }')
+            echo "$p: macOS $min"
+            [ "$min" = 13.0 ] || exit 1
+          done
+
+      - name: Test
+        run: |
+          export PATH="$PWD/source/zig:$PATH"
+          bash packaging/test-build.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.file }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Drop the zig cache of an unfinished run   # see neuphoria.yml
+        if: failure() || cancelled()
+        run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }
+
+  collect:
+    # Runs only when every platform has passed.
+    needs: [check, build]
+    name: checksums
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: neuphoria-*
+          path: files
+          merge-multiple: true
+      - run: |
+          cd files; ls -l
+          for p in linux-x64.tar.gz linux-arm64.tar.gz macos-x64.tar.gz macos-arm64.tar.gz windows-x64.zip; do
+            [ -s "neuphoria-$VERSION-$p" ] || { echo "neuphoria-$VERSION-$p is missing"; exit 1; }
+          done
+          [ "$(ls | wc -l)" -eq 5 ] || { echo "there should be five files"; exit 1; }
+          sha256sum -- * > SHA256SUMS
+          { echo "## Neuphoria $VERSION"; echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: files
+          if-no-files-found: error
+
+  draft:
+    needs: [check, collect]
+    name: draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: files
+      - run: |
+          (cd files && sha256sum -c SHA256SUMS)
+          case $VERSION in *-*) kind=--prerelease ;; *) kind= ;; esac
+          # It stops if the release exists already: nothing is ever replaced.
+          gh release create "v$VERSION" files/* --draft $kind --verify-tag \
+            --title "Neuphoria $VERSION" --notes-file "docs/release/neuphoria-$VERSION.md"

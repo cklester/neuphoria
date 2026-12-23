@@ -29,6 +29,7 @@ include pathopen.e
 include platform.e
 include preproc.e
 include msgtext.e
+include neuversion.e
 
 export sequence src_name = ""
 export sequence switches = {}
@@ -122,7 +123,7 @@ export procedure show_banner()
 		memory_type = GetMsgText(USING_SYSTEM_MEMORY,0)
 	end ifdef
 
-	screen_output(STDERR, sprintf("%s v%s %s\n", {prod_name,info:version_string_short(),info:version_type()}))
+	screen_output(STDERR, sprintf("%s v%s (language version %s)\n", {prod_name,NEUPHORIA_VERSION,info:version_string_short()}))
 	screen_output(STDERR, sprintf("   %s %s, %s\n", {info:arch_bits(),info:platform_name(),memory_type}))
 	screen_output(STDERR, sprintf("   Revision Date: %s, Id: %s\n", {info:version_date(),info:version_node(FALSE,7)}))
 
