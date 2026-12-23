@@ -359,16 +359,12 @@ foo.ex
 to run your program. You could even shorten the name to simply "foo". Euphoria
 ignores the first line when it starts with **#!**.  Be careful though that
 your first line ends with the //Unix//-style ##\n##, and not the
-//Windows//-style ##\r\n##, or the unix shell might get confused. If your
-file is shrouded, you must give the path to ##neub##, not ##neu##.
-
-You can also run ##bind## to combine your Euphoria program
-with the ##neu## interpreter, to make a stand-alone executable file. With a
-stand-alone executable, you //can// redirect standard input and output. Binding
-is discussed further in [[:Distributing a Program]] and [[:Shrouding and Binding]].
+//Windows//-style ##\r\n##, or the unix shell might get confused.
 
 Using the [[:Euphoria To C Translator]], you can also make a stand-alone
-executable file, and it will normally run much faster than a bound program.
+executable file, which will normally run much faster. With a stand-alone
+executable, you //can// redirect standard input and output. See
+[[:Distributing a Program]].
 
 === Running Under Windows
 
@@ -424,11 +420,9 @@ features such as syntax highlighting.
 %%output=distributing
 == Distributing A Program
 
-Euphoria provides you with 4 distinct ways of distributing a program.
+Euphoria provides you with 2 distinct ways of distributing a program.
 
 * Interpreted
-* Binding
-* Shrouding
 * Translate/Compile
 
 
@@ -441,20 +435,7 @@ file. You might also provide a small ##.bat## file so people will not actually
 have to type the interpreter name. This way assumes that you are willing to
 share your Euphoria source code with your users.
 
-Binding and Shrouding are two additional ways of distributing your program. You can ##shroud## your
-program, or you can ##bind## your program.
-
-**Shrouding** combines all of the
-Euphoria source code that your program needs to create a single ##.il## file.
-
-**Binding** combines your shrouded program with the Euphoria backend
-(##neub## or ##neubw## on Windows) to create a single, stand-alone executable file.
-
-For example, if your program is called "##myprog.ex##" you can create 
-"##myprog.exe##," which will run identically to the interpreted version. For more information about shrouding and binding,
-see [[:Shrouding and Binding]].
-
-Finally, with the [[:Euphoria To C Translator]], you can translate your
+With the [[:Euphoria To C Translator]], you can translate your
 Euphoria program into C and then compile it with a C compiler to get an
 executable program.
 
@@ -473,8 +454,8 @@ this is achieved by clicking the ##Start## button and selecting ##Run...##, or h
 
 Command line switches may be changed or added, one at a time.
 
-In the table below, ##(all)## indicates that the given switch applies to the Interpreter,
-Translator and Binder. Use of ##(interpreter)##, ##(translator)## and/or ##(binder)##
+In the table below, ##(all)## indicates that the given switch applies to the Interpreter
+and Translator. Use of ##(interpreter)## or ##(translator)##
 indicates that the referenced switch applies only to that execution mode.
 
 @[batch_command_line|]

@@ -3,7 +3,6 @@
 # update dependencies
 makedepend -fMakefile.gnu -Y. -I. *.c -p'$(BUILDDIR)/intobj/back/' -a
 makedepend -fMakefile.gnu -Y. -I. *.c -p'$(BUILDDIR)/transobj/back/' -a
-makedepend -fMakefile.gnu -Y. -I. *.c -p'$(BUILDDIR)/backobj/back/' -a
 makedepend -fMakefile.gnu -Y. -I. *.c -p'$(BUILDDIR)/libobj/back/' -a
 
 # the sed call fails when invoked from within a Makefile

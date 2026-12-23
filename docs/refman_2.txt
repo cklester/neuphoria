@@ -446,8 +446,7 @@ Euphoria interpreter, and gives the full path to the interpreter.  If you make
 your file executable, you can run it, just by typing its name, and without the
 need to type "##neu##". On //Windows// this line is just
 treated as a comment (though Apache Web server on //Windows// does
-recognize it.). If your file is a shrouded ##.il## file, use ##neub.exe##
-instead of ##neu##.
+recognize it.).
 
 Line comments are typically used to annotate a single (or small section) of
 code, whereas multi-line comments are typically used to give larger pieces of
@@ -2846,13 +2845,10 @@ but is provided for convenience.
 * **EUI** - Application is being interpreted by ##neu##.
 * **EUC** - Application is being translated by ##neuc##.
 * **EUC_DLL** - Application is being translated by ##neuc## into a //DLL// file.
-* **EUB** - Application is being converted to a bound program by ##neub##.
-* **EUB_SHROUD** - Application is being converted to a shrouded program by
-##neub##.
-* **CONSOLE** - Application is being translated, or converted to a bound //console// program by
- ##neuc## or ##neub##, respectively.
-* **GUI** - Application is being converted to a bound //Windows GUI//
-program by ##neub##.
+* **CONSOLE** - Application is being interpreted by ##neu##, or translated to a //console//
+program by ##neuc##.
+* **GUI** - Application is being interpreted by ##neuw##, or translated to a //Windows GUI//
+program by ##neuc##.
 
 ==== Library Definitions
 
@@ -2874,12 +2870,6 @@ end ifdef
 ifdef EUI then
     puts(1, "an interpreted")
 end ifdef
-ifdef EUB then
-    puts(1, "a bound")
-end ifdef
-ifdef EUB_SHROUD then
-    puts(1, ", shrouded")
-end ifdef
 puts(1, " program.\n")
 </eucode>
 
@@ -2891,14 +2881,6 @@ C:\myproj> neuc -con myprog.ex
 ... compiling ...
 C:\myproj> myprog.exe
 Hello, I am a translated program.
-C:\myproj> bind myprog.ex
-...
-C:\myproj> myprog.exe
-Hello, I am a bound program.
-C:\myproj> shroud myprog.ex
-...
-C:\myproj> neub myprog.il
-Hello, I am a bound, shrouded program.
 }}}
 
 It is possible for one or more of the above definitions to be true at the same
@@ -3753,8 +3735,7 @@ Before any of your statements are executed, the Euphoria front-end quickly
 reads your entire program. All statements are syntax checked and converted to a
 low-level intermediate language (IL).  The interpreter immediately executes the
 IL after it is completely generated. The translator converts the IL to C.
-The binder/shrouder saves the IL on disk for later execution. These three
-tools all share the same front-end (written in Euphoria).
+The two share the same front-end (written in Euphoria).
 
 If your program contains only routine and variable declarations, but no
 top-level executable statements, then nothing will happen when you run it
@@ -3881,8 +3862,8 @@ the file relative to the following directories, in the following order:
 
 # The directory containing the current source file.  i.e. the source file that
   contains the include statement that is being processed.
-# The directory containing the main file given on the interpreter, translator or
-  binder ~-- see [[:command_line]].
+# The directory containing the main file given on the interpreter or
+  translator ~-- see [[:command_line]].
 # If you've defined an environment variable named ##EUINC##, Euphoria will
   check each directory listed in ##EUINC## (from left to right).
   ##EUINC## should be a list of directories, separated by semicolons

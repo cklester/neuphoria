@@ -143,7 +143,6 @@ ifdef HTML
 end ifdef
 
 ../docs/debug.txt
-../docs/bind.txt
 ../docs/e2c.txt
 ../docs/dynamic.txt
 ../docs/tasking.txt

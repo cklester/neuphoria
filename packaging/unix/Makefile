@@ -32,10 +32,7 @@ REL_NAME=euphoria-$(VERSION)-$(OS)-$(ARCH)
 
 BINS= \
 	neu \
-	neub \
 	neuc \
-	eubind \
-	eushroud \
 	eucoverage \
 	eudis \
 	eudist \
