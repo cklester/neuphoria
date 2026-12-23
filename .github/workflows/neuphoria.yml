@@ -313,6 +313,7 @@ jobs:
       # interpreted tests. Its own copy of the tree keeps stage 1's build and
       # configuration as the later steps expect them.
       - name: Build Neuphoria with itself
+        if: matrix.part == 'all' || matrix.part == 'main'
         timeout-minutes: 45
         run: |
           R=$PWD; S=$RUNNER_TEMP/self; F=$RUNNER_TEMP/fixpoint
