@@ -46,8 +46,13 @@ end function
 
 procedure try_server(sequence name)
 	sequence address = "127.0.0.1:" & free_port()
-	object server = pipe:exec(build_commandline({cmd[1]} & option_switches() &
-		{"../demo/net/" & name, address}), pipe:create())
+	sequence command = build_commandline({cmd[1]} & option_switches() &
+		{"../demo/net/" & name, address})
+	ifdef UNIX then
+		-- or kill() would end the shell, and leave the server running
+		command = "exec " & command
+	end ifdef
+	object server = pipe:exec(command, pipe:create())
 	object ann = connect(address)
 	test_true(name & " takes connections", sequence(server) and not equal(ann, 0))
 	if equal(ann, 0) then
