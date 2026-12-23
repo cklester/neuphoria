@@ -3326,6 +3326,8 @@ object machine(object opcode, object x)
 				return neu_seqops(x);
 			case M_MAP:
 				return neu_map_machine(x);
+			case M_UNICODE:
+				return neu_unicode(x);
 			case M_JSON_PARSE:
 				return neu_json_parse(x);
 

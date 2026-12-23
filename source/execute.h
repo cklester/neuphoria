@@ -596,6 +596,8 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_OBJECT_AT          117
 #define M_SOCK_BLOCKING      118
 #define M_SOCK_POLL          119
+/* be_unicode.c (120 is for std/sqlite.e) */
+#define M_UNICODE            121
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

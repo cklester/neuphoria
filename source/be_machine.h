@@ -109,6 +109,9 @@ object internal_general_call_back(
 						   uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9);
 
+/* be_unicode.c: std/unicode.e */
+object neu_unicode(object x);
+
 #ifdef EUFFI
 /* be_ffi.c: Neuphoria's libffi FFI */
 void *neu_ffi_define(object arg_types, uintptr_t rtype, intptr_t fixed_args);
