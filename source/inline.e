@@ -455,6 +455,10 @@ export procedure check_inline( symtab_index sub )
 	
 		integer op = inline_code[pc]
 		switch op do
+			case TRY_BEGIN then
+				restore_code()
+				return
+
 			case PROC_FORWARD, FUNC_FORWARD then
 				defer()
 				restore_code()
@@ -951,6 +955,11 @@ export procedure emit_or_inline()
 		emit_op( PROC )
 		return
 		
+	elsif in_try() then
+		-- an error would leave the variables of the inlined code as they are
+		emit_op( PROC )
+		return
+
 	elsif atom( SymTab[sub][S_INLINE] ) or has_forward_params(sub) then
 		defer_call()
 		emit_op( PROC )
@@ -981,6 +990,9 @@ export procedure inline_deferred_calls()
 				integer ix = 1
 				symtab_index calling_sub = deferred_inline_calls[i][cx]
 				CurrentSub = calling_sub
+				if length( find_ops( 1, TRY_BEGIN, SymTab[calling_sub][S_CODE] ) ) then
+					continue
+				end if
 				Code = SymTab[calling_sub][S_CODE]
 				LineTable = SymTab[calling_sub][S_LINETAB]
 				SymTab[calling_sub][S_CODE] = 0

@@ -233,5 +233,9 @@ export constant opnames = {
 	"MAP_GET",
 	"MAP_HAS",
 	"MAP_NEXT",
+	"THROW",
+	"TRY_BEGIN",
+	"TRY_END",
+	"TRY_CATCH",
 	$
 }

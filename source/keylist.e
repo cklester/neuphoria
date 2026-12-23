@@ -111,6 +111,7 @@ export sequence keylist = {
 	{"machine_func",     SC_PREDEF, FUNC, MACHINE_FUNC,     2, E_OTHER_EFFECT, {0,{{STRING,{}}}}, {2,1,{2}}},
 	{"machine_proc",     SC_PREDEF, PROC, MACHINE_PROC,     2, E_OTHER_EFFECT, {0,{{STRING,{}}}}, {2,1,{2}}},
 	{"abort",            SC_PREDEF, PROC, ABORT,            1, E_OTHER_EFFECT},
+	{"throw",            SC_PREDEF, PROC, THROW,            1, E_OTHER_EFFECT},
 	{"peek",             SC_PREDEF, FUNC, PEEK,             1, E_PURE},
 	{"poke",             SC_PREDEF, PROC, POKE,             2, E_OTHER_EFFECT},
 	{"call",             SC_PREDEF, PROC, CALL,             1, E_OTHER_EFFECT},

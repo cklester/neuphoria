@@ -44,6 +44,9 @@ export enum
 sequence block_stack = { repeat( 0, BLOCK_SIZE - 1 ) } -- track nested blocks
 block_stack[1][BLOCK_VARS] = {}
 
+-- the blocks between a try and its catch
+sequence try_blocks = {}
+
 export symtab_index 
 	current_block = 0, top_level_block = -1
 
@@ -101,6 +104,9 @@ procedure NewBlock( integer opcode, object block_label )
 	SymTab = append( SymTab, repeat( 0, SIZEOF_BLOCK_ENTRY ) )
 	SymTab[$][S_MODE] = M_BLOCK
 	SymTab[$][S_FIRST_LINE] = gline_number
+	if opcode = TRY_BEGIN then
+		try_blocks &= length(SymTab)
+	end if
 	
 	sequence block = repeat( 0, BLOCK_SIZE-1 )
 	block[BLOCK_SYM]    = length(SymTab)
@@ -263,18 +269,60 @@ export procedure Sibling_block( integer opcode )
 end procedure
 
 
+function Block_opcode( integer bx )
+-- returns the opcode of the block at offset $-bx
+	return block_stack[$-bx][BLOCK_OPCODE]
+end function
+
 procedure Leave_block( integer offset )
 -- Emits an EXIT_BLOCK for the block $-offset
+	if Block_opcode( offset ) = TRY_BEGIN then
+		emit_op( TRY_END )
+	end if
 	if length( block_stack[$-offset][BLOCK_VARS]) then
 		Push( top_block( offset ) )
 		emit_op( EXIT_BLOCK )
 	end if
 end procedure
 
-function Block_opcode( integer bx )
--- returns the opcode of the block at offset $-bx
-	return block_stack[$-bx][BLOCK_OPCODE]
+export procedure Leave_try_blocks()
+-- For a return statement: ends every try of this routine that it is in.
+	integer bx = 0
+	while bx < length( block_stack ) and Block_opcode( bx ) != PROC do
+		if Block_opcode( bx ) = TRY_BEGIN then
+			emit_op( TRY_END )
+		end if
+		bx += 1
+	end while
+end procedure
+
+export function in_try()
+-- Is the code that is being compiled between a try and its catch?
+	for bx = 0 to length( block_stack ) - 1 do
+		if Block_opcode( bx ) = TRY_BEGIN then
+			return 1
+		elsif Block_opcode( bx ) = PROC then
+			return 0
+		end if
+	end for
+	return 0
 end function
+
+export function at_try()
+-- Is a try the innermost block?
+	return Block_opcode( 0 ) = TRY_BEGIN
+end function
+
+export procedure Clear_blocks( symtab_index first, symtab_index last )
+-- At the top of a catch, which is reached from anywhere in the try: lets go of
+-- the variables of all the blocks in it, which are the symbols first to last.
+	for sym = first to last do
+		if SymTab[sym][S_MODE] = M_BLOCK and SymTab[sym][S_NEXT_IN_BLOCK] then
+			Push( sym )
+			emit_op( EXIT_BLOCK )
+		end if
+	end for
+end procedure
 
 export procedure Leave_blocks( integer blocks, integer block_type = 0 )
 -- Emits EXIT_BLOCK ops, but does not end the blocks.
@@ -291,6 +339,8 @@ export procedure Leave_blocks( integer blocks, integer block_type = 0 )
 					if block_type = LOOP_BLOCK then
 						blocks -= 1
 					end if
+				case EXIT_BLOCK, TRY_BEGIN, TRY_CATCH then
+					-- a program cannot break out of these
 				case else
 					if block_type = CONDITIONAL_BLOCK then
 						blocks -= 1
@@ -326,12 +376,37 @@ export procedure Pop_block_var()
 		length(block_stack[$][BLOCK_VARS]) )
 end procedure
 
+function enclosing_blocks( symtab_index block )
+	sequence blocks = {}
+	while block do
+		blocks &= block
+		block = sym_block( block )
+	end while
+	return blocks
+end function
+
+procedure check_goto( symtab_index from_block, symtab_index to_block )
+	sequence around = enclosing_blocks( from_block )
+	sequence target = enclosing_blocks( to_block )
+	for i = 1 to length( target ) do
+		if find( target[i], try_blocks ) and not find( target[i], around ) then
+			CompileErr( "goto cannot jump into a try block" )
+		end if
+	end for
+end procedure
+
 export procedure Goto_block( symtab_index from_block, symtab_index to_block, integer pc = 0 )
 	sequence code = {}
 	symtab_index next_block = sym_block( from_block )
+	if length( try_blocks ) then
+		check_goto( from_block, to_block )
+	end if
 	while next_block 
 	and from_block != to_block 
 	and not find( sym_token( next_block ), RTN_TOKS ) do
+		if find( from_block, try_blocks ) then
+			code &= TRY_END
+		end if
 		code &= { EXIT_BLOCK, from_block }
 		from_block = next_block
 		next_block = sym_block( next_block )

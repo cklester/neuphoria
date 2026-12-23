@@ -1,6 +1,7 @@
 #ifndef BE_EXECUTE_H_
 #define BE_EXECUTE_H_
 
+#include <stdarg.h>
 #include "execute.h"
 
 /**********************/
@@ -37,6 +38,14 @@ extern intptr_t **jumptab; // initialized in do_exec()
 #endif //not INT_CODES
 
 void do_exec(intptr_t *start_pc);
+void run_exec(intptr_t *start_pc);
+
+/* try and catch */
+int can_catch(void);
+void raise_error(object message, object value, int skip_routines);
+void catch_error_va(char *msg, va_list ap);
+void throw_value(object value);
+void forget_tries(void);
 void fe_set_pointers( void );
 void Execute(intptr_t *start_index);
 void InitStack(int size, int toplevel);

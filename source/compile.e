@@ -5417,9 +5417,6 @@ end procedure
 procedure splins()
 -- writes the portion common to splice() and insert()
 	c_stmt0("{\n")
-	c_stmt0("s1_ptr assign_space;\n")
-	--c_stmt0("_2 = (object_ptr)pc[3];\n")
-	--c_stmt("_2 = (object_ptr)@;\n",{Code[pc+3]})
 	if not TypeIsNot(Code[pc+2],TYPE_ATOM) then
 		c_stmt("if (!IS_ATOM(@))\n",{Code[pc+3]})
 		c_stmt0("RTFatal(\"Third argument to splice/insert() must be an atom\");\n")
@@ -5442,52 +5439,7 @@ procedure opSPLICE()
 		splice_pc = Code[pc+2],
 		splicing_sequence = TypeIs( splice_pc, TYPE_SEQUENCE )
 	
-	c_stmt0( "if (insert_pos <= 0) {\n" )
-		if not splicing_sequence then
-			c_stmt("if (IS_SEQUENCE(@)) {\n",{splice_pc})
-		end if
-		c_stmt( "Concat(&@,@,@);\n",{target_pc, splice_pc, source_pc} )
-		if not splicing_sequence then
-			c_stmt0("}\n")
-			c_stmt0("else{\n")
-				c_stmt( "Prepend(&@,@,@);\n", {target_pc, source_pc, splice_pc})
-			c_stmt0("}\n")
-		end if
-	c_stmt0( "}\n" )
-	c_stmt( "else if (insert_pos > SEQ_LEN(@)){\n", source_pc )
-		if not splicing_sequence then
-			c_stmt("if (IS_SEQUENCE(@)) {\n",{splice_pc})
-		end if
-		c_stmt( "Concat(&@,@,@);\n", {target_pc, source_pc, splice_pc} )
-		if not splicing_sequence then
-			c_stmt0("}\n")
-			c_stmt0("else{\n")
-				c_stmt( "Append(&@,@,@);\n", {target_pc, source_pc, splice_pc})
-			c_stmt0("}\n")
-		end if
-	c_stmt0( "}\n")
-	c_stmt("else if (IS_SEQUENCE(@)) {\n",{splice_pc})
-		c_stmt( "if( @ != @ || SEQ_PTR( @ )->ref != 1 ){\n", {target_pc, source_pc, source_pc} )
-			--  not in place: need to deref the target and ref the orig seq
-			c_stmt( "DeRef( @ );\n", target_pc )
-			-- ensures that Add_internal_space will make a copy
-			c_stmt( "RefDS( @ );\n", source_pc )
-		c_stmt0( "}\n" )
-		c_stmt("assign_space = Add_internal_space( @, insert_pos,SEQ_LEN(@));\n", {source_pc, splice_pc} )
-		c_stmt0("assign_slice_seq = &assign_space;\n")
-		c_stmt("assign_space = Copy_elements( insert_pos, SEQ_PTR_U(@), @ == @ );\n", {splice_pc, source_pc, target_pc})
-		c_stmt("@ = MAKE_SEQ( assign_space );\n",{target_pc})
-	c_stmt0("}\n")
-	c_stmt0( "else {\n" )
-		c_stmt( "if( @ == @ && SEQ_PTR( @ )->ref == 1 ){\n", {target_pc, source_pc, source_pc})
-			c_stmt("@ = Insert( @, @, insert_pos);\n", {target_pc, source_pc, splice_pc})
-		c_stmt0("}\n")
-		c_stmt0("else {\n")
-			c_stmt("DeRef( @ );\n", target_pc )
-			c_stmt("RefDS( @ );\n", source_pc )
-			c_stmt("@ = Insert( @, @, insert_pos);\n", {target_pc, source_pc, splice_pc})
-		c_stmt0("}\n")
-	c_stmt0("}\n")
+	c_stmt( "Splice(&@, @, @, insert_pos);\n", {target_pc, source_pc, splice_pc} )
 	
 	-- splins() starts a block that we need to close:
 	c_stmt0("}\n")
@@ -5508,58 +5460,8 @@ procedure opSPLICE()
 end procedure
 
 procedure opINSERT()
-	splins() -- _0 = obj_ptr
-	c_stmt0( "if (insert_pos <= 0){\n" )
-	c_stmt( "Prepend(&@,@,@);\n", {Code[pc+4],Code[pc+1],Code[pc+2]})
-	c_stmt0( "}\n" )
-
-	if TypeIs( Code[pc+2], TYPE_SEQUENCE ) or TypeIs( Code[pc+2], TYPE_DOUBLE ) then
-		c_stmt("else if (insert_pos > SEQ_LEN(@)) {\n",{Code[pc+1]})
-		c_stmt("RefDS( @ );\n", { Code[pc+2] } )
-		c_stmt("Append(&@,@,@);\n",{ Code[pc+4], Code[pc+1], Code[pc+2] })
-		c_stmt0("}\n")
-		c_stmt0("else {\n" )
-		c_stmt("RefDS( @ );\n", { Code[pc+2] } )
-		if Code[pc+1] = Code[pc+4] then
-			c_stmt("if( SEQ_PTR( @ )->ref > 1 ){\n", {Code[pc+1]} )
-		end if
-		c_stmt("RefDS( @ );\n", Code[pc+1] )
-		if Code[pc+1] = Code[pc+4] then
-			c_stmt0("}\n" )
-		end if
-		c_stmt("@ = Insert(@,@,insert_pos);\n",{Code[pc+4],Code[pc+1],Code[pc+2]})
-		c_stmt0("}\n")
-	elsif TypeIs( Code[pc+2], TYPE_INTEGER ) then
-		c_stmt("else if (insert_pos > SEQ_LEN(@)){\n", Code[pc+1] )
-		c_stmt("Append(&@,@,@);\n", { Code[pc+4], Code[pc+1], Code[pc+2] } )
-		c_stmt0( "}\n" )
-		c_stmt0( "else {\n" )
-		if Code[pc+1] = Code[pc+4] then
-			c_stmt("if( SEQ_PTR( @ )->ref > 1 ){\n", {Code[pc+1]} )
-		end if
-		c_stmt("RefDS( @ );\n", Code[pc+1] )
-		if Code[pc+1] = Code[pc+4] then
-			c_stmt0("}\n" )
-		end if
-		c_stmt("@ = Insert(@,@,insert_pos);\n",{Code[pc+4],Code[pc+1],Code[pc+2]})
-		c_stmt0( "}\n" )
-	else
-		c_stmt("else if (insert_pos > SEQ_LEN(@)) {\n",{Code[pc+1]})
-		c_stmt("Ref( @ );\n", { Code[pc+2] } )
-		c_stmt("Append(&@,@,@);\n",{ Code[pc+4], Code[pc+1], Code[pc+2] })
-		c_stmt0("}\n")
-		c_stmt0("else {\n" )
-		c_stmt("Ref( @ );\n", { Code[pc+2] } )
-		if Code[pc+1] = Code[pc+4] then
-			c_stmt("if( SEQ_PTR( @ )->ref > 1 ){\n", {Code[pc+1]} )
-		end if
-		c_stmt("RefDS( @ );\n", Code[pc+1] )
-		if Code[pc+1] = Code[pc+4] then
-			c_stmt0("}\n" )
-		end if
-		c_stmt("@ = Insert(@,@,insert_pos);\n",{Code[pc+4],Code[pc+1],Code[pc+2]})
-		c_stmt0("}\n")
-	end if
+	splins()
+	c_stmt( "InsertAt(&@, @, @, insert_pos);\n", {Code[pc+4], Code[pc+1], Code[pc+2]} )
 
 	c_stmt0("}\n")
 	SetBBType(Code[pc+4], TYPE_SEQUENCE, novalue, or_type(SeqElem(Code[pc+1]),GType(Code[pc+2])),

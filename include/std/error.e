@@ -26,7 +26,8 @@ constant
 --
 -- 		The actual message being shown, both on standard error and in ##ex.err## (or whatever 
 -- 		file last passed to [[:crash_file]]), is ##sprintf(fmt, data)##.
---		The program terminates as for any runtime error. 
+--		The program terminates as for any runtime error, unless a ##try## statement
+--		catches it: see [[:try statement]].
 --
 -- Example 1:
 -- <eucode>
@@ -44,7 +45,7 @@ constant
 -- </eucode>
 --
 -- See Also:
---		[[:crash_file]], [[:crash_message]], [[:printf]]
+--		[[:crash_file]], [[:crash_message]], [[:printf]], [[:throw]]
 
 public procedure crash(sequence fmt, object data={})
 	object msg

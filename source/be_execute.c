@@ -56,6 +56,7 @@
 #	include <windows.h>
 #endif
 #include <signal.h>
+#include <setjmp.h>
 
 #include "alldefs.h"
 #include "be_alloc.h"
@@ -185,6 +186,8 @@ union pc_t {
 					   else {                         \
 						   tpc = pc;                  \
 						   top = PT(binary_op(x, a, top));  \
+						   if (catching && !IS_ATOM_INT(top)) \
+							   Hold(top); /* a list is an error */ \
 						   pc++;                      \
 						   goto if_check;             \
 					   }
@@ -861,6 +864,15 @@ static intptr_t recover_assign_subscript(object subscript, s1_ptr s, object valu
 		DeRef(old);
 		return SLOT_FROM(&spare, s);
 	}
+	if (catching) {
+		int mark = held_count;
+		intptr_t i;
+
+		Hold(value); // for if the subscript is wrong
+		i = recover_lhs_subscript(subscript, s);
+		held_count = mark;
+		return i;
+	}
 	return recover_lhs_subscript(subscript, s);
 }
 
@@ -1048,6 +1060,8 @@ void code_set_pointers(intptr_t **code)
 			case TASK_LIST:
 			case DELETE_OBJECT:
 			case EXIT_BLOCK:
+			case THROW:
+			case TRY_CATCH:
 			case DEREF_TEMP:
 			case REF_TEMP:
 			case NOVALUE_TEMP:
@@ -1302,6 +1316,17 @@ void code_set_pointers(intptr_t **code)
 				code[i+3] = SET_OPERAND(code[i+3]);
 				code[i+4] = SET_OPERAND(code[i+4]);
 				i += 5;
+				break;
+
+			case TRY_BEGIN:
+				// where the catch is, and the routine
+				code[i+1] = SET_JUMP(code[i+1]);
+				code[i+2] = SET_OPERAND(code[i+2]);
+				i += 3;
+				break;
+
+			case TRY_END:
+				i += 1;
 				break;
 
 			case MAP_NEXT:
@@ -1846,12 +1871,344 @@ void restore_privates(symtab_ptr this_routine)
 	}
 }
 
+/* try and catch
+
+   A try that is under way has an entry in a list. An error looks for the newest
+   one of the current task, lets go of the variables of the routines that were
+   called since, and jumps back to run_exec(), which goes on at the catch. So a
+   program pays for a try only when it gets to one.
+
+   C code can call back into the program, and that runs in a run_exec() of its
+   own. An error does not go through the C code in between, which could be left
+   in any state: without a try in the call-back, it ends the program. */
+
+struct run_level {
+	jmp_buf jump;
+	struct run_level *outer;
+};
+
+struct kept_temp {
+	symtab_ptr sym;
+	object obj;
+};
+
+struct try_entry {
+	struct try_entry *next;
+	struct run_level *level;
+	int task;
+	intptr_t depth;        // of the call stack
+	intptr_t *catch_pc;
+	symtab_ptr routine;
+	int kept_count;        // temps in use around the try, such as the end of a for loop
+	struct kept_temp *kept;
+};
+
+static struct run_level *current_level = NULL;
+static struct try_entry *tries = NULL;
+static struct try_entry *spare_try = NULL;
+static intptr_t *resume_pc;
+static object caught_error = NOVALUE;
+
+void run_exec(intptr_t *start_pc)
+// execute code, and go on at the catch after an error
+{
+	struct run_level level;
+
+	level.outer = current_level;
+	current_level = &level;
+	if (setjmp(level.jump) == 0)
+		do_exec(start_pc);
+	else
+		do_exec(resume_pc);
+	current_level = level.outer;
+}
+
+static struct try_entry **current_try(void)
+// the link to the newest try of this task
+{
+	struct try_entry **link = &tries;
+
+	while (*link != NULL && (*link)->task != current_task)
+		link = &(*link)->next;
+	return link;
+}
+
+static void drop_try(struct try_entry **link)
+{
+	struct try_entry *entry = *link;
+
+	*link = entry->next;
+	catching--;
+	if (entry->kept != NULL)
+		EFree((char *)entry->kept);
+	if (spare_try == NULL)
+		spare_try = entry;
+	else
+		EFree((char *)entry);
+}
+
+static void begin_try(intptr_t *catch_pc, symtab_ptr routine)
+{
+	struct try_entry *entry = spare_try;
+	symtab_ptr sym;
+	int n = 0;
+
+	if (entry != NULL)
+		spare_try = NULL;
+	else
+		entry = (struct try_entry *)EMalloc(sizeof(struct try_entry));
+	entry->level = current_level;
+	entry->task = current_task;
+	entry->depth = expr_top - expr_stack;
+	entry->catch_pc = catch_pc;
+	entry->routine = routine;
+	entry->kept = NULL;
+	for (sym = routine->u.subp.temps; sym != NULL; sym = sym->next)
+		if (IS_DBL_OR_SEQUENCE(sym->obj))
+			n++;
+	entry->kept_count = n;
+	if (n > 0) {
+		entry->kept = (struct kept_temp *)EMalloc(n * sizeof(struct kept_temp));
+		n = 0;
+		for (sym = routine->u.subp.temps; sym != NULL; sym = sym->next)
+			if (IS_DBL_OR_SEQUENCE(sym->obj)) {
+				entry->kept[n].sym = sym;
+				entry->kept[n].obj = sym->obj;
+				n++;
+			}
+	}
+	entry->next = tries;
+	tries = entry;
+	catching++;
+}
+
+static void end_try(void)
+{
+	drop_try(current_try());
+}
+
+void forget_tries(void)
+// from here on, an error ends the program
+{
+	tries = NULL;
+	catching = 0;
+}
+
+int can_catch(void)
+// Would a catch get an error that happens now?
+{
+	struct try_entry *entry;
+
+	if (tries == NULL || gameover)
+		return FALSE;
+	entry = *current_try();
+	return entry != NULL && entry->level == current_level;
+}
+
+static void clear_symbol(symtab_ptr sym)
+{
+	object old = sym->obj;
+
+	sym->obj = NOVALUE; // first, because a cleanup routine may run
+	DeRef(old);
+}
+
+static object call_stack_maps(int skip_routines)
+// where the error is, and what called that: a list of maps
+{
+	enum { MOST = 100 };
+	object stack = eu_call_stack(0, MOST + skip_routines), entry, pairs;
+	s1_ptr from = SEQ_PTR(stack), to, pair;
+	intptr_t i, n = from->length - skip_routines;
+
+	to = NewS1(n);
+	for (i = 1; i <= n; i++) {
+		s1_ptr call = SEQ_PTR_U(from->base[i + skip_routines]);
+
+		pair = NewS1(6);
+		pair->base[1] = NewString("routine");
+		pair->base[2] = call->base[1];
+		pair->base[3] = NewString("file");
+		pair->base[4] = call->base[2];
+		pair->base[5] = NewString("line");
+		pair->base[6] = call->base[3];
+		Ref(pair->base[2]);
+		Ref(pair->base[4]);
+		Ref(pair->base[6]);
+		pairs = MAKE_SEQ(pair);
+		entry = MapLiteral(pairs);
+		DeRef(pairs);
+		to->base[i] = entry;
+	}
+	DeRef(stack);
+	return MAKE_SEQ(to);
+}
+
+static object error_map(object message, object value, int skip_routines)
+{
+	object stack = call_stack_maps(skip_routines), pairs, error;
+	s1_ptr pair = NewS1(12);
+	static char *names[] = {"routine", "file", "line"};
+	int i;
+
+	pair->base[1] = NewString("message");
+	pair->base[2] = message;
+	pair->base[3] = NewString("value");
+	pair->base[4] = value;
+	for (i = 0; i < 3; i++) {
+		object name = NewString(names[i]);
+
+		pair->base[5 + 2 * i] = name;
+		if (SEQ_PTR_U(stack)->length > 0)
+			pair->base[6 + 2 * i] = MapFind(SEQ_PTR_U(stack)->base[1], name, ATOM_0);
+		else
+			pair->base[6 + 2 * i] = ATOM_0;
+	}
+	pair->base[11] = NewString("stack");
+	pair->base[12] = stack;
+	pairs = MAKE_SEQ(pair);
+	error = MapLiteral(pairs);
+	DeRef(pairs);
+	return error;
+}
+
+static void go_to_catch(object error)
+// Only if can_catch(). Does not return.
+{
+	struct try_entry **link = current_try(), *entry = *link;
+	symtab_ptr sym, sub;
+	intptr_t depth = entry->depth;
+	int i;
+
+	JIT_WRITE_MODE(); // the error may be from a call to C
+	if (collect != NULL) {
+		// what sprintf() had so far
+		EFree(collect);
+		collect = NULL;
+	}
+	DropHeld();
+	while (expr_top - expr_stack > depth) {
+		// leave a routine, as in L_RETURNP
+		sub = (symtab_ptr)expr_top[-1];
+		for (sym = sub->next; sym != NULL && sym->scope <= S_PRIVATE; sym = sym->next)
+			clear_symbol(sym);
+		for (sym = sub->u.subp.temps; sym != NULL; sym = sym->next)
+			clear_symbol(sym);
+		sub->u.subp.resident_task = -1;
+		tpc = (intptr_t *)expr_top[-2];
+		expr_top -= 2;
+		restore_privates((symtab_ptr)expr_top[-1]);
+	}
+
+	// the temps that came into use since the try
+	for (sym = entry->routine->u.subp.temps; sym != NULL; sym = sym->next) {
+		if (!IS_DBL_OR_SEQUENCE(sym->obj))
+			continue;
+		for (i = 0; i < entry->kept_count; i++)
+			if (entry->kept[i].sym == sym && entry->kept[i].obj == sym->obj)
+				break;
+		if (i == entry->kept_count)
+			clear_symbol(sym);
+	}
+
+	resume_pc = entry->catch_pc;
+	drop_try(link);
+	caught_error = error;
+	longjmp(current_level->jump, 1);
+}
+
+void raise_error(object message, object value, int skip_routines)
+// Only if can_catch(). Takes over the references, and does not return.
+{
+	go_to_catch(error_map(message, value, skip_routines));
+}
+
+void catch_error_va(char *msg, va_list ap)
+// Returns if there is nothing to catch the error
+{
+	char buff[1000];
+	object message;
+
+	if (!can_catch())
+		return;
+	vsnprintf(buff, sizeof buff, msg, ap);
+	message = NewString(buff);
+	Ref(message);
+	raise_error(message, message, 0);
+}
+
+static int is_text(object x)
+{
+	intptr_t i;
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length == 0)
+		return FALSE;
+	for (i = 1; i <= SEQ_PTR_U(x)->length; i++) {
+		object c = SEQ_PTR_U(x)->base[i];
+		if (!IS_ATOM_INT(c) || c < 9 || c > 0x10FFFF)
+			return FALSE;
+	}
+	return TRUE;
+}
+
+static object map_field(object map, char *name)
+// the value, or NOVALUE
+{
+	object key = NewString(name), value = MapFind(map, key, NOVALUE);
+
+	DeRef(key);
+	return value;
+}
+
+void throw_value(object value)
+// throw(value)
+{
+	object message = NOVALUE, field;
+	char buff[1000];
+
+	if (IS_MAP(value)) {
+		message = map_field(value, "message");
+		field = map_field(value, "stack");
+		if (field != NOVALUE && message != NOVALUE && can_catch()) {
+			// an error that was caught before: it stays as it is
+			DeRef(field);
+			DeRef(message);
+			Ref(value);
+			go_to_catch(value);
+		}
+		DeRef(field);
+		if (!is_text(message)) {
+			DeRef(message);
+			message = NOVALUE;
+		}
+	}
+	else if (is_text(value)) {
+		message = value;
+		Ref(message);
+	}
+	if (message == NOVALUE) {
+		if (IS_ATOM_INT(value))
+			snprintf(buff, sizeof buff, "throw(%lld)", (long long)value);
+		else if (IS_ATOM_DBL(value))
+			snprintf(buff, sizeof buff, "throw(%.10g)", (double)DBL_PTR(value)->dbl);
+		else
+			snprintf(buff, sizeof buff, "throw() of %s without a message", IS_MAP(value) ? "a map" : "a sequence");
+		message = NewString(buff);
+	}
+	if (can_catch()) {
+		Ref(value);
+		raise_error(message, value, 0);
+	}
+	MakeCString(buff, message, sizeof buff);
+	RTFatal("%s", buff);
+}
+
 void Execute(intptr_t *start_index)
 /* top level executor */
 /* CAREFUL: any change to this routine might affect the offset to
    the big opccode switch table - see jumptab */
 {
-	do_exec(start_index);
+	run_exec(start_index);
 
 	Executing = FALSE;
 }
@@ -1996,7 +2353,8 @@ void do_exec(intptr_t *start_pc)
 /* 215 (previous) */
   &&L_SIZEOF, &&L_STARTLINE_BREAK, &&L_MAP_LITERAL, &&L_IS_A_MAP, &&L_MAP_CHECK,
 /* 221 (previous) */
-  &&L_MAP_GET, &&L_MAP_HAS, &&L_MAP_NEXT
+  &&L_MAP_GET, &&L_MAP_HAS, &&L_MAP_NEXT, &&L_THROW, &&L_TRY_BEGIN, &&L_TRY_END,
+  &&L_TRY_CATCH
   };
 #endif
 	if (start_pc == NULL) {
@@ -2111,7 +2469,7 @@ void do_exec(intptr_t *start_pc)
 				pc += 4;
 				DeRef(a);
 				if (!IntegerCheck(obj_ptr))
-					RTFatalType(pc-1);
+					RTFatalInteger(pc-1);
 				BREAK;
 
 			case L_PASSIGN_OP_SUBS:
@@ -2898,6 +3256,38 @@ void do_exec(intptr_t *start_pc)
 					pc += 6;
 				else
 					pc = (intptr_t *)pc[5];
+				thread();
+				BREAK;
+
+			case L_THROW:
+			deprintf("case L_THROW:");
+				tpc = pc;
+				throw_value(*(object_ptr)pc[1]);
+				BREAK;
+
+			case L_TRY_BEGIN: /* where the catch is, this routine */
+			deprintf("case L_TRY_BEGIN:");
+				tpc = pc;
+				begin_try((intptr_t *)pc[1], (symtab_ptr)pc[2]);
+				pc += 3;
+				thread();
+				BREAK;
+
+			case L_TRY_END:
+			deprintf("case L_TRY_END:");
+				end_try();
+				pc += 1;
+				thread();
+				BREAK;
+
+			case L_TRY_CATCH: /* the variable for the error */
+			deprintf("case L_TRY_CATCH:");
+				tpc = pc;
+				top = *(object_ptr)pc[1];
+				*(object_ptr)pc[1] = caught_error;
+				caught_error = NOVALUE;
+				DeRef(top);
+				pc += 2;
 				thread();
 				BREAK;
 
@@ -4439,6 +4829,7 @@ void do_exec(intptr_t *start_pc)
 					}
 					else{
 						*obj_ptr = Remove_elements( nvars, end_pos, 0 );
+						DeRef(top);
 					}
 				}
 				thread5();
@@ -4484,11 +4875,13 @@ void do_exec(intptr_t *start_pc)
 				// get first elements
 				if (nvars == 0) {
 					// Nothing to get so return an empty sequence.
+					DeRef(*obj_ptr);
 					*obj_ptr = MAKE_SEQ(NewS1(0));
 				}
 				else if (nvars >= seqlen) {
 					// Caller wants it all. So pass another reference to source.
 					Ref(a);
+					DeRef(*obj_ptr);
 					*obj_ptr = a;
 				}
 				else
@@ -4562,7 +4955,6 @@ void do_exec(intptr_t *start_pc)
 				if (!IS_SEQUENCE(*(object_ptr)pc[1]))
 					RTFatal("First argument to splice/insert() must be a sequence");
 				a = *(object_ptr)pc[1]; // the source
-				i = SEQ_PTR_U(a)->length;
 
 				obj_ptr = (object_ptr)pc[3];
 				if (!IS_ATOM(*obj_ptr))
@@ -4570,47 +4962,10 @@ void do_exec(intptr_t *start_pc)
 				nvars = (IS_ATOM_INT(*obj_ptr)) ?
 					*obj_ptr : (intptr_t)DBL_PTR(*obj_ptr)->dbl;  //insertion point
 
-				b = *(object_ptr)pc[2]; //the stuff to insert
-				Ref(b);
-
-				obj_ptr = (object_ptr)pc[4]; //-> the target
-
-				// now the variable part
-				if (nvars <= 0) {
-					if (splins) Concat(obj_ptr,b,a);
-					else Prepend(obj_ptr,a,b);
-				}
-				else if (nvars > i) {
-					if (splins) Concat(obj_ptr,a,b);
-					else Append(obj_ptr,a,b);
-				}
-				else if (IS_SEQUENCE(b) && splins) {
-				// splice is now just a sequence assign
-					s2 = SEQ_PTR_U(b);
-					if( (*obj_ptr != a) || ( SEQ_PTR( a )->ref != 1 ) ){
-						// not in place: need to deref the target and ref the orig seq
-						if( *obj_ptr != NOVALUE ) DeRef(*obj_ptr);
-
-						// ensures that Add_internal_space will make a copy
-						RefDS( a );
-					}
-					s1 = (s1_ptr)Add_internal_space( a, nvars, s2->length );
-					assign_slice_seq = &s1;
-
-					s1 = Copy_elements( nvars, s2, (*obj_ptr == a) );
-					*obj_ptr = MAKE_SEQ(s1);
-			}
-				else { // inserting is just adding an extra element and assigning it
-					if( (*obj_ptr == a) && ( SEQ_PTR( a )->ref == 1 ) ){
-						// in place
-						*obj_ptr = Insert( a, b, nvars );
-					}
-					else{
-						if( *obj_ptr != NOVALUE ) DeRef(*(obj_ptr));
-						RefDS( a );
-						*obj_ptr = Insert(a,b,nvars);
-					}
-				}
+				if (splins)
+					Splice((object_ptr)pc[4], a, *(object_ptr)pc[2], nvars);
+				else
+					InsertAt((object_ptr)pc[4], a, *(object_ptr)pc[2], nvars);
 				thread5();
 				BREAK;
 

@@ -1764,9 +1764,16 @@ static void do_crash(object x)
 {
 	char *message;
 
+#ifndef ERUNTIME
+	if (can_catch()) {
+		Ref(x);
+		Ref(x);
+		raise_error(x, x, 1); // the error is where crash() was called
+	}
+#endif
 	message = EMalloc(SEQ_PTR_U(x)->length + 1);
 	MakeCString(message, x, SEQ_PTR_U(x)->length + 1);
-	RTFatal(message);
+	RTFatal("%s", message);
 }
 
 static object change_dir(object x)
@@ -3027,6 +3034,7 @@ void Machine_Handler(int sig_no)
 #ifdef ERUNTIME
 	RTFatal("A machine-level exception occurred during execution of your program (signal %d)", sig_no);
 #else
+	forget_tries(); // memory may be damaged, so this is not for a catch
 	RTFatal("A machine-level exception occurred during execution of this statement (signal %d)", sig_no);
 #endif
 }
@@ -3599,7 +3607,7 @@ object machine(object opcode, object x)
 				
 			case M_CALL_STACK:
 #ifndef ERUNTIME
-				return eu_call_stack( 0 );
+				return eu_call_stack( 0, INT_MAX );
 #else
 				// translated code returns empty call stack
 				return MAKE_SEQ( NewS1( 0 ) );

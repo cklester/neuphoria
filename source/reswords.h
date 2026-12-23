@@ -235,7 +235,11 @@
 #define MAP_GET             222
 #define MAP_HAS             223
 #define MAP_NEXT            224
-#define MAX_OPCODE          224
+#define THROW               225
+#define TRY_BEGIN           226
+#define TRY_END             227
+#define TRY_CATCH           228
+#define MAX_OPCODE          228
 
 /* remember to update reswords.e, opnames.e,
    opnames.h, optable[], localjumptab[]

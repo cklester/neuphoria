@@ -234,7 +234,11 @@ export constant
 	MAP_GET             = 222,  -- m[k], or another value if there is no k
 	MAP_HAS             = 223,
 	MAP_NEXT            = 224,  -- the top of a loop over a map
-	MAX_OPCODE          = 224
+	THROW               = 225,
+	TRY_BEGIN           = 226,  -- errors from here on go to the catch part
+	TRY_END             = 227,
+	TRY_CATCH           = 228,  -- the top of the catch part: the error goes in its variable
+	MAX_OPCODE          = 228
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),

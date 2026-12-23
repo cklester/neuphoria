@@ -52,6 +52,7 @@
 #include "be_syncolor.h"
 #include "be_task.h"
 #include "be_debug.h"
+#include "be_map.h"
 
 
 /******************/
@@ -1531,7 +1532,7 @@ void RTInternal_va(char *msg, va_list ap)
 #endif
 #endif
 
-#define CUE_bufflen (200)
+#define CUE_bufflen (800)
 void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
 {
 	long i;
@@ -1539,6 +1540,7 @@ void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
 	char *msgtext;
 	char *buf;
 	
+	forget_tries(); // crash routines run after the error, not in the try
 	if (msg) {
 	    msgtext = (char *)EMalloc(CUE_bufflen);
 		if (msgtext) {
@@ -1622,6 +1624,65 @@ void explain_map_type(object value, symtab_ptr type)
 	type_error_msg = msg;
 }
 
+static void catch_type_error(symtab_ptr var, intptr_t op)
+/* Raise the error for a variable that has a value of the wrong type. The value
+   it had before is gone, so it gets a plain one of its type: what follows the
+   catch may count on the type. */
+{
+	char what[100], buff[TPTEMP_BUFF_SIZE], *msg = type_error_msg, *p;
+	object value = var->obj, plain = value, message;
+	intptr_t i, len;
+
+	if (value == NOVALUE)
+		snprintf(what, sizeof what, "without a value");
+	else if (IS_ATOM_INT(value))
+		snprintf(what, sizeof what, "%lld", (long long)value);
+	else if (IS_ATOM_DBL(value))
+		snprintf(what, sizeof what, "%.10g", (double)DBL_PTR(value)->dbl);
+	else if (IS_MAP(value))
+		snprintf(what, sizeof what, "a map");
+	else {
+		len = SEQ_PTR_U(value)->length;
+		for (i = 1; i <= len && i <= 60; i++) {
+			object c = SEQ_PTR_U(value)->base[i];
+			if (!IS_ATOM_INT(c) || c < ' ' || c > 255 || c == 127)
+				break;
+			what[i] = (char)c;
+		}
+		if (len > 0 && len <= 60 && i > len) {
+			what[0] = '"';
+			what[i] = '"';
+			what[i + 1] = 0;
+		}
+		else
+			snprintf(what, sizeof what, "a sequence of length %lld", (long long)len);
+	}
+	if (*msg == '\n')
+		msg++;
+	snprintf(buff, sizeof buff, "%s%s is %s", msg, var->name, what);
+	for (p = buff; *p; p++)
+		if (*p == '\n')
+			*p = ' ';
+	type_error_msg = "\ntype_check failure, ";
+
+	if (op == (intptr_t)opcode(INTEGER_CHECK) || op == (intptr_t)opcode(ATOM_CHECK))
+		plain = ATOM_0;
+	else if (op == (intptr_t)opcode(SEQUENCE_CHECK))
+		plain = MAKE_SEQ(NewS1(0));
+	else if (op == (intptr_t)opcode(MAP_CHECK)) {
+		object pairs = MAKE_SEQ(NewS1(0));
+		plain = MapLiteral(pairs);
+		DeRef(pairs);
+	}
+	if (plain != value) {
+		var->obj = plain;
+		DeRef(value);
+	}
+	message = NewString(buff);
+	Ref(message);
+	raise_error(message, message, 0);
+}
+
 void RTFatalType(intptr_t *pc)
 /* handle type-check failures */
 /* pc points to variable in instruction stream */ 
@@ -1630,7 +1691,18 @@ void RTFatalType(intptr_t *pc)
 
 	tpc = pc; /* points within the offending assignment/parm setting */
 	s_ptr = *(symtab_ptr *)pc;
+	if (can_catch())
+		catch_type_error(s_ptr, pc[-1]);
 	CleanUpError(NULL, s_ptr);
+}
+
+void RTFatalInteger(intptr_t *pc)
+/* the same, for the target of an operation that must give an integer */
+{
+	tpc = pc;
+	if (can_catch())
+		catch_type_error(*(symtab_ptr *)pc, (intptr_t)opcode(INTEGER_CHECK));
+	RTFatalType(pc);
 }
 
 object_ptr BiggerStack()
