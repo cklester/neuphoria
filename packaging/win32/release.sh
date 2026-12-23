@@ -84,12 +84,15 @@ add_library() {
 		for url in "${urls[@]}"; do
 			echo "downloading $url"
 			if curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors -o "$zip.part" "$url"; then
-				mv "$zip.part" "$zip"
-				break
+				if echo "$sha256 *$zip.part" | sha256sum -c --status -; then
+					mv "$zip.part" "$zip"
+					break
+				fi
+				echo "that is not the file libraries.txt describes"
 			fi
 			rm -f "$zip.part"
 		done
-		[ -f "$zip" ] || die "$lib $lib_version could not be downloaded. If a newer version replaced it, update libraries.txt"
+		[ -f "$zip" ] || die "$lib $lib_version could not be downloaded from any url in libraries.txt. If a newer version replaced it, update libraries.txt; if a url gave another file, find out why before changing the sha256"
 	fi
 	echo "$sha256 *$zip" | sha256sum -c --quiet - ||
 		die "$zip is not the file libraries.txt describes. Delete it to download it again; if it still differs, find out why before changing the sha256"
