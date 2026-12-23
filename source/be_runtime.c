@@ -2491,6 +2491,15 @@ static s1_ptr new_packed(intptr_t n, intptr_t room, int all_dbl)
 	return s;
 }
 
+/* A packed sequence for n doubles from C, for the caller to fill in, or NULL if
+   they should go into an ordinary one */
+s1_ptr new_packed_list(intptr_t n)
+{
+	if (!pack_results || n < PACK_MIN || (uint64_t)n > PACKED_LEN_MAX)
+		return NULL;
+	return new_packed(n, 0, 1);
+}
+
 /* Whether v can be an element of a packed sequence and come back the same;
    if so, *d is its value */
 static inline int packable(object v, int all_dbl, double *d)

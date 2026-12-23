@@ -153,6 +153,7 @@ object pack_seq(object x);
 int packed_read(s1_ptr s, object subscript, object_ptr target);
 int packed_store(s1_ptr s, object subscript, object v);
 s1_ptr CopyToChange(s1_ptr a);
+s1_ptr new_packed_list(intptr_t n);
 object packed_compare(s1_ptr a, s1_ptr b);
 void show_pack_counts(void);
 object seq_op_new(int fn, object a, object b);

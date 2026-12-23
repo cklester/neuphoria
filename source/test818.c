@@ -237,6 +237,50 @@ EXPORT const char *text_greeting(int which) {
 	return which == 0 ? "hello" : which == 1 ? "neuphoria" : NULL;
 }
 
+/* lists */
+EXPORT double sum_doubles(const double *p, int n) {
+	double t = 0;
+	int i;
+	for (i = 0; i < n; i++) t += p[i];
+	return t;
+}
+EXPORT double sum_floats(const float *p, int n) {
+	double t = 0;
+	int i;
+	for (i = 0; i < n; i++) t += p[i];
+	return t;
+}
+EXPORT long long sum_list(const void *p, int size, int n) {
+	/* signed integers of 1, 2, 4 or 8 bytes */
+	long long t = 0;
+	int i;
+	for (i = 0; i < n; i++)
+		t += size == 1 ? ((const signed char *)p)[i] : size == 2 ? ((const short *)p)[i]
+			: size == 4 ? ((const int *)p)[i] : ((const long long *)p)[i];
+	return t;
+}
+EXPORT Vec2 sum_vec2s(const Vec2 *p, int n) {
+	Vec2 t = { 0, 0 };
+	int i;
+	for (i = 0; i < n; i++) { t.x += p[i].x; t.y += p[i].y; }
+	return t;
+}
+EXPORT int total_length(const char **p, int n) {
+	int t = 0, i;
+	for (i = 0; i < n; i++) t += p[i] ? (int)strlen(p[i]) : 0;
+	return t;
+}
+EXPORT int is_null(const double *p) { return p == NULL; }
+EXPORT double double_in_place(double *p, int n) {
+	int i;
+	for (i = 0; i < n; i++) p[i] *= 2;
+	return n ? p[n - 1] : 0;
+}
+EXPORT double sum_after(const double *p, int n, void (*f)(void)) {
+	f();
+	return sum_doubles(p, n);
+}
+
 /* typed call-backs */
 EXPORT double call_dd_i(double (*f)(double, double, int), double a, double b, int i) {
 	return f(a, b, i);

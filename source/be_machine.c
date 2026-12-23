@@ -2301,6 +2301,8 @@ object DefineC(object x)
 		fixed_args = fixed;
 	}
 
+#ifndef EUFFI
+	/* (with EUFFI, neu_ffi_define() checks every type below) */
 	arg = SEQ_PTR_U(arg_size)->base+1;
 	while (*arg != NOVALUE) {
 		if (IS_ATOM_INT(*arg)) {
@@ -2312,14 +2314,12 @@ object DefineC(object x)
 		else
 			RTFatal("argument type may not be a sequence");
 
-#ifndef EUFFI
-		/* (with EUFFI, neu_ffi_define() checks every type below) */
 		if (t < C_CHAR || t > C_ULONGLONG)
 			RTFatal("Invalid argument type");
-#endif
 
 		arg++;
 	}
+#endif
 
 	return_size = *(((s1_ptr)x)->base+4);
 

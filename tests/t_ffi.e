@@ -201,4 +201,97 @@ test_true("and one made before them, called again",
 	near({4, 6}, c_func(vec2_add, {{1, 2}, {3, 4}})))
 test_equal("the last of many", {24, 8, {0, 8, 16}}, c_type_info(many[$]))
 
+-- lists: {type} as an argument, {type, count} in memory
+constant
+	sum_doubles = define_c_func(lib818, "+sum_doubles", {{C_DOUBLE}, C_INT}, C_DOUBLE),
+	sum_floats = define_c_func(lib818, "+sum_floats", {{C_FLOAT}, C_INT}, C_DOUBLE),
+	sum_vec2s = define_c_func(lib818, "+sum_vec2s", {{Vec2}, C_INT}, Vec2),
+	total_length = define_c_func(lib818, "+total_length", {{C_STRING}, C_INT}, C_INT),
+	is_null = define_c_func(lib818, "+is_null", {{C_DOUBLE}}, C_INT),
+	double_in_place = define_c_func(lib818, "+double_in_place", {{C_DOUBLE}, C_INT}, C_DOUBLE),
+	sum_after = define_c_func(lib818, "+sum_after", {{C_DOUBLE}, C_INT, C_POINTER}, C_DOUBLE),
+	int_types = {C_CHAR, C_SHORT, C_INT, C_LONG, C_LONGLONG}
+
+-- a list of n numbers: integers, fractions, or both; the second is stored
+-- compactly when it is long enough
+function numbers(integer n, integer kind)
+	sequence s = repeat(0, n)
+	for i = 1 to n do
+		s[i] = remainder(i, 50) - 20
+	end for
+	if kind = 2 then
+		s = s * 1.5 + 0.25
+	elsif kind = 3 and n then
+		s[$] = 0.5
+	end if
+	return s
+end function
+
+function total(sequence s, integer whole = 0)
+	atom t = 0
+	for i = 1 to length(s) do
+		if whole then
+			t += trunc(s[i])
+		else
+			t += s[i]
+		end if
+	end for
+	return t
+end function
+
+constant big = allocate(8 * 1000)
+sequence lengths = {0, 1, 15, 16, 17, 1000}
+for i = 1 to length(lengths) do
+	integer n = lengths[i]
+	for kind = 1 to 3 do
+		sequence list = numbers(n, kind)
+		sequence what = sprintf("%d numbers of kind %d: ", {n, kind})
+		test_equal(what & "double", total(list), c_func(sum_doubles, {numbers(n, kind), n}))
+		test_equal(what & "float", total(list), c_func(sum_floats, {numbers(n, kind), n}))
+		for t = 1 to length(int_types) do
+			integer sum_list = define_c_func(lib818, "+sum_list", {{int_types[t]}, C_INT, C_INT}, C_LONGLONG)
+			test_equal(what & sprintf("integer type %d", t), total(list, 1),
+				c_func(sum_list, {numbers(n, kind), sizeof(int_types[t]), n}))
+			poke_c(big, {int_types[t]}, numbers(n, kind))
+			sequence r = peek_c(big, {int_types[t], n})
+			test_equal(what & "to and from memory", {n, total(list, 1)}, {length(r), total(r)})
+		end for
+		poke_c(big, {C_DOUBLE}, numbers(n, kind))
+		test_equal(what & "to and from memory as doubles", list, peek_c(big, {C_DOUBLE, n}))
+		test_equal(what & "by address", total(list), c_func(sum_doubles, {big, n}))
+		poke_c(big, {C_FLOAT, n}, numbers(n, kind))
+		test_equal(what & "to and from memory as floats", list, peek_c(big, {C_FLOAT, n}))
+	end for
+end for
+
+test_equal("a list of structs", {9, 12}, c_func(sum_vec2s, {{{1, 2}, {3, 4}, {5, 6}}, 3}))
+poke_c(big, {Vec2, 2}, {{1, 2}, {3, 4}})
+test_equal("structs in memory", {{1, 2}, {3, 4}}, peek_c(big, {Vec2, 2}))
+test_equal("a list of texts", 8, c_func(total_length, {{"one", "", "three"}, 3}))
+test_equal("a text as a list of characters", 'a' + 'b' + 'c',
+	c_func(define_c_func(lib818, "+sum_list", {{C_CHAR}, C_INT, C_INT}, C_LONGLONG), {"abc", 1, 3}))
+test_equal("NULL for a list", {1, 0, 0},
+	{c_func(is_null, {0}), c_func(is_null, {{}}), c_func(is_null, {{1}})})
+poke_c(big, {C_FLOAT}, {1, 2})
+test_equal("a list from memory in an expression", {{1.5}, {3, 5}},
+	{peek_c(big, {C_DOUBLE, 0}) & 1.5, peek_c(big, {C_FLOAT, 2}) * 2 + 1})
+
+-- C changes its copy, not the sequence
+sequence before = numbers(100, 2), same = before
+test_equal("C may change the array", before[$] * 2, c_func(double_in_place, {before, 100}))
+test_equal("the sequence stays as it was", numbers(100, 2), before)
+test_equal("and another name for it too", numbers(100, 2), same)
+
+-- a call-back that takes the list apart while C has it
+atom read_back = 0
+procedure read_all()
+	for i = 1 to length(before) do
+		read_back += before[i]
+		before[i] = -1
+	end for
+end procedure
+test_equal("a call-back changes the sequence during the call", total(same),
+	c_func(sum_after, {before, 100, call_back(routine_id("read_all"), {}, 0)}))
+test_equal("the call-back read it", {total(same), repeat(-1, 100)}, {read_back, before})
+
 test_report()
