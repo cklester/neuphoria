@@ -617,4 +617,6 @@ export type symtab_pointer(integer x)
 	return x = -1 or symtab_index(x) or forward_reference(x)
 end type
 				
+export integer uses_try = FALSE       -- (translator) the program has a try statement
+export integer run_time_checks = FALSE -- (translator) an error for s[i] if there is no such element, and so on
 export integer trace_lines = 500

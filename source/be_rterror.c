@@ -1631,32 +1631,8 @@ static void catch_type_error(symtab_ptr var, intptr_t op)
 {
 	char what[100], buff[TPTEMP_BUFF_SIZE], *msg = type_error_msg, *p;
 	object value = var->obj, plain = value, message;
-	intptr_t i, len;
 
-	if (value == NOVALUE)
-		snprintf(what, sizeof what, "without a value");
-	else if (IS_ATOM_INT(value))
-		snprintf(what, sizeof what, "%lld", (long long)value);
-	else if (IS_ATOM_DBL(value))
-		snprintf(what, sizeof what, "%.10g", (double)DBL_PTR(value)->dbl);
-	else if (IS_MAP(value))
-		snprintf(what, sizeof what, "a map");
-	else {
-		len = SEQ_PTR_U(value)->length;
-		for (i = 1; i <= len && i <= 60; i++) {
-			object c = SEQ_PTR_U(value)->base[i];
-			if (!IS_ATOM_INT(c) || c < ' ' || c > 255 || c == 127)
-				break;
-			what[i] = (char)c;
-		}
-		if (len > 0 && len <= 60 && i > len) {
-			what[0] = '"';
-			what[i] = '"';
-			what[i + 1] = 0;
-		}
-		else
-			snprintf(what, sizeof what, "a sequence of length %lld", (long long)len);
-	}
+	describe(value, what, sizeof what);
 	if (*msg == '\n')
 		msg++;
 	snprintf(buff, sizeof buff, "%s%s is %s", msg, var->name, what);

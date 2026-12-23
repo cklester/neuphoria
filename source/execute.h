@@ -267,6 +267,16 @@ static inline intptr_t SEQ_LEN(object ob)
 	return __builtin_expect(IS_PACKED_S1(s), 0) ? PACKED_LEN(s) : s->length;
 }
 
+/* An atom as a number of elements or a place in a sequence: a fraction is cut
+   off, and what is out of the range of an int becomes its lowest or highest. */
+static inline int AS_COUNT(object ob)
+{
+	if (IS_ATOM_INT(ob))
+		return ob > 0x7FFFFFFF ? 0x7FFFFFFF : ob < -0x7FFFFFFF ? -0x7FFFFFFF : (int)ob;
+	eudouble d = DBL_PTR(ob)->dbl;
+	return d >= 2147483647.0 ? 0x7FFFFFFF : d > -2147483647.0 ? (int)d : -0x7FFFFFFF;
+}
+
 /* ref a double or a sequence (both need same 3 bit shift) */
 #define RefDS(a) ++(SEQ_PTR(a)->ref)
 

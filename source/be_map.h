@@ -106,6 +106,9 @@ void MapRemove(object_ptr target, object m, object key, object stop);
 
 object MapLength(object m);
 
+/* A number for hash(). Equal maps have the same one. */
+uint64_t neu_map_hash(map_ptr m);
+
 /* A copy of a sequence or a map, with one reference; it drops one to x. */
 object CopyObject(object x);
 

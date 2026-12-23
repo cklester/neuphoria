@@ -1576,8 +1576,15 @@ procedure TypeCheck(symtab_index var)
 	if TRANSLATE then
 		if OpTypeCheck then
 			switch which_type do
-				case object_type, sequence_type, atom_type, map_type then
+				case object_type, sequence_type then
 					-- do nothing
+				case atom_type then
+					-- (these two do nothing without run_time_checks)
+					op_info1 = var
+					emit_op(ATOM_CHECK)
+				case map_type then
+					op_info1 = var
+					emit_op(MAP_CHECK)
 				case integer_type then
 					-- need to do this to coerce atoms to integers
 					op_info1 = var
@@ -2522,6 +2529,10 @@ procedure Case_statement()
 
 	if length(switch_stack[$][SWITCH_CASES]) > 0 then
 		-- Not the first case in this switch so end the current block and start a new one.
+		-- What only the cases before it give a value to has none here.
+		stmt_nest -= 1
+		InitDelete()
+		stmt_nest += 1
 		Sibling_block( CASE )
 
 		if not switch_stack[$][SWITCH_FALLTHRU] and
@@ -4098,10 +4109,8 @@ procedure Try_statement()
 	symtab_index first_block, error_sym
 	integer catch_addr, done_addr
 
-	if TRANSLATE then
-		CompileErr( "try does not work yet in translated programs" )
-	end if
-
+	uses_try = TRUE
+	run_time_checks = TRUE -- a catch is there for the errors
 	Start_block( TRY_BEGIN )
 	first_block = top_block()
 	emit_op( TRY_BEGIN )
@@ -4154,6 +4163,9 @@ procedure Try_statement()
 	end if
 	End_block( TRY_CATCH )
 	clear_last()
+	if TRANSLATE then
+		emit_op( NOP1 ) -- to get a label here
+	end if
 	backpatch( done_addr, length( Code ) + 1 )
 
 	-- from here on it is like any other variable

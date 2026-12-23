@@ -181,6 +181,11 @@ static uint64_t hash_map(map_ptr m)
 	return mix(h ^ K0, (uint64_t)m->count ^ K2);
 }
 
+uint64_t neu_map_hash(map_ptr m)
+{
+	return hash_map(m);
+}
+
 static inline uint32_t hash_key(object key)
 {
 	return (uint32_t)(IS_SEQUENCE(key) ? hash_sequence(SEQ_PTR_U(key))

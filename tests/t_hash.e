@@ -85,4 +85,19 @@ for i = 1 to length(hashalgo) do
 	end if
 end for
 
+-- maps
+map m1 = {1 => "one", "k" => 2.5}
+map m2 = {"k" => 2.5, 1 => "one"}
+map m3 = {"k" => 2.5, 1 => "two"}
+for i = -6 to 3 do
+	if i = -1 or i = -2 then
+		continue -- (these two do not exist yet)
+	end if
+	test_equal( sprintf( "equal maps %d", i ), hash( m1, i ), hash( m2, i ) )
+	test_not_equal( sprintf( "other maps %d", i ), hash( m1, i ), hash( m3, i ) )
+	test_equal( sprintf( "equal maps in a list %d", i ), hash( {0, m1}, i ), hash( {0, m2}, i ) )
+	test_not_equal( sprintf( "other maps in a list %d", i ), hash( {0, m1}, i ), hash( {0, m3}, i ) )
+end for
+test_equal( "a map as the seed", hash( "text", m1 ), hash( "text", m2 ) )
+
 test_report()

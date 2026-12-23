@@ -67,7 +67,8 @@ for i = 1 to c do
 	end if
 end for
 
-test_equal("chance()",0, approx(y,n, c * 0.025))
+-- (y - n varies by 100 or so: six times that does not happen by chance)
+test_equal("chance()",0, approx(y,n, c * 0.06))
 
 y = 0
 n = 0

@@ -133,7 +133,7 @@ constant INIT_CHUNK = 2500 -- maximum number of literals to
 export sequence target   -- struct minmax
 target = {0, 0}
 
-constant LOOP_VAR = 1 --, LOOP_TYPE = 2, LOOP_LABEL = 3
+constant LOOP_VAR = 1, LOOP_LABEL = 3 -- LOOP_TYPE = 2
 sequence loop_stack
 
 -- Key:   temp sym
@@ -192,6 +192,9 @@ procedure dispose_temp( symtab_index sym, integer keep, integer remove_from_map 
 		end if
 		if IsKeeper( sym ) and keep = DISCARD_TEMP and remove_from_map then
 			c_stmt( "DeRef(@);\n@ = NOVALUE;\n", {sym, sym}, sym )
+		elsif uses_try and keep = SAVE_TEMP then
+			-- (something else owns it now, if it is boxed)
+			c_stmt( "@ = NOVALUE;\n", sym, sym )
 		end if
 		SetBBType( sym, TYPE_OBJECT, novalue, TYPE_OBJECT, 0 )
 
@@ -754,6 +757,15 @@ integer deref_type
 integer deref_elem_type
 integer deref_short
 
+integer saved_operand -- the value that CSaveStr() saved is an operand too
+
+function catch_needs(symtab_index v)
+-- Can a catch look at variable v? It should find the old value when an error
+-- prevents the new one.
+	return uses_try and SymTab[v][S_MODE] = M_NORMAL
+		and (length(try_ops) or SymTab[v][S_SCOPE] > SC_PRIVATE)
+end function
+
 procedure CSaveStr(sequence target, integer v, integer a, integer b, integer c)
 -- save a value (to be deref'd) in immediate target
 -- if value isn't known to be an integer
@@ -783,8 +795,9 @@ procedure CSaveStr(sequence target, integer v, integer a, integer b, integer c)
 				 (SymTab[v][S_MODE] = M_TEMP or
 				  IsParameter(v) or
 				  deref_exist)
+	saved_operand = not target_differs(v, a, b, c)
 	if deref_type != TYPE_INTEGER then
-		if  target_differs(v, a, b, c) then
+		if not saved_operand and not catch_needs(v) then
 			-- target differs from operands - can DeRef it immediately
 			if savespace() then
 				c_stmt0("DeRef1(")  -- less machine code
@@ -1275,6 +1288,96 @@ function machine_func_elem_type(integer x)
 	return TYPE_OBJECT
 end function
 
+export sequence try_ops = {} -- the try statements of the routine, as {pc, instruction}
+
+symtab_pointer try_sub = 0
+
+-- names of the current routine's temps that are only given elements of sequences,
+-- and never own what they refer to
+sequence borrowing = {}
+constant ELEMENT_READS = {RHS_SUBS, RHS_SUBS_I, RHS_SUBS_CHECK, ASSIGN_OP_SUBS, PASSIGN_OP_SUBS}
+
+export procedure FindTries(symtab_index sub)
+	try_sub = sub
+	try_ops = {}
+	borrowing = {}
+	if uses_try then
+		sequence code = SymTab[sub][S_CODE]
+		try_ops = find_ops( 1, TRY_BEGIN, code )
+		sequence owning = {}
+		integer at = 1
+		while at <= length( code ) do
+			object made = get_target_sym( current_op( at, code ) )
+			if atom( made ) then
+				made = {made}
+			end if
+			if find( code[at], {PROC, PROC_TAIL, FUNC_FORWARD, RIGHT_BRACE_N, CONCAT_N} ) then
+				made &= code[advance( at, code )-1] -- the target is the last word, if there is one
+			end if
+			for i = 1 to length( made ) do
+				if integer( made[i] ) and made[i] > 0 and is_temp( made[i] ) then
+					integer name = SymTab[made[i]][S_TEMP_NAME]
+					if find( code[at], ELEMENT_READS ) then
+						if not find( name, borrowing ) then
+							borrowing &= name
+						end if
+					elsif not find( name, owning ) then
+						owning &= name
+					end if
+				end if
+			end for
+			at = advance( at, code )
+		end while
+		for i = length( borrowing ) to 1 by -1 do
+			if find( borrowing[i], owning ) then
+				borrowing = borrowing[1..i-1] & borrowing[i+1..$]
+			end if
+		end for
+	end if
+end procedure
+
+--**
+-- With a try in the program: must the C variable for s let go of what it has when
+-- an error leaves the routine?
+export function Owns(symtab_index s)
+	integer type_of
+	if SymTab[s][S_MODE] = M_TEMP then
+		if find( SymTab[s][S_TEMP_NAME], borrowing ) then
+			return FALSE
+		end if
+		type_of = temp_name_type[SymTab[s][S_TEMP_NAME]][T_GTYPE]
+	else
+		type_of = SymTab[s][S_GTYPE]
+	end if
+	return type_of != TYPE_INTEGER or MayHaveCleanup()
+end function
+
+function try_name(integer pc)
+	return sprintf( "try_%d", pc )
+end function
+
+export procedure DeclareTries(sequence temps)
+-- in the declarations of a C function, after those of its variables
+	if not length( try_ops ) then
+		return
+	end if
+	for i = 1 to length( try_ops ) do
+		c_stmt0( "struct try_frame " & try_name( try_ops[i][1] ) & ";\n" )
+	end for
+	for i = 1 to length( temps ) do
+		c_stmt0( "IN_MEMORY(" & temps[i] & ");\n" )
+	end for
+	if try_sub != TopLevelSub then
+		symtab_pointer sym = SymTab[try_sub][S_NEXT]
+		while sym and find( SymTab[sym][S_SCOPE], {SC_PRIVATE, SC_LOOP_VAR, SC_UNDEFINED} ) do
+			if SymTab[sym][S_SCOPE] != SC_UNDEFINED then
+				c_stmt0( "IN_MEMORY(_" & SymTab[sym][S_NAME] & ");\n" )
+			end if
+			sym = SymTab[sym][S_NEXT]
+		end while
+	end if
+end procedure
+
 procedure main_temps()
 -- declare main's temps (for each main_ file)
 	symtab_index sp
@@ -1303,6 +1406,21 @@ procedure main_temps()
 		SymTab[sp][S_GTYPE] = TYPE_OBJECT
 		sp = SymTab[sp][S_NEXT]
 	end while
+	if uses_try then
+		FindTries(TopLevelSub)
+		sequence code = SymTab[TopLevelSub][S_CODE]
+		sequence loops = find_ops( 1, FOR, code ) & find_ops( 1, FOR_I, code )
+		for i = 1 to length( loops ) do
+			sp = loops[i][2][6]
+			if find( SymTab[sp][S_SCOPE], {SC_LOOP_VAR, SC_GLOOP_VAR} ) then
+				c_stmt("object @ = NOVALUE;\n", sp, sp )
+				if length( try_ops ) then
+					c_stmt("IN_MEMORY(@);\n", sp, sp )
+				end if
+			end if
+		end for
+		DeclareTries( names )
+	end if
 	if SymTab[TopLevelSub][S_LHS_SUBS2] then
 		c_stmt0("object _0, _1, _2, _3;\n\n")
 	else
@@ -2298,7 +2416,7 @@ function binary_op(integer pc, integer ResAlwaysInt, sequence target_val,
 
 		else
 			-- one might be a sequence - use general call
-			if length(deref_str) and deref_type != TYPE_INTEGER and
+			if length(deref_str) and saved_operand and deref_type != TYPE_INTEGER and
 			   match("@ = binary_op(", gencode) = 1 then
 				-- the target is an operand, saved in _0: the runtime may
 				-- write the result over it, when nothing else refers to it
@@ -2355,12 +2473,15 @@ sequence target_val
 sequence dblfn
 boolean all_done
 
+integer source_line = 0
+
 procedure opSTARTLINE()
 -- common in Translator, not in Interpreter
 	sequence line
 	integer offset
 	integer close_comment = 1
 
+	source_line = slist[Code[pc+1]][LINE]
 	c_putc('\n')
 	offset = slist[Code[pc+1]][SRC]
 	line = fetch_line(offset)
@@ -2446,6 +2567,20 @@ procedure opPROC_TAIL()
 
 	Goto( 1 )
 	pc += 2 + SymTab[sub][S_NUM_ARGS] + (SymTab[sub][S_TOKEN] != PROC)
+end procedure
+
+procedure hand_over(symtab_index s)
+-- The name of a value that something else is to own from now on. With a try in
+-- the program, a temp or variable has to forget it.
+	if uses_try and TypeIsNot(s, TYPE_INTEGER)
+	and (is_temp(s) or (SymTab[s][S_MODE] = M_NORMAL and opcode = RETURNF and sym_scope(s) = SC_PRIVATE)) then
+		c_puts("TAKE(")
+		LeftSym = TRUE
+		CName(s)
+		c_puts(")")
+	else
+		CName(s)
+	end if
 end procedure
 
 procedure opPROC()
@@ -2539,7 +2674,12 @@ procedure opPROC()
 	c_stmt("@", sub)
 	c_puts("(")
 	for i = 1 to SymTab[sub][S_NUM_ARGS] do
-		CName(Code[pc+1+i])
+		if find( Code[pc+1+i], Code, pc+2+i ) > pc+1+SymTab[sub][S_NUM_ARGS]
+		or not find( Code[pc+1+i], Code, pc+2+i ) then
+			hand_over(Code[pc+1+i])
+		else
+			CName(Code[pc+1+i]) -- it is in the list again
+		end if
 		if i != SymTab[sub][S_NUM_ARGS] then
 			c_puts(", ")
 		end if
@@ -2615,8 +2755,50 @@ procedure subs_assigned(symtab_index var, integer etype, integer has_delete)
 	SymTab[var][S_OBJ_MIN_NEW] = obj_min
 end procedure
 
+procedure check_subs(sequence kind, symtab_index var, symtab_index subs, integer through_pointer)
+-- C code that raises an error if var[subs] does not exist (kind: READ or WRITE)
+	if not run_time_checks then
+		return
+	end if
+	sequence at = "@1"
+	if through_pointer then
+		at = "*(object_ptr)_3"
+	end if
+	sequence test = ""
+	if through_pointer or TypeIsNot( var, TYPE_SEQUENCE ) then
+		test = "IS_SEQUENCE(" & at & ") && "
+	end if
+	if TypeIsNot( subs, TYPE_INTEGER ) then
+		test &= "IS_ATOM_INT(@2) && "
+	end if
+	c_stmt( "if (!(" & test & "IN_RANGE(" & at & ", @2))) {\nCheck" & kind & "(" & at & ", @2);\n}\n",
+		{var, subs} )
+end procedure
+
 constant ALL_RHS_SUBS = { RHS_SUBS, RHS_SUBS_I, RHS_SUBS_CHECK }
 symtab_pointer prev_rhs_subs_source = 0
+function plain_name(symtab_index sym)
+-- the name in the program: BackEnd() has added the number of the symbol to it
+	sequence name = SymTab[sym][S_NAME], suffix = sprintf( "_%d", sym )
+	if length( name ) > length( suffix ) and equal( name[$-length(suffix)+1..$], suffix ) then
+		return name[1..$-length(suffix)]
+	end if
+	return name
+end function
+
+procedure element_to_integer( symtab_index target )
+-- the target, an integer variable, has just been given an element of a sequence,
+-- of which it is not an owner
+	c_stmt( "if (!IS_ATOM_INT(@)) {\n", target )
+	if run_time_checks and SymTab[target][S_MODE] = M_NORMAL then
+		c_stmt( "Ref(@);\n", target )
+		c_stmt( "CheckInteger(&@, \"" & plain_name( target ) & "\");\n", target )
+	else
+		c_stmt( "@ = (object)DBL_PTR(@)->dbl;\n", {target, target} )
+	end if
+	c_stmt0( "}\n" )
+end procedure
+
 procedure opRHS_SUBS()
 -- RHS_SUBS / RHS_SUBS_CHECK / RHS_SUBS_I / ASSIGN_SUBS / PASSIGN_SUBS
 -- var[subs] op= expr
@@ -2642,6 +2824,8 @@ procedure opRHS_SUBS()
 
 	CSaveStr("_0", target, subs, source, prev_opnd )
 	SymTab[target][S_ONE_REF] = FALSE
+	integer keeps_element = uses_try and is_temp( target )
+		and not find( SymTab[target][S_TEMP_NAME], borrowing )
 
 	integer maybe_map = op = PASSIGN_OP_SUBS or TypeIsNot( source, TYPE_SEQUENCE )
 	if op = PASSIGN_OP_SUBS then
@@ -2661,6 +2845,7 @@ procedure opRHS_SUBS()
 	-- stack. Any other read unpacks the sequence first.
 	integer may_be_packed = op = PASSIGN_OP_SUBS or SeqElem( source ) != TYPE_INTEGER
 	integer borrows = may_be_packed and op != RHS_SUBS_I and IsBorrower( target )
+	check_subs( "Reading", source, subs, op = PASSIGN_OP_SUBS )
 	sequence list = "LIST_PTR"
 	if borrows or not may_be_packed then
 		list = "SEQ_PTR"
@@ -2709,7 +2894,7 @@ procedure opRHS_SUBS()
 
 	if op = PASSIGN_OP_SUBS then -- simplified
 		LeftSym = TRUE
-		if sym_mode( target ) = M_NORMAL then
+		if sym_mode( target ) = M_NORMAL or keeps_element then
 			c_stmt("Ref(@);\n", target )
 		end if
 		CDeRefStr("_0")
@@ -2721,8 +2906,7 @@ procedure opRHS_SUBS()
 			-- target is integer var - convert doubles to ints
 			if SeqElem( source ) != TYPE_INTEGER then
 				SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT, 0 )
-				c_stmt("if (!IS_ATOM_INT(@))\n", target )
-				c_stmt("@ = (object)DBL_PTR(@)->dbl;\n", { target, target } )
+				element_to_integer( target )
 			end if
 			CDeRefStr("_0")
 			SetBBType( target, TYPE_INTEGER, novalue, TYPE_OBJECT,
@@ -2736,9 +2920,7 @@ procedure opRHS_SUBS()
 			if SeqElem( source ) != TYPE_INTEGER then
 				SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT,
 					HasDelete( target ) )
-				c_stmt("if (!IS_ATOM_INT(@)){\n", target )
-					c_stmt("@ = (object)DBL_PTR(@)->dbl;\n", { target, target } )
-				c_stmt0("}\n")
+				element_to_integer( target )
 			end if
 			CDeRefStr("_0")
 			SetBBType( target, TYPE_INTEGER, novalue, TYPE_OBJECT, 0 )
@@ -2747,7 +2929,7 @@ procedure opRHS_SUBS()
 		else
 			if SeqElem( source ) != TYPE_INTEGER then
 				LeftSym = TRUE
-				if sym_mode( target ) = M_NORMAL then
+				if sym_mode( target ) = M_NORMAL or keeps_element then
 					if SeqElem( source ) = TYPE_OBJECT or
 					SeqElem( source ) = TYPE_ATOM then
 						c_stmt("Ref(@);\n", target )
@@ -2767,7 +2949,8 @@ procedure opRHS_SUBS()
 	end if
 	dispose_temp( source, DISCARD_TEMP, REMOVE_FROM_MAP )
 -- 	dispose_all_temps( DISCARD_TEMP, KEEP_IN_MAP )  -- ?? Why was this here
-	create_temp( target, NO_REFERENCE )
+	-- (with a try in the program, a temp has to own what it refers to)
+	create_temp( target, keeps_element )
 	pc += 4 + skip
 end procedure
 
@@ -3069,6 +3252,9 @@ procedure opINTEGER_CHECK()
 	if SymTab[sym][S_MODE] = M_CONSTANT and is_integer( SymTab[sym][S_OBJ] ) then
 		-- do nothing: an inlined routine could cause this situation
 
+	elsif BB_var_type(sym) != TYPE_INTEGER and run_time_checks and SymTab[sym][S_MODE] = M_NORMAL then
+		c_stmt( "if (!IS_ATOM_INT(@1)) {\nCheckInteger(&@1, \"" & plain_name( sym ) & "\");\n}\n", sym, sym )
+
 	elsif BB_var_type(sym) != TYPE_INTEGER then
 		c_stmt("if (!IS_ATOM_INT(@)) {\n", sym)
 		LeftSym = TRUE
@@ -3077,7 +3263,7 @@ procedure opINTEGER_CHECK()
 		-- The BB_var_type may still be a Dptr structure after an integer check.
 		-- One with a delete routine is kept as it is, and may be shared.
 		c_stmt( "if (DBL_PTR(@)->cleanup == 0) {\n", sym)
-		c_stmt(	"DeRefDS(@);\n", {sym})
+		c_stmt( "DeRefDS(@);\n", sym, sym )
 		c_stmt( "@ = _1;\n", {sym})
 		c_stmt0("}\n")
 		c_stmt0("}\n")		
@@ -3086,8 +3272,26 @@ procedure opINTEGER_CHECK()
 end procedure
 
 procedure opATOM_CHECK()
--- ATOM_CHECK / SEQUENCE_CHECK
--- other type checks - ignored by compiler */
+-- ATOM_CHECK / SEQUENCE_CHECK / MAP_CHECK
+	symtab_index sym = Code[pc+1]
+	if run_time_checks and SymTab[sym][S_MODE] = M_NORMAL and not IsUnboxed( sym ) then
+		integer known = BB_var_type( sym ), type_of = TYPE_OBJECT
+		sequence test = "IS_MAP", letter = "m"
+		if opcode = SEQUENCE_CHECK then
+			type_of = TYPE_SEQUENCE
+			test = "IS_SEQUENCE"
+			letter = "s"
+		elsif opcode = ATOM_CHECK then
+			type_of = TYPE_ATOM
+			test = "IS_ATOM"
+			letter = "a"
+		end if
+		if type_of = TYPE_OBJECT
+		or (known != type_of and not (type_of = TYPE_ATOM and find( known, {TYPE_INTEGER, TYPE_DOUBLE} ))) then
+			c_stmt( "if (!" & test & "(@1)) {\nWrongType(&@1, '" & letter & "', \"" &
+				plain_name( sym ) & "\");\n}\n", sym, sym )
+		end if
+	end if
 	pc += 2
 end procedure
 
@@ -3104,7 +3308,7 @@ procedure opASSIGN_SUBS()
 	symtab_index rhs = Code[pc+3]
 	integer direct = stores_direct(pc) -- see unbox.e
 
-	-- get the subscript */
+	check_subs( "Writing", Code[pc+1], Code[pc+2], opcode = PASSIGN_SUBS )
 
 	if direct then
 		-- it has no memory yet
@@ -3351,7 +3555,9 @@ procedure opLENGTH()
 	if dispose_length() then
 		dispose_temp( source_sym, DISCARD_TEMP, REMOVE_FROM_MAP )
 	end if
-	create_temp( source_sym, NO_REFERENCE )
+	if not uses_try then
+		create_temp( source_sym, NO_REFERENCE )
+	end if
 
 	pc += 3
 end procedure
@@ -3389,6 +3595,11 @@ procedure opASSIGN()
 	symtab_index
 		sourcesym = Code[pc+1],
 		targetsym = Code[pc+2]
+	if sourcesym = targetsym then
+		-- it stays as it is
+		pc += 3
+		return
+	end if
 	integer
 		source_is_temp = is_temp( sourcesym ),
 		-- This will happen when we re-use a temp parameter that gets
@@ -3640,7 +3851,11 @@ procedure opPLUS1()
 		if target_is_int then
 			-- this could lead to overflow, but you should have found that while interpreting
 			c_stmt("if( !IS_ATOM_INT(@) ){\n", Code[pc+3] )
-			c_stmt("@ = (object)DBL_PTR(@)->dbl;\n", { Code[pc+3], Code[pc+3] })
+			if run_time_checks then
+				c_stmt( "CheckInteger(&@, \"" & plain_name( Code[pc+3] ) & "\");\n", Code[pc+3] )
+			else
+				c_stmt("@ = (object)DBL_PTR(@)->dbl;\n", { Code[pc+3], Code[pc+3] })
+			end if
 			c_stmt0("}\n")
 			c_stmt0("}\n")
 		end if
@@ -3677,9 +3892,98 @@ procedure opRETURNT()
 	end if
 end procedure
 
+map:map open_tries = map:new() -- by the address of the catch
+
+procedure opTHROW()
+	c_stmt( sprintf( "ThrowAt(@, %d);\n", source_line ), Code[pc+1] )
+	SymTab[Code[pc+1]][S_ONE_REF] = FALSE
+	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
+	pc += 2
+end procedure
+
+procedure opTRY_BEGIN()
+	-- the temps that are in use around the try, such as the end of a for loop
+	sequence live = map:keys( dead_temp_walking ) & saved_temps
+	for i = 1 to length( loop_stack ) do
+		if loop_stack[i][LOOP_VAR] then
+			integer for_pc = loop_stack[i][LOOP_LABEL] - 7
+			live &= Code[for_pc+1..for_pc+2]
+		end if
+	end for
+	sequence names = {}
+	for i = 1 to length( live ) do
+		if sym_mode( live[i] ) = M_TEMP then
+			names &= SymTab[live[i]][S_TEMP_NAME]
+		end if
+	end for
+	map:put( open_tries, Code[pc+1], {pc, names, map:pairs( dead_temp_walking )} )
+	sequence test = "if (TRY(" & try_name( pc ) & ", "
+	if CurrentSub != TopLevelSub then
+		c_stmt( test & "@)) {\n", CurrentSub, CurrentSub )
+	elsif dll_option then
+		c_stmt0( test & "eu_init)) {\n" )
+	else
+		c_stmt0( test & "main)) {\n" )
+	end if
+	Goto( Code[pc+1] )
+	c_stmt0( "}\n" )
+	pc += 3
+end procedure
+
+procedure opTRY_END()
+	c_stmt0( "TryEnd();\n" )
+	pc += 1
+end procedure
+
+procedure opTRY_CATCH()
+	symtab_index error = Code[pc+1]
+	sequence info = map:get( open_tries, pc )
+	integer try_pc = info[1]
+	sequence keep = info[2]
+
+	Label( pc )
+	-- let go of what the statements in the try were using
+	symtab_pointer sym = SymTab[CurrentSub][S_TEMPS]
+	while sym do
+		if SymTab[sym][S_SCOPE] != DELETED then
+			integer name = SymTab[sym][S_TEMP_NAME]
+			if not find( temp_name_type[name][T_GTYPE], {TYPE_NULL, TYPE_INTEGER} )
+			and not find( name, keep ) and not find( name, borrowing ) then
+				c_stmt0( sprintf( "DeRef(_%d);\n", name ) )
+				keep &= name
+			end if
+		end if
+		sym = SymTab[sym][S_NEXT]
+	end while
+	sequence body = Code[1..pc-1]
+	sequence loops = find_ops( try_pc, FOR, body ) & find_ops( try_pc, FOR_I, body )
+	for i = 1 to length( loops ) do
+		sym = loops[i][2][6]
+		if find( SymTab[sym][S_SCOPE], {SC_LOOP_VAR, SC_GLOOP_VAR} ) then
+			c_stmt( "DeRef(@);\n", sym, sym )
+		end if
+	end for
+	map:clear( dead_temp_walking )
+	for i = 1 to length( info[3] ) do
+		map:put( dead_temp_walking, info[3][i][1], info[3][i][2] )
+	end for
+
+	c_stmt( "DeRef(@);\n", error, error )
+	c_stmt( "@ = TryError(&" & try_name( try_pc ) & ");\n", error, error )
+	SetBBType( error, TYPE_OBJECT, novalue, TYPE_OBJECT, 1 )
+	pc += 2
+end procedure
+
 procedure opGLOBAL_INIT_CHECK()
--- init checks - ignored by Translator
 -- <built-in>_INIT_CHECK / PRIVATE_INIT_CHECK
+	symtab_index sym = Code[pc+1]
+	if run_time_checks and SymTab[sym][S_MODE] = M_NORMAL then
+		sequence unset = "@ == NOVALUE"
+		if IsUnboxed( sym ) then
+			unset = "@1 == NOVALUE && IS_NOT_SET(ud@1)"
+		end if
+		c_stmt( "if (" & unset & ") {\nNotSet(\"" & plain_name( sym ) & "\");\n}\n", sym, sym )
+	end if
 	pc += 2
 end procedure
 
@@ -3691,6 +3995,7 @@ procedure opLHS_SUBS()
 		subs = Code[pc+2],
 		maybe_map = opcode = LHS_SUBS or TypeIsNot( Code[pc+1], TYPE_SEQUENCE )
 
+	check_subs( "Reading", Code[pc+1], subs, opcode = LHS_SUBS )
 	if opcode = LHS_SUBS then
 		-- temp has pointer to sequence
 		c_stmt0("if (IS_MAP(*(object_ptr)_3)) {\n")
@@ -3714,7 +4019,7 @@ procedure opLHS_SUBS()
 	else
 		-- LHS_SUBS1_COPY
 		c_stmt("Ref(@)\n", Code[pc+1])
-		c_stmt("DeRef(@);\n", Code[pc+4])
+		c_stmt("DeRef(@);\n", Code[pc+4], Code[pc+4])
 		c_stmt("@ = @;\n", {Code[pc+4], Code[pc+1]})
 		if not is_temp( Code[pc+4] ) then
 			c_stmt("Ref(@);\n", Code[pc+4])
@@ -4378,8 +4683,8 @@ end procedure
 procedure opDIVIDE()
 	if TypeIs(Code[pc+2], TYPE_INTEGER) and
 	   ObjValue(Code[pc+2]) = 0 then
-		intcode = "RTFatal(\"divide by 0\");\n"
-		gencode = intcode
+		intcode = "RTFatal(\"attempt to divide by 0\");\n"
+		gencode = "@ = binary_op(DIVIDE, @, @);\n" -- ({} / 0 is {})
 	else
 		gencode = "@ = binary_op(DIVIDE, @, @);\n"
 		intcode = "@1 = (@2 % @3 || (@3 == -1 && @2 == MININT)) ? NewDouble((eudouble)@2 / @3) : (@2 / @3);\n"
@@ -4398,8 +4703,7 @@ procedure opREMAINDER()
 	intcode = "@ = (@ % @);\n"
 	if TypeIs(Code[pc+2], TYPE_INTEGER) then
 		if ObjValue(Code[pc+2]) = 0 then
-			intcode = "RTFatal(\"remainder of a number divided by 0\");\n"
-			gencode = intcode
+			intcode = "RTFatal(\"can't get remainder of a number divided by 0\");\n"
 		elsif TypeIs(Code[pc+1], TYPE_INTEGER) then
 			target_val = ObjMinMax(Code[pc+2])
 			target_val[MAX] = max(abs(target_val[MIN]),
@@ -4696,7 +5000,7 @@ procedure opFOR()
 	loop_stack &= {{Code[pc+5], FOR, pc+7}} -- loop var, type, Label
 	integer is_loop_var = find( SymTab[Code[pc+5]][S_SCOPE] , {SC_LOOP_VAR, SC_GLOOP_VAR})
 	c_stmt0("{\n")
-		if is_loop_var then
+		if is_loop_var and not uses_try then
 			-- inlined loop vars are regular vars
 			c_stmt("object @;\n", Code[pc+5])
 		end if
@@ -5128,7 +5432,7 @@ procedure opRETURNF()
 	dispose_all_temps( 0, 0, ret )
 
 	c_stmt0("return ")
-	CName(ret)
+	hand_over(ret)
 	c_puts(";\n")
 
 	pc += 4
@@ -5425,7 +5729,7 @@ procedure splins()
 	if TypeIs( Code[pc+3], TYPE_INTEGER ) then
 		c_stmt("insert_pos = @;\n", Code[pc+3] )
 	else
-		c_stmt("insert_pos = IS_ATOM_INT(@) ? @ : DBL_PTR(@)->dbl;\n",{Code[pc+3],Code[pc+3],Code[pc+3]})
+		c_stmt("insert_pos = AS_COUNT(@);\n", Code[pc+3])
 	end if
 
 -- 	CSaveStr("_0", Code[pc+4], Code[pc+1], Code[pc+2], 0)
@@ -5475,15 +5779,17 @@ procedure opHEAD()
 	--CSaveStr("_0", Code[pc+3], Code[pc+1], Code[pc+2], 0)
 	c_stmt0("{\n")
 	c_stmt("int len = SEQ_LEN(@);\n",{Code[pc+1]})
-	c_stmt("int size = (IS_ATOM_INT(@)) ? @ : (object)(DBL_PTR(@)->dbl);\n",repeat(Code[pc+2],3))
+	c_stmt("int size = AS_COUNT(@);\n", Code[pc+2])
 	c_stmt0("if (size <= 0){\n")
 	c_stmt("DeRef( @ );\n", {Code[pc+3]} )
 	c_stmt("@ = MAKE_SEQ(NewS1(0));\n", {Code[pc+3]})
 	c_stmt0("}\n")
 	c_stmt0("else if (len <= size) {\n")
-	c_stmt("RefDS(@);\n", {Code[pc+1]})
-	c_stmt("DeRef(@);\n", {Code[pc+3]})
-	c_stmt("@ = @;\n",{Code[pc+3], Code[pc+1]})
+	if Code[pc+1] != Code[pc+3] then
+		c_stmt("RefDS(@);\n", {Code[pc+1]})
+		c_stmt("DeRef(@);\n", Code[pc+3], Code[pc+3])
+		c_stmt("@ = @;\n",{Code[pc+3], Code[pc+1]})
+	end if
 	c_stmt0("}\n")
 	c_stmt0("else{\n" )
 	c_stmt("Head(SEQ_PTR_U(@),size+1,&@);\n",{Code[pc+1], Code[pc+3]})
@@ -5499,15 +5805,17 @@ end procedure
 procedure opTAIL()
 	c_stmt0("{\n")
 	c_stmt("int len = SEQ_LEN(@);\n",{Code[pc+1]})
-	c_stmt("int size = (IS_ATOM_INT(@)) ? @ : (object)(DBL_PTR(@)->dbl);\n",repeat(Code[pc+2],3))
+	c_stmt("int size = AS_COUNT(@);\n", Code[pc+2])
 	c_stmt0("if (size <= 0) {\n")
-	c_stmt("DeRef(@);\n", {Code[pc+3]})
+	c_stmt("DeRef(@);\n", Code[pc+3], Code[pc+3])
 	c_stmt("@ = MAKE_SEQ(NewS1(0));\n", {Code[pc+3]})
 	c_stmt0("}\n")
 	c_stmt0("else if (len <= size) {\n")
-	c_stmt("RefDS(@);\n", {Code[pc+1]})
-	c_stmt("DeRef(@);\n", {Code[pc+3]})
-	c_stmt("@ = @;\n",{Code[pc+3], Code[pc+1]})
+	if Code[pc+1] != Code[pc+3] then
+		c_stmt("RefDS(@);\n", {Code[pc+1]})
+		c_stmt("DeRef(@);\n", Code[pc+3], Code[pc+3])
+		c_stmt("@ = @;\n",{Code[pc+3], Code[pc+1]})
+	end if
 	c_stmt0("}\n")
 	c_stmt("else Tail(SEQ_PTR_U(@), len-size+1, &@);\n",{Code[pc+1], Code[pc+3]})
 	c_stmt0("}\n")
@@ -5529,8 +5837,8 @@ procedure opREMOVE()
 	c_stmt0("{\n")
 	c_stmt("s1_ptr assign_space = SEQ_PTR_U(@);\n", {Code[pc+1]})
 	c_stmt0("int len = assign_space->length;\n")
-	c_stmt("int start = (IS_ATOM_INT(@)) ? @ : (object)(DBL_PTR(@)->dbl);\n",repeat(Code[pc+2],3))
-	c_stmt("int stop = (IS_ATOM_INT(@)) ? @ : (object)(DBL_PTR(@)->dbl);\n",repeat(Code[pc+3],3))
+	c_stmt("int start = AS_COUNT(@);\n", Code[pc+2])
+	c_stmt("int stop = AS_COUNT(@);\n", Code[pc+3])
 	c_stmt0("if (stop > len){\n")
 		c_stmt0("stop = len;\n")
 	c_stmt0("}\n")
@@ -5538,14 +5846,14 @@ procedure opREMOVE()
 	if Code[pc+1] != Code[pc+4] then
 		-- only do this if it's a different target...
 		c_stmt("RefDS(@);\n", {Code[pc+1]})
-		c_stmt("DeRef(@);\n", {Code[pc+4]})
+		c_stmt("DeRef(@);\n", Code[pc+4], Code[pc+4])
 		c_stmt("@ = @;\n",{Code[pc+4], Code[pc+1]})
 	end if
 	c_stmt0("}\n")
 	c_stmt0("else if (start < 2) {\n")
 	c_stmt0("if (stop >= len) {\n")
 	-- use Head() here, which might result in an in-place modification
-	c_stmt("Head( SEQ_PTR_U(@), start, &@ );\n", { Code[pc+1], Code[pc+4] })
+	c_stmt("Head( SEQ_PTR_U(@), 1, &@ );\n", { Code[pc+1], Code[pc+4] })
 	c_stmt0("}\n")
 	c_stmt("else Tail(SEQ_PTR_U(@), stop+1, &@);\n",{Code[pc+1], Code[pc+4]})
 	c_stmt0("}\n")
@@ -5555,10 +5863,17 @@ procedure opREMOVE()
 	c_stmt0("else {\n")
 	c_stmt0("assign_slice_seq = &assign_space;\n")
 	if Code[pc+1] = Code[pc+4] then
-		c_stmt("@ = Remove_elements(start, stop, (SEQ_PTR(@)->ref == 1));\n", repeat( Code[pc+4], 2 ))
+		c_stmt("if (SEQ_PTR(@)->ref == 1) {\n", Code[pc+4])
+		c_stmt("@ = Remove_elements(start, stop, 1);\n", Code[pc+4])
+		c_stmt0("}\n")
+		c_stmt0("else {\n")
+		c_stmt0("_1 = Remove_elements(start, stop, 0);\n")
+		c_stmt("DeRef(@);\n", Code[pc+4], Code[pc+4])
+		c_stmt("@ = _1;\n", Code[pc+4])
+		c_stmt0("}\n")
 	else
 		c_stmt0("_1 = Remove_elements(start, stop, 0);\n")
-		c_stmt("DeRef(@);\n", Code[pc+4])
+		c_stmt("DeRef(@);\n", Code[pc+4], Code[pc+4])
 		c_stmt("@ = _1;\n", Code[pc+4])
 	end if
 
@@ -5726,8 +6041,8 @@ procedure opCOMPARE()
 	c_stmt0("}\n")
 	c_stmt0("else{\n")
 		c_stmt("@ = compare(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
-		CDeRefStr("_0")
 	c_stmt0("}\n")
+	CDeRefStr("_0")
 	target = {-1, 1}
 	SetBBType(Code[pc+3], TYPE_INTEGER, target, TYPE_OBJECT, 0)
 	dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
@@ -6465,8 +6780,9 @@ procedure delete_double( symtab_index obj )
 		c_stmt("_1 = (object) ChainDeleteRoutine( (cleanup_ptr)_1, DBL_PTR(@)->cleanup );\n", obj )
 	c_stmt0("}\n")
 	c_stmt("else if( !UNIQUE(DBL_PTR(@)) ){\n", obj )
+		c_stmt("_2 = NewDouble( DBL_PTR(@)->dbl );\n", obj )
 		CDeRef( obj )
-		c_stmt("@ = NewDouble( DBL_PTR(@)->dbl );\n", {obj, obj} )
+		c_stmt("@ = _2;\n", obj )
 	c_stmt0("}\n")
 	c_stmt("DBL_PTR(@)->cleanup = (cleanup_ptr)_1;\n", obj )
 end procedure
@@ -7185,6 +7501,18 @@ export procedure init_opcodes()
 			case "MAP_NEXT" then
 				operation[i] = routine_id("opMAP_NEXT")
 
+			case "THROW" then
+				operation[i] = routine_id("opTHROW")
+
+			case "TRY_BEGIN" then
+				operation[i] = routine_id("opTRY_BEGIN")
+
+			case "TRY_END" then
+				operation[i] = routine_id("opTRY_END")
+
+			case "TRY_CATCH" then
+				operation[i] = routine_id("opTRY_CATCH")
+
 			case "IS_A_MAP" then
 				operation[i] = routine_id("opIS_A_MAP")
 
@@ -7527,6 +7855,9 @@ procedure unboxed_assign()
 		and SymTab[source][S_MODE] != M_CONSTANT
 		and (is_temp(source) or SymTab[source][S_MODE] != M_TEMP) then
 			-- it may have a delete routine
+			if uses_try then
+				c_stmt("if (!IS_ATOM(@)) {\nUnboxError();\n}\n", source)
+			end if
 			c_stmt(let_go(dest) & "@1 = @2;\n" & choose(int_test(source, "@1"), "", unbox(dest, 0)),
 				{dest, source}, dest)
 		elsif IsUnboxed(source) then
@@ -7826,6 +8157,146 @@ procedure boxed_op()
 	end if
 end procedure
 
+-- What an instruction needs its operands to be, for run_time_checks:
+-- {{place, C test, message}, ...}
+constant CONDITION = "true/false condition must be an ATOM"
+sequence needs = repeat( {}, MAX_OPCODE )
+
+procedure need( sequence ops, integer place, sequence test, sequence message )
+	for i = 1 to length( ops ) do
+		needs[ops[i]] = append( needs[ops[i]], {place, test, message} )
+	end for
+end procedure
+
+need( {IF, WHILE, NOT_IFW, SC1_AND, SC1_AND_IF, SC1_OR, SC1_OR_IF, SC2_OR}, 1, "IS_ATOM", CONDITION )
+need( {rw:APPEND}, 1, "IS_SEQUENCE", "first argument of append must be a sequence" )
+need( {rw:PREPEND}, 1, "IS_SEQUENCE", "first argument of prepend must be a sequence" )
+need( {HEAD}, 1, "IS_SEQUENCE", "First argument to head() must be a sequence" )
+need( {HEAD}, 2, "IS_ATOM", "Second argument to head() must be an atom" )
+need( {TAIL}, 1, "IS_SEQUENCE", "First argument to tail() must be a sequence" )
+need( {TAIL}, 2, "IS_ATOM", "Second argument to tail() must be an atom" )
+need( {INSERT, SPLICE}, 1, "IS_SEQUENCE", "First argument to splice/insert() must be a sequence" )
+need( {INSERT, SPLICE}, 3, "IS_ATOM", "Third argument to splice/insert() must be an atom" )
+need( {REPLACE}, 1, "IS_SEQUENCE", "First argument to replace() must be a sequence" )
+need( {REPLACE}, 3, "IS_ATOM", "Third argument to replace() must be an atom" )
+need( {REPLACE}, 4, "IS_ATOM", "Fourth argument to replace() must be an atom" )
+need( {FOR, FOR_I}, 3, "IS_ATOM", "for-loop variable is not an atom" )
+need( {FOR, FOR_I}, 2, "IS_ATOM", "for-loop limit is not an atom" )
+need( {FOR, FOR_I}, 1, "IS_ATOM", "for-loop increment is not an atom" )
+need( {POKE}, 1, "IS_ATOM", "first argument to poke must be an atom" )
+need( {POKE2}, 1, "IS_ATOM", "first argument to poke2 must be an atom" )
+need( {POKE4}, 1, "IS_ATOM", "first argument to poke4 must be an atom" )
+need( {POKE_POINTER}, 1, "IS_ATOM", "first argument to poke_pointer must be an atom" )
+need( {CLOSE}, 1, "IS_ATOM", "file number must be an atom" )
+need( {POSITION}, 1, "IS_ATOM", "first argument of position() is not an atom" )
+need( {POSITION}, 2, "IS_ATOM", "second argument of position() is not an atom" )
+need( {POKE8}, 1, "IS_ATOM", "first argument to poke8 must be an atom" )
+need( {PEEK_STRING}, 1, "IS_ATOM", "argument to peek_string() must be an atom" )
+need( {CALL}, 1, "IS_ATOM", "argument to call() must be an atom" )
+need( {ABORT}, 1, "IS_ATOM", "argument to abort() must be an atom" )
+
+procedure check( symtab_index a, symtab_index b, sequence bad, sequence action )
+	c_stmt( "if (" & bad & ") {\n" & action & ";\n}\n", {a, b} )
+end procedure
+
+procedure check_operands()
+-- C code for the errors that the interpreter raises, before an instruction does anything
+	for i = 1 to length( needs[opcode] ) do
+		sequence what = needs[opcode][i]
+		symtab_index sym = Code[pc + what[1]]
+		integer is_atom = equal( what[2], "IS_ATOM" )
+		if (is_atom and TypeIsNotIn( sym, TYPES_IAD ) and not IsUnboxed( sym ))
+		or (not is_atom and TypeIsNot( sym, TYPE_SEQUENCE )) then
+			check( sym, sym, "!" & what[2] & "(@)", "RTFatal(\"" & what[3] & "\")" )
+		end if
+	end for
+
+	switch opcode do
+		case HEAD, TAIL then
+			sequence name = "head"
+			if opcode = TAIL then
+				name = "tail"
+			end if
+			symtab_index size = Code[pc+2]
+			check( size, size, "AS_COUNT(@1) < 0",
+				"RTFatal(\"Second argument to " & name & "() must not be negative\")" )
+
+		case REMOVE then
+			symtab_index list = Code[pc+1]
+			if TypeIsNot( list, TYPE_SEQUENCE ) then
+				check( list, list, "IS_ATOM(@)", "RTFatal(\"First argument to remove() must be a sequence or a map\")" )
+			end if
+			for i = 2 to 3 do
+				if TypeIsNotIn( Code[pc+i], TYPES_IAD ) and not IsUnboxed( Code[pc+i] ) then
+					sequence which = "Second"
+					if i = 3 then
+						which = "Third"
+					end if
+					check( list, Code[pc+i], "!IS_MAP(@1) && !IS_ATOM(@2)",
+						"RTFatal(\"" & which & " argument to remove() must be an atom\")" )
+				end if
+			end for
+
+		case rw:DIVIDE, rw:FLOOR_DIV, REMAINDER then
+			-- (of two integers: the runtime sees to the rest)
+			symtab_index number = Code[pc+1], divisor = Code[pc+2]
+			if TypeIsNot( divisor, TYPE_DOUBLE ) and not IsUnboxed( divisor )
+			and TypeIsNot( number, TYPE_DOUBLE ) and not IsUnboxed( number ) then
+				sequence range = {NOVALUE, NOVALUE}, bad = "@2 == 0", message = "attempt to divide by 0"
+				if TypeIs( divisor, TYPE_INTEGER ) then
+					range = ObjMinMax( divisor )
+				end if
+				if TypeIsNot( number, TYPE_INTEGER ) then
+					bad &= " && IS_ATOM_INT(@1)"
+				end if
+				if opcode = REMAINDER then
+					message = "can't get remainder of a number divided by 0"
+				end if
+				if range[MIN] = NOVALUE or (range[MIN] <= 0 and range[MAX] >= 0) then
+					check( number, divisor, bad, "RTFatal(\"" & message & "\")" )
+				end if
+			end if
+
+		case rw:RAND then
+			symtab_index top = Code[pc+1]
+			if TypeIsIn( top, {TYPE_INTEGER, TYPE_ATOM, TYPE_OBJECT} ) and not IsUnboxed( top ) then
+				check( top, top, "IS_ATOM_INT(@1) && @1 < 1", "RTFatal(\"argument to rand() must be >= 1\")" )
+			end if
+
+		case LESS_IFW, GREATER_IFW, EQUALS_IFW, NOTEQ_IFW, LESSEQ_IFW, GREATEREQ_IFW then
+			symtab_index a = Code[pc+1], b = Code[pc+2]
+			sequence test = ""
+			if TypeIsNotIn( a, TYPES_IAD ) and not IsUnboxed( a ) then
+				test = "!IS_ATOM(@1)"
+			end if
+			if TypeIsNotIn( b, TYPES_IAD ) and not IsUnboxed( b ) then
+				if length( test ) then
+					test &= " || "
+				end if
+				test &= "!IS_ATOM(@2)"
+			end if
+			if length( test ) then
+				check( a, b, test, "BadComparison(@1, @2)" )
+			end if
+
+		case PEEK, PEEKS, PEEK2S, PEEK2U, PEEK4S, PEEK4U, PEEK8S, PEEK8U, PEEK_POINTER then
+			if TypeIsIn( Code[pc+1], TYPES_SO ) then
+				c_stmt( "CheckPeek(@);\n", Code[pc+1] )
+			end if
+
+		case POKE, POKE2, POKE4, POKE8, POKE_POINTER then
+			if TypeIsIn( Code[pc+2], TYPES_SO ) then
+				c_stmt( "CheckPoke(@);\n", Code[pc+2] )
+			end if
+
+		case DELETE_ROUTINE then
+			c_stmt( "CheckDeleteRoutine(@);\n", Code[pc+2] )
+
+		case CALL_PROC, CALL_FUNC then
+			c_stmt( sprintf( "CheckCall(@, @, %d);\n", opcode = CALL_PROC ), Code[pc+1..pc+2] )
+	end switch
+end procedure
+
 procedure do_exec(integer start_pc)
 -- generate code, starting at pc
 	pc = start_pc
@@ -7854,6 +8325,9 @@ procedure do_exec(integer start_pc)
 		ifdef DEBUG then
 			c_stmt0( sprintf("// SubProg %s pc: %d op: %s (%d)\n", { SymTab[CurrentSub][S_NAME], pc, opnames[opcode], opcode }))
 		end ifdef
+		if run_time_checks then
+			check_operands()
+		end if
 		if any_unboxed and (touches_unboxed(pc) or faster_direct(pc)) then
 			if IsFastOp(pc) then
 				unboxed_op()
@@ -8275,6 +8749,12 @@ procedure BackEnd(atom ignore)
 		c_puts("#endif\n")
     m_stmtln("#endif")
 	
+	if run_time_checks then
+		c_stmt0("run_time_checks = 1;\n")
+	end if
+	if uses_try then
+		c_stmt0("TryStart(_03);\n")
+	end if
 	c_stmt0( sprintf( "trace_lines = %d;\n", trace_lines ) )
 
 	-- the C code made here can use packed sequences

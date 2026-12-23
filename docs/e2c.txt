@@ -121,6 +121,23 @@ Specifies the flags to pass to the compiler.
 Tells the translator where to find include/euphoria.h, which is the header file required
 when translating code.
 
+==== -check - Find run-time errors
+
+A translated program normally does not look for most of the errors that the interpreter
+finds, such as a subscript that is out of range or a variable without a value. It can crash, or
+go on with wrong values. With ##-check## it finds them and stops with a message:
+
+{{{
+neuc -check myapp.ex
+}}}
+
+This makes a program about 5% slower on average, and up to 20% if it does little else than call
+small routines or take elements from sequences. A program that has a [[:try statement]]
+always gets these checks, because errors that are not found cannot be caught. It is about 10% slower
+than without either, and up to 40% in the worst case that we measured.
+
+Values are not checked against the types that the program defines.
+
 ==== -con - Console based program
 
 To make a //Windows// console program instead of a //Windows// GUI program,
@@ -567,12 +584,13 @@ STACK=nnnn##, where nnnn is the number of bytes of stack space.
 
 ==== Note:
 
-The **Translator** assumes that your program has no run-time errors in it that
-would be caught by the **Interpreter**. The **Translator** does not check for:
+Without the ##-check## option, the **Translator** assumes that your program has no
+run-time errors in it that would be caught by the **Interpreter**. It does not check for:
 subscript out of bounds, variable not initialized, assigning the wrong type of
 data to a variable, etc.
 
-You should **debug** your program with the **Interpreter**. The Translator
+You should **debug** your program with the **Interpreter**, or translate it with ##-check##.
+Otherwise the Translator
 checks for certain run-time errors, but in the interest of speed, most are not
 checked. When translated C code crashes you'll typically get a very cryptic
 machine exception. In most cases, the first thing you should do is run your

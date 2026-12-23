@@ -405,7 +405,9 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 		elsif find(op, BINARY_FAST) or find(op, COMPARE_IFW) or op = FLOOR_DIV then
 			-- (what it makes is an atom, whatever its target may hold)
 			fast = atomish(code[pc+1]) and atomish(code[pc+2])
-				or (places[2] and map:has(loose_keys, key_of(code[pc+3])))
+			if not fast and places[2] then
+				fast = map:has(loose_keys, key_of(code[pc+3]))
+			end if
 		elsif find(op, UNARY_ARITH) or find(op, FLOORS) then
 			fast = atomish(code[pc+1])
 		end if

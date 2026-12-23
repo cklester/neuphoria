@@ -3677,7 +3677,10 @@ keeps the value that failed the check, so give it another one.
 cannot enter one.
 * A ##try## costs next to nothing when there is no error, so it can be used inside a loop.
 * ##try## and ##catch## are not reserved. A program that has variables or routines with those names goes on working.
-* Programs made with the translator cannot use ##try## yet: the translator reports an error.
+* A program made with the translator that has a ##try## finds the same errors as the interpreter
+(see [[:-check - Find run-time errors]]). Some things are different there: "line" is 0, except after
+##throw##; "file" is the name without the folder; "stack" may leave out a small routine; and values are not
+checked against the types that the program defines.
 
 @[:throw]
 ==== throw

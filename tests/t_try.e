@@ -5,11 +5,6 @@ include std/error.e
 include std/sort.e
 include std/task.e
 
-ifdef EUC then
-	-- translated programs cannot have a try yet
-	test_true( "try is for the interpreter so far", 1 )
-elsedef
-
 function fails( object x )
 	sequence s = {1, 2, 3}
 	return s[x]
@@ -35,7 +30,11 @@ catch e
 	test_equal( "message", "subscript value 9 is out of bounds, reading from a sequence of length 3", e["message"] )
 	test_equal( "value is the message", e["message"], e["value"] )
 	test_equal( "routine", "fails", e["routine"] )
-	test_equal( "line", 15, e["line"] )
+	ifdef EUC then
+		test_equal( "line, not known in a translated program", 0, e["line"] )
+	elsedef
+		test_equal( "line", 10, e["line"] )
+	end ifdef
 	test_true( "file", match( "t_try.e", e["file"] ) )
 	test_equal( "stack", 2, length( e["stack"] ) )
 	test_equal( "stack, the caller", "<TopLevel>", e["stack"][2]["routine"] )
@@ -140,6 +139,75 @@ for i = 1 to 20 do
 end for
 test_equal( "division", "attempt to divide by 0", message_of( 1 ) )
 test_true( "missing key", match( "\"b\"", message_of( 3 ) ) )
+
+-- a long list of numbers is stored in another way
+function of_numbers( integer which )
+	sequence x = repeat( 1.25, 40 ) * 1.5
+	atom y = 0
+	integer i = 40
+	try
+		x[i] += 1.5
+		for k = 1 to i do
+			y += x[k]
+		end for
+		switch which do
+			case 1 then y = x[i+1]
+			case 2 then x[i+1] = 2.5
+			case 3 then x[i+1] += 2.5
+			case 4 then x[2..i+1] = 2.5
+			case 5 then y = x[0]
+		end switch
+	catch problem
+		return {problem["message"], y, length( x ), x[i]}
+	end try
+	return {"", y, length( x ), x[i]}
+end function
+test_equal( "a list of numbers", {"", 76.5, 40, 3.375}, of_numbers( 0 ) )
+test_equal( "a list of numbers, reading", {"subscript value 41 is out of bounds, reading from a sequence of length 40", 76.5, 40, 3.375}, of_numbers( 1 ) )
+test_equal( "a list of numbers, writing", {"subscript value 41 is out of bounds, assigning to a sequence of length 40", 76.5, 40, 3.375}, of_numbers( 2 ) )
+for i = 3 to 5 do
+	test_true( sprintf( "a list of numbers %d", i ), length( first( of_numbers( i ) ) ) > 5 )
+end for
+
+-- a variable without a value, in the second case of a switch
+function no_value( integer which )
+	object u
+	try
+		switch which do
+			case 1 then return u
+			case 2 then return {u, 1}
+			case 3 then return length( u )
+		end switch
+	catch problem
+		return problem["message"]
+	end try
+	return ""
+end function
+for i = 1 to 3 do
+	test_equal( sprintf( "no value %d", i ), "variable u has not been assigned a value", no_value( i ) )
+end for
+
+-- the wrong things for call_func() and others
+function calls( integer which )
+	try
+		switch which do
+			case 1 then return call_func( routine_id( "fails" ), {1, 2} )
+			case 2 then return call_func( routine_id( "fails" ), 1 )
+			case 3 then call_proc( routine_id( "fails" ), {1} )
+			case 4 then return delete_routine( {1}, -1 )
+			case 5 then return head( {1, 2}, {1} )
+			case 6 then return insert( 5, 1, 1 )
+			case 7 then return floor( 5 / 0 )
+			case 8 then return peek( {0, -1} )
+		end switch
+	catch problem
+		return problem["message"]
+	end try
+	return ""
+end function
+for i = 1 to 8 do
+	test_true( sprintf( "a wrong call %d", i ), length( calls( i ) ) > 5 )
+end for
 
 -- an error in the middle of sprintf() leaves nothing for the next one
 function formats()
@@ -359,8 +427,11 @@ test_equal( "integer, a fraction", {"type_check failure, i is 2.5", 1, 2.5, "abc
 test_equal( "atom", {"type_check failure, a is a sequence of length 2", 6, 1, "abc" & 1, 4}, set_type( 2, {{}, 1} ) )
 test_equal( "sequence", {"type_check failure, s is 5", 6, 2.5, {1}, 4}, set_type( 3, 5 ) )
 test_equal( "map", {"type_check failure, m is a sequence of length 0", 6, 2.5, "abc" & 1, 4}, set_type( 4, {} ) )
-test_equal( "a type of the program", "type_check failure, t is 50", first( set_type( 5, 50 ) ) )
-test_equal( "a type of the program, not an integer", "type_check failure, t is a map", first( set_type( 5, {=>} ) ) )
+ifdef not EUC then
+	-- (translated programs do not call the types of the program)
+	test_equal( "a type of the program", "type_check failure, t is 50", first( set_type( 5, 50 ) ) )
+	test_equal( "a type of the program, not an integer", "type_check failure, t is a map", first( set_type( 5, {=>} ) ) )
+end ifdef
 test_equal( "no type error", "", first( set_type( 5, 9 ) ) )
 
 function takes( integer x )
@@ -489,6 +560,25 @@ for i = 1 to 500 do
 end for
 test_equal( "many errors", 500, problem_count )
 
-end ifdef
+-- without an error, a function with a try works like any other
+function no_error( object x, object y )
+	atom total = 1
+	object z = x, w = x
+	try
+		x = x
+		x = head( x, 9 )
+		w = tail( w, 9 )
+		z = remove( z, 0, 0 )
+		total = y * total
+		total = total + y / 4
+		total = 3 * total
+		y = y
+	catch e
+		return e["message"]
+	end try
+	return {x, y, z, w, total}
+end function
+test_equal( "without an error, values", {"text", 1.5, "text", "text", 5.625}, no_error( "text", 1.5 ) )
+test_equal( "without an error, values 2", {{1.5, {}}, 4, {1.5, {}}, {1.5, {}}, 15}, no_error( {1.5, {}}, 4 ) )
 
 test_report()

@@ -166,4 +166,27 @@ test_equal("to_number, more than digits", {1234567, 255, 0.12}, {to_number("1,23
 test_equal("to_number, large", {999999999999999999, 1e20}, {to_number("999999999999999999"), to_number("100000000000000000000")})
 test_equal("to_number, where it is bad", {{12, 0}, 12, {3}, {12, 3}}, {to_number("12", 1), to_number("12", -1), to_number("12x", -1), to_number("12x", 1)})
 
+-- counts that are not those of an element
+function count_of( object n )
+	return n
+end function
+constant HUGE = {9, 4294967298, 1e300}
+for i = 1 to 3 do
+	atom huge = count_of( HUGE[i] )
+	sequence h = "text", t = "text", r = "text", a = "text"
+	test_equal( sprintf( "head, all %d", i ), "text", head( h, huge ) )
+	test_equal( sprintf( "tail, all %d", i ), "text", tail( t, huge ) )
+	test_equal( sprintf( "remove, none %d", i ), "text", remove( r, huge ) )
+	test_equal( sprintf( "remove, to the end %d", i ), "te", remove( r, 3, huge ) )
+	test_equal( sprintf( "remove, all %d", i ), "", remove( r, 0, huge ) )
+	test_equal( sprintf( "insert, at the end %d", i ), "text!", insert( a, '!', huge ) )
+	h = head( h, huge )
+	t = tail( t, huge )
+	r = remove( r, 0, huge )
+	a = remove( a, huge )
+	test_equal( sprintf( "in place %d", i ), {"text", "text", "", "text"}, {h, t, r, a} )
+end for
+test_equal( "head, a fraction", "te", head( "text", 2.7 ) )
+test_equal( "nothing divided by 0", {{}, {{}}}, {{} / 0, {{}} / 0} )
+
 test_report()

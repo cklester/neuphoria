@@ -1994,6 +1994,7 @@ void forget_tries(void)
 	catching = 0;
 }
 
+#ifndef ERUNTIME // (the library of the translator has those of be_try.c)
 int can_catch(void)
 // Would a catch get an error that happens now?
 {
@@ -2013,66 +2014,28 @@ static void clear_symbol(symtab_ptr sym)
 	DeRef(old);
 }
 
-static object call_stack_maps(int skip_routines)
+object call_stack_maps(int skip_routines)
 // where the error is, and what called that: a list of maps
 {
 	enum { MOST = 100 };
-	object stack = eu_call_stack(0, MOST + skip_routines), entry, pairs;
-	s1_ptr from = SEQ_PTR(stack), to, pair;
+	object stack = eu_call_stack(0, MOST + skip_routines);
+	s1_ptr from = SEQ_PTR(stack), to;
 	intptr_t i, n = from->length - skip_routines;
 
 	to = NewS1(n);
 	for (i = 1; i <= n; i++) {
 		s1_ptr call = SEQ_PTR_U(from->base[i + skip_routines]);
 
-		pair = NewS1(6);
-		pair->base[1] = NewString("routine");
-		pair->base[2] = call->base[1];
-		pair->base[3] = NewString("file");
-		pair->base[4] = call->base[2];
-		pair->base[5] = NewString("line");
-		pair->base[6] = call->base[3];
-		Ref(pair->base[2]);
-		Ref(pair->base[4]);
-		Ref(pair->base[6]);
-		pairs = MAKE_SEQ(pair);
-		entry = MapLiteral(pairs);
-		DeRef(pairs);
-		to->base[i] = entry;
+		Ref(call->base[1]);
+		Ref(call->base[2]);
+		Ref(call->base[3]);
+		to->base[i] = call_map(call->base[1], call->base[2], call->base[3]);
 	}
 	DeRef(stack);
 	return MAKE_SEQ(to);
 }
 
-static object error_map(object message, object value, int skip_routines)
-{
-	object stack = call_stack_maps(skip_routines), pairs, error;
-	s1_ptr pair = NewS1(12);
-	static char *names[] = {"routine", "file", "line"};
-	int i;
-
-	pair->base[1] = NewString("message");
-	pair->base[2] = message;
-	pair->base[3] = NewString("value");
-	pair->base[4] = value;
-	for (i = 0; i < 3; i++) {
-		object name = NewString(names[i]);
-
-		pair->base[5 + 2 * i] = name;
-		if (SEQ_PTR_U(stack)->length > 0)
-			pair->base[6 + 2 * i] = MapFind(SEQ_PTR_U(stack)->base[1], name, ATOM_0);
-		else
-			pair->base[6 + 2 * i] = ATOM_0;
-	}
-	pair->base[11] = NewString("stack");
-	pair->base[12] = stack;
-	pairs = MAKE_SEQ(pair);
-	error = MapLiteral(pairs);
-	DeRef(pairs);
-	return error;
-}
-
-static void go_to_catch(object error)
+void go_to_catch(object error)
 // Only if can_catch(). Does not return.
 {
 	struct try_entry **link = current_try(), *entry = *link;
@@ -2116,92 +2079,7 @@ static void go_to_catch(object error)
 	caught_error = error;
 	longjmp(current_level->jump, 1);
 }
-
-void raise_error(object message, object value, int skip_routines)
-// Only if can_catch(). Takes over the references, and does not return.
-{
-	go_to_catch(error_map(message, value, skip_routines));
-}
-
-void catch_error_va(char *msg, va_list ap)
-// Returns if there is nothing to catch the error
-{
-	char buff[1000];
-	object message;
-
-	if (!can_catch())
-		return;
-	vsnprintf(buff, sizeof buff, msg, ap);
-	message = NewString(buff);
-	Ref(message);
-	raise_error(message, message, 0);
-}
-
-static int is_text(object x)
-{
-	intptr_t i;
-
-	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length == 0)
-		return FALSE;
-	for (i = 1; i <= SEQ_PTR_U(x)->length; i++) {
-		object c = SEQ_PTR_U(x)->base[i];
-		if (!IS_ATOM_INT(c) || c < 9 || c > 0x10FFFF)
-			return FALSE;
-	}
-	return TRUE;
-}
-
-static object map_field(object map, char *name)
-// the value, or NOVALUE
-{
-	object key = NewString(name), value = MapFind(map, key, NOVALUE);
-
-	DeRef(key);
-	return value;
-}
-
-void throw_value(object value)
-// throw(value)
-{
-	object message = NOVALUE, field;
-	char buff[1000];
-
-	if (IS_MAP(value)) {
-		message = map_field(value, "message");
-		field = map_field(value, "stack");
-		if (field != NOVALUE && message != NOVALUE && can_catch()) {
-			// an error that was caught before: it stays as it is
-			DeRef(field);
-			DeRef(message);
-			Ref(value);
-			go_to_catch(value);
-		}
-		DeRef(field);
-		if (!is_text(message)) {
-			DeRef(message);
-			message = NOVALUE;
-		}
-	}
-	else if (is_text(value)) {
-		message = value;
-		Ref(message);
-	}
-	if (message == NOVALUE) {
-		if (IS_ATOM_INT(value))
-			snprintf(buff, sizeof buff, "throw(%lld)", (long long)value);
-		else if (IS_ATOM_DBL(value))
-			snprintf(buff, sizeof buff, "throw(%.10g)", (double)DBL_PTR(value)->dbl);
-		else
-			snprintf(buff, sizeof buff, "throw() of %s without a message", IS_MAP(value) ? "a map" : "a sequence");
-		message = NewString(buff);
-	}
-	if (can_catch()) {
-		Ref(value);
-		raise_error(message, value, 0);
-	}
-	MakeCString(buff, message, sizeof buff);
-	RTFatal("%s", buff);
-}
+#endif
 
 void Execute(intptr_t *start_index)
 /* top level executor */
@@ -3697,7 +3575,7 @@ void do_exec(intptr_t *start_pc)
 				START_BIN_OP
 				if ((b = INT_VAL(top)) == 0) {
 					tpc = pc;
-					RTFatal("Can't get remainder of a number divided by 0");
+					RTFatal("can't get remainder of a number divided by 0");
 				}
 				else {
 					top = MAKE_INT(INT_VAL(a) % b); /* a used in divide ok? */
@@ -4792,11 +4670,11 @@ void do_exec(intptr_t *start_pc)
 				b = *(object_ptr)pc[2];  //start
 				if (!IS_ATOM(b))
 					RTFatal("Second argument to remove() must be an atom");
-				nvars = (IS_ATOM_INT(b)) ? b : (intptr_t)(DBL_PTR(b)->dbl);
+				nvars = AS_COUNT(b);
 				top = *(object_ptr)pc[3]; //stop
 				if (!IS_ATOM(top))
 					RTFatal("Third argument to remove() must be an atom");
-				end_pos = (IS_ATOM_INT(top)) ? top : (intptr_t)(DBL_PTR(top)->dbl);
+				end_pos = AS_COUNT(top);
 				if (end_pos > seqlen)
 					end_pos=seqlen;
 				obj_ptr = (object_ptr)pc[4];
@@ -4867,7 +4745,7 @@ void do_exec(intptr_t *start_pc)
 				b = *(object_ptr)pc[2];   // start
 				if (!IS_ATOM(b))
 					RTFatal("Second argument to head() must be an atom");
-				nvars = (IS_ATOM_INT(b)) ? b : (intptr_t)(DBL_PTR(b)->dbl);
+				nvars = AS_COUNT(b);
 				if (nvars < 0)
 					RTFatal("Second argument to head() must not be negative");
 				obj_ptr = (object_ptr)pc[3];
@@ -4903,7 +4781,7 @@ void do_exec(intptr_t *start_pc)
 				b = *(object_ptr)pc[2];  // length
 				if (!IS_ATOM(b))
 					RTFatal("Second argument to tail() must be an atom");
-				nvars = (!IS_ATOM_INT(b)) ? (intptr_t)(DBL_PTR(b)->dbl) : b;
+				nvars = AS_COUNT(b);
 				if (nvars < 0)
 					RTFatal("Second argument to tail() must not be negative");
 
@@ -4959,8 +4837,7 @@ void do_exec(intptr_t *start_pc)
 				obj_ptr = (object_ptr)pc[3];
 				if (!IS_ATOM(*obj_ptr))
 					RTFatal("Third argument to splice/insert() must be an atom");
-				nvars = (IS_ATOM_INT(*obj_ptr)) ?
-					*obj_ptr : (intptr_t)DBL_PTR(*obj_ptr)->dbl;  //insertion point
+				nvars = AS_COUNT(*obj_ptr);  //insertion point
 
 				if (splins)
 					Splice((object_ptr)pc[4], a, *(object_ptr)pc[2], nvars);

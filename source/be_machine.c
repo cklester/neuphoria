@@ -41,6 +41,7 @@
 #include "be_task.h"
 #include "be_alloc.h"
 #include "be_map.h"
+#include "be_try.h"
 #include "be_seqops.h"
 #include "be_execute.h"
 #include "be_socket.h"
@@ -1764,13 +1765,11 @@ static void do_crash(object x)
 {
 	char *message;
 
-#ifndef ERUNTIME
 	if (can_catch()) {
 		Ref(x);
 		Ref(x);
 		raise_error(x, x, 1); // the error is where crash() was called
 	}
-#endif
 	message = EMalloc(SEQ_PTR_U(x)->length + 1);
 	MakeCString(message, x, SEQ_PTR_U(x)->length + 1);
 	RTFatal("%s", message);
@@ -2777,6 +2776,7 @@ object internal_general_call_back(
 #ifndef ERUNTIME
 	pack_results = 0;  /* the front end's code may not know about packed sequences */
 #endif
+	ENTER_C_LEVEL();
 	num_args = rt00[cb_routine].num_args;
 	addr = rt00[cb_routine].addr;
 	if (num_args >= 1) {
@@ -2874,6 +2874,8 @@ object internal_general_call_back(
 											call_back_arg9->obj);
 			break;
 	}
+
+	LEAVE_C_LEVEL();
 
 	/* The arguments were only lent: the caller still owns them and may free
 	   them. Left here, the next call-back from C would let go of them again

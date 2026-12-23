@@ -310,6 +310,15 @@ static inline intptr_t SEQ_LEN(object ob)
 	s1_ptr s = SEQ_PTR(ob);
 	return IS_PACKED_S1(s) ? PACKED_LEN(s) : s->length;
 }
+/* An atom as a number of elements or a place in a sequence: a fraction is cut
+   off, and what is out of the range of an int becomes its lowest or highest. */
+static inline int AS_COUNT(object ob)
+{
+	if (IS_ATOM_INT(ob))
+		return ob > 0x7FFFFFFF ? 0x7FFFFFFF : ob < -0x7FFFFFFF ? -0x7FFFFFFF : (int)ob;
+	eudouble d = DBL_PTR(ob)->dbl;
+	return d >= 2147483647.0 ? 0x7FFFFFFF : d > -2147483647.0 ? (int)d : -0x7FFFFFFF;
+}
 /* ob is a sequence */
 static inline s1_ptr LIST_PTR(object ob)
 {
@@ -630,6 +639,34 @@ double Wait(double t);
 extern int in_from_keyb;
 extern int TraceOn;
 int check_has_console();
+void ThrowAt(object value, int line);
+
+/* does s[i] exist? (for a sequence s and an integer i) A packed sequence says it
+   has length 0. */
+#define IN_RANGE(s, i) ((uintptr_t)(i) - 1 < (uintptr_t)SEQ_PTR(s)->length \
+	|| (IS_PACKED_S1(SEQ_PTR(s)) && (uintptr_t)(i) - 1 < (uintptr_t)PACKED_LEN(SEQ_PTR(s))))
+void CheckReading(object s, object i);
+void CheckWriting(object s, object i);
+/* a variable that holds its double directly, before it has a value: a NaN that
+   no calculation gives */
+#define NOT_SET __builtin_nan("0x5e7")
+static inline int IS_NOT_SET(double x)
+{
+	union { double d; uint64_t bits; } it, unset;
+
+	it.d = x;
+	unset.d = NOT_SET;
+	return it.bits == unset.bits;
+}
+extern int run_time_checks;
+void NotSet(char *name);
+void WrongType(object_ptr var, int type, char *name);
+void CheckInteger(object_ptr var, char *name);
+void BadComparison(object a, object b);
+void CheckCall(object id, object args, int is_proc);
+void CheckPeek(object what);
+void CheckPoke(object values);
+void CheckDeleteRoutine(object id);
 extern object eu_sizeof();
 
 #if _WIN32
@@ -645,3 +682,79 @@ extern object eu_sizeof();
 
 int getKBchar();
 
+#if defined(NEU_TRY) && !defined(NEU_TRY_H_)
+#define NEU_TRY_H_
+/* (main-.h includes this file again for it.)
+
+   A program that has a try: see be_unwind.c. An error can leave a function at
+   any call, and then lets go of what its variables have. So a variable forgets
+   a value before it lets go of it, or hands it over. */
+#include <setjmp.h>
+
+/* the same as in be_unwind.c */
+struct try_frame {
+	jmp_buf jump;
+	char *place;
+	void *function;
+	struct try_frame *outer;
+	intptr_t level;
+	int task;
+	object error;
+	void *unwinding;
+};
+
+struct routine_place {
+	void *address;
+	char *name;
+	char *file;
+};
+
+void TryStart(struct routine_place *list);
+void TryBegin(struct try_frame *frame, void *place, void *function);
+void TryEnd(void);
+object TryError(struct try_frame *frame);
+
+/* (elsewhere setjmp() may save the signals too, which takes a system call) */
+#ifdef _WIN32
+#define TRY_SETJMP(j) setjmp(j)
+#define TRY_FUNCTION(f) 0
+#else
+#define TRY_SETJMP(j) _setjmp(j)
+#define TRY_FUNCTION(f) ((void *)(f))
+#endif
+#define TRY(t, f) (TryBegin(&(t), __builtin_frame_address(0), TRY_FUNCTION(f)), TRY_SETJMP((t).jump))
+
+static inline void let_go(object *x)
+{
+	object a = *x;
+
+	if (IS_DBL_OR_SEQUENCE(a) && --(SEQ_PTR(a)->ref) == 0)
+		de_reference((s1_ptr)a);
+}
+#define OWNED __attribute__((cleanup(let_go))) object
+
+static inline object take(object *x)
+{
+	object a = *x;
+
+	*x = NOVALUE;
+	return a;
+}
+#define TAKE(x) take(&(x))
+
+/* The function has a try: x has to be in memory at every call, as it is there
+   that the catch finds it. */
+#define IN_MEMORY(x) __asm__ volatile ("" : : "r"(&(x)) : "memory")
+
+#undef DeRef
+#undef DeRefi
+#undef DeRefDS
+#undef DeRefDSi
+#define DeRef(a) if (IS_DBL_OR_SEQUENCE(a)) { object a_ = (a); (a) = NOVALUE; \
+	if (--(SEQ_PTR(a_)->ref) == 0) de_reference((s1_ptr)a_); }
+#define DeRefi(a) if (IS_DBL_OR_SEQUENCE(a)) { object a_ = (a); (a) = NOVALUE; \
+	if (--(SEQ_PTR(a_)->ref) == 0) de_reference_i((s1_ptr)a_); }
+#define DeRefDS(a) DeRef(a)
+#define DeRefDSi(a) DeRefi(a)
+#define DeRef1(a) DeRef(a)
+#endif
