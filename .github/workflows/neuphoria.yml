@@ -486,12 +486,12 @@ jobs:
           path: ${{ runner.temp }}/bench.csv
           if-no-files-found: ignore
 
-      # A zip to download and run, for each change to main that passed the tests
-      # above. release.sh tries it out before it succeeds. To make one from a
-      # branch, start this workflow by hand on that branch.
+      # A zip to download and run, for each commit that passed the tests above.
+      # release.sh tries it out before it succeeds. After a merge, the job
+      # windows-zip below gives main the one made here.
       - name: Make the Windows zip
         id: zip
-        if: matrix.name == 'windows-x64' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        if: matrix.name == 'windows-x64'
         run: |
           # The zip gets these files as they are now: the tests must not have
           # changed them. (Two .bat files are stored with CRLF, which alone
@@ -515,6 +515,38 @@ jobs:
       - name: Drop the zig cache of an unfinished run
         if: failure() || cancelled()
         run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }
+
+  windows-zip:
+    # README.md sends people to main's latest run for the Windows zip. When main
+    # skips the tests, this puts the zip of the run that did them there.
+    name: windows zip
+    needs: already-tested
+    if: ${{ needs.already-tested.outputs.run && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - id: get
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACTS: repos/${{ github.repository }}/actions
+          RUN: ${{ needs.already-tested.outputs.run }}
+        run: |
+          found=$(gh api "$ARTIFACTS/runs/$RUN/artifacts?per_page=100" \
+            -q '[.artifacts[] | select(.name | test("^neuphoria-dev-.*-windows-x64[.]zip$"))][0] | "\(.id) \(.name)"')
+          read -r id name <<< "$found"
+          [ "$id" != null ] || { echo "run $RUN has no Windows zip"; exit 1; }
+          gh api "$ARTIFACTS/artifacts/$id/zip" > "$name"
+          unzip -tq "$name"
+          unzip -l "$name" | grep -q 'neu\.exe'   # the zip itself, not one around it
+          echo "file=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.get.outputs.file }}
+          archive: false   # it is a zip already
+          if-no-files-found: error
 
   bench-history:
     # Appends each push to main's benchmark results to history.csv on the
