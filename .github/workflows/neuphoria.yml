@@ -491,7 +491,10 @@ jobs:
       # windows-zip below gives main the one made here.
       - name: Make the Windows zip
         id: zip
-        if: matrix.name == 'windows-x64'
+        if: matrix.name == 'windows-x64' && github.event_name != 'pull_request'
+        # It downloads libraries, and a site that has removed one should not stop
+        # work on a branch. Without a zip, windows-zip fails after the merge.
+        continue-on-error: ${{ github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch' }}
         run: |
           # The zip gets these files as they are now: the tests must not have
           # changed them. (Two .bat files are stored with CRLF, which alone
