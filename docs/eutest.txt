@@ -192,6 +192,8 @@ Once you have run tests to generate a coverage database, the data is not easily
 viewed. Euphoria comes with a post-processor called ##eucoverage.ex##, which is 
 installed in the bin directory. On a //Unix// packaged install, you should be 
 able to simply use ##eucoverage##, which is configured to run ##eucoverage.ex##.
+Given several databases, it adds up their counts, so tests can run in parts at
+the same time, each part with a database of its own.
 
 The post-processor generates an index page, with coverage stats for each file, 
 and individual html files, linked from the index page, for each file analyzed 
