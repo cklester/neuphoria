@@ -324,6 +324,10 @@ jobs:
           git worktree add --detach "$S" HEAD
           cd "$S/source"
           export PATH="$PWD/zig:$PATH"
+          # A zig cache of its own: on macOS arm64, objects that stage 1 put in
+          # the shared cache from the same sources in another folder make zig
+          # fail with "checking cache failed: FileNotFound".
+          export ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-self ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/zig-self
           ./configure --eubin "$B1" --cc zig-cc --rc zig-rc \
             --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$B2"
           if [ "$RUNNER_OS" = Windows ]; then
