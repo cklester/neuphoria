@@ -188,7 +188,9 @@ expect_ok "neu with libcurl, raylib and raygui" "$bin/neu.exe" -batch check.ex
 run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
 expect_ok "a program made by neuc" "$try/elsewhere/check.exe"
-expect_ok "file-types" "$windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$here/test-file-types.ps1")" "$(cygpath -w "$bin")"
+# -l: the temporary folder may be named in short form (RUNNER~1), which
+# PowerShell writes out in full
+expect_ok "file-types" "$windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$here/test-file-types.ps1")" "$(cygpath -w -l "$bin")"
 
 echo "made $(cygpath -m "$zip") ($(( $(stat -c %s "$zip") / 1024 )) KB)"
 (cd "$out" && sha256sum "$name.zip")
