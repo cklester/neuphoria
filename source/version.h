@@ -3,7 +3,7 @@
 /* The following files all must be
  * changed when changing the patch version,
  * minor version or major version:
- * 1. /source/version_info.rc
+ * 1. /source/version_info.rc and neuversion.e, for Neuphoria's own version
  * 2. /packaging/win32/euphoria.iss
  * 3. /packaging/win32/euphoria-ow.iss
  * 4. /tests/t_condcmp.e

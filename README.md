@@ -118,6 +118,14 @@ with that folder's Neuphoria when they are double-clicked. It leaves `.ex` and
 `.exw` to Euphoria, or any other program that already has them, unless given
 `/force`, and `/remove` undoes it.
 
+On Linux and macOS, build the `shared-library` target too, and
+`packaging/unix/release.sh` makes a `.tar.gz` in the same way. It uses the
+system's libcurl, and does not include raylib.
+
+[`release.yml`](.github/workflows/release.yml) makes the files of a release for
+all five platforms, built so that they run on older systems too, and drafts the
+release when a version tag is pushed.
+
 ### Tests and benchmarks
 
 ```sh
