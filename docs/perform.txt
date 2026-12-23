@@ -232,8 +232,7 @@ sequence that is then read one element at a time goes back to the ordinary form
 by itself. In a program translated to C it can often stay compact even then: a
 loop that only calculates with the elements reads and writes them where they are.
 
-Programs translated to C do this too, but a Euphoria DLL or shared library, and a
-program that uses one, do not.
+Programs and libraries translated to C do this too.
 
 === Some Special Case Optimizations
 

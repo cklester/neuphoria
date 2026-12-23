@@ -24,8 +24,7 @@ an executable written in the C programming language, a script/batch file or
 anything else that can read one file and write to another file. As Euphoria
 programmers, however, we are going to focus on writing pre-processors in
 the Euphoria programming language. As a benefit, we will describe later
-on how you can easily convert your pre-processor to a shared library that
-Euphoria can make use of directly thus improving performance.
+on how to translate your pre-processor to C, which makes it faster.
 
 === A Quick Example
 
@@ -159,14 +158,14 @@ Let's go over some examples:
 
 * ##-p e:datesub.ex## - This will be executed for every ##.e## file and
 the command to call is ##datesub.ex##.
-* ##-p "de,dex,dew:dot4.dll:-verbose -no-dbc"## - Files with ##de, dex,
-dew## extensions will be passed to the ##dot4.dll## process. ##dot4.dll##
+* ##-p "de,dex,dew:dot4.exe:-verbose -no-dbc"## - Files with ##de, dex,
+dew## extensions will be passed to the ##dot4.exe## process. ##dot4.exe##
 will get the optional parameters ##-verbose -no-dbc## passed to it.
 
 Multiple pre-processors can be defined at the same time. For instance,
 
 {{{
-C:\MyProjects\datesub> neu -p e,ex:datesub.ex -p de,dex:dot4.dll \
+C:\MyProjects\datesub> neu -p e,ex:datesub.ex -p de,dex:dot4.exe \
         -p le,lex:literate.ex hello.ex
 }}}
 
@@ -204,92 +203,23 @@ parameters on the command line. This ##eu.cfg## file can be local to a
 project, local to a user or global on a system. Please read about the
 [[:eu.cfg]] file for more information.
 
-=== DLL/Shared Library Interface
+=== Translating a Pre-processor
 
 A pre-processor may be a Euphoria file, ending with an extension of
-##.ex##, a compiled Euphoria program, ##.exe## or even a compiled
-Euphoria DLL file, ##.dll##. The only requirements are that it must
-accept the two command line options, -i and -o described above and exit
-with a ZERO status code on success or non-ZERO on failure.
-
-The DLL file (or shared library on //Unix//) has a real benefit in that
-with each file that needs to be pre-processed does not require a new
-process to be spawned as with an executable or a Euphoria script. Once
-you have the pre-processor written and functioning, it's easy to convert
-your script to use the more advanced, better performing shared library.
-Let's do that now with our ##datesub.ex## pre-processor. Take a
-moment to review the code above for the ##datesub.ex## program before
-continuing. This will allow you to more easily see the changes that we
-make here.
-
-<eucode>
--- datesub.ex
-include std/datetime.e -- now() and format()
-include std/io.e       -- read_file() and write_file()
-include std/search.e   -- match_replace()
-
-public function preprocess(sequence inFileName, sequence outFileName,
-        sequence options={})
-
-    sequence content = read_file(inFileName)
-
-    content = match_replace("@DATE@", content, format(now()))
-
-    write_file(outFileName, content)
-
-    return 0
-end function
-
-ifdef not EUC_DLL then
-    sequence cmds = command_line()
-    sequence inFileName, outFileName
-
-    for i = 3 to length(cmds) do
-        switch cmds[i] do
-            case "-i" then
-                inFileName = cmds[i+1]
-            case "-o" then
-                outFileName = cmds[i+1]
-        end switch
-    end for
-
-    preprocess(inFileName, outFileName)
-end ifdef
-</eucode>
-
-It's beginning to look a little more like a well structured program.
-You'll notice that we took the actual pre-processing functionality out
-the the top level program making it into an exported function named
-##preprocess##. That function takes three parameters:
-
-# ##inFileName## - filename to read from
-# ##outFileName## - filename to write to
-# ##options## - options that the user may wish to pass on verbatim to the
-pre-processor
-
-It should return 0 on no error and non-zero on an error. This is to keep
-a standard with the way error levels from executables function. In that
-convention, it's suggested that 0 be OK and 1, 2, 3, etc... indicate
-different types of error conditions. Although the function could return a
-negative number, the main routine cannot exit with a negative number.
-
-To use this new process, we simply translate it through ##neuc##,
+##.ex##, or a program translated with ##neuc##. A translated one starts faster
+and usually runs faster, so once your pre-processor works, translate it:
 
 {{{
-C:\MyProjects\datesub> neuc -dll datesub.ex
+C:\MyProjects\datesub> neuc datesub.ex
+C:\MyProjects\datesub> neu -p neu:datesub.exe thedate.eui
 }}}
 
-If all went correctly, you now have a datesub.dll file. I'm sure you can
-guess on how it should be used, but for the sake of being complete,
+On such a small file and such a simple pre-processor, you probably are
+not going to notice a speed difference, but you will as things grow and the
+pre-processor gets more complicated.
 
-{{{
-C:\MyProjects\datesub> neu -p neu:datesub.dll thedate.eui
-}}}
-
-On such a simple file and such a simple pre-processor, you probably are
-not going to notice a speed difference but as things grow and as the
-pre-processor gets more complicated, compiling to a shared library is
-your best option.
+Euphoria 4 could also use a pre-processor that was a DLL or shared library.
+Neuphoria cannot: translate it to a program instead.
 
 === Advanced Examples
 
@@ -297,9 +227,7 @@ your best option.
 
 Before we move totally away from our ##datesub.ex## example, let's finish
 it off by adding some finishing touches and making use of optional
-parameters. Again, please go back and look at the Shared Library version
-of ##datesub.ex## before continuning so that you can see how we have
-changed things.
+parameters.
 
 <eucode>
 -- datesub.ex
@@ -326,7 +254,6 @@ public function preprocess(sequence inFileName, sequence outFileName,
     return 0
 end function
 
-ifdef not EUC_DLL then
     cmdopts = {
         { "i", 0, "Input filename", { NO_CASE, MANDATORY, HAS_PARAMETER,
 "filename"} },
@@ -337,7 +264,6 @@ ifdef not EUC_DLL then
     map opts = cmd_parse(cmdopts)
     preprocess(map:get(opts, "i"), map:get(opts, "o"),
         "-f " & map:get(opts, "f", "%Y-%m-%d"))
-end ifdef
 </eucode>
 
 Here we simply used ##cmdline.e## to handle the command line parsing for

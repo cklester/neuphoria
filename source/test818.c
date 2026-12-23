@@ -162,10 +162,6 @@ EXPORT double powsum(double d1, unsigned short n1,
 	return Dpow(d1,n1)+Dpow(d2,n2)+Dpow(d3,n3)+Dpow(d4,n4)+Dpow(d5,n5);
 }
 
-EXPORT object object_func( object foo ){
-	return foo;
-}
-
 EXPORT double sum_mul8df(double d1, double d2, double d3, double d4, double d5, double d6, double d7, double d8){
     return (d1+1)*(d2+2)*(d3+3)*(d4+4)*(d5+5)*(d6+6)*(d7+7)*(d8+8);
 }
@@ -239,6 +235,50 @@ EXPORT long long_minus_one(void) { return -1; }
 EXPORT int text_length(const char *s) { return s ? (int)strlen(s) : -1; }
 EXPORT const char *text_greeting(int which) {
 	return which == 0 ? "hello" : which == 1 ? "neuphoria" : NULL;
+}
+
+/* lists */
+EXPORT double sum_doubles(const double *p, int n) {
+	double t = 0;
+	int i;
+	for (i = 0; i < n; i++) t += p[i];
+	return t;
+}
+EXPORT double sum_floats(const float *p, int n) {
+	double t = 0;
+	int i;
+	for (i = 0; i < n; i++) t += p[i];
+	return t;
+}
+EXPORT long long sum_list(const void *p, int size, int n) {
+	/* signed integers of 1, 2, 4 or 8 bytes */
+	long long t = 0;
+	int i;
+	for (i = 0; i < n; i++)
+		t += size == 1 ? ((const signed char *)p)[i] : size == 2 ? ((const short *)p)[i]
+			: size == 4 ? ((const int *)p)[i] : ((const long long *)p)[i];
+	return t;
+}
+EXPORT Vec2 sum_vec2s(const Vec2 *p, int n) {
+	Vec2 t = { 0, 0 };
+	int i;
+	for (i = 0; i < n; i++) { t.x += p[i].x; t.y += p[i].y; }
+	return t;
+}
+EXPORT int total_length(const char **p, int n) {
+	int t = 0, i;
+	for (i = 0; i < n; i++) t += p[i] ? (int)strlen(p[i]) : 0;
+	return t;
+}
+EXPORT int is_null(const double *p) { return p == NULL; }
+EXPORT double double_in_place(double *p, int n) {
+	int i;
+	for (i = 0; i < n; i++) p[i] *= 2;
+	return n ? p[n - 1] : 0;
+}
+EXPORT double sum_after(const double *p, int n, void (*f)(void)) {
+	f();
+	return sum_doubles(p, n);
 }
 
 /* typed call-backs */

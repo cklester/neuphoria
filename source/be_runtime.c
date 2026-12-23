@@ -1487,8 +1487,7 @@ void unpack_seq(s1_ptr s)
 void eu_can_use_packed(void)
 {
 #ifdef ERUNTIME
-	/* (Argc is 0 in a Euphoria DLL: the program that uses it may not know) */
-	pack_results = CAN_PACK && Argc && !eu_dll_exists;
+	pack_results = CAN_PACK;
 #ifdef NEU_PACK_TEST
 	if (getenv("NEU_PACK_TEST") != NULL) {
 		pack_test = atoi(getenv("NEU_PACK_TEST"));
@@ -1499,33 +1498,6 @@ void eu_can_use_packed(void)
 	}
 #endif
 #endif
-}
-
-/* Unpacks x and all that is in it, for code that cannot use packed sequences.
-   Returns x. */
-object unpack_all(object x)
-{
-	if (IS_SEQUENCE(x)) {
-		s1_ptr s = SEQ_PTR(x);
-		intptr_t i;
-		if (IS_PACKED_S1(s))
-			unpack_seq(s);
-		else
-			for (i = 1; i <= s->length; i++)
-				if (!IS_ATOM(s->base[i]))
-					unpack_all(s->base[i]);
-	}
-	else if (IS_MAP(x)) {
-		map_ptr m = MAP_PTR(x);
-		uint32_t i;
-		for (i = 0; i < m->used; i++) {
-			if (m->rows[i].key != NOVALUE) {
-				unpack_all(m->rows[i].key);
-				unpack_all(m->rows[i].value);
-			}
-		}
-	}
-	return x;
 }
 
 /* Pack x where it lies if every element is an atom and unpacking gives back
@@ -2517,6 +2489,15 @@ static s1_ptr new_packed(intptr_t n, intptr_t room, int all_dbl)
 	s->postfill = room;
 	s->cleanup = PACKED_MARK(n, all_dbl);
 	return s;
+}
+
+/* A packed sequence for n doubles from C, for the caller to fill in, or NULL if
+   they should go into an ordinary one */
+s1_ptr new_packed_list(intptr_t n)
+{
+	if (!pack_results || n < PACK_MIN || (uint64_t)n > PACKED_LEN_MAX)
+		return NULL;
+	return new_packed(n, 0, 1);
 }
 
 /* Whether v can be an element of a packed sequence and come back the same;
@@ -7726,10 +7707,6 @@ object eu_sizeof( object data_type ){
 		case C_SHORT:
 		case C_USHORT:
 			return sizeof( short );
-		case E_INTEGER:
-		case E_ATOM:
-		case E_SEQUENCE:
-		case E_OBJECT:
 		case C_POINTER:
 			return sizeof( void* );
 		case C_INT:

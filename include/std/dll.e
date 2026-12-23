@@ -118,21 +118,6 @@ public constant
 	$
 	
 --****
--- === External Euphoria Type Constants
--- These are used for arguments to and the return value from a Euphoria shared
--- library file (##.dll##, ##.so##, or ##.dylib##).
-
-public constant
-	--** integer
-	E_INTEGER = #06000004,
-	--** atom
-	E_ATOM    = #07000004,
-	--** sequence
-	E_SEQUENCE= #08000004,
-	--** object
-	E_OBJECT  = #09000004
-
---****
 -- Signature:
 -- <built-in> function sizeof( atom data_type )
 --
@@ -385,15 +370,6 @@ end function
 -- normally expected to follow the stdcall calling convention, but if you wish to use the
 -- cdecl convention instead, you can code ##{'+', address}## instead of address for ##x2##.
 --
---The C function that you define could be one created by the Euphoria To C Translator, in
--- which case you can pass Euphoria data to it, and receive Euphoria data back. A list of 
--- Euphoria types is contained in ##dll.e##:
---
--- * E_INTEGER = #06000004
--- * E_ATOM    = #07000004
--- * E_SEQUENCE= #08000004
--- * E_OBJECT  = #09000004
---
 -- You can pass or return any C integer type or pointer type. You can also pass a Euphoria 
 -- atom as a C double or float, and get a C double or float returned to you as a Euphoria atom.
 --
@@ -417,6 +393,19 @@ end function
 -- snprintf = define_c_func(libc, "snprintf",
 --                          {C_POINTER, C_SIZE_T, C_POINTER, C_VARARGS, C_DOUBLE}, C_INT)
 -- </eucode>
+--
+-- If the C function takes an array, put its element type in braces: ##{C_DOUBLE}## is a
+-- list of ##double##, for a ##const double *## parameter. The argument is then a sequence,
+-- or the address of an array in memory (##0## for ##NULL##). The elements can be numbers of
+-- any type, or structs (see [[:define_c_struct]]). C does not get the length of the list, so
+-- most such functions have a parameter for it. (Needs a 64-bit target.)
+-- <eucode>
+-- -- double average(const double *numbers, int count)
+-- average = define_c_func(lib, "average", {{C_DOUBLE}, C_INT}, C_DOUBLE)
+-- ? c_func(average, {prices, length(prices)})
+-- </eucode>
+-- C gets a copy, which exists only until the function returns. If C is to change the list,
+-- or to keep it, allocate memory, pass its address, and use [[:poke_c]] and [[:peek_c]].
 --
 -- If you are not interested in using the value returned by the C function, you should
 -- instead define it with [[:define_c_proc]] and call it with [[:c_proc]].
@@ -694,7 +683,7 @@ sequence struct_member_counts = {}
 -- Comments:
 --   Names are optional; they let [[:c_struct_get]], [[:c_struct_set]] and
 --   [[:c_struct_offset]] find a member by name as well as by number.
---   ##C_STRING## and the ##E_## types cannot be struct members; use
+--   ##C_STRING## cannot be a struct member; use
 --   ##C_POINTER## for a ##char *## member.
 --
 -- Example 1:
@@ -768,17 +757,28 @@ end function
 --
 -- Parameters:
 --   # ##addr## : the address to read
---   # ##c_type## : a C type constant or a struct type
+--   # ##c_type## : a C type constant or a struct type, or ##{type, count}##
+--     for a list
 --
 -- Returns:
 --   An **object**: an atom, or for a struct type a sequence of its members.
 --   ##C_STRING## reads a ##char *## at ##addr## and returns the text it
---   points to.
+--   points to. For ##{type, count}##, a **sequence** of the ##count## values
+--   that are one after the other from ##addr## on. This is much faster than
+--   reading them one at a time.
+--
+-- Example 1:
+-- <eucode>
+-- -- void squares(double *result, int count);
+-- atom mem = allocate(1000 * sizeof(C_DOUBLE), 1)
+-- c_proc(squares, {mem, 1000})
+-- sequence s = peek_c(mem, {C_DOUBLE, 1000})
+-- </eucode>
 --
 -- See Also:
 --   [[:poke_c]], [[:define_c_struct]]
 
-public function peek_c(atom addr, atom c_type)
+public function peek_c(atom addr, object c_type)
 	return machine_func(M_PEEK_C, {addr, c_type})
 end function
 
@@ -787,17 +787,22 @@ end function
 --
 -- Parameters:
 --   # ##addr## : the address to write
---   # ##c_type## : a C type constant or a struct type
---   # ##value## : an atom, or for a struct type a sequence of its members
+--   # ##c_type## : a C type constant or a struct type, or ##{type}## for a list
+--   # ##value## : an atom, or for a struct type a sequence of its members. For
+--     ##{type}##, a sequence of any number of such values, which are written
+--     one after the other from ##addr## on.
 --
 -- Comments:
 --   A struct is written whole, padding included (as zeros). A ##C_STRING##
 --   member or value must be an address here (see [[:allocate_string]]).
 --
+--   With ##{type, most}## it is an error if the list has more than ##most##
+--   elements, so ##most## can be the number there is room for.
+--
 -- See Also:
 --   [[:peek_c]], [[:define_c_struct]]
 
-public procedure poke_c(atom addr, atom c_type, object value)
+public procedure poke_c(atom addr, object c_type, object value)
 	machine_proc(M_POKE_C, {addr, c_type, value})
 end procedure
 
@@ -871,12 +876,7 @@ public function c_struct_get(atom addr, atom struct_type, object member)
 	if count = 0 then
 		return peek_c(at, t)
 	end if
-	sequence values = repeat(0, count)
-	integer size = sizeof(t)
-	for k = 1 to count do
-		values[k] = peek_c(at + (k - 1) * size, t)
-	end for
-	return values
+	return peek_c(at, {t, count})
 end function
 
 --**
@@ -907,10 +907,7 @@ public procedure c_struct_set(atom addr, atom struct_type, object member, object
 	if atom(value) or length(value) > count then
 		error:crash("this array member holds %d elements", count)
 	end if
-	integer size = sizeof(t)
-	for k = 1 to length(value) do
-		poke_c(at + (k - 1) * size, t, value[k])
-	end for
+	poke_c(at, {t, count}, value)
 end procedure
 
 ifdef EU4_0 then
@@ -923,7 +920,6 @@ ifdef EU4_0 then
 			case C_SHORT, C_WORD, C_USHORT then
 				return 2
 			-- In 4.0 everything is x86-32
-			case E_OBJECT, E_ATOM, E_SEQUENCE, E_INTEGER then
 			case C_INT, C_LONG, C_ULONG then
 			case C_SIZE_T, C_POINTER, C_FLOAT then
 				return 4
