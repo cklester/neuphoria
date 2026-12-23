@@ -39,6 +39,9 @@
 #else
 #include <unistd.h>
 #endif
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include "alldefs.h"
 #include "be_runtime.h"
 #include "be_alloc.h"
@@ -170,6 +173,15 @@ void InitEMalloc()
 	if (done) return;
 	done = 1;
 	pagesize = getpagesize();
+#if defined(__GLIBC__) && defined(__LP64__)
+	/* By default glibc gives the top of the heap back to the system as soon
+	   as 128K of it is free. A loop that makes and frees a few lists of 10,000
+	   elements then pays for the same pages again on every pass, which can
+	   double its time. glibc raises both limits itself, up to these values,
+	   but only once the program has freed a block larger than 128K. */
+	mallopt(M_MMAP_THRESHOLD, 32 * 1024 * 1024);
+	mallopt(M_TRIM_THRESHOLD, 64 * 1024 * 1024);
+#endif
 #ifdef HAVE_POOL
 	init_pool();
 #endif
