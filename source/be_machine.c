@@ -42,6 +42,7 @@
 #include "be_alloc.h"
 #include "be_map.h"
 #include "be_seqops.h"
+#include "be_unicode.h"
 #include "be_execute.h"
 #include "be_socket.h"
 #include "be_coverage.h"
@@ -3326,8 +3327,16 @@ object machine(object opcode, object x)
 				return neu_seqops(x);
 			case M_MAP:
 				return neu_map_machine(x);
+			case M_UTF:
+				return neu_utf(x);
 			case M_UNICODE:
+#ifdef ERUNTIME
+				/* neuc calls neu_unicode() itself: see be_unicode.c */
+				RTFatal("this program was translated without std/unicode.e");
+				return ATOM_0;
+#else
 				return neu_unicode(x);
+#endif
 			case M_JSON_PARSE:
 				return neu_json_parse(x);
 

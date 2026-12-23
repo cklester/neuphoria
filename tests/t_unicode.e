@@ -61,6 +61,13 @@ bad("bytes that UTF-8 never has", {#F5, #FF, #FE, #F8}, 1, {BAD, BAD, BAD, BAD})
 bad("the standard's example", {#61, #F1, #80, #80, #E1, #80, #C2, #62, #80, #63, #80, #BF, #64},
 	2, {#61, BAD, BAD, BAD, #62, BAD, #63, BAD, BAD, #64})
 
+test_equal("keep bad: Latin-1", {'h', #E9, '!'}, utf8_decode({'h', #E9, '!'}, KEEP_BAD))
+test_equal("keep bad: valid text", {'h', #E9, #20AC},
+	utf8_decode({'h', #C3, #A9, #E2, #82, #AC}, KEEP_BAD))
+test_equal("keep bad: cut short", {#E9, #F0, #9F, #98}, utf8_decode({#C3, #A9, #F0, #9F, #98}, KEEP_BAD))
+test_equal("keep bad: cut short before a letter", {#E2, #82, 'a'}, utf8_decode({#E2, #82, 'a'}, KEEP_BAD))
+test_equal("keep bad: every byte alone", series(#80, 1, 64), utf8_decode(series(#80, 1, 64), KEEP_BAD))
+
 test_equal("valid: not bytes", 0, utf8_valid({'a', #20AC}))
 test_equal("error: not bytes", 2, utf8_error({'a', #20AC}))
 test_equal("valid: a sequence inside", 0, utf8_valid({"ab"}))

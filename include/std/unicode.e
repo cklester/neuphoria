@@ -48,8 +48,9 @@
 --
 -- * **Bad data**, such as a file that is not UTF-8 or was cut short, never
 --   stops a program. Each bad part becomes one [[:REPLACEMENT_CHARACTER]]
---   (U+FFFD), which is shown as a question mark in a diamond. To refuse such data instead, ask
---   [[:utf8_valid]] or [[:utf8_error]] first.
+--   (U+FFFD), which is shown as a question mark in a diamond. [[:utf8_decode]]
+--   can also keep the bytes. To refuse such data, ask [[:utf8_valid]] or
+--   [[:utf8_error]] first.
 -- * **Something that is not text**, such as 300 where a byte is expected, or
 --   -1, 1.5 or a sequence where a code point is, is a mistake in the program,
 --   and stops it with a message. Decoding text twice is found this way too, if
@@ -59,12 +60,17 @@ namespace unicode
 
 include std/error.e
 
-constant M_UNICODE = 121
+-- Conversions and the rest are apart so that a translated program which only
+-- converts text does not carry the tables: 130 KB (see source/be_unicode.c).
+constant
+	M_UTF = 121,
+	M_UNICODE = 122
+
+-- source/be_utf8.c has the same numbers
+enum UTF8_DECODE, UTF8_ENCODE, UTF8_ERROR, UTF16_DECODE, UTF16_ENCODE
 
 -- source/be_unicode.c has the same numbers
-enum
-	UTF8_DECODE, UTF8_ENCODE, UTF8_ERROR, UTF16_DECODE, UTF16_ENCODE,
-	UPPER_CASE, LOWER_CASE, FOLD_CASE, NORMALIZE, CHARACTERS, VERSION
+enum UPPER_CASE, LOWER_CASE, FOLD_CASE, NORMALIZE, CHARACTERS, VERSION
 
 --****
 -- === Constants
@@ -72,6 +78,13 @@ enum
 --**
 -- what bad data is replaced by, U+FFFD
 public constant REPLACEMENT_CHARACTER = #FFFD
+
+--****
+-- What [[:utf8_decode]] does with bytes that are not valid:
+
+public constant
+	REPLACE_BAD = 0, -- one [[:REPLACEMENT_CHARACTER]] for each bad part
+	KEEP_BAD    = 1  -- each byte becomes the code point with its number
 
 --****
 -- Normal forms, for [[:normalize]]:
@@ -82,10 +95,14 @@ public constant
 	NFKD = 2, -- decomposed, and look-alikes replaced
 	NFKC = 3  -- composed, and look-alikes replaced
 
--- does an operation, or stops the program if there is an element in s that the
--- operation cannot take
-function run(integer operation, sequence s, sequence name, sequence what, integer form = 0)
-	object result = machine_func(M_UNICODE, {operation, s, form})
+constant
+	A_BYTE = "a byte (0 to 255)",
+	A_UNIT = "a UTF-16 unit (0 to #FFFF)",
+	A_CODE_POINT = "a code point (0 to #10FFFF)"
+
+-- result, or if it is the index of an element in s that a routine cannot take,
+-- stops the program
+function checked(object result, sequence s, sequence name, sequence what)
 	if atom(result) then
 		if sequence(s[result]) then
 			error:crash("%s: element %d is a sequence, not %s", {name, result, what})
@@ -95,10 +112,13 @@ function run(integer operation, sequence s, sequence name, sequence what, intege
 	return result
 end function
 
-constant
-	A_BYTE = "a byte (0 to 255)",
-	A_UNIT = "a UTF-16 unit (0 to #FFFF)",
-	A_CODE_POINT = "a code point (0 to #10FFFF)"
+function convert(integer operation, sequence s, sequence name, sequence what, integer bad = 0)
+	return checked(machine_func(M_UTF, {operation, s, bad}), s, name, what)
+end function
+
+function change(integer operation, sequence text, sequence name, integer form = 0)
+	return checked(machine_func(M_UNICODE, {operation, text, form}), text, name, A_CODE_POINT)
+end function
 
 --****
 -- === UTF-8
@@ -108,26 +128,32 @@ constant
 --
 -- Parameters:
 --   # ##bytes## : a sequence of bytes
+--   # ##bad## : what becomes of bytes that are not valid UTF-8. One of:
+--     ** ##REPLACE_BAD##, the default: one [[:REPLACEMENT_CHARACTER]] for each
+--        byte that cannot be there, and one for a character that stops too
+--        soon. This is what web browsers do, and what the Unicode Standard
+--        recommends.
+--     ** ##KEEP_BAD##: each byte becomes the code point with its number. Text in
+--        Latin-1, an old encoding of Western Europe, comes out right in most
+--        cases, but there is no telling afterwards that it was not UTF-8.
 --
 -- Returns:
 --   A **sequence** of code points.
 --
 -- Errors:
 --   Stops the program if an element of ##bytes## is not a whole number from 0
---   to 255.
+--   to 255, or ##bad## is neither of the two.
 --
 -- Comments:
---   * Bytes that are not valid UTF-8 become [[:REPLACEMENT_CHARACTER]]: one for
---     each byte that cannot be there, and one for a character that stops too
---     soon. This is what web browsers do, and what the Unicode Standard
---     recommends. Forms that are longer than necessary, surrogates (#D800 to
---     #DFFF) and numbers above #10FFFF are not valid.
+--   * Forms that are longer than necessary, surrogates (#D800 to #DFFF) and
+--     numbers above #10FFFF are not valid UTF-8.
 --   * A byte order mark at the start is kept, as #FEFF.
 --
 -- Example 1:
 -- <eucode>
 -- ? utf8_decode({'h', #C3, #A9, #E2, #82, #AC}) -- {104,233,8364}, "hé€"
 -- ? utf8_decode({'h', #E9, '!'})                -- {104,65533,33}
+-- ? utf8_decode({'h', #E9, '!'}, KEEP_BAD)      -- {104,233,33}, "hé!"
 -- </eucode>
 --
 -- Example 2:
@@ -139,8 +165,11 @@ constant
 -- See Also:
 --   [[:utf8_encode]], [[:utf8_valid]], [[:characters]]
 
-public function utf8_decode(sequence bytes)
-	return run(UTF8_DECODE, bytes, "utf8_decode", A_BYTE)
+public function utf8_decode(sequence bytes, integer bad = REPLACE_BAD)
+	if bad != REPLACE_BAD and bad != KEEP_BAD then
+		error:crash("utf8_decode: bad is %d, not REPLACE_BAD or KEEP_BAD", {bad})
+	end if
+	return convert(UTF8_DECODE, bytes, "utf8_decode", A_BYTE, bad)
 end function
 
 --**
@@ -170,7 +199,7 @@ end function
 --   [[:utf8_decode]]
 
 public function utf8_encode(sequence text)
-	return run(UTF8_ENCODE, text, "utf8_encode", A_CODE_POINT)
+	return convert(UTF8_ENCODE, text, "utf8_encode", A_CODE_POINT)
 end function
 
 --**
@@ -194,7 +223,7 @@ end function
 --   [[:utf8_error]], [[:utf8_decode]]
 
 public function utf8_valid(sequence bytes)
-	return machine_func(M_UNICODE, {UTF8_ERROR, bytes, 0}) = 0
+	return machine_func(M_UTF, {UTF8_ERROR, bytes, 0}) = 0
 end function
 
 --**
@@ -216,7 +245,7 @@ end function
 --   [[:utf8_valid]]
 
 public function utf8_error(sequence bytes)
-	return machine_func(M_UNICODE, {UTF8_ERROR, bytes, 0})
+	return machine_func(M_UTF, {UTF8_ERROR, bytes, 0})
 end function
 
 --**
@@ -266,7 +295,7 @@ end function
 --   [[:utf16_encode]]
 
 public function utf16_decode(sequence units)
-	return run(UTF16_DECODE, units, "utf16_decode", A_UNIT)
+	return convert(UTF16_DECODE, units, "utf16_decode", A_UNIT)
 end function
 
 --**
@@ -299,7 +328,7 @@ end function
 --   [[:utf16_decode]], [[:allocate_wstring]]
 
 public function utf16_encode(sequence text)
-	return run(UTF16_ENCODE, text, "utf16_encode", A_CODE_POINT)
+	return convert(UTF16_ENCODE, text, "utf16_encode", A_CODE_POINT)
 end function
 
 --****
@@ -336,7 +365,7 @@ end function
 --   [[:lower_case]], [[:fold_case]]
 
 public function upper_case(sequence text)
-	return run(UPPER_CASE, text, "upper_case", A_CODE_POINT)
+	return change(UPPER_CASE, text, "upper_case")
 end function
 
 --**
@@ -365,7 +394,7 @@ end function
 --   [[:upper_case]], [[:fold_case]]
 
 public function lower_case(sequence text)
-	return run(LOWER_CASE, text, "lower_case", A_CODE_POINT)
+	return change(LOWER_CASE, text, "lower_case")
 end function
 
 --**
@@ -400,7 +429,7 @@ end function
 --   [[:lower_case]], [[:normalize]]
 
 public function fold_case(sequence text)
-	return run(FOLD_CASE, text, "fold_case", A_CODE_POINT)
+	return change(FOLD_CASE, text, "fold_case")
 end function
 
 --****
@@ -447,7 +476,7 @@ public function normalize(sequence text, integer form = NFC)
 	if form < NFD or form > NFKC then
 		error:crash("normalize: the form is %d, not NFC, NFD, NFKC or NFKD", {form})
 	end if
-	return run(NORMALIZE, text, "normalize", A_CODE_POINT, form)
+	return change(NORMALIZE, text, "normalize", form)
 end function
 
 --****
@@ -495,7 +524,7 @@ end function
 --   [[:normalize]]
 
 public function characters(sequence text)
-	return run(CHARACTERS, text, "characters", A_CODE_POINT)
+	return change(CHARACTERS, text, "characters")
 end function
 
 --****

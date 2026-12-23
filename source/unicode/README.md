@@ -1,7 +1,15 @@
 # Unicode in Neuphoria
 
-`include/std/unicode.e` has its work done in C by `source/be_unicode.c`, with
-the tables in `source/be_unicode_data.h`. The tables are made from the
+`include/std/unicode.e` has its work done in C, by two files:
+
+- `source/be_utf8.c` converts UTF-8 and UTF-16. It has no tables, and any part of
+  the runtime can call it: see `be_unicode.h`.
+- `source/be_unicode.c` does case, normal forms and characters, with the tables in
+  `source/be_unicode_data.h`. A translated program has it only if it uses it: on
+  Windows x64 a program that prints "hello" is 790 KB, one that calls
+  `upper_case()` 926 KB.
+
+The tables are made from the
 **Unicode Character Database 18.0.0** (published 2026-09-01; licence: `LICENSE`)
 by the program here, `mkunicode.ex`.
 
@@ -12,7 +20,7 @@ the same job. Measured on 2026-12-23 on Windows x64, with version 2.12.0:
 
 | | Tables made here, in C | utf8proc | The same tables in Euphoria code |
 | --- | --- | --- | --- |
-| Added to `neu` and to each translated program | 139 KB | 352 KB | 0 (a 247 KB include file) |
+| Added to `neu`, and to a translated program that uses them | 139 KB | 352 KB | 0 (a 247 KB include file) |
 | Added to each start of a program that uses them | nothing measurable | not measured | about 42 ms |
 | NFC of 1 MB of UTF-8 of European text | 10 ms | 13 ms | not measured |
 | The same, of Korean and Japanese text | 7 ms | 6 ms | not measured |
