@@ -78,6 +78,9 @@ else
 		if _ = 0 then
 			exit
 		end if
+		-- on BSD and macOS, a socket that failed to connect cannot try again
+		sock:close(socket)
+		socket = sock:create(AF_INET, SOCK_STREAM, 0)
 		if i = maxwait then
 			test_fail("connect to server")
 		else
