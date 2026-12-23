@@ -5,6 +5,7 @@ include std/search.e
 include std/socket.e as sock
 include std/unittest.e
 include ws_visitor.e
+include ../demo/net/share.neu
 include ../demo/raylib/board_feed.neu
 
 port = keep_board(0, 0, "the page")
@@ -165,5 +166,29 @@ join_board("127.0.0.1:1", "Zoë")
 wait_state(AWAY)
 sequence why = board_state()
 test_true("no board there", why[1] = AWAY and length(why[2]))
+
+-- another start of the server, as when other computers may join from now on
+join_own_board("Ann")
+object late = enter("/board")
+say(late, `{"do": "hello", "name": "Late"}`)
+settle()
+test_equal("somebody is there", 1, length(names()))
+integer size_before = board_size()
+atom started = time()
+integer again = share_board(port, 0)
+test_equal("the same port", port, again)
+test_true("it does not take long", time() - started < 5)
+test_equal("those who were there are gone", {}, names())
+test_equal("the drawing is still there", size_before, board_size())
+late = enter("/board")
+say(late, `{"do": "hello", "name": "Late"}`)
+test_true("they can join again", match(`"drawing"`, until_text(late, `"drawing"`)))
+ignored = sock:close(late)
+
+-- which address others can use
+test_equal("the home network first", {"192.168.50.196", "10.1.2.3", "172.31.240.1", "100.117.244.98"},
+	useful_addresses({"172.31.240.1", "100.117.244.98", "127.0.0.1", "10.1.2.3", "192.168.50.196",
+		"169.254.7.7", "fe80::1", "192.168.50.196", ""}))
+test_equal("no network", {}, useful_addresses({"127.0.1.1"}))
 
 test_report()
