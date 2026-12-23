@@ -3,12 +3,17 @@
 --
 -- The chat server of chat_server.ex, written with std/async.e: one job serves
 -- each person, from the moment they connect until they leave. It needs
--- Neuphoria. chat_client.ex connects to either server.
+-- Neuphoria. chat_client.ex connects to either server, and so does
+-- raylib/chat.neu, which has a window.
 --
 -- chat_server.ex has one loop that asks select() which sockets have something
 -- to read, and then works out whose it is and what to do with it. Here each
 -- job just reads its own person's next line and waits until there is one,
 -- while the other jobs go on.
+--
+-- What is sent is lines of text: first a name, then "Ann > hello" for each thing
+-- that Ann says. Everyone else gets the same line. "Ann = joined" and
+-- "Ann = left" come from the server.
 --
 -- ==== Usage
 -- {{{
@@ -21,63 +26,110 @@ include std/console.e
 include std/socket.e as sock
 include std/text.e
 
-sequence people = {} -- {socket, nick} of each person connected
+constant
+	MOST_LINE = 4000,        -- a longer line is not chat
+	MOST_WAITING = 1000      -- lines for someone who does not read them
 
--- wait until a socket can be read, or has gone wrong, while other jobs run
-procedure wait_for_socket(sock:socket s)
-	while 1 do
-		object state = sock:select(s, {}, {})
-		if state[1][SELECT_IS_READABLE] or state[1][SELECT_IS_ERROR] then
+-- a person: what came that is not a whole line yet, and the lines that still
+-- have to go
+enum SOCKET, NICK, INPUT, OUTPUT, GONE
+map people = {=>} -- number -> person
+integer last_number = 0
+
+-- send the lines that wait for a person, as much as the connection takes now
+procedure send_waiting(integer who)
+	while length(people[who][OUTPUT]) do
+		sequence line = people[who][OUTPUT][1]
+		-- from byte 1: this never waits, and says how much was sent
+		integer sent = sock:send(people[who][SOCKET], line, 0, 1)
+		if sent = length(line) then
+			people[who][OUTPUT] = people[who][OUTPUT][2 .. $]
+		elsif sent >= 0 then
+			people[who][OUTPUT][1] = line[sent + 1 .. $]
+			return
+		else
+			if not find(sent, {sock:ERR_WOULDBLOCK, sock:ERR_AGAIN}) then
+				people[who][GONE] = 1
+			end if
 			return
 		end if
-		wait_for(after(0.02))
 	end while
 end procedure
 
--- what a person sends next, or an atom once they are gone
-function next_message(sock:socket s)
-	wait_for_socket(s)
-	return sock:receive(s, 0)
+procedure tell(integer who, sequence line)
+	people[who][OUTPUT] = append(people[who][OUTPUT], line & '\n')
+	if length(people[who][OUTPUT]) > MOST_WAITING then
+		people[who][GONE] = 1
+	else
+		send_waiting(who)
+	end if
+end procedure
+
+procedure tell_everyone(sequence line, integer except = 0)
+	for who => person in people do
+		if who != except and length(person[NICK]) then
+			tell(who, line)
+		end if
+	end for
+end procedure
+
+-- A person's next line, or 0 once they are gone. TCP carries bytes and knows
+-- nothing of lines: one can come in pieces, or several at once.
+function next_line(integer who)
+	while not people[who][GONE] do
+		sequence input = people[who][INPUT]
+		integer at = find('\n', input)
+		if at > MOST_LINE or (at = 0 and length(input) > MOST_LINE) then
+			exit
+		elsif at then
+			people[who][INPUT] = input[at + 1 .. $]
+			return trim(input[1 .. at])
+		end if
+
+		object more = sock:receive(people[who][SOCKET], 0, 65536)
+		if sequence(more) then
+			people[who][INPUT] &= more
+		elsif find(more, {sock:ERR_WOULDBLOCK, sock:ERR_AGAIN}) then
+			-- nothing yet: the other jobs' turn
+			send_waiting(who)
+			wait_for(after(0.02))
+		else
+			exit
+		end if
+	end while
+	return 0
 end function
 
-procedure tell_everyone(sequence message, object except = 0)
-	for i = 1 to length(people) do
-		if not equal(people[i][1], except) then
-			object ignored = sock:send(people[i][1], trim_tail(message) & "\n")
-		end if
-	end for
-end procedure
-
 procedure serve(sock:socket client, sequence address)
-	object nick = next_message(client)
-	if atom(nick) then
-		printf(1, "%s left before giving a name\n", {address})
-		return
+	object ignored = sock:set_blocking(client, 0)
+	last_number += 1
+	integer who = last_number
+	people[who] = {client, "", "", {}, 0}
+
+	object nick = next_line(who)
+	if sequence(nick) and length(nick) then
+		tell(who, "Welcome to the Euphoria Chat Server Demo, " & nick)
+		people[who][NICK] = nick
+		printf(1, "%s joined from %s (%d connected)\n", {nick, address, length(people)})
+		tell_everyone(nick & " = joined")
+
+		while 1 do
+			object line = next_line(who)
+			if atom(line) then
+				exit
+			end if
+			if length(line) then
+				tell_everyone(line, who)
+			end if
+		end while
 	end if
-	nick = trim(nick)
-	people = append(people, {client, nick})
-	printf(1, "%s joined from %s (%d connected)\n", {nick, address, length(people)})
-	object ignored = sock:send(client, "Welcome to the Euphoria Chat Server Demo, " & nick & "\n")
-	tell_everyone(sprintf("%10s = joined", {nick}))
 
-	while 1 do
-		object message = next_message(client)
-		if atom(message) then
-			exit
-		end if
-		printf(1, "%s sent %s\n", {nick, trim(message)})
-		tell_everyone(message, client)
-	end while
-
-	for i = 1 to length(people) do
-		if equal(people[i][1], client) then
-			people = remove(people, i)
-			exit
-		end if
-	end for
+	people = remove(people, who)
 	ignored = sock:close(client)
-	printf(1, "%s left (%d connected)\n", {nick, length(people)})
-	tell_everyone(sprintf("%10s = left", {nick}))
+	if sequence(nick) and length(nick) then
+		printf(1, "%s left (%d connected)\n", {nick, length(people)})
+		tell_everyone(nick & " = left")
+	end if
 end procedure
 
 sequence address = "0.0.0.0:5000", cmd = command_line()
@@ -85,7 +137,7 @@ if length(cmd) > 2 then
 	address = cmd[3]
 end if
 sock:socket server = sock:create(sock:AF_INET, sock:SOCK_STREAM, 0)
-if sock:bind(server, address) != sock:OK or sock:listen(server, 0) != sock:OK then
+if sock:bind(server, address) != sock:OK or sock:listen(server, 100) != sock:OK then
 	printf(1, "Could not wait for connections on %s, error=%d\n", {address, sock:error_code()})
 	puts(1, "You may try another IP and/or port:\n")
 	puts(1, "  Usage: neu chat_server.neu [IP:PORT]\n")
@@ -94,10 +146,12 @@ if sock:bind(server, address) != sock:OK or sock:listen(server, 0) != sock:OK th
 end if
 
 printf(1, "Waiting for connections on %s\n", {address})
+object ignored = sock:set_blocking(server, 0)
 while 1 do
-	wait_for_socket(server)
 	object client = sock:accept(server)
 	if sequence(client) then
 		async(routine_id("serve"), client[1 .. 2])
+	else
+		wait_for(after(0.02))
 	end if
 end while

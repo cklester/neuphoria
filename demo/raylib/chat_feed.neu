@@ -1,0 +1,155 @@
+-- chat_feed.neu: the talking part of chat.neu, without a window. Each chat is a
+-- job of std/async.e that keeps one connection to demo/net/chat_server.neu.
+
+include std/async.e
+include std/datetime.e as dt
+include std/net/common.e
+include std/search.e
+include std/socket.e as sock
+include std/text.e
+
+public enum OFFLINE, CONNECTING, ONLINE
+
+-- a chat
+public enum
+	STATE,
+	PROBLEM,  -- why it is offline, or ""
+	NAME,
+	LINES     -- what was said
+constant OUTPUT = LINES + 1 -- what still has to go
+
+-- a line: WHO is "" for a note such as "Ann joined"
+public enum WHO, TEXT, WHEN
+
+constant MOST_LINES = 500, MOST_INPUT = 100_000
+
+map chats = {=>} -- number -> chat
+integer last_chat = 0
+
+public function chat(integer c)
+	return chats[c][1 .. LINES]
+end function
+
+procedure add_line(integer c, sequence who, sequence text)
+	sequence lines = append(chats[c][LINES], {who, text, dt:format(dt:now(), "%H:%M")})
+	if length(lines) > MOST_LINES then
+		lines = lines[2 .. $]
+	end if
+	chats[c][LINES] = lines
+end procedure
+
+-- "Ann > hello" was said, "Ann = joined" is a note, and so is anything else
+public function read_line(sequence line)
+	integer said = match(" > ", line), note = match(" = ", line)
+	if said and (note = 0 or said < note) then
+		return {trim(line[1 .. said]), line[said + 3 .. $]}
+	elsif note then
+		return {"", trim(line[1 .. note]) & " " & line[note + 3 .. $]}
+	end if
+	return {"", line}
+end function
+
+function would_wait(integer code)
+	return find(code, {sock:ERR_WOULDBLOCK, sock:ERR_AGAIN, sock:ERR_INPROGRESS})
+end function
+
+-- returns what went wrong, or ""
+function talk(integer c, sock:socket s, sequence address)
+	if not is_inetaddr(address) or not find(':', address) then
+		return "The server must be an address such as 127.0.0.1:5000"
+	end if
+	-- connect() could take many seconds. This way it only starts.
+	object ignored = sock:set_blocking(s, 0)
+	integer code = sock:connect(s, address)
+	if code != sock:OK and not would_wait(code) then
+		return "There is no chat server at " & address
+	end if
+	atom give_up = time() + 10
+	while 1 do
+		object found = sock:poll({s}, {sock:POLL_WRITE}, 0)
+		if atom(found) or (length(found) and and_bits(found[2], sock:POLL_GONE)) then
+			return "There is no chat server at " & address
+		elsif length(found) then
+			exit
+		elsif time() > give_up then
+			return address & " does not answer"
+		end if
+		wait_for(after(0.02))
+		if cancelled() then
+			return ""
+		end if
+	end while
+
+	chats[c][STATE] = ONLINE
+	chats[c][OUTPUT] = chats[c][NAME] & "\n"
+	sequence input = ""
+	while not cancelled() do
+		if length(chats[c][OUTPUT]) then
+			integer sent = sock:send(s, chats[c][OUTPUT], 0, 1)
+			if sent > 0 then
+				chats[c][OUTPUT] = chats[c][OUTPUT][sent + 1 .. $]
+			elsif sent < 0 and not would_wait(sent) then
+				return "The connection was lost"
+			end if
+		end if
+		object more = sock:receive(s, 0, 65536)
+		if sequence(more) then
+			input &= more
+			integer at = find('\n', input)
+			while at do
+				sequence line = read_line(trim_tail(input[1 .. at]))
+				add_line(c, line[1], line[2])
+				input = input[at + 1 .. $]
+				at = find('\n', input)
+			end while
+			if length(input) > MOST_INPUT then
+				return "That is not a chat server"
+			end if
+		elsif would_wait(more) then
+			wait_for(after(0.02))
+		else
+			return "The server closed the connection"
+		end if
+	end while
+	return ""
+end function
+
+procedure run_chat(integer c, sequence address)
+	object s = sock:create(sock:AF_INET, sock:SOCK_STREAM, 0)
+	sequence problem = "There are no sockets left"
+	if sequence(s) then
+		problem = talk(c, s, address)
+		object ignored = sock:close(s)
+	end if
+	chats[c][PROBLEM] = problem
+	chats[c][STATE] = OFFLINE
+end procedure
+
+map jobs = {=>} -- number -> the job of a chat
+
+-- a name must not look like a part of a line
+public function clean_name(sequence name)
+	name = match_replace(" > ", match_replace(" = ", name, " "), " ")
+	return trim(name)
+end function
+
+-- start a chat; chat() tells how it goes
+public function open_chat(sequence address, sequence name)
+	last_chat += 1
+	integer c = last_chat
+	chats[c] = {CONNECTING, "", clean_name(name), {}, ""}
+	jobs[c] = async(routine_id("run_chat"), {c, trim(address)})
+	return c
+end function
+
+public procedure say(integer c, sequence text)
+	text = trim(text)
+	if chats[c][STATE] = ONLINE and length(text) then
+		add_line(c, chats[c][NAME], text)
+		chats[c][OUTPUT] &= chats[c][NAME] & " > " & text & "\n"
+	end if
+end procedure
+
+public procedure close_chat(integer c)
+	cancel(jobs[c])
+end procedure

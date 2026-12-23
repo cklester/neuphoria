@@ -21,7 +21,7 @@ Its first lines say what is different.
 | Demo | What the `.neu` version shows |
 | --- | --- |
 | `hash.ex` / `hash.neu` | Counts the words in a file. The `.ex` version builds its own hash table. The `.neu` version uses the built-in `map` type and lists the words from most to least frequent. |
-| `net/chat_server.ex` / `net/chat_server.neu` | A chat server for `net/chat_client.ex`. The `.ex` version keeps track of every socket in one loop. The `.neu` version uses `std/async.e` and gives each person a job of their own. |
+| `net/chat_server.ex` / `net/chat_server.neu` | A chat server for `net/chat_client.ex`. The `.ex` version keeps track of every socket in one loop. The `.neu` version uses `std/async.e` and gives each person a job of their own; someone who stops reading holds up nobody. `raylib/chat.neu` is a client with a window. |
 
 ## Demos that need Neuphoria
 

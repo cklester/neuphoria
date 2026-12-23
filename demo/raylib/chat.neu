@@ -1,0 +1,327 @@
+-- chat.neu: a chat in a window. It talks with demo/net/chat_server.neu, so start
+-- that first, then as many of these windows as you like:
+--
+--   neu ../net/chat_server.neu
+--   neu chat.neu [frames]
+--
+-- Someone on another computer types your computer's address instead of
+-- 127.0.0.1. Nothing is encrypted and there is no password: this is for your own
+-- network. The talking is in chat_feed.neu. It needs raygui: see README.md.
+
+include std/async.e
+include std/convert.e
+include std/data.e as data
+include std/machine.e
+include std/math.e
+include std/os.e
+include std/sequence.e
+include raylib/raylib.e
+include raylib/raygui.e
+include chat_feed.neu
+include latin_text.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 760, H = 560, TOP = 64, BOTTOM = H - 64
+constant
+	PAPER = {245, 243, 238, 255},
+	BAR = {255, 255, 255, 255},
+	INK = {35, 38, 47, 255},
+	MUTED = {125, 128, 138, 255},
+	WRONG = {190, 50, 40, 255},
+	MINE = {214, 232, 255, 255},
+	THEIRS = {255, 255, 255, 255},
+	NAME_COLOURS = {{176, 58, 46, 255}, {31, 97, 141, 255}, {20, 120, 90, 255},
+		{125, 60, 152, 255}, {175, 96, 26, 255}, {146, 43, 110, 255}}
+
+InitWindow(W, H, "Neuphoria: chat")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+GuiSetStyle(DEFAULT, TEXT_SIZE, 20)
+
+-- a text box: raygui keeps its text in memory
+enum BOX_TEXT, BOX_SIZE
+function new_box(integer size, sequence text)
+	atom at = allocate(size, 1)
+	poke(at, text & 0)
+	return {at, size}
+end function
+
+sequence
+	name_box = new_box(24, ""),
+	address_box = new_box(48, "127.0.0.1:5000"),
+	say_box = new_box(400, "")
+enum NOTHING, NAME_BOX, ADDRESS_BOX, SAY_BOX
+integer editing = NAME_BOX
+
+-- returns 1 when Enter was pressed in it
+function text_box(sequence bounds, sequence box, integer which)
+	if GuiTextBox(bounds, box[BOX_TEXT], box[BOX_SIZE], editing = which) then
+		if editing != which then
+			editing = which -- a click
+		elsif IsKeyPressed(KEY_ENTER) or IsKeyPressed(KEY_KP_ENTER) then
+			return 1
+		else
+			editing = NOTHING -- a click somewhere else
+		end if
+	end if
+	return 0
+end function
+
+integer talking = 0        -- the chat, or 0
+sequence problem = ""
+atom scrolled = 0          -- how far up from the newest line, in pixels
+
+procedure start()
+	sequence name = clean_name(peek_string(name_box[BOX_TEXT]))
+	if length(name) = 0 then
+		problem = "Please type a name first"
+		editing = NAME_BOX
+		return
+	end if
+	problem = ""
+	scrolled = 0
+	editing = SAY_BOX
+	talking = open_chat(peek_string(address_box[BOX_TEXT]), name)
+end procedure
+
+procedure stop()
+	close_chat(talking)
+	talking = 0
+	editing = NAME_BOX
+end procedure
+
+-- What was said ------------------------------------------------------------
+
+constant SIZE = 20, ROW = 24, WIDEST = W - 200
+
+-- text in rows that fit, broken at spaces where there are any. The text is
+-- UTF-8, and is never cut inside a letter.
+function wrap(sequence text)
+	sequence rows = {}, row = ""
+	sequence words = split(text, ' ')
+	for i = 1 to length(words) do
+		sequence longer = words[i]
+		if i > 1 then
+			longer = row & ' ' & words[i]
+		end if
+		if MeasureText(longer, SIZE) <= WIDEST then
+			row = longer
+			continue
+		end if
+		if length(row) then
+			rows = append(rows, row)
+		end if
+		row = words[i]
+		while MeasureText(row, SIZE) > WIDEST do
+			integer n = length(row)
+			while n > 1 and MeasureText(row[1 .. n], SIZE) > WIDEST do
+				n -= 1
+				while n > 1 and and_bits(row[n + 1], #C0) = #80 do
+					n -= 1
+				end while
+			end while
+			rows = append(rows, row[1 .. n])
+			row = row[n + 1 .. $]
+		end while
+	end for
+	return append(rows, row)
+end function
+
+-- each line is wrapped once, and kept here
+map wrapped = {=>}
+function rows_of(sequence text)
+	if not data:has(wrapped, text) then
+		if length(wrapped) > 1000 then
+			wrapped = {=>}
+		end if
+		wrapped[text] = wrap(for_font(text))
+	end if
+	return wrapped[text]
+end function
+
+function colour_of(sequence name)
+	integer n = 0
+	for i = 1 to length(name) do
+		n = remainder(n * 31 + name[i], 9973)
+	end for
+	return NAME_COLOURS[remainder(n, length(NAME_COLOURS)) + 1]
+end function
+
+-- draw the newest at the bottom, and go up from there while there is room
+procedure draw_lines(sequence lines, sequence me)
+	atom room = BOTTOM - TOP - 16, tall = 0
+	BeginScissorMode(0, TOP, W, BOTTOM - TOP)
+	atom y = BOTTOM - 8 + scrolled
+	for i = length(lines) to 1 by -1 do
+		sequence line = lines[i], rows = rows_of(line[TEXT])
+		integer mine = equal(line[WHO], me), note = length(line[WHO]) = 0
+		atom h = length(rows) * ROW + 16
+		if not note and not mine then
+			h += 20 -- for the name
+		end if
+		y -= h + 8
+		tall += h + 8
+		if y + h < TOP or y > BOTTOM then
+			continue
+		end if
+		atom widest = 0
+		for k = 1 to length(rows) do
+			widest = max({widest, MeasureText(rows[k], SIZE)})
+		end for
+		if note then
+			DrawText(rows[1], floor((W - widest) / 2), y + 8, SIZE, MUTED)
+			continue
+		end if
+		sequence name = for_font(line[WHO])
+		atom x = 16, text_y = y + 8
+		sequence colour = THEIRS
+		if mine then
+			x = W - widest - 40
+			colour = MINE
+		else
+			widest = max({widest, MeasureText(name, 16)})
+			text_y += 20
+		end if
+		DrawRectangleRounded({x, y, widest + 24, h}, 0.25, 8, colour)
+		if not mine then
+			DrawText(name, x + 12, y + 7, 16, colour_of(line[WHO]))
+		end if
+		for k = 1 to length(rows) do
+			DrawText(rows[k], x + 12, text_y + (k - 1) * ROW, SIZE, INK)
+		end for
+		if mine then
+			DrawText(line[WHEN], x - 8 - MeasureText(line[WHEN], 10), y + h - 16, 10, MUTED)
+		else
+			DrawText(line[WHEN], x + widest + 32, y + h - 16, 10, MUTED)
+		end if
+	end for
+	EndScissorMode()
+	scrolled = max({0, min({tall - room, scrolled + GetMouseWheelMove() * 48})})
+end procedure
+
+-- The window ---------------------------------------------------------------
+
+procedure draw_bar(integer state)
+	DrawRectangle(0, 0, W, TOP, BAR)
+	DrawText("Name", 16, 22, 20, MUTED)
+	DrawText("Server", 280, 22, 20, MUTED)
+	if state = OFFLINE then
+		if text_box({74, 16, 190, 32}, name_box, NAME_BOX) then
+			start()
+		end if
+		if text_box({354, 16, 260, 32}, address_box, ADDRESS_BOX) then
+			start()
+		end if
+		if GuiButton({W - 130, 16, 114, 32}, "Join") then
+			start()
+		end if
+	else
+		DrawText(for_font(peek_string(name_box[BOX_TEXT])), 78, 22, 20, INK)
+		DrawText(for_font(peek_string(address_box[BOX_TEXT])), 358, 22, 20, INK)
+		if GuiButton({W - 130, 16, 114, 32}, "Leave") then
+			stop()
+		end if
+	end if
+end procedure
+
+procedure draw_say(integer state)
+	DrawRectangle(0, BOTTOM, W, H - BOTTOM, BAR)
+	if state != ONLINE then
+		return
+	end if
+	integer entered = text_box({16, BOTTOM + 14, W - 160, 36}, say_box, SAY_BOX)
+	if GuiButton({W - 130, BOTTOM + 14, 114, 36}, "Send") or entered then
+		say(talking, peek_string(say_box[BOX_TEXT]))
+		poke(say_box[BOX_TEXT], 0)
+		scrolled = 0
+	end if
+end procedure
+
+procedure centred(sequence text, integer y, sequence colour)
+	DrawText(text, floor((W - MeasureText(text, 20)) / 2), y, 20, colour)
+end procedure
+
+integer frames = 0, friend = 0
+sequence lines = {}, me = ""
+
+-- for a picture: two people have a short talk
+procedure act()
+	if frames = 5 then
+		object server = getenv("CHAT_TEST_SERVER")
+		if sequence(server) then
+			poke(address_box[BOX_TEXT], server & 0)
+		end if
+		poke(name_box[BOX_TEXT], "Ann" & 0)
+		start()
+	elsif frames = 40 then
+		friend = open_chat(peek_string(address_box[BOX_TEXT]), "Björn")
+	elsif frames = 70 then
+		say(talking, "Hello! Can you see this window?")
+	elsif frames = 85 then
+		say(friend, "Yes, and mine is written in Neuphoria too. A longer line like " &
+			"this one is broken at its spaces, so that it always fits.")
+	elsif frames = 100 then
+		say(talking, "Nice.")
+	end if
+end procedure
+
+while not WindowShouldClose() do
+	frames += 1
+	if shot_at then
+		act()
+	end if
+
+	integer state = OFFLINE
+	if talking then
+		sequence now = chat(talking)
+		state = now[STATE]
+		lines = now[LINES]
+		me = now[NAME]
+		if state = OFFLINE then
+			problem = now[PROBLEM]
+			talking = 0
+			editing = ADDRESS_BOX
+		end if
+	end if
+
+	BeginDrawing()
+	ClearBackground(PAPER)
+	draw_lines(lines, me)
+	draw_bar(state)
+	draw_say(state)
+	if state = CONNECTING then
+		centred("Connecting" & repeat('.', remainder(floor(GetTime() * 3), 4)), BOTTOM - 40, MUTED)
+	elsif state = OFFLINE and length(problem) then
+		centred(for_font(problem), BOTTOM + 22, WRONG)
+	elsif state = OFFLINE then
+		centred("Start demo/net/chat_server.neu, then type your name and press Enter",
+			BOTTOM + 22, MUTED)
+	end if
+	EndDrawing()
+	task_yield() -- the chat's turn
+
+	if shot_at and frames = shot_at then
+		TakeScreenshot("chat.png")
+		exit
+	end if
+end while
+
+if shot_at then
+	for i = 1 to length(lines) do
+		printf(1, "%s: %s\n", {lines[i][WHO], lines[i][TEXT]})
+	end for
+	if length(lines) < 6 then
+		printf(2, "the talk did not come through: %s\n", {problem})
+		CloseWindow()
+		abort(1)
+	end if
+end if
+CloseWindow()
