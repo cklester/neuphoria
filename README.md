@@ -94,9 +94,15 @@ CLANG=clang-18 make pgo HOSTCC=zig-cc PGO_PROFDATA=llvm-profdata-18
 
 ### Windows release
 
-After building, this packages the result as a zip that runs from any folder, with
-libcurl (HTTPS and WebSockets), raylib (graphics) and raygui (buttons and lists)
-next to `neu.exe`:
+Every change to `main` gets a Windows zip, made and tried out by CI once the tests
+pass. To download the latest, sign in to GitHub, open the newest
+[successful run](https://github.com/cklester/neuphoria/actions/workflows/neuphoria.yml?query=branch%3Amain+is%3Asuccess),
+and pick `neuphoria-dev-...-windows-x64.zip` under *Artifacts*. GitHub keeps each
+one for 90 days. These are development builds, not releases.
+
+To make one yourself, build Neuphoria first. This then packages the
+result as a zip that runs from any folder, with libcurl (HTTPS and WebSockets),
+raylib (graphics) and raygui (buttons and lists) next to `neu.exe`:
 
 ```sh
 packaging/win32/release.sh --version 1.0.0
