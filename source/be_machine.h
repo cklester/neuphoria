@@ -122,5 +122,8 @@ void neu_ffi_poke(object x);
 /* be_json.c: std/json.e */
 object neu_json_parse(object text);
 object neu_json_text(object x);
+
+/* be_sqlite.c: std/sqlite.e */
+object neu_sqlite(object x);
 #endif
 #endif

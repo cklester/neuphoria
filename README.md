@@ -165,6 +165,10 @@ the known list carried over from Euphoria 4.2.
   file uploads, cookies, JSON and folders of files, and serves many visitors at
   once. `neu bin/neuserve.ex folder` shows a folder in the browser with nothing to
   write. `demo/net/web_app.neu` is a small example.
+- **`std/sqlite.e` is new**: [SQLite](https://sqlite.org/) databases, with nothing to
+  install. `sqlite_query(db, "select name from friend where age > ?", {30})` returns
+  the rows as sequences or maps. SQLite is part of `neu`, and of a program made with
+  `neuc` only if it uses this file. `demo/notes.neu` is a small example.
 - **A program can have as many files open as the system allows**, not 37.
 - **The programs are called `neu`, `neuw` and `neuc`**, instead of `eui`,
   `euiw` and `euc`, so both languages can be on `PATH` together. Programs
@@ -195,4 +199,5 @@ the known list carried over from Euphoria 4.2.
 Neuphoria is built on the work of Robert Craig and Rapid Deployment Software,
 who created Euphoria in 1993, and of the OpenEuphoria Group, who have developed it
 since 2007. Like Euphoria, it is released under the MIT licence: see
-[LICENSE](LICENSE).
+[LICENSE](LICENSE). The databases of `std/sqlite.e` are the work of the
+[SQLite](https://sqlite.org/copyright.html) project, which is in the public domain.
