@@ -4573,6 +4573,12 @@ procedure do_exec()
 			case MAP_HAS then
 				opMAP_HAS()
 
+			case THROW then
+				RTFatal( "throw() does not work yet in the interpreter that is written in Euphoria" )
+
+			case TRY_BEGIN, TRY_END, TRY_CATCH then
+				RTFatal( "try does not work yet in the interpreter that is written in Euphoria" )
+
 			case MAP_NEXT then
 				opMAP_NEXT()
 

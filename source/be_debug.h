@@ -16,6 +16,6 @@ void ExternalErasePrivates( symtab_ptr proc_sym );
 object init_debug_addr();
 void set_debugger( char *name );
 int load_debugger();
-object eu_call_stack( int debugger );
+object eu_call_stack( int debugger, int most ); // most: how many calls at the most
 
 #endif

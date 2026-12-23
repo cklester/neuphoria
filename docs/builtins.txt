@@ -25,7 +25,8 @@ These **built-in** routines do not require an include file~:
 | ##[[:system]]## | ##[[:system_exec]]## | ##[[:tail]]## | ##[[:tan]]## |
 | ##[[:task_clock_start]]## | ##[[:task_clock_stop]]## | ##[[:task_create]]## | ##[[:task_list]]## |
 | ##[[:task_schedule]]## | ##[[:task_self]]## | ##[[:task_status]]## | ##[[:task_suspend]]## |
-| ##[[:task_yield]]## | ##[[:time]]## | ##[[:trace]]## | ##[[:xor_bits]]## |
+| ##[[:task_yield]]## | ##[[:throw]]## | ##[[:time]]## | ##[[:trace]]## |
+| ##[[:xor_bits]]## |  |  |  |
 
 A built-in routine has global scope and belongs to the ##eu## namespace. 
 

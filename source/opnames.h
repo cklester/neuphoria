@@ -224,5 +224,9 @@ static char *opnames[] = {
 	"MAP_CHECK",
 	"MAP_GET",
 	"MAP_HAS",
-	"MAP_NEXT"
+	"MAP_NEXT",
+	"THROW",
+	"TRY_BEGIN",
+	"TRY_END",
+	"TRY_CATCH"
 };

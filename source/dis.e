@@ -768,6 +768,26 @@ procedure opMAP_HAS()
 	binary()
 end procedure
 
+procedure opTHROW()
+	il( sprintf( "THROW: %s", {name_or_literal(Code[pc+1])} ), 1 )
+	pc += 2
+end procedure
+
+procedure opTRY_BEGIN()
+	il( sprintf( "TRY_BEGIN: catch at %04d", {Code[pc+1]} ), 2 )
+	pc += 3
+end procedure
+
+procedure opTRY_END()
+	il( "TRY_END", 0 )
+	pc += 1
+end procedure
+
+procedure opTRY_CATCH()
+	il( sprintf( "TRY_CATCH: => %s", {name_or_literal(Code[pc+1])} ), 1 )
+	pc += 2
+end procedure
+
 procedure opMAP_NEXT()
 	il( sprintf( "MAP_NEXT: %s, %s => %s, %s else goto %04d", names(Code[pc+1..pc+4]) & Code[pc+5] ), 5 )
 	pc += 6

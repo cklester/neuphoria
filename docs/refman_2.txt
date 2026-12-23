@@ -3266,7 +3266,7 @@ slightly alter the default course of execution.\\
 The following flow control keywords are available.
 
 <eucode>
-break retry entry exit continue return goto end
+break retry entry exit continue return goto try end
 </eucode>
 
 === exit statement
@@ -3602,6 +3602,120 @@ goto-ing into a scope (like an if block, a for loop,...) will just do that. Some
 variables may be defined only in that scope, and they may or may not have
 sensible values. It is up to the programmer to take appropriate action in this
 respect.
+
+=== try statement
+
+A runtime error normally ends the program. Inside a **try** statement, the
+program can go on instead:
+>##**try**##
+>>##//statements//##
+>##**catch** //problem//##
+>>##//statements//##
+>##**end try**##
+
+When there is an error in the first set of statements, or in a routine that they
+call, the rest of them are skipped, and the statements after ##catch## run. When there is
+none, the statements after ##catch## are skipped.
+
+<eucode>
+include std/convert.e
+include std/error.e
+
+function read_age(sequence text)
+    object age = to_number(text)
+    if not integer(age) or age < 1 then
+        crash("'%s' is not an age", {text})
+    end if
+    return age
+end function
+
+try
+    ? read_age("forty")
+catch problem
+    puts(1, problem["message"] & "\n")     -- 'forty' is not an age
+end try
+</eucode>
+
+The variable after ##catch## is declared there, and exists until ##end try##. Like the
+variable of a ##for## loop, it cannot be assigned to. It holds a map:
+
+| "message" | what went wrong, as text |
+| "value"   | what was given to [[:throw]], or 0 |
+| "routine" | the name of the routine where it happened |
+| "file"    | the name of the file |
+| "line"    | the line number in that file |
+| "stack"   | a sequence of maps with "routine", "file" and "line": where it happened, then what called that, and so on (100 at most) |
+
+The [[:throw]] procedure makes an error with a value of your own:
+
+<eucode>
+try
+    throw({"code" => 404, "page" => "/cats"})
+catch problem
+    ? problem["value"]["code"]     -- 404
+end try
+</eucode>
+
+To let an error that you do not know what to do with go on to the next
+##try##, throw it again. It keeps its message, its value and the place where it first happened:
+
+<eucode>
+try
+    save(order)
+catch problem
+    if not equal(problem["value"], "disk full") then
+        throw(problem)
+    end if
+    ask_for_another_disk()
+end try
+</eucode>
+
+What is caught:
+* Errors that Euphoria finds, such as a subscript that is out of range, or a division by 0.
+* [[:crash]] and [[:throw]].
+
+What is not caught:
+* [[:abort]] ends the program, as it always does.
+* A memory fault, such as a [[:poke]] at a wrong address. After one, nothing in memory
+can be relied on.
+* An error in a routine that C code calls (see [[:call_back]]), unless the ##try## is in that
+routine, or in one that it calls. The error cannot go through the C code.
+
+An error that is not caught ends the program with a message and an ##ex.err## file, as
+it does without ##try##.
+
+Some things to know:
+* What the statements did before the error stays done. A variable that an operation was
+about to change keeps its old value.
+* After a value of the wrong type is given to an ##integer## or ##atom## variable, the
+variable holds 0; a ##sequence## or ##map## variable is empty. A variable of a type that the program defines
+keeps the value that failed the check, so give it another one.
+* A ##try## belongs to one task. An error in another task does not go to it.
+* ##exit##, ##continue##, ##break##, ##return## and ##goto## can leave a ##try##. ##goto##
+cannot enter one.
+* A ##try## costs next to nothing when there is no error, so it can be used inside a loop.
+* ##try## and ##catch## are not reserved. A program that has variables or routines with those names goes on working.
+* Programs made with the translator cannot use ##try## yet: the translator reports an error.
+
+@[:throw]
+==== throw
+<eucode>
+<built-in> procedure throw(object value)
+</eucode>
+
+Causes an error, which goes to the ##catch## of the nearest ##try##.
+
+Parameters:
+# ##value## : any object. It becomes the "value" of the error. When it is text, it is
+also the "message".
+
+Comments:
+When ##value## is an error that a ##catch## got, that error goes on as it was.
+
+Without a ##try## around it, ##throw## ends the program, as [[:crash]] does.
+
+See Also:
+[[:try statement]], [[:crash]]
 
 === Header Labels ===
 

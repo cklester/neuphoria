@@ -1957,8 +1957,10 @@ procedure Return_statement()
 		last_op = Last_op()
 		last_pc = Last_pc()
 		FuncReturn = TRUE
+		Leave_try_blocks()
 		emit_op(RETURNF)
 	else
+		Leave_try_blocks()
 		emit_op(RETURNP)
 	end if
 	tok = next_token()
@@ -4078,6 +4080,90 @@ end procedure
 --*
 -- Make sure these symbols are marked uninitialized.  An entry or goto
 -- may require extra init checks after a variable may have been initialized.
+function is_word( token tok, sequence word )
+-- Is this one of the words of a try statement? They are not reserved: programs
+-- may use them as names. It is a name if what follows makes it one.
+	if not find( tok[T_ID], ADDR_TOKS ) or not equal( SymTab[tok[T_SYM]][S_NAME], word ) then
+		return 0
+	end if
+	token after = next_token()
+	putback( after )
+	return not find( after[T_ID], { EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
+		DIVIDE_EQUALS, CONCAT_EQUALS, LEFT_SQUARE, LEFT_ROUND, COMMA } )
+end function
+
+procedure Try_statement()
+-- Parse try ... catch name ... end try, from after the try
+	token tok
+	symtab_index first_block, error_sym
+	integer catch_addr, done_addr
+
+	if TRANSLATE then
+		CompileErr( "try does not work yet in translated programs" )
+	end if
+
+	Start_block( TRY_BEGIN )
+	first_block = top_block()
+	emit_op( TRY_BEGIN )
+	catch_addr = length( Code ) + 1
+	emit_forward_addr()
+	emit_addr( CurrentSub )
+
+	Statement_list()
+	tok = next_token()
+	if not is_word( tok, "catch" ) then
+		CompileErr( "a try needs a catch, followed by a name for the error" )
+	end if
+
+	emit_op( TRY_END )
+	End_block( TRY_BEGIN )
+	emit_op( ELSE )
+	done_addr = length( Code ) + 1
+	emit_forward_addr()
+	clear_last()
+	backpatch( catch_addr, length( Code ) + 1 )
+
+	tok = next_token()
+	if not find( tok[T_ID], ADDR_TOKS ) then
+		CompileErr( "a name for the error is expected after catch" )
+	end if
+	if BIND then
+		add_ref( tok )
+	end if
+	integer last_block = length( SymTab )
+	Start_block( TRY_CATCH )
+	error_sym = new_loop_var( tok[T_SYM] )
+	emit_op( TRY_CATCH )
+	emit_addr( error_sym )
+	Clear_blocks( first_block, last_block )
+	if not TRANSLATE and OpTrace then
+		emit_op( DISPLAY_VAR )
+		emit_addr( error_sym )
+	end if
+
+	Statement_list()
+	tok_match( END )
+	tok = next_token()
+	if not find( tok[T_ID], ADDR_TOKS ) or not equal( SymTab[tok[T_SYM]][S_NAME], "try" ) then
+		CompileErr( SYNTAX_ERROR__EXPECTED_TO_SEE_POSSIBLY_1_NOT_2, {"end try", LexName( tok[T_ID] )} )
+	end if
+
+	if not TRANSLATE and OpTrace then
+		emit_op( ERASE_SYMBOL )
+		emit_addr( error_sym )
+	end if
+	End_block( TRY_CATCH )
+	clear_last()
+	backpatch( done_addr, length( Code ) + 1 )
+
+	-- from here on it is like any other variable
+	if CurrentSub = TopLevelSub then
+		SymTab[error_sym][S_SCOPE] = SC_LOCAL
+	else
+		SymTab[error_sym][S_SCOPE] = SC_PRIVATE
+	end if
+end procedure
+
 procedure force_uninitialize( sequence uninitialized )
 	for i = 1 to length( uninitialized ) do
 		SymTab[uninitialized[i]][S_INITLEVEL] = -1
@@ -4093,7 +4179,18 @@ procedure Statement_list()
 	while TRUE do
 		tok = next_token()
 		id = tok[T_ID]
-		if id = VARIABLE or id = QUALIFIED_VARIABLE then
+		if at_try() and is_word( tok, "catch" ) then
+			putback( tok )
+			stmt_nest -= 1
+			InitDelete()
+			flush_temps()
+			return
+
+		elsif is_word( tok, "try" ) then
+			StartSourceLine(TRUE)
+			Try_statement()
+
+		elsif id = VARIABLE or id = QUALIFIED_VARIABLE then
 			if SymTab[tok[T_SYM]][S_SCOPE] = SC_UNDEFINED then
 				token forward = next_token()
 				switch forward[T_ID] do
@@ -4931,7 +5028,12 @@ export procedure real_parser(integer nested)
 		start_index = length(Code)+1
 		tok = next_token()
 		id = tok[T_ID]
-		if id = VARIABLE or id = QUALIFIED_VARIABLE then
+		if is_word( tok, "try" ) then
+			StartSourceLine(TRUE)
+			Try_statement()
+			ExecCommand()
+
+		elsif id = VARIABLE or id = QUALIFIED_VARIABLE then
 			if SymTab[tok[T_SYM]][S_SCOPE] = SC_UNDEFINED
 			and undefined_var( tok, SC_LOCAL ) then
 				continue

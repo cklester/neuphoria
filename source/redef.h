@@ -216,3 +216,7 @@
 #define L_MAP_GET       MAP_GET
 #define L_MAP_HAS       MAP_HAS
 #define L_MAP_NEXT      MAP_NEXT
+#define L_THROW         THROW
+#define L_TRY_BEGIN     TRY_BEGIN
+#define L_TRY_END       TRY_END
+#define L_TRY_CATCH     TRY_CATCH
