@@ -91,7 +91,6 @@ atom
 
 -- C routines for interfacing with the interpreter
 integer
-	read_object_cid   = -1,
 	trace_off_cid     = -1,
 	disable_trace_cid = -1,
 	step_over_cid     = -1,
@@ -160,12 +159,12 @@ function erase_symbol( atom sym )
 end function
 
 public constant M_INIT_DEBUGGER  = 104
+constant M_OBJECT_AT = 117
 
 enum type INIT_ACCESSORS 
 	IA_SYMTAB,
 	IA_SLIST,
 	IA_OPS,
-	IA_READ_OBJECT,
 	IA_FILE_NAME,
 	IA_TRACE_OFF,
 	IA_DISABLE_TRACE,
@@ -200,7 +199,7 @@ end type
 -- # ##init_ptr## : The result of ##[[:machine_func]]( M_INIT_DEBUGGER, {} )##.
 public procedure initialize_debugger( atom init_ptr )
 	-- let the interpreter know that we're using an external debugger
-	data_buffer = allocate( sizeof( C_POINTER ) )
+	data_buffer = allocate( 2 * sizeof( C_POINTER ) )
 	
 	sequence init_params = repeat( 0, IP_SIZE - 1 )
 	init_params[IP_BUFFER] = data_buffer
@@ -212,11 +211,14 @@ public procedure initialize_debugger( atom init_ptr )
 	init_params[IP_ERASE_SYMBOL]        = call_back( '+' & routine_id("erase_symbol") )
 	
 	
-	sequence init_data = c_func( define_c_func( "", { '+', init_ptr}, { E_SEQUENCE }, E_SEQUENCE ), { init_params } )
+	atom params_ptr = allocate( sizeof( C_POINTER ) * length( init_params ), 1 )
+	poke_pointer( params_ptr, init_params )
+	atom data_ptr = allocate( sizeof( C_POINTER ) * IA_BREAK_ROUTINE, 1 )
+	c_proc( define_c_proc( "", { '+', init_ptr }, { C_POINTER, C_POINTER } ), { params_ptr, data_ptr } )
+	sequence init_data = peek_pointer( { data_ptr, IA_BREAK_ROUTINE } )
 	symbol_table       = init_data[IA_SYMTAB]
 	slist              = init_data[IA_SLIST]
 	op_table           = init_data[IA_OPS]
-	read_object_cid    = define_c_func( "", { '+', init_data[IA_READ_OBJECT] }, { C_POINTER }, E_OBJECT )
 	file_name_ptr      = init_data[IA_FILE_NAME]
 	trace_off_cid      = define_c_proc( "", { '+', init_data[IA_TRACE_OFF] }, {} )
 	disable_trace_cid  = define_c_proc( "", { '+', init_data[IA_DISABLE_TRACE] }, {} )
@@ -226,7 +228,7 @@ public procedure initialize_debugger( atom init_ptr )
 			{ C_POINTER, C_INT, C_POINTER, C_POINTER, C_INT, C_ULONG}, C_POINTER )
 	get_pc_cid         = define_c_func( "", { '+', init_data[IA_GET_PC] }, {}, C_POINTER )
 	is_novalue_cid     = define_c_func( "", { '+', init_data[IA_IS_NOVALUE] }, { C_POINTER }, C_INT )
-	call_stack_cid     = define_c_func( "", { '+', init_data[IA_CALL_STACK] }, { C_INT }, E_OBJECT )
+	call_stack_cid     = define_c_func( "", { '+', init_data[IA_CALL_STACK] }, { C_INT }, C_POINTER )
 	break_routine_cid  = define_c_func( "", { '+', init_data[IA_BREAK_ROUTINE] }, { C_POINTER, C_INT }, C_INT )
 	
 end procedure
@@ -257,7 +259,7 @@ public procedure set_debug_rid( DEBUG_ROUTINE rtn, integer rid )
 end procedure
 
 public function read_object( atom sym )
-	return c_func( read_object_cid, { sym } )
+	return machine_func( M_OBJECT_AT, sym )
 end function
 
 public procedure trace_off()
@@ -296,7 +298,7 @@ public function is_novalue( atom sym_ptr )
 end function
 
 public function debugger_call_stack()
-	sequence stack = c_func( call_stack_cid, { 1 } )
+	sequence stack = read_object( c_func( call_stack_cid, { 1 } ) )
 	ifdef EUI then
 		-- if using an interpreted debugger, strip off debugger junk
 		-- from the top of the stack:

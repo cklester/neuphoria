@@ -385,23 +385,30 @@ program. This gives the
 library a chance to initialize its data structures prior to the first call to
 a library routine. For many libraries no initialization is required.
 
-To pass Euphoria data (atoms and sequences) as arguments, or to receive a
-Euphoria object as a result, you will need to use the following constants in
-##euphoria\include\dll.e##:
+Whole numbers go to and from the library: use ##C_LONGLONG## for an ##integer## in
+##define_c_proc## and ##define_c_func##. Fractions and sequences cannot be passed, so
+declare what a function returns as an ##integer##: an ##atom## may hold a whole number in
+the form of a fraction. An
+address is a whole number too, so text and lists can go through memory. A program can pass
+text as a ##C_STRING##, and the library gets its address:
 
 <eucode>
--- Euphoria types for shared dynamically loading library arguments 
--- and return values:
+-- the library, mylib.ex
+include std/machine.e
+include std/sequence.e
+export function count_words(atom text)
+    integer n = length(split(peek_string(text)))
+    return n
+end function
 
-global constant
-    E_INTEGER = #06000004,
-    E_ATOM    = #07000004,
-    E_SEQUENCE= #08000004,
-    E_OBJECT  = #09000004
+-- a program that uses it
+constant COUNT = define_c_func(lib, "count_words", {C_STRING}, C_LONGLONG)
+? c_func(COUNT, {"one two three"})
 </eucode>
 
-Use these in ##define_c_proc## and ##define_c_func## just as you currently
-use ##C_INT##, ##C_UINT## etc. to call C shared dynamically loading libraries.
+Euphoria 4 could also pass its own atoms and sequences to such a library, with the types
+##E_INTEGER##, ##E_ATOM##, ##E_SEQUENCE## and ##E_OBJECT##. Neuphoria does not have these:
+they tied every library to the way sequences are laid out in memory.
 
 Currently, file numbers returned by [[:open]], and routine id's returned by
 [[:routine_id]], can be passed and returned, but the library and the main
@@ -415,11 +422,8 @@ A Euphoria shared dynamically loading library currently may not execute any
 multitasking operations. The Translator will give you an error message about 
 this.
 
-Euphoria shared dynamically loading library can also be used by C programs as 
-long as only 31-bit integer values are exchanged. If a 32-bit pointer or integer must be 
-passed, and you have the source to the C program, you could pass the value in two
-separate 16-bit integer arguments (upper 16 bits and lower 16 bits), and then
-combine the values in the Euphoria routine into the desired 32-bit atom.
+Other languages, such as C, can use the library in the same way: each of its functions takes
+and returns 64-bit whole numbers, which must be in the range of an ##integer##.
 
 === Using Resource Files
 

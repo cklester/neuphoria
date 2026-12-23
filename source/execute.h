@@ -437,10 +437,6 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define C_UCHAR     0x02000001
 #define C_SHORT     0x01000002
 #define C_USHORT    0x02000002
-#define E_INTEGER   0x06000004
-#define E_ATOM      0x07000004
-#define E_SEQUENCE  0x08000004
-#define E_OBJECT    0x09000004
 #define C_INT       0x01000004
 #define C_UINT      0x02000004
 #define C_LONG      0x01000008
@@ -596,6 +592,8 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_ROUTINE_INFO       114
 /* be_seqops.c */
 #define M_SEQOPS             116
+/* be_debug.c */
+#define M_OBJECT_AT          117
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

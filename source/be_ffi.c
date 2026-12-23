@@ -15,6 +15,7 @@
  *   - call-backs with float, double and struct arguments and results, any
  *     number of arguments, and no writable-and-executable template copies
  *   - C_BOOL8 (C99 bool) and C_STRING (char * to and from a sequence)
+ *   - whole lists as C arrays, for arguments ({type}) and in memory
  *   - C_LONG and C_ULONG the size of the platform's long (4 bytes on Windows)
  *
  * define_c_func() prepares a libffi call description once (neu_ffi_define);
@@ -92,15 +93,14 @@ static ffi_type *ffi_type_of(uintptr_t t)
 		case C_DOUBLE:    return &ffi_type_double;
 		case C_POINTER:
 		case C_STRING:    return &ffi_type_pointer;
-		case E_INTEGER:
-		case E_ATOM:
-		case E_SEQUENCE:
-		case E_OBJECT:    return &ffi_type_sint64; /* a Euphoria object, as is */
 	}
 	if (is_struct_type(t))
 		return &struct_of(t)->ffi;
 	return NULL;
 }
+
+/* Added to a type code: an argument that is a list of that type */
+#define LIST_OF ((uintptr_t)1 << 32)
 
 static uintptr_t type_code(object x, char *what)
 {
@@ -129,7 +129,7 @@ static char *grow(void *p, size_t size)
 	return p ? ERealloc((char *)p, size) : EMalloc(size);
 }
 
-/* memory a call needs only while it runs: strings made from sequences */
+/* memory a call needs only while it runs: strings and arrays made from sequences */
 typedef struct {
 	void *p[8];
 	void **more;
@@ -161,16 +161,10 @@ static void temps_free(temp_list *tl)
 	tl->more_size = 0;
 }
 
-/* An atom as a 64-bit integer: a fraction is dropped, and a value above
+/* A number as a 64-bit integer: a fraction is dropped, and a value above
    the signed range keeps its unsigned bits. */
-static int64_t int_value(object x)
+static int64_t int_of_dbl(eudouble d)
 {
-	eudouble d;
-	if (IS_ATOM_INT(x))
-		return (int64_t)x;
-	if (!IS_ATOM(x))
-		RTFatal("arguments to C routines must be atoms");
-	d = DBL_PTR(x)->dbl;
 	if (d > (eudouble)INT64_MAX && d <= (eudouble)UINT64_MAX)
 		return (int64_t)(uint64_t)d;
 	if (d >= (eudouble)INT64_MIN && d <= (eudouble)INT64_MAX)
@@ -179,7 +173,16 @@ static int64_t int_value(object x)
 	return 0;
 }
 
-static double dbl_value(object x)
+static inline int64_t int_value(object x)
+{
+	if (IS_ATOM_INT(x))
+		return (int64_t)x;
+	if (!IS_ATOM(x))
+		RTFatal("arguments to C routines must be atoms");
+	return int_of_dbl(DBL_PTR(x)->dbl);
+}
+
+static inline double dbl_value(object x)
 {
 	if (IS_ATOM_INT(x))
 		return (double)x;
@@ -252,25 +255,6 @@ static void value_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 			else
 				*(uint64_t *)dst = (uint64_t)int_value(x);
 			return;
-		case E_INTEGER: case E_ATOM: case E_SEQUENCE: case E_OBJECT:
-			/* a Euphoria object for a Euphoria shared library, which then
-			   owns a reference to it */
-			if (IS_ATOM_INT(x)) {
-				if (t == E_SEQUENCE)
-					RTFatal("passing an integer where a sequence is required");
-			}
-			else {
-				if (IS_SEQUENCE(x)) {
-					if (t != E_SEQUENCE && t != E_OBJECT)
-						RTFatal("passing a sequence where an atom is required");
-				}
-				else if (t == E_SEQUENCE)
-					RTFatal("passing an atom where a sequence is required");
-				unpack_all(x);  /* the library reads it as it always was */
-				RefDS(x);
-			}
-			*(object *)dst = x;
-			return;
 	}
 	if (is_struct_type(t)) {
 		struct_to_c(struct_of(t), x, (char *)dst, tl);
@@ -278,6 +262,50 @@ static void value_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 	}
 	i = (int64_t)t;
 	RTFatal("unknown C type (%" PRId64 ")", i);
+}
+
+/* Store the elements of x, a sequence, one after the other at dst, each as a
+   value of type t */
+static void list_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
+{
+	s1_ptr s = SEQ_PTR(x);
+	intptr_t n = SEQ_LEN(x), i;
+	size_t size;
+	object_ptr e;
+
+#define TO_C(type, value) { \
+	type *p = (type *)dst; \
+	for (i = 0; i < n; i++) p[i] = (type)(value); \
+	return; }
+
+	if (IS_PACKED_S1(s)) {
+		const double *d = PACKED_DATA(s);
+		switch (t) {
+			case C_DOUBLE:
+				memcpy(dst, d, n * sizeof(double));
+				return;
+			case C_FLOAT:                TO_C(float, d[i])
+			case C_CHAR: case C_UCHAR:   TO_C(uint8_t, int_of_dbl(d[i]))
+			case C_SHORT: case C_USHORT: TO_C(uint16_t, int_of_dbl(d[i]))
+			case C_INT: case C_UINT:     TO_C(uint32_t, int_of_dbl(d[i]))
+			case C_LONGLONG: case C_ULONGLONG:
+				TO_C(uint64_t, int_of_dbl(d[i]))
+		}
+	}
+	e = SEQ_PTR_U(x)->base + 1;
+	switch (t) {
+		case C_DOUBLE:               TO_C(double, dbl_value(e[i]))
+		case C_FLOAT:                TO_C(float, dbl_value(e[i]))
+		case C_CHAR: case C_UCHAR:   TO_C(uint8_t, int_value(e[i]))
+		case C_SHORT: case C_USHORT: TO_C(uint16_t, int_value(e[i]))
+		case C_INT: case C_UINT:     TO_C(uint32_t, int_value(e[i]))
+		case C_LONGLONG: case C_ULONGLONG: case C_POINTER:
+			TO_C(uint64_t, int_value(e[i]))
+	}
+#undef TO_C
+	size = ffi_type_of(t)->size;
+	for (i = 0; i < n; i++)
+		value_to_c(t, e[i], (char *)dst + i * size, tl);
 }
 
 static void struct_to_c(neu_struct *st, object x, char *dst, temp_list *tl)
@@ -301,22 +329,40 @@ static void struct_to_c(neu_struct *st, object x, char *dst, temp_list *tl)
 		else {
 			/* an array member: a sequence of up to count elements, the
 			   rest zero (so a short string fills a char array) */
-			size_t es = ffi_type_of(t)->size;
-			s1_ptr a;
-			int k;
 			if (!IS_SEQUENCE(v))
 				RTFatal("an array member of a C struct needs a sequence");
-			a = SEQ_PTR_U(v);
-			if (a->length > count)
+			if (SEQ_LEN(v) > count)
 				RTFatal("an array member of a C struct holds %d elements, not %" PRIdPTR,
-						count, a->length);
-			for (k = 0; k < a->length; k++)
-				value_to_c(t, a->base[k + 1], at + k * es, tl);
+						count, SEQ_LEN(v));
+			list_to_c(t, v, at, tl);
 		}
 	}
 }
 
 static object value_from_c(uintptr_t t, const void *src);
+
+/* The n values of type t from src on, as a sequence */
+static object list_from_c(uintptr_t t, const void *src, intptr_t n)
+{
+	s1_ptr s;
+	size_t size;
+	intptr_t i;
+
+	if ((t == C_DOUBLE || t == C_FLOAT) && (s = new_packed_list(n)) != NULL) {
+		double *d = PACKED_DATA(s);
+		if (t == C_DOUBLE)
+			memcpy(d, src, n * sizeof(double));
+		else
+			for (i = 0; i < n; i++)
+				d[i] = ((const float *)src)[i];
+		return MAKE_SEQ(s);
+	}
+	size = ffi_type_of(t)->size;
+	s = NewS1(n);
+	for (i = 0; i < n; i++)
+		s->base[i + 1] = value_from_c(t, (const char *)src + i * size);
+	return MAKE_SEQ(s);
+}
 
 static object struct_from_c(neu_struct *st, const char *src)
 {
@@ -328,14 +374,8 @@ static object struct_from_c(neu_struct *st, const char *src)
 		int count = st->member_count[m];
 		if (count == 0)
 			s->base[m + 1] = value_from_c(t, at);
-		else {
-			size_t es = ffi_type_of(t)->size;
-			s1_ptr a = NewS1(count);
-			int k;
-			for (k = 0; k < count; k++)
-				a->base[k + 1] = value_from_c(t, at + k * es);
-			s->base[m + 1] = MAKE_SEQ(a);
-		}
+		else
+			s->base[m + 1] = list_from_c(t, at, count);
 	}
 	return MAKE_SEQ(s);
 }
@@ -370,14 +410,6 @@ static object value_from_c(uintptr_t t, const void *src)
 			const char *p = *(const char * const *)src;
 			return p ? NewString((char *)p) : 0;
 		}
-		case E_INTEGER: {
-			object x = *(const object *)src;
-			if ((intptr_t)x >= MININT && (intptr_t)x <= MAXINT)
-				return x;
-			return NewDouble((eudouble)(intptr_t)x);
-		}
-		case E_ATOM: case E_SEQUENCE: case E_OBJECT:
-			return *(const object *)src;
 	}
 	if (is_struct_type(t))
 		return struct_from_c(struct_of(t), (const char *)src);
@@ -392,7 +424,7 @@ static object value_from_c(uintptr_t t, const void *src)
 typedef struct {
 	ffi_cif cif;
 	int nargs;
-	uintptr_t *types;    /* per argument, after variadic promotion */
+	uintptr_t *types;    /* per argument, after variadic promotion; may have LIST_OF */
 	ffi_type **atypes;
 	size_t *offset;      /* where each argument goes in the value buffer */
 	size_t argbytes;
@@ -405,8 +437,10 @@ static size_t round_up(size_t n, size_t a)
 }
 
 /* Build a libffi call description. fixed_args is the count before
-   C_VARARGS, or -1 if the routine is not variadic. */
-static neu_sig *make_sig(object arg_types, uintptr_t rtype, intptr_t fixed_args, int *bad_arg)
+   C_VARARGS, or -1 if the routine is not variadic. lists says whether an
+   argument type may be {type}, a list of that type. */
+static neu_sig *make_sig(object arg_types, uintptr_t rtype, intptr_t fixed_args,
+						 int lists, int *bad_arg)
 {
 	s1_ptr a = SEQ_PTR_U(arg_types);
 	int n = (int)a->length, i;
@@ -422,9 +456,17 @@ static neu_sig *make_sig(object arg_types, uintptr_t rtype, intptr_t fixed_args,
 	sig->atypes = (ffi_type **)EMalloc((n + 1) * sizeof(ffi_type *));
 	sig->offset = (size_t *)EMalloc((n + 1) * sizeof(size_t));
 	for (i = 0; i < n; i++) {
-		uintptr_t t = type_code(a->base[i + 1], "argument type");
+		object x = a->base[i + 1];
+		uintptr_t t, list = 0;
 		ffi_type *ft;
-		if (fixed_args >= 0 && i >= fixed_args) {
+		if (lists && IS_SEQUENCE(x)) {
+			if (SEQ_LEN(x) != 1)
+				RTFatal("argument type %d: a list of a C type is {type}", i + 1);
+			list = LIST_OF;
+			x = SEQ_PTR_U(x)->base[1];
+		}
+		t = type_code(x, "argument type");
+		if (!list && fixed_args >= 0 && i >= fixed_args) {
 			/* C's default argument promotions for a variadic argument */
 			if (t == C_FLOAT)
 				t = C_DOUBLE;
@@ -437,7 +479,9 @@ static neu_sig *make_sig(object arg_types, uintptr_t rtype, intptr_t fixed_args,
 			*bad_arg = i + 1;
 			return NULL;
 		}
-		sig->types[i] = t;
+		if (list)
+			ft = &ffi_type_pointer;
+		sig->types[i] = t | list;
 		sig->atypes[i] = ft;
 		at = round_up(at, ft->alignment ? ft->alignment : 1);
 		sig->offset[i] = at;
@@ -469,7 +513,7 @@ static neu_sig *make_sig(object arg_types, uintptr_t rtype, intptr_t fixed_args,
 void *neu_ffi_define(object arg_types, uintptr_t rtype, intptr_t fixed_args)
 {
 	int bad;
-	neu_sig *sig = make_sig(arg_types, rtype, fixed_args, &bad);
+	neu_sig *sig = make_sig(arg_types, rtype, fixed_args, 1, &bad);
 	if (sig == NULL) {
 		if (bad < 0)
 			RTFatal("Invalid return type");
@@ -481,6 +525,28 @@ void *neu_ffi_define(object arg_types, uintptr_t rtype, intptr_t fixed_args)
 /*******************/
 /* Calling C       */
 /*******************/
+
+/* An argument that is a list: C gets the address of an array, which it has for
+   as long as the call lasts. It is a copy even of a packed sequence, whose
+   numbers are already as C wants them: C may write to its array, and a call-back
+   may unpack the sequence. A list in memory is passed by its address. */
+static void list_arg_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
+{
+	size_t bytes;
+	void *p;
+
+	if (!IS_SEQUENCE(x)) {
+		*(uint64_t *)dst = (uint64_t)int_value(x);
+		return;
+	}
+	bytes = SEQ_LEN(x) * ffi_type_of(t)->size;
+	p = EMalloc(bytes ? bytes : 1);
+	temp_add(tl, p);
+	if (is_struct_type(t))
+		memset(p, 0, bytes);
+	list_to_c(t, x, p, tl);
+	*(void **)dst = p;
+}
 
 object call_c(int func, object proc_ad, object arg_list)
 /* Call a C function in a shared library, or machine code at an address. */
@@ -535,7 +601,10 @@ object call_c(int func, object proc_ad, object arg_list)
 	memset(&tl, 0, sizeof(tl));
 	for (i = 0; i < sig->nargs; i++) {
 		avalue[i] = argbuf + sig->offset[i];
-		value_to_c(sig->types[i], args->base[i + 1], avalue[i], &tl);
+		if (sig->types[i] & LIST_OF)
+			list_arg_to_c(sig->types[i] & ~LIST_OF, args->base[i + 1], avalue[i], &tl);
+		else
+			value_to_c(sig->types[i], args->base[i + 1], avalue[i], &tl);
 	}
 
 	JIT_EXEC_MODE();
@@ -603,7 +672,7 @@ object neu_ffi_define_struct(object members)
 		}
 		else
 			t = type_code(x, "a struct member's type");
-		if (ffi_type_of(t) == NULL || t == C_STRING || (t >= E_INTEGER && t <= E_OBJECT))
+		if (ffi_type_of(t) == NULL || t == C_STRING)
 			RTFatal("define_c_struct: member %d has a type a struct cannot hold", m + 1);
 		st->member_type[m] = t;
 		st->member_count[m] = count;
@@ -667,35 +736,68 @@ object neu_ffi_sizeof(uintptr_t t)
 	return ft ? (object)ft->size : 0;
 }
 
-/* peek_c({address, type}): the value of a C type in memory */
+/* The type a peek_c or poke_c is given. For {type, count} or (poke_c) {type} it
+   is the type, and *count the count or -1; for a plain type *count is -2. */
+static uintptr_t memory_type(object x, intptr_t *count, char *what)
+{
+	uintptr_t t;
+
+	*count = -2;
+	if (IS_SEQUENCE(x)) {
+		s1_ptr p = SEQ_PTR_U(x);
+		if (p->length != 1 && p->length != 2)
+			RTFatal("%s: a list is {type, count}", what);
+		*count = p->length == 2 ? (intptr_t)get_pos_int(what, p->base[2]) : -1;
+		if (p->length == 2 && *count < 0)
+			RTFatal("%s: the count of a list may not be negative", what);
+		x = p->base[1];
+	}
+	t = type_code(x, "a type");
+	if (ffi_type_of(t) == NULL)
+		RTFatal("%s: unknown C type", what);
+	return t;
+}
+
+/* peek_c({address, type}): the value of a C type in memory; {type, count} is a
+   list of them */
 object neu_ffi_peek(object x)
 {
 	s1_ptr p;
 	uintptr_t addr, t;
+	intptr_t count;
 	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 2)
 		RTFatal("peek_c: expected {address, type}");
 	p = SEQ_PTR_U(x);
 	addr = get_pos_int("peek_c", p->base[1]);
-	t = type_code(p->base[2], "peek_c: the type");
-	if (ffi_type_of(t) == NULL)
-		RTFatal("peek_c: unknown C type");
+	t = memory_type(p->base[2], &count, "peek_c");
+	if (count == -1)
+		RTFatal("peek_c: a list is {type, count}");
+	if (count >= 0)
+		return list_from_c(t, (const void *)addr, count);
 	return value_from_c(t, (const void *)addr);
 }
 
-/* poke_c({address, type, value}): store a value of a C type in memory */
+/* poke_c({address, type, value}): store a value of a C type in memory; for the
+   type {type} or {type, most}, a list of them */
 void neu_ffi_poke(object x)
 {
 	s1_ptr p;
 	uintptr_t addr, t;
+	intptr_t count;
 	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 3)
 		RTFatal("poke_c: expected {address, type, value}");
 	p = SEQ_PTR_U(x);
 	addr = get_pos_int("poke_c", p->base[1]);
-	t = type_code(p->base[2], "poke_c: the type");
-	if (ffi_type_of(t) == NULL)
-		RTFatal("poke_c: unknown C type");
-	if (t >= E_INTEGER && t <= E_OBJECT)
-		RTFatal("poke_c: E_ types are for Euphoria shared libraries");
+	t = memory_type(p->base[2], &count, "poke_c");
+	if (count != -2) {
+		if (!IS_SEQUENCE(p->base[3]))
+			RTFatal("poke_c: a list of a C type needs a sequence");
+		if (count >= 0 && SEQ_LEN(p->base[3]) > count)
+			RTFatal("poke_c: there is room for %" PRIdPTR " elements, not %" PRIdPTR,
+					count, SEQ_LEN(p->base[3]));
+		list_to_c(t, p->base[3], (void *)addr, NULL);
+		return;
+	}
 	value_to_c(t, p->base[3], (void *)addr, NULL);
 }
 
@@ -851,7 +953,7 @@ object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 		}
 	}
 
-	sig = make_sig(arg_types, rtype, -1, &bad);
+	sig = make_sig(arg_types, rtype, -1, 0, &bad);
 	if (legacy)
 		DeRefDS(arg_types);
 	if (sig == NULL) {

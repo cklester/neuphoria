@@ -182,7 +182,6 @@ extern char *malloc_options;  /* defined in be_alloc.c */
 
 extern long pagesize;  // needed for Linux only, not FreeBSD
 
-extern int eu_dll_exists; // a Euphoria .dll is being used
 extern int low_on_space;  // are we almost out of memory?
 extern symtab_ptr call_back_arg1, call_back_arg2, call_back_arg3, call_back_arg4,
  		   call_back_arg5, call_back_arg6, call_back_arg7, call_back_arg8,

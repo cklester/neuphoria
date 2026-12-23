@@ -9,14 +9,13 @@ end ifdef
 include std/filesys.e
 include std/sequence.e
 include std/datetime.e as dt
-include std/dll.e
 include std/cmdline.e as cmdline
 
 include global.e
 include common.e
 include error.e
 
-enum PP_EXTENSION, PP_COMMAND, PP_PARAMS, PP_RID
+enum PP_EXTENSION, PP_COMMAND, PP_PARAMS
 
 function is_file_newer(sequence f1, sequence f2)
 	object d1 = file_timestamp(f1)
@@ -60,7 +59,7 @@ public procedure add_preprocessor(sequence file_ext, object command=0, object pa
 	
 	sequence exts = split(file_ext, ",")
 	for i = 1 to length(exts) do
-		preprocessors &= { { exts[i], command, params, -1 } }
+		preprocessors &= { { exts[i], command, params } }
 	end for
 end procedure 
 
@@ -79,15 +78,13 @@ end procedure
 
 public function maybe_preprocess(sequence fname)
 	sequence pp = {}
-	integer pp_id
 
 	if length(preprocessors) then
 		sequence fext = fileext(fname)
 
 		for i = 1 to length(preprocessors) do
 			if equal(fext, preprocessors[i][1]) then
-				pp_id = i
-				pp = preprocessors[pp_id]
+				pp = preprocessors[i]
 				exit
 			end if
 		end for
@@ -110,30 +107,8 @@ public function maybe_preprocess(sequence fname)
 	
 
 	if equal(fileext(pp[PP_COMMAND]), SHARED_LIB_EXT) then
-		integer rid = pp[PP_RID]
-		if rid = -1 then
-			integer dll_id = open_dll(pp[PP_COMMAND])
-			if dll_id = -1 then
-				CompileErr(sprintf("Preprocessor shared library '%s' could not be loaded\n",
-					{ pp[PP_COMMAND] }),,1)
-			end if
-
-			rid = define_c_func(dll_id, "preprocess", { E_SEQUENCE, E_SEQUENCE, E_SEQUENCE }, 
-				E_INTEGER)
-			if rid = -1 then
-				CompileErr("Preprocessor entry point cound not be found\n",,1)
-
-				Cleanup(1)
-			end if
-
-			preprocessors[pp_id][PP_RID] = rid
-		end if
-		
-		if c_func(rid, { fname, post_fname, pp[PP_PARAMS] }) != 0 then
-			CompileErr("Preprocessor call failed\n",,1)
-
-			Cleanup(1)
-		end if
+		CompileErr(sprintf("Preprocessor '%s' is a shared library. Neuphoria runs preprocessors as programs: use the source file, or translate it without -dll\n",
+			{ pp[PP_COMMAND] }),,1)
 	else
 		sequence public_cmd_args = {pp[PP_COMMAND]}
 		sequence cmd_args = {canonical_path(pp[PP_COMMAND],,TO_SHORT)}

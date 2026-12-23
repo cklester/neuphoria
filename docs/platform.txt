@@ -367,10 +367,9 @@ shared libraries, you can
 access the full programming interface on these systems.
 
 Using the Euphoria to C Translator, you can translate Euphoria routines to C, 
-and compile them into a shared library file. You can pass Euphoria atoms and 
-sequences to these compiled Euphoria routines, and receive Euphoria data as a 
-result. Translated/compiled routines typically run much faster than interpreted 
-routines. For more information, see
+and compile them into a shared library file. You can pass whole numbers
+and addresses of data in memory to these compiled routines, from Euphoria or from another
+language. For more information, see
 the [[:Translator -> "Euphoria to C Translator"]].
 
 ==== Calling C Functions

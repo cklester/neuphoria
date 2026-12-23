@@ -176,7 +176,7 @@ for i = 1 to length(signed_types) do
 	integer test_boundary_values
 	ifdef not EU4_0 then
 		-- we test bool because bool can be as big as an int. 
-		test_boundary_values = sizeof(signed_types[i]) >= sizeof(E_OBJECT) and signed_types[i] != C_BOOL
+		test_boundary_values = sizeof(signed_types[i]) >= sizeof(C_POINTER) and signed_types[i] != C_BOOL
 	elsedef
 		-- In 4.0, C_BOOL , C_INT and C_LONG are all the same but we don't have C_BOOL.
 		-- We need to compare the strings.
@@ -276,21 +276,6 @@ test_equal( "Can call and things are passed correctly for ten argument functions
 -- number calculated using arbitrary precision calculator ( a human being, Maple, Python )
 test_equal("We are working within the bits of the double", 1125899930950272, pow_sum( pow_sum_arg ))
 
-
-constant
-	OBJECT_FUNC   = define_c_func( lib818, "+object_func", { E_OBJECT }, E_OBJECT ),
-	SEQUENCE_FUNC = define_c_func( lib818, "+object_func", { E_SEQUENCE }, E_SEQUENCE ),
-	ATOM_FUNC     = define_c_func( lib818, "+object_func", { E_ATOM }, E_ATOM )
-
-test_equal( "object func integer", 5, c_func( OBJECT_FUNC, {5} ) )
-test_equal( "object func double", 3.5, c_func( OBJECT_FUNC, {3.5} ) )
-test_equal( "object func sequence", "abc", c_func( OBJECT_FUNC, {"abc"}) )
-
-test_equal( "sequence func sequence", "abc", c_func( SEQUENCE_FUNC, {"abc"}) )
-
-test_equal( "atom func integer", 5, c_func( ATOM_FUNC, {5} ) )
-test_equal( "atom func double", 3.5, c_func( ATOM_FUNC, {3.5} ) )
-
 ifdef not EU4_0 then
 	constant c_sum_mul8df = define_c_func(lib818, "+sum_mul8df", repeat(C_DOUBLE, 8), C_DOUBLE)
 	constant c_sum_mul8df2lli = define_c_func(lib818, "+sum_mul8df2lli", repeat(C_DOUBLE, 8) & repeat(C_LONGLONG, 2), C_DOUBLE)
@@ -375,7 +360,7 @@ end function
  
 constant r_f  = routine_id( "f") 
 constant cb_f = call_back( r_f ) 
-constant c_f = define_c_func( {}, cb_f, {C_POINTER}, E_INTEGER ) 
+constant c_f = define_c_func( {}, cb_f, {C_POINTER}, C_LONG ) 
 test_equal( "callback properly handles -1", -1, c_func( c_f, {-1} ) )
 atom d = -0.5
 test_equal( "callback properly handles -1 (double)", -1 , c_func( c_f, {d + d} ) )
