@@ -383,6 +383,28 @@ jobs:
           path: ${{ runner.temp }}/bench.csv
           if-no-files-found: ignore
 
+      # A zip to download and run, for each change to main that passed the tests
+      # above. release.sh tries it out before it succeeds. To make one from a
+      # branch, start this workflow by hand on that branch.
+      - name: Make the Windows zip
+        id: zip
+        if: matrix.name == 'windows-x64' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        run: |
+          # The zip gets these files as they are now: the tests must not have
+          # changed them.
+          git diff --exit-code -- bin demo include tutorial LICENSE packaging
+          export PATH="$PWD/source/zig:$PATH"
+          version=dev-$(git log -1 --format=%cd --date=format:%Y%m%d)-${GITHUB_SHA::8}
+          bash packaging/win32/release.sh --version "$version" --out "$RUNNER_TEMP/zip"
+          echo "file=$RUNNER_TEMP/zip/neuphoria-$version-windows-x64.zip" | tr '\\' / >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.zip.outcome == 'success'
+        with:
+          path: ${{ steps.zip.outputs.file }}
+          archive: false   # it is a zip already
+          if-no-files-found: error
+
       # setup-zig saves its cache even when a run is stopped partway, and later
       # runs then fail on the files missing from it. It saves nothing when the
       # folder is gone. (Windows may hold a file open for a moment.)
