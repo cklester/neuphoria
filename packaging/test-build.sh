@@ -4,7 +4,7 @@
 #   packaging/test-build.sh [BUILD]     (source/build)
 #
 # It fails if a test fails twice in a row: a few depend on timing or chance.
-# zig must be on PATH.
+# zig must be on PATH, and the testaux target built (some tests call it).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 build=$(cd "${1:-$root/source/build}" && pwd)

@@ -182,21 +182,22 @@ jobs:
           [ -s "$RUNNER_TEMP/release/$file" ] || { echo "$file was not made"; exit 1; }
           echo "file=${RUNNER_TEMP//\\//}/release/$file" >> "$GITHUB_OUTPUT"
 
-      # The oldest system in packaging/unix/README.txt. zig has no needs of its own.
-      - name: Try it on an old Linux
+      # The oldest systems in packaging/unix/README.txt: glibc 2.28 for neu, and
+      # 2.31 for neuc. On 2.28, zig links programs that need 2.29.
+      - name: Try it on old Linuxes
         if: runner.os == 'Linux'
         run: |
           mkdir "$RUNNER_TEMP/old"
           tar -xzf "${{ steps.package.outputs.file }}" -C "$RUNNER_TEMP/old" --strip-components 1
           echo 'puts(1, "hello\n")' > "$RUNNER_TEMP/old/hello.ex"
-          docker run --rm -v "$RUNNER_TEMP/old:/neuphoria" -v "$(dirname "$(readlink -f "$(command -v zig)")"):/zig:ro" \
-            debian:10 sh -ec '
-              cd /tmp; export PATH="/neuphoria/bin:/zig:$PATH"
-              neu --version
-              [ "$(neu -batch /neuphoria/hello.ex)" = hello ]
-              neuc -batch /neuphoria/hello.ex
-              [ "$(./hello)" = hello ]
-              echo "neu and neuc work here"'
+          zig=$(dirname "$(readlink -f "$(command -v zig)")")
+          try() { # DEBIAN-VERSION SCRIPT
+            docker run --rm -v "$RUNNER_TEMP/old:/neuphoria:ro" -v "$zig:/zig:ro" "debian:$1" \
+              sh -ec 'cd /tmp; export PATH="/neuphoria/bin:/zig:$PATH"; '"$2"
+          }
+          try 10 'neu --version; [ "$(neu -batch /neuphoria/hello.ex)" = hello ]; echo "neu works"'
+          try 11 '[ "$(neu -batch /neuphoria/hello.ex)" = hello ]; echo "neu works"
+            neuc -batch /neuphoria/hello.ex; [ "$(./hello)" = hello ]; echo "neuc works"'
 
       - name: Check the oldest macOS it runs on
         if: runner.os == 'macOS'

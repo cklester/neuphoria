@@ -37,6 +37,9 @@ Making programs that run on their own
 neuc needs Zig 0.17 or later on your PATH, which is not in this folder:
 https://ziglang.org/download/
 
+On Linux, neuc needs glibc 2.31 or later (Debian 11, Ubuntu 20.04, RHEL 9). A
+program it makes runs on systems as new as the one it was made on, or newer.
+
 Libraries
 ---------
 

@@ -20,7 +20,7 @@ bin/neu demo/sanity.ex
 
 `README.txt` in the folder has the rest. macOS 13 or later is needed, or a Linux with glibc 2.28 or later (Debian 10, Ubuntu 20.04, RHEL 8).
 
-**To make programs with `neuc`**, install [Zig](https://ziglang.org/download/) 0.17 or later and put it on your `PATH`.
+**To make programs with `neuc`**, install [Zig](https://ziglang.org/download/) 0.17 or later and put it on your `PATH`. On Linux, `neuc` needs glibc 2.31 or later (Debian 11, Ubuntu 20.04, RHEL 9).
 
 ### Your computer may warn you
 
