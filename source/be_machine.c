@@ -2312,11 +2312,9 @@ object DefineC(object x)
 		else
 			RTFatal("argument type may not be a sequence");
 
-		if (t >= E_INTEGER && t <= E_OBJECT)
-			eu_dll_exists = TRUE, pack_results = 0;  /* it could not use them */
 #ifndef EUFFI
 		/* (with EUFFI, neu_ffi_define() checks every type below) */
-		else if (t < C_CHAR || t > C_ULONGLONG)
+		if (t < C_CHAR || t > C_ULONGLONG)
 			RTFatal("Invalid argument type");
 #endif
 
@@ -2334,12 +2332,10 @@ object DefineC(object x)
 	else
 		RTFatal("return type must be an atom");
 
-	if (t >= E_INTEGER && t <= E_OBJECT)
-		eu_dll_exists = TRUE, pack_results = 0;
 #ifdef EUFFI
 	c_routine[c_routine_next].ffi_sig = neu_ffi_define(arg_size, t, fixed_args);
 #else
-	else if (t != 0 && (t < C_CHAR || t > C_ULONGLONG))
+	if (t != 0 && (t < C_CHAR || t > C_ULONGLONG))
 		RTFatal("Invalid return type");
 	c_routine[c_routine_next].ffi_sig = NULL;
 #endif
@@ -3602,6 +3598,14 @@ object machine(object opcode, object x)
 				// translated code returns empty call stack
 				return MAKE_SEQ( NewS1( 0 ) );
 #endif
+			case M_OBJECT_AT:
+				/* for a debugger: the object at an address (also in a debugger that is
+				   a shared library, so in translated code too) */
+				x = *(object_ptr)get_pos_int("object at an address", x);
+				if (x == NOVALUE)
+					return 0;
+				Ref(x);
+				return x;
 			case M_INIT_DEBUGGER:
 #ifndef ERUNTIME
 				{

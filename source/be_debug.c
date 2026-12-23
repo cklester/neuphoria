@@ -82,8 +82,17 @@ void ExternalErasePrivates( symtab_ptr proc_sym ){
 }
 
 // debugger interface
-object read_object( object_ptr ptr ){
-	return *ptr;
+
+/* The debugger may be a shared library with a run-time library of its own, so
+   only addresses and numbers go to and fro. It gets the object at an address
+   with machine_func(M_OBJECT_AT). */
+static object last_call_stack = 0;
+
+object_ptr debugger_call_stack( int debugger ){
+	object old = last_call_stack;
+	last_call_stack = eu_call_stack( debugger );
+	DeRef( old );
+	return &last_call_stack;
 }
 
 void trace_off(){
@@ -133,12 +142,11 @@ int break_at_routine( symtab_ptr proc, int enable ){
 	return 0;
 }
 
-// Used in the sequence returned from init_debug()
+// Used in the second block passed to init_debug()
 enum INIT_ACCESSORS {
-	IA_SYMTAB = 1,
+	IA_SYMTAB = 0,
 	IA_SLIST,
 	IA_OPS,
-	IA_READ_OBJECT,
 	IA_FILE_NAME,
 	IA_TRACE_OFF,
 	IA_DISABLE_TRACE,
@@ -148,13 +156,12 @@ enum INIT_ACCESSORS {
 	IA_GET_PC,
 	IA_IS_NOVALUE,
 	IA_CALL_STACK,
-	IA_BREAK_ROUTINE,
-	IA_SIZE
+	IA_BREAK_ROUTINE
 };
 
-// Used in the sequence passed to init_debug()
+// Used in the first block passed to init_debug()
 enum INIT_PARAMS {
-	IP_BUFFER = 1,
+	IP_BUFFER = 0,
 	IP_SHOW_DEBUG,
 	IP_DISPLAY_VAR,
 	IP_UPDATE_GLOBALS,
@@ -163,42 +170,34 @@ enum INIT_PARAMS {
 	IP_ERASE_SYMBOL
 };
 
-// an external debugger calls this to get the data and to let us know how to call it
-object init_debug( object params ){
-	s1_ptr ptrs;
-	s1_ptr params_s1;
-	
+// an external debugger calls this to let us know how to call it (params), and to
+// get the data (ptrs). Both are blocks of pointers in memory.
+void init_debug( uintptr_t *params, uintptr_t *ptrs ){
 	external_debugger = 1;
 	
-	params_s1 = SEQ_PTR_U( params );
-	external_buffer   = (object_ptr) get_pos_int( "debugger buffer", params_s1->base[IP_BUFFER] );
-	UserShowDebug     = get_pos_int( "user show debug callback", params_s1->base[IP_SHOW_DEBUG] );
-	UserDisplayVar    = get_pos_int( "user display var callback", params_s1->base[IP_DISPLAY_VAR] );
-	UserUpdateGlobals = get_pos_int( "user update globals callback", params_s1->base[IP_UPDATE_GLOBALS] );
-	UserDebugScreen   = get_pos_int( "user debug screen callback", params_s1->base[IP_DEBUG_SCREEN] );
-	UserErasePrivates = get_pos_int( "user debug erase private names", params_s1->base[IP_ERASE_PRIVATE_NAMES] );
-	UserEraseSymbol   = get_pos_int( "user debug erase symbol", params_s1->base[IP_ERASE_SYMBOL] );
+	external_buffer   = (object_ptr) params[IP_BUFFER];
+	UserShowDebug     = params[IP_SHOW_DEBUG];
+	UserDisplayVar    = params[IP_DISPLAY_VAR];
+	UserUpdateGlobals = params[IP_UPDATE_GLOBALS];
+	UserDebugScreen   = params[IP_DEBUG_SCREEN];
+	UserErasePrivates = params[IP_ERASE_PRIVATE_NAMES];
+	UserEraseSymbol   = params[IP_ERASE_SYMBOL];
 	
-	
-	ptrs = NewS1( IA_SIZE - 1 );
-	
-	ptrs->base[IA_SYMTAB]        = box_ptr( (uintptr_t) fe.st );
-	ptrs->base[IA_SLIST]         = box_ptr( (uintptr_t) fe.sl );
-	ptrs->base[IA_OPS]           = box_ptr( (uintptr_t) jumptab );
-	ptrs->base[IA_READ_OBJECT]   = box_ptr( (uintptr_t) &read_object );
-	ptrs->base[IA_FILE_NAME]     = box_ptr( (uintptr_t) file_name );
-	ptrs->base[IA_TRACE_OFF]     = box_ptr( (uintptr_t) &trace_off );
-	ptrs->base[IA_DISABLE_TRACE] = box_ptr( (uintptr_t) &disable_trace );
-	ptrs->base[IA_STEP_OVER]     = box_ptr( (uintptr_t) &step_over );
-	ptrs->base[IA_ABORT_PROGRAM] = box_ptr( (uintptr_t) &abort_program );
-	ptrs->base[IA_RTLOOKUP]      = box_ptr( (uintptr_t) &RTLookup );
-	ptrs->base[IA_GET_PC]        = box_ptr( (uintptr_t) &get_pc );
-	ptrs->base[IA_IS_NOVALUE]    = box_ptr( (uintptr_t) &is_novalue );
-	ptrs->base[IA_CALL_STACK]    = box_ptr( (uintptr_t) &eu_call_stack );
-	ptrs->base[IA_BREAK_ROUTINE] = box_ptr( (uintptr_t) &break_at_routine );
-	
-	return MAKE_SEQ( ptrs );
+	ptrs[IA_SYMTAB]        = (uintptr_t) fe.st;
+	ptrs[IA_SLIST]         = (uintptr_t) fe.sl;
+	ptrs[IA_OPS]           = (uintptr_t) jumptab;
+	ptrs[IA_FILE_NAME]     = (uintptr_t) file_name;
+	ptrs[IA_TRACE_OFF]     = (uintptr_t) &trace_off;
+	ptrs[IA_DISABLE_TRACE] = (uintptr_t) &disable_trace;
+	ptrs[IA_STEP_OVER]     = (uintptr_t) &step_over;
+	ptrs[IA_ABORT_PROGRAM] = (uintptr_t) &abort_program;
+	ptrs[IA_RTLOOKUP]      = (uintptr_t) &RTLookup;
+	ptrs[IA_GET_PC]        = (uintptr_t) &get_pc;
+	ptrs[IA_IS_NOVALUE]    = (uintptr_t) &is_novalue;
+	ptrs[IA_CALL_STACK]    = (uintptr_t) &debugger_call_stack;
+	ptrs[IA_BREAK_ROUTINE] = (uintptr_t) &break_at_routine;
 }
+
 
 object init_debug_addr(){
 	return box_ptr( (uintptr_t) &init_debug );

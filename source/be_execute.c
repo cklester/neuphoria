@@ -920,7 +920,7 @@ void InitStack(int size, int toplevel)
 void InitExecute()
 {
 #ifndef ERUNTIME
-	pack_results = CAN_PACK && !eu_dll_exists;
+	pack_results = CAN_PACK;
 #endif
 #if defined(NEU_PACK_TEST) && !defined(ERUNTIME)
 	/* 1 packs all it can; 2 also counts packs and unpacks, shown at exit; 0

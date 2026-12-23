@@ -10,7 +10,7 @@ function offset( atom data_type, integer use_offset = next_offset )
 end function
 
 public constant
-	ST_OBJ            = offset( E_OBJECT ), -- 0
+	ST_OBJ            = offset( C_POINTER ), -- 0
 	ST_NEXT           = offset( C_POINTER ), -- 4
 	ST_NEXT_IN_BLOCK  = offset( C_POINTER ), -- 8
 	ST_MODE           = offset( C_CHAR ), -- 12

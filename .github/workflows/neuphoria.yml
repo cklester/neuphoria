@@ -134,7 +134,7 @@ jobs:
           export PATH="$PWD/zig:$PATH"
           make -j4 HOSTCC=zig-cc interpreter translator library backend testaux
 
-      # A library translated with neuc -dll, and programs that pass sequences to it.
+      # A library translated with neuc -dll, and programs that use it.
       - name: Check that translated shared libraries work
         run: |
           R=$PWD
@@ -184,7 +184,7 @@ jobs:
           printf 'export function addone(integer x)\n\treturn x + 1\nend function\n' > mylib.ex
           "$B/neuc" -so mylib.ex
           printf '%s\n' 'include std/dll.e' "atom lib = open_dll(\"$PWD/mylib.so\")" \
-            'integer f = define_c_func(lib, "addone", {E_INTEGER}, E_INTEGER)' \
+            'integer f = define_c_func(lib, "addone", {C_LONGLONG}, C_LONGLONG)' \
             'printf(1, "addone(41) = %d\n", c_func(f, {41}))' > use.ex
           "$B/neu" -batch use.ex | tee out.txt
           grep -q "addone(41) = 42" out.txt

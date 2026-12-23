@@ -92,10 +92,6 @@ static ffi_type *ffi_type_of(uintptr_t t)
 		case C_DOUBLE:    return &ffi_type_double;
 		case C_POINTER:
 		case C_STRING:    return &ffi_type_pointer;
-		case E_INTEGER:
-		case E_ATOM:
-		case E_SEQUENCE:
-		case E_OBJECT:    return &ffi_type_sint64; /* a Euphoria object, as is */
 	}
 	if (is_struct_type(t))
 		return &struct_of(t)->ffi;
@@ -252,25 +248,6 @@ static void value_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 			else
 				*(uint64_t *)dst = (uint64_t)int_value(x);
 			return;
-		case E_INTEGER: case E_ATOM: case E_SEQUENCE: case E_OBJECT:
-			/* a Euphoria object for a Euphoria shared library, which then
-			   owns a reference to it */
-			if (IS_ATOM_INT(x)) {
-				if (t == E_SEQUENCE)
-					RTFatal("passing an integer where a sequence is required");
-			}
-			else {
-				if (IS_SEQUENCE(x)) {
-					if (t != E_SEQUENCE && t != E_OBJECT)
-						RTFatal("passing a sequence where an atom is required");
-				}
-				else if (t == E_SEQUENCE)
-					RTFatal("passing an atom where a sequence is required");
-				unpack_all(x);  /* the library reads it as it always was */
-				RefDS(x);
-			}
-			*(object *)dst = x;
-			return;
 	}
 	if (is_struct_type(t)) {
 		struct_to_c(struct_of(t), x, (char *)dst, tl);
@@ -370,14 +347,6 @@ static object value_from_c(uintptr_t t, const void *src)
 			const char *p = *(const char * const *)src;
 			return p ? NewString((char *)p) : 0;
 		}
-		case E_INTEGER: {
-			object x = *(const object *)src;
-			if ((intptr_t)x >= MININT && (intptr_t)x <= MAXINT)
-				return x;
-			return NewDouble((eudouble)(intptr_t)x);
-		}
-		case E_ATOM: case E_SEQUENCE: case E_OBJECT:
-			return *(const object *)src;
 	}
 	if (is_struct_type(t))
 		return struct_from_c(struct_of(t), (const char *)src);
@@ -603,7 +572,7 @@ object neu_ffi_define_struct(object members)
 		}
 		else
 			t = type_code(x, "a struct member's type");
-		if (ffi_type_of(t) == NULL || t == C_STRING || (t >= E_INTEGER && t <= E_OBJECT))
+		if (ffi_type_of(t) == NULL || t == C_STRING)
 			RTFatal("define_c_struct: member %d has a type a struct cannot hold", m + 1);
 		st->member_type[m] = t;
 		st->member_count[m] = count;
@@ -694,8 +663,6 @@ void neu_ffi_poke(object x)
 	t = type_code(p->base[2], "poke_c: the type");
 	if (ffi_type_of(t) == NULL)
 		RTFatal("poke_c: unknown C type");
-	if (t >= E_INTEGER && t <= E_OBJECT)
-		RTFatal("poke_c: E_ types are for Euphoria shared libraries");
 	value_to_c(t, p->base[3], (void *)addr, NULL);
 }
 

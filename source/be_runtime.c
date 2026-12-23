@@ -1487,8 +1487,7 @@ void unpack_seq(s1_ptr s)
 void eu_can_use_packed(void)
 {
 #ifdef ERUNTIME
-	/* (Argc is 0 in a Euphoria DLL: the program that uses it may not know) */
-	pack_results = CAN_PACK && Argc && !eu_dll_exists;
+	pack_results = CAN_PACK;
 #ifdef NEU_PACK_TEST
 	if (getenv("NEU_PACK_TEST") != NULL) {
 		pack_test = atoi(getenv("NEU_PACK_TEST"));
@@ -1499,33 +1498,6 @@ void eu_can_use_packed(void)
 	}
 #endif
 #endif
-}
-
-/* Unpacks x and all that is in it, for code that cannot use packed sequences.
-   Returns x. */
-object unpack_all(object x)
-{
-	if (IS_SEQUENCE(x)) {
-		s1_ptr s = SEQ_PTR(x);
-		intptr_t i;
-		if (IS_PACKED_S1(s))
-			unpack_seq(s);
-		else
-			for (i = 1; i <= s->length; i++)
-				if (!IS_ATOM(s->base[i]))
-					unpack_all(s->base[i]);
-	}
-	else if (IS_MAP(x)) {
-		map_ptr m = MAP_PTR(x);
-		uint32_t i;
-		for (i = 0; i < m->used; i++) {
-			if (m->rows[i].key != NOVALUE) {
-				unpack_all(m->rows[i].key);
-				unpack_all(m->rows[i].value);
-			}
-		}
-	}
-	return x;
 }
 
 /* Pack x where it lies if every element is an atom and unpacking gives back
@@ -7726,10 +7698,6 @@ object eu_sizeof( object data_type ){
 		case C_SHORT:
 		case C_USHORT:
 			return sizeof( short );
-		case E_INTEGER:
-		case E_ATOM:
-		case E_SEQUENCE:
-		case E_OBJECT:
 		case C_POINTER:
 			return sizeof( void* );
 		case C_INT:

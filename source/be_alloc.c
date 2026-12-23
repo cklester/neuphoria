@@ -68,7 +68,6 @@ char *malloc_options="A"; // abort
 
 long pagesize;  // needed for Linux or Windows only, not FreeBSD
 
-int eu_dll_exists = FALSE; // a Euphoria .dll is being used
 #if defined(EALIGN4)
 int align4 = 0;
 #endif
@@ -175,7 +174,6 @@ void InitEMalloc()
 	init_pool();
 #endif
 #ifndef UNIX
-	// DJP // eu_dll_exists = (Argc == 0);  // Argc is 0 only in Euphoria .dll
 	freeblk_list[0].size = 8;
 	freeblk_list[0].first = NULL;
 	p = RESOLUTION * 2;

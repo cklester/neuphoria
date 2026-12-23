@@ -118,21 +118,6 @@ public constant
 	$
 	
 --****
--- === External Euphoria Type Constants
--- These are used for arguments to and the return value from a Euphoria shared
--- library file (##.dll##, ##.so##, or ##.dylib##).
-
-public constant
-	--** integer
-	E_INTEGER = #06000004,
-	--** atom
-	E_ATOM    = #07000004,
-	--** sequence
-	E_SEQUENCE= #08000004,
-	--** object
-	E_OBJECT  = #09000004
-
---****
 -- Signature:
 -- <built-in> function sizeof( atom data_type )
 --
@@ -384,15 +369,6 @@ end function
 -- into a block of memory reserved using ##allocate##. On //Windows// the machine code routine is
 -- normally expected to follow the stdcall calling convention, but if you wish to use the
 -- cdecl convention instead, you can code ##{'+', address}## instead of address for ##x2##.
---
---The C function that you define could be one created by the Euphoria To C Translator, in
--- which case you can pass Euphoria data to it, and receive Euphoria data back. A list of 
--- Euphoria types is contained in ##dll.e##:
---
--- * E_INTEGER = #06000004
--- * E_ATOM    = #07000004
--- * E_SEQUENCE= #08000004
--- * E_OBJECT  = #09000004
 --
 -- You can pass or return any C integer type or pointer type. You can also pass a Euphoria 
 -- atom as a C double or float, and get a C double or float returned to you as a Euphoria atom.
@@ -923,7 +899,6 @@ ifdef EU4_0 then
 			case C_SHORT, C_WORD, C_USHORT then
 				return 2
 			-- In 4.0 everything is x86-32
-			case E_OBJECT, E_ATOM, E_SEQUENCE, E_INTEGER then
 			case C_INT, C_LONG, C_ULONG then
 			case C_SIZE_T, C_POINTER, C_FLOAT then
 				return 4

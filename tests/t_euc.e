@@ -4,6 +4,7 @@
 include std/cmdline.e
 include std/filesys.e
 include std/io.e
+include std/search.e
 include std/unittest.e
 
 ifdef EUI then
@@ -156,17 +157,54 @@ include std/dll.e
 sequence cl = command_line()
 atom lib = open_dll(cl[$])
 ? lib != 0
-? c_func(define_c_func(lib, "addone", {E_INTEGER}, E_INTEGER), {41})
-? c_func(define_c_func(lib, "addone", {E_OBJECT}, E_OBJECT), {{1, 2.5}})
-? c_func(define_c_func(lib, "weigh", repeat(E_OBJECT, 6), E_OBJECT), {1, 2, 3, 4, 5, 6})
-integer count = define_c_func(lib, "count", {}, E_INTEGER)
+? c_func(define_c_func(lib, "addone", {C_LONGLONG}, C_LONGLONG), {41})
+? c_func(define_c_func(lib, "addone", {C_LONGLONG}, C_LONGLONG), {-1000000000000})
+? c_func(define_c_func(lib, "weigh", repeat(C_LONGLONG, 6), C_LONGLONG), {1, 2, 3, 4, 5, 6})
+integer count = define_c_func(lib, "count", {}, C_LONGLONG)
 ? c_func(count, {})
 c_proc(define_c_proc(lib, "reset", {}), {})
 ? c_func(count, {})
 `)
 		r = run(sprintf(`"%s" -batch use.ex "%s"`,
 			{ canonical_path(cl[1]), work & SLASH & "mylib." & SHARED_LIB_EXT }))
-		test_equal("a program can use the library", {0, "1\n42\n{2,3.5}\n123456\n2\n0\n"}, r[1..2])
+		test_equal("a program can use the library", {0, "1\n42\n-999999999999\n123456\n2\n0\n"}, r[1..2])
+
+		-- a debugger, first as source and then as a library with a run-time
+		-- library of its own
+		sequence debugger = canonical_path("../../demo/simple_debug.e")
+		sequence program = `
+sequence s = {1, 2.5, "hello"}
+sequence f = repeat(0.5, 20) * 1.5
+procedure work(integer n)
+	trace(1)
+	n += 1
+	? n
+end procedure
+with trace
+work(3)
+puts(1, s[3])
+`
+		if file_exists(debugger) then
+			sequence keys = "print s\nprint s\nprint f\nbt\nbt\nprint s\nc\n"
+			write_file("keys.txt", keys)
+			write_file("traced.ex", "include " & filename(debugger) & "\nwith trace\n" & program)
+			copy_file(debugger, filename(debugger))
+			write_file("plain.ex", "with trace\n" & program)
+			r = translate("-dll -con -o sdb." & SHARED_LIB_EXT & " " & filename(debugger))
+			test_equal("neuc translates a debugger", 0, r[1])
+			sequence commands = {
+				sprintf(`"%s" -batch traced.ex < keys.txt`, { canonical_path(cl[1]) }),
+				sprintf(`"%s" -batch --debugger "%s" plain.ex < keys.txt`,
+					{ canonical_path(cl[1]), work & SLASH & "sdb." & SHARED_LIB_EXT }) }
+			for i = 1 to length(commands) do
+				r = run(commands[i])
+				test_equal("a program runs in the debugger", 0, r[1])
+				test_equal("it shows variables", 3, length(match_all(`"hello"`, r[2])))
+				test_true("and a compact list", match("{0.75,0.75", r[2]))
+				test_equal("and the call stack", 2, length(match_all("(sdb 2)", r[2])))
+				test_true("and the program goes on", match("4\nhello", r[2]))
+			end for
+		end if
 	else
 		test_equal("neuc -dll fails without euso.a", 1, r[1])
 		test_true("neuc -dll names the missing library", match("euso.a", r[3]))
