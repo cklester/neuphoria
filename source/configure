@@ -142,10 +142,21 @@ installed() { # FOLDER, or nothing for PATH
 	fi
 }
 
+# The command that runs the translator from source with that interpreter.
+# Euphoria 4.1 has no built-in maps, so eui needs the std/map.e in
+# source/bootstrap; neu uses the one in include like any program.
+source_translator() { # FOLDER, or nothing for PATH
+	i=$(installed "$1")
+	case "$i" in
+		*neu) echo "$i ${SOURCEDIR}/euc.ex" ;;
+		*)    echo "$i -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex" ;;
+	esac
+}
+
 if [ -x "$BUILDDIR"/neuc ]; then
 	EC="${BUILDDIR}/neuc"
 else
-	EC="$(installed) -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
+	EC="$(source_translator)"
 fi
 
  XLTTARGETCC=gcc
@@ -236,7 +247,7 @@ while [ "$1" != "" ]; do
 		fi
 		EUBIN=$VAL
 		if [ -x "${EUBIN}/neu" ] || [ -x "${EUBIN}/eui" ]; then
-			EC="$(installed "$EUBIN") -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
+			EC="$(source_translator "$EUBIN")"
 		fi
 		;;
 
@@ -279,9 +290,9 @@ while [ "$1" != "" ]; do
 		if [ -x "${BUILDDIR}"/neu ]; then
 			EC="${BUILDDIR}/neu ${SOURCEDIR}/euc.ex"
 		elif [ -x "${EUBIN}"/neu ] || [ -x "${EUBIN}"/eui ]; then
-			EC="$(installed "$EUBIN") -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
+			EC="$(source_translator "$EUBIN")"
 		else
-			EC="$(installed) -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
+			EC="$(source_translator)"
 		fi
 		;;
 

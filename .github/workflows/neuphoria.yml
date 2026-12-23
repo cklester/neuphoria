@@ -228,6 +228,69 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
+      # Neuphoria builds itself. The neu built above translates the front end
+      # a second time (stage 2), using Neuphoria's own std/map.e instead of the
+      # one in source/bootstrap that Euphoria 4.1 needs. Stage 1 and stage 2
+      # must translate the compiler to the same C, and stage 2 must pass the
+      # interpreted tests. Its own copy of the tree keeps stage 1's build and
+      # configuration as the later steps expect them.
+      - name: Build Neuphoria with itself
+        timeout-minutes: 45
+        run: |
+          R=$PWD; S=$RUNNER_TEMP/self; F=$RUNNER_TEMP/fixpoint
+          if [ "$RUNNER_OS" = Windows ]; then
+            R=$(cygpath -m "$R"); S=$(cygpath -m "$S"); F=$(cygpath -m "$F")
+          fi
+          B1=$R/source/build; B2=$S/source/build; X=${{ matrix.exe }}
+          git worktree add --detach "$S" HEAD
+          cd "$S/source"
+          export PATH="$PWD/zig:$PATH"
+          ./configure --eubin "$B1" --cc zig-cc --rc zig-rc \
+            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$B2"
+          if [ "$RUNNER_OS" = Windows ]; then
+            msys=$(cd .. && pwd)
+            sed -i "s#$msys#$S#g" Makefile config.gnu
+          fi
+          make -j4 HOSTCC=zig-cc interpreter translator testaux
+
+          # Each neu reads the eu.cfg beside it, which names its own tree, so
+          # run copies that have none, in the same folder: the C names it.
+          mkdir -p "$F/1" "$F/2" "$F/out"
+          cp "$B1/neu$X" "$F/1/"; cp "$B2/neu$X" "$F/2/"
+          for n in 1 2; do
+            (cd "$F/out" && "$F/$n/neu$X" -i "$S/include" "$S/source/euc.ex" -silent -nobuild \
+              -i "$S/include" -c "$B2/eu.cfg" "$S/source/eui.ex")
+            mv "$F/out" "$F/c$n"; mkdir "$F/out"
+          done
+          diff -r "$F/c1" "$F/c2" > "$F/diff.txt" || {
+            echo "Stage 1 and stage 2 translate the compiler differently:"
+            head -40 "$F/diff.txt"; exit 1
+          }
+          echo "Stage 1 and stage 2 translate the compiler to the same C ($(ls "$F/c1" | wc -l) files)."
+
+          cd "$S/tests"
+          export EUDIR=$S
+          eutest() {
+            "$B2/neu$X" -batch -i "$S/include" "$S/source/eutest.ex" \
+              -i "$S/include" -exe "$B2/neu$X" -log -d NOINET_TESTS "$@"
+          }
+          # The same checks as Test (interpreted), above.
+          finished() {
+            grep -aEq "^Files \(run: $2\)" "$1" || { echo "eutest stopped before its summary"; return 1; }
+          }
+          eutest | tee "$RUNNER_TEMP/self-tests.txt" || true
+          finished "$RUNNER_TEMP/self-tests.txt" '[0-9]{3,}' || exit 1
+          known='t_c_bad_err_file|t_c_no_err_file|t_got_different_string|t_test_false'
+          [ -n "${{ matrix.known_extra }}" ] && known="$known|${{ matrix.known_extra }}"
+          new=$(grep -a 'FAIL:' "$RUNNER_TEMP/self-tests.txt" | grep -Ev "$known" | sed 's/.*FAIL: *//' | sort -u || true)
+          if [ -n "$new" ]; then
+            echo "Retrying:" $new
+            eutest $new | tee "$RUNNER_TEMP/self-retry.txt" || true
+            finished "$RUNNER_TEMP/self-retry.txt" "$(echo $new | wc -w | tr -d ' ')" || exit 1
+            new=$(grep -a 'FAIL:' "$RUNNER_TEMP/self-retry.txt" | grep -Ev "$known" || true)
+          fi
+          if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
+
       - name: Test (translated)
         timeout-minutes: 90   # a slow runner needs a wide margin
         working-directory: tests
