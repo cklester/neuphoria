@@ -8,6 +8,7 @@
 - **`upper`, `lower`, `t_alpha`, `t_upper`** and the like know every alphabet. Regular expressions work on characters.
 - **`std/unicode.e`** is new: full rules for upper and lower case, normal forms, the characters a reader sees, UTF-8 and UTF-16.
 - **`read_bytes` and `write_bytes`** in `std/pipeio.e`.
+- **Keys have one set of numbers** on Windows, Linux and macOS, with names in `std/console.e`: `KC_LEFT`, `KC_F1`, `KC_LEFT + KM_CONTROL`. A typed character is its own number.
 
 ### What to change in a program
 
@@ -19,7 +20,8 @@ English text and files in binary mode work as before. Look at the page "Coming f
 - sends accented text through a socket: use `utf8_encode`;
 - has accented text in an EDS database: old records hold bytes;
 - uses `length(text)` as a size in bytes;
-- gives a list of whole numbers to `json_from_data`: write `json_array(list)`, for the list can be taken for a text.
+- gives a list of whole numbers to `json_from_data`: write `json_array(list)`, for the list can be taken for a text;
+- compares keys with numbers. On Linux and macOS, Enter is 13 now, not 10, and Backspace 8, not 127. **Nothing warns you.** Special keys have the same numbers as on Windows, and `key_codes` and `set_keycodes` are gone.
 
 Writing a value above 255 to a file in binary mode now stops the program with an error. It used to write only a part of the value.
 

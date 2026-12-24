@@ -333,11 +333,8 @@ differences:
 are different. If you use the constants defined in graphics.e you won't
 have a problem. If you hard-code your color numbers you will see
 that blue and red have been switched etc.
-* The key codes for special keys such as Home, End, arrow keys
-are different, and there are some additional differences when you run
-under XTERM.
-* The Enter key is code 10 (line-feed) on Linux, where on Windows
-it was 13 (carriage-return).
+* A terminal keeps some keys for itself, and may not tell a program that Ctrl, Shift or Alt
+was held down. The numbers of the keys are the same: see "Names of Keys" in std/console.e.
 * Other OSes use '/' (slash) on file paths. Windows use '\' (backslash).
   If you use the SLASH constant from std/filesys.e you don't have to
   worry about this however.

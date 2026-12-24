@@ -587,7 +587,7 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_PCRE_GET_OVECTOR_SIZE 97
 #define M_GET_RAND           98
 #define M_HAS_CONSOLE        99
-#define M_KEY_CODES          100
+/* 100 was M_KEY_CODES */
 #define M_F80_TO_A           101
 #define M_INFINITY           102
 #define M_CALL_STACK         103

@@ -31,6 +31,7 @@
 #  include <termios.h>
 #  include <time.h>
 #  include <sys/ioctl.h>
+#  include <sys/select.h>
 #  include <sys/types.h>
 #  include <sys/wait.h>
 #  include <dlfcn.h>
@@ -92,15 +93,8 @@
 #define CONTROL_Z 26
 #define CR 13
 #define LF 10
-#ifdef _WIN32
 #define BS 8
-#else
-#define BS 127
-#endif
 
-#ifdef _WIN32
-static int winkbhit();
-#endif
 /**********************/
 /* Imported variables */
 /**********************/
@@ -5868,37 +5862,184 @@ int nodelaych(int wait)
 }
 #endif
 
-#if defined(_WIN32) && defined(EMINGW)
-int winkbhit();
-#endif
-
 #ifdef __unix
-static int terminal_char(int wait)
-/* the next key of the terminal: a character arrives as UTF-8 */
-{
-	static unsigned char kept[4];   /* what follows a byte that is not UTF-8 */
-	static int n = 0;
-	uint32_t c;
-	int b, length;
+/* What has been read of the terminal and not been used yet. A key can be several
+   bytes: a character in UTF-8, or an escape sequence. */
+static unsigned char typed[32];
+static int typed_count = 0;
 
-	if (n == 0) {
-		b = nodelaych(wait);
-		if (b < 0x80 || b > 0xFF)
-			return b;
-		kept[n++] = (unsigned char)b;
-	}
-	while ((length = neu_read_utf8(kept, n, &c)) == -n && n < 4 && kept[0] >= 0xC2 && kept[0] <= 0xF4) {
+/* How long the rest of a key may take, in thousandths of a second. It decides
+   between the Esc key and the start of a sequence. */
+#define REST_OF_KEY 50
+
+static int typed_byte(int i)
+/* the byte after i others, or -1 if it does not come soon */
+{
+	while (typed_count <= i) {
+		fd_set input;
+		struct timeval patience = {0, REST_OF_KEY * 1000};
+		int b;
+
+		if (typed_count == sizeof(typed))
+			return -1;
+		FD_ZERO(&input);
+		FD_SET(STDIN_FILENO, &input);
+		if (select(STDIN_FILENO + 1, &input, NULL, NULL, &patience) <= 0)
+			return -1;
 		b = nodelaych(FALSE);
 		if (b < 0)
+			return -1;
+		typed[typed_count++] = (unsigned char)b;
+	}
+	return typed[i];
+}
+
+static void use_typed(int n)
+{
+	typed_count -= n;
+	memmove(typed, typed + n, typed_count);
+}
+
+static int escape_sequence(int *code)
+/* The length of the sequence that starts with the Esc in typed, or 0 if it is only the
+   key Esc. *code becomes the code of the key, or -1 if it is none that is known. These
+   are the sequences of xterm, and of what differs: the Linux console, rxvt, screen, and
+   the keypad in application mode. */
+{
+	/* for ESC [ number ~ */
+	static const int numbered[] = {
+		-1, CODE_HOME, CODE_INSERT, CODE_DELETE, CODE_END, CODE_PAGE_UP, CODE_PAGE_DOWN,
+		CODE_HOME, CODE_END, -1, -1,
+		CODE_F(1), CODE_F(2), CODE_F(3), CODE_F(4), CODE_F(5), -1,
+		CODE_F(6), CODE_F(7), CODE_F(8), CODE_F(9), CODE_F(10), -1,
+		CODE_F(11), CODE_F(12), CODE_F(13), CODE_F(14), -1,
+		CODE_F(15), CODE_F(16), -1, CODE_F(17), CODE_F(18), CODE_F(19), CODE_F(20)
+	};
+	int parameter[2] = {0, 0}, count = 0, i = 2, with = 0;
+	int kind = typed_byte(1), c;
+
+	*code = -1;
+	if (kind != '[' && kind != 'O')
+		return 0;
+	c = typed_byte(i++);
+	if (c < 0)
+		return 0;
+	if (kind == '[' && c == '[') {      /* F1 to F5 of the Linux console */
+		c = typed_byte(i++);
+		if (c >= 'A' && c <= 'E')
+			*code = CODE_F(c - 'A' + 1);
+		return c < 0 ? 0 : i;
+	}
+	while ((c >= '0' && c <= '9') || c == ';') {
+		if (c == ';')
+			count++;
+		else if (count < 2 && parameter[count] < 10000)
+			parameter[count] = parameter[count] * 10 + c - '0';
+		c = typed_byte(i++);
+	}
+	while (c >= ' ' && c <= '?')        /* no key has these */
+		c = typed_byte(i++);
+	if (c < 0)
+		return 0;
+
+	if (c == 'R' && kind == '[' && !(parameter[0] == 1 && parameter[1] >= 2 && parameter[1] <= 8)) {
+		/* not F3, but the answer to ESC [ 6 n: where the cursor is */
+		if (parameter[0] > 0 && parameter[1] > 0) {
+			screen_line = parameter[0];
+			screen_col = parameter[1];
+		}
+		return i;
+	}
+
+	if (parameter[1] >= 2 && parameter[1] <= 16) {
+		with = parameter[1] - 1;
+		with = (with & 1 ? CODE_WITH_SHIFT : 0) | (with & 2 ? CODE_WITH_ALT : 0) |
+			(with & 4 ? CODE_WITH_CTRL : 0);
+	}
+	switch (c) {
+		case 'A': *code = CODE_UP; break;
+		case 'B': *code = CODE_DOWN; break;
+		case 'C': *code = CODE_RIGHT; break;
+		case 'D': *code = CODE_LEFT; break;
+		case 'E': *code = CODE_CLEAR; break;
+		case 'F': *code = CODE_END; break;
+		case 'H': *code = CODE_HOME; break;
+		case 'P': *code = CODE_F(1); break;
+		case 'Q': *code = CODE_F(2); break;
+		case 'R': *code = CODE_F(3); break;
+		case 'S': *code = CODE_F(4); break;
+		case 'Z': *code = CODE_TAB; with = CODE_WITH_SHIFT; break;
+		case 'a': *code = CODE_UP; break;           /* these four are rxvt's */
+		case 'b': *code = CODE_DOWN; break;
+		case 'c': *code = CODE_RIGHT; break;
+		case 'd': *code = CODE_LEFT; break;
+		case '$': with = CODE_WITH_SHIFT; break;    /* and these */
+		case '^': with = CODE_WITH_CTRL; break;
+		case '@': with = CODE_WITH_CTRL | CODE_WITH_SHIFT; break;
+		case 'M': case 'X': case 'j': case 'k': case 'l': case 'm': case 'n': case 'o':
+		case 'p': case 'q': case 'r': case 's': case 't': case 'u': case 'v': case 'w':
+		case 'x': case 'y':
+			/* a character of the keypad */
+			if (kind == 'O') {
+				*code = c - 64;
+				with = 0;
+			}
 			break;
-		kept[n++] = (unsigned char)b;
 	}
-	if (length < 0) {
-		length = 1;
-		c = kept[0];
+	if (c >= 'a' && c <= 'd')
+		with = kind == 'O' ? CODE_WITH_CTRL : CODE_WITH_SHIFT;
+	if ((c == '~' || c == '$' || c == '^' || c == '@') && kind == '[' &&
+			parameter[0] < (int)(sizeof(numbered) / sizeof(numbered[0])))
+		*code = numbered[parameter[0]];
+	if (*code >= 0)
+		*code |= with;
+	return i;
+}
+
+static int terminal_key(int wait)
+/* the next key or character of the terminal, or -1 if there is none */
+{
+	uint32_t c;
+	int b, length, code;
+
+	while (1) {
+		if (typed_count == 0) {
+			b = nodelaych(wait);
+			if (b < 0)
+				return b;
+			typed[typed_count++] = (unsigned char)b;
+		}
+		if (typed[0] != 27)
+			break;
+		length = escape_sequence(&code);
+		if (length == 0) {
+			use_typed(1);
+			return 27;
+		}
+		use_typed(length);
+		if (code >= 0)
+			return code;
 	}
-	n -= length;
-	memmove(kept, kept + length, n);
+
+	c = typed[0];
+	length = 1;
+	if (c >= 0xC2 && c <= 0xF4) {
+		int whole = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+		typed_byte(whole - 1);
+		length = neu_read_utf8(typed, typed_count, &c);
+		if (length < 0) {
+			c = typed[0];
+			length = 1;
+		}
+	}
+	use_typed(length);
+	/* the same as on Windows, for a terminal can have others */
+	if (c == '\n')
+		return 13;
+	if (c == 127)
+		return 8;
+	if (c == 0)
+		return CODE_SPACE | CODE_WITH_CTRL;
 	return (int)c;
 }
 #endif
@@ -5908,20 +6049,11 @@ int get_key(int wait)
 /* Get one key from keyboard, without echo. If wait is TRUE then wait until
    a key is typed, otherwise return -1 if no key is available. */
 {
-	int a;
-
 #ifdef _WIN32
-		if (wait || winkbhit()) {
-			a = getKBcode();
-
-			return a;
-		}
-		return -1;
+	return getKBcode(wait);
+#else
+	return terminal_key(wait);
 #endif
-
-#ifdef __unix
-		return terminal_char(wait);
-#endif // __unix
 }
 
 
@@ -7283,25 +7415,6 @@ int getKBchar()
 static char one_line[1200]; /* UTF-8 */
 static unsigned char *next_char_ptr = NULL;
 
-static int winkbhit()
-/* kbhit for Windows GUI apps */
-{
-	INPUT_RECORD pbuffer;
-	DWORD junk = 0;
-
-	while (TRUE) {
-		PeekConsoleInput(console_input, &pbuffer, 1, &junk);
-		if (junk == 0)
-			return FALSE;
-		if (pbuffer.EventType == KEY_EVENT &&
-			pbuffer.Event.KeyEvent.bKeyDown) {
-			return TRUE; // Key pressed down (not a release event)
-		}
-		ReadConsoleInput(console_input, &pbuffer, 1, &junk);
-	}
-}
-
-
 int getKBchar()
 // Windows - read next char from keyboard
 {
@@ -7338,13 +7451,8 @@ void key_gets(char *input_string, int buffsize)
 	char one_char[5];
 	int maxin;
 	int maxcol;
-	int numpad_enter;
-	int left_arrow;
 	uint32_t typed[300];
 
-	numpad_enter = VK_to_EuKBCode[VK_RETURN];
-	left_arrow   = VK_to_EuKBCode[VK_LEFT];
-	
 #ifdef _WIN32
 	show_console();
 #endif	
@@ -7364,26 +7472,10 @@ void key_gets(char *input_string, int buffsize)
 	while (TRUE) {
 		c = get_key(TRUE);
 
-		if (c == CR || c == LF || c == numpad_enter)
+		if (c == CR || c == LF)
 			break;
 
-#ifndef _WIN32
-		if( c == 27 ){
-			char d, e;
-			// escape code!
-			d = get_key(TRUE);
-			e = get_key(TRUE);
-			if( (d == 'O') &&  (e == 'D') ){
-				c = left_arrow;
-			}
-			else{
-				// just ignore it
-				continue;
-			}
-		}
-#endif
-
-		if (c == BS || c == left_arrow ) {
+		if (c == BS || c == CODE_LEFT) {
 			if (len > 0) {
 				int width = neu_char_width(typed[--len]);
 				if (width > 0) {

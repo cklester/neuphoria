@@ -309,10 +309,22 @@ object get_int(object x)
 #ifdef __unix
 struct termios savetty; // initial tty state for STDIN
 struct termios newtty;  // current tty state for STDIN
+static int tty_known = FALSE;
+
+static void know_tty()
+/* STDIN can become a terminal after the program started */
+{
+	if (!tty_known && tcgetattr(STDIN_FILENO, &savetty) == 0) {
+		tty_known = TRUE;
+		newtty = savetty;
+		newtty.c_cc[VTIME] = 0;
+	}
+}
 
 void echo_wait()
 // sets tty to wait for input and echo keystrokes
 {
+	know_tty();
 	newtty.c_lflag |= ICANON;
 	newtty.c_lflag |= ECHO;   // turns on echo
 	newtty.c_cc[VMIN] = 1;    // wait for input
@@ -322,6 +334,7 @@ void echo_wait()
 void noecho(int wait)
 // sets tty to not echo keystrokes, and either wait for input or not
 {
+	know_tty();
 	newtty.c_lflag &= ~ICANON;
 	newtty.c_lflag &= ~ECHO;   // turns off echo
 	newtty.c_cc[VMIN] = wait;  // wait for input, if wait = 1
@@ -342,13 +355,7 @@ void InitGraphics()
 /* initialize for graphics */
 {
 #ifdef __unix
-	// save initial tty state
-	tcgetattr(STDIN_FILENO, &savetty);
-
-	// set up tty for no echo
-	newtty = savetty;
-	newtty.c_cc[VTIME] = 0;
-	//noecho(0); // necessary?
+	know_tty();     // save the initial state
 #endif
 
 	NewConfig(FALSE);
@@ -361,7 +368,8 @@ void EndGraphics()
 	SetConsoleMode(console_output, orig_console_mode); // back to normal
 #endif
 #ifdef __unix
-	tcsetattr(STDIN_FILENO, TCSANOW, &savetty);
+	if (tty_known)
+		tcsetattr(STDIN_FILENO, TCSANOW, &savetty);
 #endif
 }
 
@@ -1447,64 +1455,6 @@ static object GetScreenChar(object x)
 	return MAKE_SEQ(result);
 }
 
-
-static object key_codes(object x)
-/* x is either a sequence of exactly 256 replacement keycodes or an atom.
-   If an atom, then the existing key codes are not replaced.
-   
-   This function returns the existing 256 key codes as a sequence.
-*/
-{
-	int replacements[256];
-	int current_codes[256];
-	int i;
-	object_ptr elem;
-	object ob;
-	int seqlen;
-	int slen;
-	int *ip = 0;
-	s1_ptr result;
-		
-	// Copy the the existing codes.
-	for (i = 0 ; i < 256; i++)
-		current_codes[i] = VK_to_EuKBCode[i];
-		
-	if (IS_SEQUENCE(x)) {
-		slen = SEQ_PTR_U(x)->length;
-		if (slen != 256)
-			RTFatal("key code sequence must be exactly 256 integers");
-			
-		elem = SEQ_PTR_U(x)->base;
-		seqlen = slen;
-		ip = &replacements[0];
-		while (seqlen) {
-			elem++;
-			ob = *(elem);
-			seqlen--;
-			if (IS_ATOM_INT(ob)) {
-				*ip = (int)ob;
-				ip++;
-			}
-			else {
-				RTFatal("key code sequence must only contain integers");
-			}
-		}	
-		// Copy replacement codes to overwrite the current codes.
-		for (i = 0 ; i < 256; i++)
-			VK_to_EuKBCode[i] = replacements[i];
-	}
-	
-	/* start with empty sequence as result */
-	result = NewS1((long)256);
-
-	elem = result->base;
-	for (i = 0 ; i < 256; i++) {
-		elem++;
-		*(elem) = (object)current_codes[i];
-	}
-
-	return MAKE_SEQ(result);
-}
 
 static object GetPosition()
 /* return {line, column} for cursor */
@@ -3629,9 +3579,6 @@ object machine(object opcode, object x)
 				return 0;
 #endif
 
-            case M_KEY_CODES:
-                return key_codes(x);
-	
             case M_MACHINE_INFO:
                 {
                     s1_ptr s = NewS1(2);

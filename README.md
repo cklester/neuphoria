@@ -178,6 +178,8 @@ the known list carried over from Euphoria 4.2.
   version 1903. English text works as before. A program that writes data to a file
   opened with `"w"`, or converts text itself, needs a change: see
   [docs/text.txt](docs/text.txt).
+- **Keys have the same numbers on every system**, with names such as `KC_LEFT` in
+  `std/console.e`. `key_codes` and `set_keycodes` are gone.
 - **`std/unicode.e` is new**: full upper and lower case, normal forms, the characters a
   reader sees, UTF-8 and UTF-16.
 - **A program can have as many files open as the system allows**, not 37.

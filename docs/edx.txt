@@ -44,26 +44,22 @@ different parts of a single file.
 
 === Special Keys
 
-Some PC keys do not work in a Linux or FreeBSD or Windows text console, or in 
-Telnet, and
-some keys do not work in an xterm under X windows. Alternate keys have been
-provided. In some cases you might have to edit ##edx.ex## to map
-the desired key to the desired function.  For example you may have to use
-//C-t// and //C-b// instead of //C-Home// and //C-End//.
+The keys are the same on //Windows//, //Linux// and //macOS//. A terminal may keep some of them
+for itself, so there are others that do the same.
 
 | Delete    | Delete the current character above the cursor |
 | Backspace | Move the cursor to the left and delete a character |
-| C-Delete  | Delete the current line (not available on all platforms) |
+| C-Delete  | Delete the current line |
 | C-d       | Delete the current line (same as C-Delete) |
 | Insert    | re-insert the preceding series of Deletes before the current line/character |
-| C-Left    | Move to the start of the previous word. On //Unix// use C-l |
-| C-Right   | Move to the start of the next word. On //Unix// use C-r |
+| C-Left    | Move to the start of the previous word. Or C-l |
+| C-Right   | Move to the start of the next word. Or C-r |
 | Home      | Move to the beginning of the current line |
 | End       | Move to the end of the current line |
-| C-Home    | Move to the beginning of the file (euid.exe only, others use C-t |
-| C-End     | Move to the end of the file (euid.exe only, others use C-b |
-| PgUp      | Move up one screen. On //Unix// use C-u |
-| PgDn      | Move down one screen. On //Unix// use C-p |
+| C-Home    | Move to the beginning of the file. Or C-t |
+| C-End     | Move to the end of the file. Or C-b |
+| PgUp      | Move up one screen. Or C-u |
+| PgDn      | Move down one screen. Or C-p |
 | F1..F10   | Select a new window. The windows are numbered from top to bottom with the top window on the screen being //F1// |
 | F12       | User definable key (see ##CUSTOM_KEYSTROKES## near top of ##ed.ex##. Default action is to insert ##--## for a Euphoria comment |
 

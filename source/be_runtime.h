@@ -107,11 +107,6 @@ void MakeCString(char *s, object pobj, int slen);
 char *NewCString(object x);
 char *NewCText(object x, size_t *length);
 
-/* get_key() adds this to the number of a typed character above 255, because the
-/* The codes of the special keys, such as the arrows, are private numbers of Unicode, so
-   a character that is typed is always its own number. */
-#define IS_SPECIAL_KEY(c) ((c) >= 0xF8000 && (c) <= 0xFFFFF)
-
 void MakeCBytes(char *s, object pobj, int slen);
 object EGetc(object file_no);
 struct file_info *file_for(object file_no, int mode);

@@ -83,9 +83,9 @@ HANDLE console_var_display; // HANDLE for WIN32 output to large sequence display
 HANDLE console_save;   // place to save console_output while in trace screen
 DWORD orig_console_mode; // console modes in effect when program starts.
 
-#endif
-
-int VK_to_EuKBCode[256] = {
+/* The code of each key that Windows knows. Those that only change others, such as Shift,
+   and the ones that switch something, such as Caps Lock, have none. */
+static const int key_code[256] = {
 -1,
 0xF8010, // VK_LBUTTON  (0x01) Left mouse button
 0xF8020, // VK_RBUTTON  (0x02) Right mouse button
@@ -100,11 +100,11 @@ int VK_to_EuKBCode[256] = {
 0xF8090, // VK_CLEAR  (0x0C) CLEAR key NUMPAD-5
 0xF80A0, // VK_RETURN  (0x0D) ENTER key NUMPAD-ENTER
 -1,-1, // -  (0x0E-0F) Undefined
-0xF80B0, // VK_SHIFT  (0x10) SHIFT key
-0xF80C0, // VK_CONTROL  (0x11) CTRL key
-0xF80D0, // VK_MENU  (0x12) ALT key
+-1, // VK_SHIFT  (0x10) SHIFT key
+-1, // VK_CONTROL  (0x11) CTRL key
+-1, // VK_MENU  (0x12) ALT key
 0xF80E0, // VK_PAUSE  (0x13) PAUSE key
-0xF80F0, // VK_CAPITAL  (0x14) CAPS LOCK key
+-1, // VK_CAPITAL  (0x14) CAPS LOCK key
 0xF8100, // VK_KANA  (0x15) Input Method Editor (IME) Kana mode
 -1, // -  (0x16) Undefined
 0xF8110, // VK_JUNJA  (0x17) IME Junja mode
@@ -169,8 +169,8 @@ int VK_to_EuKBCode[256] = {
 0xF8580, //  (0x58) X key
 0xF8590, //  (0x59) Y key
 0xF85A0, //  (0x5A) Z key
-0xF8290, // VK_LWIN  (0x5B) Left Windows key (Microsoft Natural keyboard) 
-0xF82A0, // VK_RWIN  (0x5C) Right Windows key (Natural keyboard)
+-1, // VK_LWIN  (0x5B) Left Windows key (Microsoft Natural keyboard) 
+-1, // VK_RWIN  (0x5C) Right Windows key (Natural keyboard)
 0xF82B0, // VK_APPS  (0x5D) Applications key (Natural keyboard)
 -1, // -  (0x5E) Reserved
 0xF82C0, // VK_SLEEP  (0x5F) Computer Sleep key
@@ -215,16 +215,16 @@ int VK_to_EuKBCode[256] = {
 0xF8860, // VK_F23  (0x86H) F23 key
 0xF8870, // VK_F24  (0x87H) F24 key
 -1,-1,-1,-1,-1,-1,-1,-1, // -  (0x88-8F) Unassigned
-0xF82E0, // VK_NUMLOCK  (0x90) NUM LOCK key
-0xF82F0, // VK_SCROLL  (0x91) SCROLL LOCK key
+-1, // VK_NUMLOCK  (0x90) NUM LOCK key
+-1, // VK_SCROLL  (0x91) SCROLL LOCK key
 0xF85B0,0xF85C0,0xF85D0,0xF85E0,0xF85F0, //  (0x92-96) OEM specific
 -1,-1,-1,-1,-1,-1,-1,-1,-1, // -  (0x97-9F) Unassigned
-0xF83A0, // VK_LSHIFT  (0xA0) Left SHIFT key
-0xF83B0, // VK_RSHIFT  (0xA1) Right SHIFT key
-0xF83C0, // VK_LCONTROL  (0xA2) Left CONTROL key
-0xF83D0, // VK_RCONTROL  (0xA3) Right CONTROL key
-0xF83E0, // VK_LMENU  (0xA4) Left MENU key
-0xF83F0, // VK_RMENU  (0xA5) Right MENU key
+-1, // VK_LSHIFT  (0xA0) Left SHIFT key
+-1, // VK_RSHIFT  (0xA1) Right SHIFT key
+-1, // VK_LCONTROL  (0xA2) Left CONTROL key
+-1, // VK_RCONTROL  (0xA3) Right CONTROL key
+-1, // VK_LMENU  (0xA4) Left MENU key
+-1, // VK_RMENU  (0xA5) Right MENU key
 0xF8880, // VK_BROWSER_BACK  (0xA6) Windows 2000/XP: Browser Back key
 0xF8890, // VK_BROWSER_FORWARD  (0xA7) Windows 2000/XP: Browser Forward key
 0xF88A0, // VK_BROWSER_REFRESH  (0xA8) Windows 2000/XP: Browser Refresh key
@@ -278,6 +278,7 @@ int VK_to_EuKBCode[256] = {
 0xF8400, // VK_OEM_CLEAR  (0xFE) Clear key
 -1
 };
+#endif
 
 
 
@@ -606,105 +607,70 @@ static void end_of_line(int c)
 }
 
 #ifdef _WIN32
-int getKBcode()
-// Get the next keyboard code used by the user on the console
+static int key_of_event(INPUT_RECORD *event)
+/* the code of the key or character that an event brings, or -1 if it brings none */
 {
-    BOOL success;
-    DWORD nread;
-    DWORD state;
-    int vkey;
-    INPUT_RECORD buff[4];
-    int EuChar = -2;
-    int first_half = 0;
+    static int first_half = 0;  // of a character above 0xFFFF, which is two events
+    DWORD state = event->Event.KeyEvent.dwControlKeyState;
+    int vkey = event->Event.KeyEvent.wVirtualKeyCode;
+    int c = event->Event.KeyEvent.uChar.UnicodeChar;
+    int with = 0;
+
+    if (event->EventType != KEY_EVENT)
+        return -1;
+    if (!event->Event.KeyEvent.bKeyDown) {
+        // a character that was typed as Alt and digits comes when the Alt key goes up
+        if (vkey != VK_MENU || c == 0)
+            return -1;
+    }
+    if (c >= 0xD800 && c <= 0xDBFF) {
+        first_half = c;
+        return -1;
+    }
+    if (c >= 0xDC00 && c <= 0xDFFF) {
+        if (first_half == 0)
+            return -1;
+        c = 0x10000 + ((first_half - 0xD800) << 10) + (c - 0xDC00);
+        first_half = 0;
+        return c;
+    }
+
+    if (state & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED))
+        with |= CODE_WITH_CTRL;
+    if (state & SHIFT_PRESSED)
+        with |= CODE_WITH_SHIFT;
+    if (state & (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED))
+        with |= CODE_WITH_ALT;
+
+    if (vkey == VK_RETURN)
+        return 13;
+    if (vkey == VK_BACK)
+        return 8;
+    if (c != 0 && (vkey != VK_TAB || with == 0) &&
+            (vkey != VK_SPACE || with != CODE_WITH_CTRL))
+        return c;
+    if (vkey > 255 || key_code[vkey] < 0)
+        return -1;
+    return key_code[vkey] | with;
+}
+
+int getKBcode(int wait)
+// The next key or character from the console. If there is none, wait for it, or
+// return -1 if wait is FALSE.
+{
+    INPUT_RECORD event;
+    DWORD count;
+    int code;
 
     while (1) {
-        success = ReadConsoleInputW(
-                    console_input,
-                    &buff[0],
-                    1,
-                    &nread
-                    );
-        if (! success) {
-            EuChar = -1;
-            break;
-        }
-    
-        if (buff[0].EventType != KEY_EVENT) { // only interested in keyboard events.
-            continue;
-        }
-
-        EuChar = buff[0].Event.KeyEvent.uChar.UnicodeChar;
-        if (! buff[0].Event.KeyEvent.bKeyDown) {
-            // only interested in key DOWN events, but a character that was typed
-            // as Alt and digits comes when the Alt key goes up
-            if (buff[0].Event.KeyEvent.wVirtualKeyCode != VK_MENU || EuChar == 0)
-                continue;
-            buff[0].Event.KeyEvent.dwControlKeyState = 0;
-        }
-        if (EuChar >= 0xD800 && EuChar <= 0xDBFF) { // the first half of a character
-            first_half = EuChar;
-            continue;
-        }
-        if (EuChar >= 0xDC00 && EuChar <= 0xDFFF) {
-            if (first_half == 0)
-                continue;
-            EuChar = 0x10000 + ((first_half - 0xD800) << 10) + (EuChar - 0xDC00);
-            first_half = 0;
-        }
-        if (EuChar > 255)
-            break;
-        state  = buff[0].Event.KeyEvent.dwControlKeyState;
-        vkey   = buff[0].Event.KeyEvent.wVirtualKeyCode;
-
-        //printf("DEBUG %d %d %d\n", (int)EuChar, (int)state, (int)vkey);
-        /* Special handling of keypad keys ...
-            When NUMLOCK is on, keys should report digits etc
-            When NUMLOCK is off, keys should report NUMKEYPAD keys
-        */
-        if (vkey == 111) { // keypad DIVIDE
-            state = state & (~ENHANCED_KEY);    // Not really an enhanced key.
-            EuChar = 47;
-        }
-        if (vkey == 111 ||  // DIVIDE
-            vkey == 106 ||  // MULTIPLY
-            vkey == 109 ||  // MINUS
-            vkey == 107 ||  // PLUS
-            vkey == 110 ) { // PERIOD
-                if (!(state & NUMLOCK_ON)) {
-                    EuChar = 0;
-                }
-        }
-
-        if (vkey == 13 ) { // ENTER
-                if ((state & NUMLOCK_ON)) {
-                    state = state & (~ENHANCED_KEY);    // Not really an enhanced key.
-                }
-        }
-
-        if ( EuChar == 0 || // extended key pressed
-            (EuChar == 9 && vkey != 73) || // TAB key but not CTRL-I
-            (ENHANCED_KEY & state)) // enhanced key pressed
-        {
-            EuChar = VK_to_EuKBCode[vkey];
-            if (EuChar < 0) {
-                continue;	// Unsupported code so ignore it.
-            }
-
-            // Adjust code for Ctrl/Alt/Shift combinations.
-            if ( (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED) & state) {
-                EuChar |= 0x1000;
-            }
-            if ( SHIFT_PRESSED & state) {
-                EuChar |= 0x2000;
-            }
-            if ( (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED) & state) {
-                EuChar |= 0x4000;
-            }
-        }
-        break;
-        
+        if (!wait && (!PeekConsoleInputW(console_input, &event, 1, &count) || count == 0))
+            return -1;
+        if (!ReadConsoleInputW(console_input, &event, 1, &count) || count == 0)
+            return -1;
+        code = key_of_event(&event);
+        if (code >= 0)
+            return code;
     }
-    return EuChar;
 }
 #endif
 static int MyWriteConsole(char *string, int nbytes, int ncells)

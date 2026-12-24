@@ -26,7 +26,7 @@ where text goes in and out, so a program does not have to.
 | Files that are open in binary mode: ##"rb"##, ##"wb"##, ##"ab"##, ##"ub"## | Bytes: each element is one, from 0 to 255. |
 | [[:read_file]], [[:write_file]], [[:read_lines]], [[:write_lines]] | UTF-8. For bytes, give ##BINARY_MODE##. |
 | The console                                     | Characters                             |
-| [[:get_key]], [[:wait_key]]                     | Characters. Special keys, such as the arrows, have numbers that no character has. |
+| [[:get_key]], [[:wait_key]]                     | Characters. Special keys, such as the arrows, have names, such as ##KC_LEFT##, and numbers that no character has. |
 | Names of files, arguments, environment variables | Characters                            |
 | [[:allocate_string]], [[:peek_string]], ##C_STRING## | UTF-8 for C                       |
 | [[:poke]], [[:peek]]                            | Bytes                                  |
@@ -152,6 +152,22 @@ come, once a whole line or message is there: a character can arrive in two piece
 
 [[:json_from_data]] takes a sequence of whole numbers from 0 to 1_114_111 for a text. Before, the
 limit was 255. Use ##json_array(list)## for a list of numbers.
+
+=== Numbers of Keys
+
+[[:get_key]] and [[:wait_key]] give the same numbers on every system. Use the names in
+std/console.e, such as ##KC_LEFT##, ##KC_F1## and ##KC_LEFT + KM_CONTROL##, in place of numbers.
+
+* On //Linux// and //macOS//, Enter is 13 and Backspace 8. They were 10 and 127. **Nothing tells you
+  if a program still compares with the old numbers.** [[:gets]] still ends a line with 10.
+* An arrow or another special key is one number there too. A program that puts together
+  what came after an Esc must stop doing that.
+* On //Windows//, the Enter, / and digit keys of the numeric keypad give the same as the others, and
+  Shift, Ctrl, Alt or Caps Lock alone give nothing.
+* ##key_codes## and ##set_keycodes##, which changed the numbers, are gone. The names with ##KC_##
+  were positions in the list of ##key_codes##. Now they are the numbers of the keys, and
+  ##KC_PRIOR##, ##KC_NEXT##, ##KC_BACK## and ##KC_RETURN## are called ##KC_PAGE_UP##, ##KC_PAGE_DOWN##,
+  ##KC_BACKSPACE## and ##KC_ENTER##.
 
 === EDS Databases
 

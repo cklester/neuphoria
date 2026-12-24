@@ -40,30 +40,24 @@
 -- will be skipped (to save time):
 
 include std/get.e
+include std/io.e
 
--- patch for Linux screen positioning
-procedure get_real_text_starting_position() 
-                sequence sss = "" 
-                integer ccc 
-                puts(1, 27&"[6n") 
-                while 1 do 
-                        ccc = get_key() 
-                        if ccc = 'R' then 
-                                exit 
-                        end if 
-                        if ccc != -1 then 
-                                sss &= ccc 
-                        end if 
-                end while 
-                sss = sss[3..$] 
-                sequence aa, bb 
-                aa = value(sss[1..find(';', sss)-1]) 
-                bb = value(sss[find(';', sss)+1..$]) 
-                position(aa[2], bb[2]) 
-end procedure 
-ifdef LINUX then
-	get_real_text_starting_position()
-end ifdef
+procedure find_the_cursor()
+-- Ask the terminal where the cursor is. get_key() takes in the answer, for get_position().
+	ifdef UNIX then
+		atom limit = time() + 0.2
+		if get_key() then
+			-- now the terminal does not show what is typed, which the answer is to it
+		end if
+		puts(1, 27 & "[6n")
+		flush(1)
+		sequence before = get_position()
+		while time() < limit and equal(get_position(), before) do
+			if get_key() then
+			end if
+		end while
+	end ifdef
+end procedure
 
 
 sequence skip_list 
@@ -487,9 +481,7 @@ end if
 
 if alphabetic(orig_string) then
     puts(SCREEN, "match case? (n)")
-    ifdef LINUX then
-    	get_real_text_starting_position()
-    end ifdef
+    find_the_cursor()
     pos = get_position()
     position(pos[1], pos[2] - 2)
     match_case = find('y', gets(KEYB))
@@ -524,9 +516,7 @@ for i = 1 to length(d) do
     if find('d', d[i][D_ATTRIBUTES]) then
 	if not find(d[i][D_NAME], {".", ".."}) then
 	    puts(SCREEN, "scan subdirectories? (y)")
-	    ifdef LINUX then
-	    	get_real_text_starting_position()
-	    end ifdef
+    find_the_cursor()
 	    pos = get_position()
 	    position(pos[1], pos[2] - 2)
 	    scan_subdirs = not match("n", gets(KEYB))
