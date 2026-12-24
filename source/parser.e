@@ -1924,6 +1924,7 @@ procedure Multi_assign()
 	
 	symtab_index temp_sym = Pop()
 	sequence temps = pop_temps()
+	sequence outer_sequence = current_sequence -- each RHS_SUBS below adds to it
 	if TRANSLATE then
 		emit_opnd( temp_sym )
 		emit_op( REF_TEMP )
@@ -1955,6 +1956,7 @@ procedure Multi_assign()
 		end if
 	end for
 	
+	current_sequence = outer_sequence
 	push_temps( temps )
 	flush_temps()
 	

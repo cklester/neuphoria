@@ -29,4 +29,12 @@ test_equal( "{a} = foo()", a, 1 )
 test_equal( "a {?, a, ?, b, ? } = foo()", a, 2 )
 test_equal( "b {?, a, ?, b, ? } = foo()", b, 4 )
 
+-- $ after a multiple assignment is the length of the right thing
+sequence nested = {{1, 2}, {3, 4, 5}}
+{a, b} = {1, 2}
+nested[2][$] = 6
+nested[$][1] = 7
+nested[$][$-1] = 8
+test_equal( "$ after a multiple assignment", {{1, 2}, {7, 8, 6}}, nested )
+
 test_report()
