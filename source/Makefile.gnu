@@ -1198,7 +1198,9 @@ $(BUILDDIR)/$(OBJDIR)/yyjson/yyjson.o : $(YYJSON_DIR)/src/yyjson.c $(YYJSON_DIR)
 $(BUILDDIR)/$(OBJDIR)/yyjson/ :
 	mkdir -p $@
 
-$(BUILDDIR)/$(OBJDIR)/back/be_sqlite.o : $(TRUNKDIR)/source/be_sqlite.c $(TRUNKDIR)/source/be_value.h $(TRUNKDIR)/source/be_map.h $(SQLITE_DIR)/src/sqlite3.h $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+$(BUILDDIR)/$(OBJDIR)/back/be_sqlite.o : $(TRUNKDIR)/source/be_sqlite.c $(TRUNKDIR)/source/be_value.h $(TRUNKDIR)/source/be_map.h \
+		$(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h \
+		$(SQLITE_DIR)/src/sqlite3.h $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I$(SQLITE_DIR)/src $(TRUNKDIR)/source/be_sqlite.c -o$(BUILDDIR)/$(OBJDIR)/back/be_sqlite.o
 
 # SQLite itself (see third_party/sqlite/neuphoria)
