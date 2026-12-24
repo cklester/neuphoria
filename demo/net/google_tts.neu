@@ -37,7 +37,7 @@ elsif length(r[HTTP_BODY]) = 0 then
 	puts(1, "They do have an unpublished 'max' character count, maybe\n")
 	puts(1, "you exceeded this?\n")
 else
-	write_file("google_tts.mp3", r[HTTP_BODY])
+	write_file("google_tts.mp3", r[HTTP_BODY], BINARY_MODE)
 	puts(1, "MP3 stored as google_tts.mp3\n")
 end if
 

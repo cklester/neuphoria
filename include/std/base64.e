@@ -12,6 +12,7 @@ namespace base64
 
 include std/sequence.e
 include std/search.e
+include std/error.e
 
 constant aleph = {
 	'A','B','C','D','E','F','G','H','I','J','K','L','M',
@@ -98,7 +99,8 @@ constant ldrop = { 2, 1, 1 }    --# to drop len by 4 every 3 output
 -- encodes to base64.
 --
 -- Parameters:
---	 # ##in## ~-- must be a simple sequence
+--	 # ##in## ~-- a sequence of bytes, integers from 0 to 255. Make bytes of text in
+--     other languages than English with [[:utf8_encode]] of ##std/unicode.e## first.
 --   # ##wrap_column## ~-- column to wrap the base64 encoded message to;
 --     defaults to ##0## which is do not wrap
 --
@@ -129,6 +131,7 @@ public function encode(sequence in, integer wrap_column = 0)
 
 	case4 = 1
 	inch  = 1
+	prev  = 0
 	for i = 1 to oidx do
 		--#
 		--# out[1]=					  in[1]/4
@@ -150,6 +153,9 @@ public function encode(sequence in, integer wrap_column = 0)
 		result[i] = aleph[tmp + 1] --# and encode it
 		if inch <= len then
 			prev = in[inch]
+			if prev > 255 or prev < 0 then
+				error:crash("base64:encode: element %d is %d, not a byte (0 to 255)", {inch, prev})
+			end if
 		end if
 		inch += next[case4]
 		case4 = nc4[case4]
@@ -171,7 +177,7 @@ end function
 --	 # ##in## ~-- must be a simple sequence of length ##4## to ##76## .
 --
 -- Returns:
--- A **sequence**, base256 decode of passed sequence if the length of
+-- A **sequence** of bytes, base256 decode of passed sequence if the length of
 -- the data to decode is a multiple of ##4## and a valid Base64 code.
 -- Otherwise, -1 is returned.
 --

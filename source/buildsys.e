@@ -12,6 +12,7 @@ include std/regex.e as regex
 include std/text.e
 include std/hash.e
 include std/search.e as search
+include std/seqops.e
 include std/utils.e
 include c_decl.e
 include c_out.e
@@ -624,39 +625,47 @@ function linker_exename()
 end function
 
 constant CONTCHAR = '\\'
+-- A makefile has the line ends of the system it is for, so its file is in binary mode.
+procedure put(integer fh, sequence text, sequence values = {})
+	if length(values) then
+		text = sprintf(text, values)
+	end if
+	puts(fh, seqops:text_to_bytes(text))
+end procedure
+
 procedure write_makefile_srcobj_list(integer fh)
-	printf(fh, "%s_SOURCES =", { upper(file0) })
+	put(fh, "%s_SOURCES =", { upper(file0) })
 	for i = 1 to length(generated_files) do
 		if generated_files[i][$] = 'c' then
 			if i > 1 then
-				printf(fh, " %s%s\t", { CONTCHAR, HOSTNL }  )
+				put(fh, " %s%s\t", { CONTCHAR, HOSTNL }  )
 			end if
-			puts(fh, " " & generated_files[i])
+			put(fh, " " & generated_files[i])
 		end if
 	end for
-	puts(fh, HOSTNL)
+	put(fh, HOSTNL)
 
-	printf(fh, "%s_OBJECTS =", { upper(file0) })
+	put(fh, "%s_OBJECTS =", { upper(file0) })
 	integer file_count = 0
 	for i = 1 to length(generated_files) do
 		if match(".o", generated_files[i]) then
 			if file_count then
-				printf(fh, " %s%s\t", { CONTCHAR, HOSTNL }  )
+				put(fh, " %s%s\t", { CONTCHAR, HOSTNL }  )
 			end if
 			file_count += 1
-			puts(fh, " " & generated_files[i])
+			put(fh, " " & generated_files[i])
 		end if
 	end for
-	puts(fh, HOSTNL)
+	put(fh, HOSTNL)
 
-	printf(fh, "%s_GENERATED_FILES = ", { upper(file0) })
+	put(fh, "%s_GENERATED_FILES = ", { upper(file0) })
 	for i = 1 to length(generated_files) do
 		if i > 1 then
-			printf(fh, " %s%s\t", { CONTCHAR, HOSTNL }  )
+			put(fh, " %s%s\t", { CONTCHAR, HOSTNL }  )
 		end if
-		puts(fh, " " & generated_files[i])
+		put(fh, " " & generated_files[i])
 	end for
-	puts(fh, HOSTNL)
+	put(fh, HOSTNL)
 end procedure
 
 --** 
@@ -689,35 +698,35 @@ procedure write_makefile_full()
 
 	integer fh = open(output_dir & file0 & ".mak", "wb")
 
-	printf(fh, "CC     = %s" & HOSTNL, { settings[SETUP_CEXE] })
-	printf(fh, "CFLAGS = %s" & HOSTNL, { settings[SETUP_CFLAGS] })
-	printf(fh, "LINKER = %s" & HOSTNL, { settings[SETUP_LEXE] })
+	put(fh, "CC     = %s" & HOSTNL, { settings[SETUP_CEXE] })
+	put(fh, "CFLAGS = %s" & HOSTNL, { settings[SETUP_CFLAGS] })
+	put(fh, "LINKER = %s" & HOSTNL, { settings[SETUP_LEXE] })
 	
-	printf(fh, "LFLAGS = %s" & HOSTNL, { settings[SETUP_LFLAGS] })
+	put(fh, "LFLAGS = %s" & HOSTNL, { settings[SETUP_LFLAGS] })
 
 	write_makefile_srcobj_list(fh)
-	puts(fh, HOSTNL)
+	put(fh, HOSTNL)
 
-	printf(fh, "RUNTIME_LIBRARY=%s\n", { settings[SETUP_RUNTIME_LIBRARY] } )
-	printf(fh, "%s: $(%s_OBJECTS) $(RUNTIME_LIBRARY) %s " & HOSTNL, {
+	put(fh, "RUNTIME_LIBRARY=%s\n", { settings[SETUP_RUNTIME_LIBRARY] } )
+	put(fh, "%s: $(%s_OBJECTS) $(RUNTIME_LIBRARY) %s " & HOSTNL, {
 		search:match_replace(" ", linker_exename(), `\ `), upper(file0), rc_file[D_ALTNAME] })
 	if length(rc_file[D_ALTNAME]) then
-		writef(fh, "\t" & settings[SETUP_RC_COMPILER] & HOSTNL, { rc_file[D_ALTNAME], res_file[D_ALTNAME] })
+		put(fh, text:format("\t" & settings[SETUP_RC_COMPILER] & HOSTNL, { rc_file[D_ALTNAME], res_file[D_ALTNAME] }))
 	end if
-	printf(fh, "\t$(LINKER) -o %s $(%s_OBJECTS) %s $(LFLAGS)" & HOSTNL, {
+	put(fh, "\t$(LINKER) -o %s $(%s_OBJECTS) %s $(LFLAGS)" & HOSTNL, {
 		quote_argument(linker_exename()), upper(file0), iif(length(res_file[D_ALTNAME]), res_file[D_ALTNAME], "") })
-	puts(fh, HOSTNL)
-	printf(fh, ".PHONY: %s-clean %s-clean-all" & HOSTNL, { file0, file0 })
-	puts(fh, HOSTNL)
-	printf(fh, "%s-clean:" & HOSTNL, { file0 })
-	printf(fh, "\trm -rf $(%s_OBJECTS) %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME] })
-	puts(fh, HOSTNL)
-	printf(fh, "%s-clean-all: %s-clean" & HOSTNL, { file0, file0 })
-	printf(fh, "\trm -rf $(%s_SOURCES) %s %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME], quote_argument(linker_exename()) })
-	puts(fh, HOSTNL)
-	puts(fh, "%.o: %.c" & HOSTNL)
-	puts(fh, "\t$(CC) $(CFLAGS) $*.c -o $*.o" & HOSTNL)
-	puts(fh, HOSTNL)
+	put(fh, HOSTNL)
+	put(fh, ".PHONY: %s-clean %s-clean-all" & HOSTNL, { file0, file0 })
+	put(fh, HOSTNL)
+	put(fh, "%s-clean:" & HOSTNL, { file0 })
+	put(fh, "\trm -rf $(%s_OBJECTS) %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME] })
+	put(fh, HOSTNL)
+	put(fh, "%s-clean-all: %s-clean" & HOSTNL, { file0, file0 })
+	put(fh, "\trm -rf $(%s_SOURCES) %s %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME], quote_argument(linker_exename()) })
+	put(fh, HOSTNL)
+	put(fh, "%.o: %.c" & HOSTNL)
+	put(fh, "\t$(CC) $(CFLAGS) $*.c -o $*.o" & HOSTNL)
+	put(fh, HOSTNL)
 
 	close(fh)
 end procedure

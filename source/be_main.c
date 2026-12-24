@@ -59,7 +59,7 @@
 int bound = FALSE;     /* TRUE if Euphoria program is bound to interpreter */
 void *Backlink = NULL; /* DLL back pointer */
 char *eudir;           /* path to Euphoria directory */
-char main_path[PATH_MAX+1]; /* path of main file being executed */
+char main_path[MAX_FILE_NAME+1]; /* path of main file being executed */
 
 /*********************/
 /* Defined functions */
@@ -103,9 +103,9 @@ void be_init()
 	}
 	
 #if defined(__unix) || defined(EMINGW)
-	copy_string(main_path, file_name[1], PATH_MAX); // FOR NOW!
+	copy_string(main_path, file_name[1], MAX_FILE_NAME); // FOR NOW!
 #else
-	(void)_fullpath(main_path, file_name[1], PATH_MAX+1); 
+	(void)_fullpath(main_path, file_name[1], MAX_FILE_NAME+1); 
 #endif
 	for (p = main_path+strlen(main_path)-1; 
 		 *p != '\\' && *p != '/' && p >= main_path; 

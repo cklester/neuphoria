@@ -19,12 +19,15 @@
 
 #include <ctype.h>
 #include <string.h>
+#include <limits.h>
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_runtime.h"
 #include "global.h"
 #include "be_pcre.h"
 #include "be_machine.h"
+#include "be_rterror.h"
+#include "be_unicode.h"
 
 void pcre_deref(object re) {
 	pcre_cleanup_ptr rcp;
@@ -65,9 +68,9 @@ object compile(object pattern, object eflags) {
 		RTFatal("compile_pcre expected an atom as the second parameter, not a sequence");
 	}
 	
-	str = EMalloc( SEQ_PTR_U(pattern)->length + 1);
-	MakeCString( str, pattern, SEQ_PTR_U(pattern)->length + 1 );
-	re = pcre_compile( str, pflags, &error, &erroffset, NULL );
+	str = NewCString(pattern);
+	/* The text is UTF-8 here, and \w, \b and so on know every alphabet. */
+	re = pcre_compile( str, pflags | PCRE_UTF8 | PCRE_UCP | PCRE_NO_UTF8_CHECK, &error, &erroffset, NULL );
 	EFree( str );
 	if( re == NULL ){
 		// error, so pass the error string to caller
@@ -191,406 +194,305 @@ object get_ovector_size(object x ){
 	return rc;
 }
 
-object exec_pcre(object x ){
-	int rc;
-	int ovector_size;
-	pcre* re;
-	char* str;
-	int strLen, freeStr;
-	s1_ptr s;
-	s1_ptr sub;
-	int i, j;
-	object pcre_ptr;
-	int options;
-	int start_from;
-	int * ovector;
-	int ovector_elements;
-	
-	// x[1] = pcre ptr
-	// x[2] = string to search (sequence or atom - char*)
-	// x[3] = string to search length
-	// x[4] = options
-	// x[5] = start_from
-	// x[6] = ovector size
-	
-	pcre_ptr = SEQ_PTR_U(x)->base[1];
-	re = get_re(pcre_ptr);
-	
-	if (IS_SEQUENCE(SEQ_PTR_U(x)->base[2])) {
-		sub = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
-		str = EMalloc(sub->length+1);
-		MakeCString( str, SEQ_PTR_U(x)->base[2], sub->length+1 );
-		strLen = get_int(SEQ_PTR_U(x)->base[3]);
-		freeStr = 1;
-	} else {
-		str = (char *)get_int(SEQ_PTR_U(x)->base[2]);
-		strLen = get_int(SEQ_PTR_U(x)->base[3]);
-		freeStr = 0;
-	}
-	
-	options    = get_int( SEQ_PTR_U(x)->base[4] );
-	start_from = get_int( SEQ_PTR_U(x)->base[5] ) - 1;
-	ovector_elements = get_int( SEQ_PTR_U(x)->base[6] );
-	ovector_size = (ovector_elements+1) * 3;
-	ovector = (int *)EMalloc(sizeof(int)*ovector_size);
-	
-	rc = pcre_exec( re, NULL, str, strLen, start_from, options, ovector, ovector_size );
-	if (freeStr == 1)
-		EFree( str );
-	
-	if( rc < 0 ) { EFree((char *)ovector); return rc; }
-	if( rc == 0 ) { rc = ovector_elements+1; }
-	
-	// put the substrings into sequences
-	s = NewS1( rc );
-	
-	for( i = 1, j=0; i <= rc; i++ ) {
-		sub = NewS1( 2 );
-		sub->base[1] = ovector[j++] + 1;
-		sub->base[2] = ovector[j] > 0 ? ovector[j] : 0;
-		j++;
-		s->base[i] = MAKE_SEQ( sub );
-	}
-	
-	EFree((char *)ovector);
-	return MAKE_SEQ( s );
+/**************************/
+/* Characters for PCRE */
+/**************************/
+
+/* PCRE works on UTF-8 and counts bytes; a program works on characters. These are
+   the bytes of a text, and a place in it that is known in both. */
+typedef struct {
+	unsigned char *bytes;
+	int size;
+	int ascii;          /* then both are the same */
+	int byte, character;
+} subject;
+
+static void make_subject(subject *t, object x)
+{
+	size_t size;
+
+	t->bytes = (unsigned char *)NewCText(x, &size);
+	if (size > INT_MAX)
+		RTFatal("the text is too long for a regular expression");
+	t->size = (int)size;
+	t->ascii = (intptr_t)size == SEQ_PTR_U(x)->length;
+	t->byte = t->character = 0;
 }
+
+#define INSIDE(b) (((b) & 0xC0) == 0x80)
+
+/* the byte at which a character starts; one that is not there is after the end */
+static int byte_of(subject *t, int character)
+{
+	if (t->ascii || character < 0)
+		return character;
+	while (t->character < character) {
+		if (t->byte >= t->size)
+			return t->size + 1;
+		do
+			t->byte++;
+		while (INSIDE(t->bytes[t->byte]));
+		t->character++;
+	}
+	while (t->character > character) {
+		do
+			t->byte--;
+		while (INSIDE(t->bytes[t->byte]));
+		t->character--;
+	}
+	return t->byte;
+}
+
+/* how many characters there are before a byte */
+static int character_of(subject *t, int byte)
+{
+	if (t->ascii || byte < 0)
+		return byte;
+	while (t->byte < byte) {
+		do
+			t->byte++;
+		while (INSIDE(t->bytes[t->byte]));
+		t->character++;
+	}
+	while (t->byte > byte) {
+		do
+			t->byte--;
+		while (INSIDE(t->bytes[t->byte]));
+		t->character--;
+	}
+	return t->character;
+}
+
+/* {{first, last}, ...} of a match and its groups. *most is the largest number. */
+static object match_places(subject *t, int *ovector, int count, int *most)
+{
+	s1_ptr s = NewS1(count), sub;
+	int i, first, last;
+
+	*most = 0;
+	for (i = 0; i < count; i++) {
+		first = character_of(t, ovector[2 * i]) + 1;
+		last = ovector[2 * i + 1] > 0 ? character_of(t, ovector[2 * i + 1]) : 0;
+		if (first > *most)
+			*most = first;
+		if (last > *most)
+			*most = last;
+		sub = NewS1(2);
+		sub->base[1] = first;
+		sub->base[2] = last;
+		s->base[i + 1] = MAKE_SEQ(sub);
+	}
+	return MAKE_SEQ(s);
+}
+
+object exec_pcre(object x)
+/* x is {regex, text, its length, options, first character, groups}, as in Euphoria
+   4.1, which runs std/regex.e when the compiler is first built; and 1 to find all
+   matches. Returns the places of a match, or of all in a sequence; or an error of
+   PCRE. */
+{
+	object_ptr arg = SEQ_PTR_U(x)->base + 1;
+	pcre *re = get_re(arg[0]);
+	subject t;
+	int options = get_int(arg[3]) | PCRE_NO_UTF8_CHECK;
+	int from = get_int(arg[4]) - 1;
+	int groups = get_int(arg[5]) + 1;
+	int all = SEQ_PTR_U(x)->length > 6;
+	int rc, most, *ovector;
+	object result = 0;
+	s1_ptr empty;
+
+	make_subject(&t, arg[1]);
+	ovector = (int *)EMalloc(sizeof(int) * groups * 3);
+	if (all) {
+		empty = NewS1(0);
+		result = MAKE_SEQ(empty);
+	}
+	do {
+		rc = pcre_exec(re, NULL, (char *)t.bytes, t.size, byte_of(&t, from), options,
+			ovector, groups * 3);
+		if (rc < 0) {
+			if (!all)
+				result = rc;
+			break;
+		}
+		if (rc == 0)
+			rc = groups;    /* there are more than were asked for */
+		if (all) {
+			Append(&result, result, match_places(&t, ovector, rc, &most));
+			/* \K in a look-behind can give a match that ends where the search began */
+			from = most > from ? most : from + 1;
+		}
+		else
+			result = match_places(&t, ovector, rc, &most);
+	} while (all && from < SEQ_PTR_U(arg[1])->length);
+
+	EFree((char *)ovector);
+	EFree((char *)t.bytes);
+	return result;
+}
+
+/* Replacing */
 
 #define FLAG_UP_CASE     1
 #define FLAG_DOWN_CASE   2
 #define FLAG_UP_NEXT     4
 #define FLAG_DOWN_NEXT   8
 
-static int add(int *len, char **s, const char *a, int alen, int *flag) {
-    int NewLen = *len + alen + 1;
-    int i;
-    int res;
-	
-    NewLen = NewLen * 2;
-	
-    if (alen == 0)
-        return 0;
-	
-    if (*s) {
-        *s = (char *) ERealloc(*s, NewLen);
-        res = memcopy(*s + *len, NewLen, (void *)a, alen);
-		if (res != 0) {
-			RTFatal("Internal error: be_pcre:add#1 memcopy failed (%d).", res);
-		}
-    } else {
-        *s = (char *) EMalloc(NewLen);
-        res = memcopy(*s, NewLen, (void *)a, alen);
-		if (res != 0) {
-			RTFatal("Internal error: be_pcre:add#2 memcopy failed (%d).", res);
-		}
-		
-        *len = 0;
-    }
-    if (*flag & FLAG_UP_CASE) {
-        char *p = *s + *len;
-		
-        for (i = 0; i < alen; i++) {
-            *p = (char)toupper(*p);
-            p++;
-        }
-    } else if (*flag & FLAG_DOWN_CASE) {
-        char *p = *s + *len;
-		
-        for (i = 0; i < alen; i++) {
-            *p = (char)tolower(*p);
-            p++;
-        }
-    }
-    if (*flag & FLAG_UP_NEXT) {
-        char *p = *s + *len;
-		
-        *p = (char)toupper(*p);
-        *flag &= ~FLAG_UP_NEXT;
-    } else if (*flag & FLAG_DOWN_NEXT) {
-        char *p = *s + *len;
-		
-        *p = (char)tolower(*p);
-        *flag &= ~FLAG_DOWN_NEXT;
-    }
-    *len += alen;
-    return 0;
-}
-/*
-   rep = replacement pattern
-   src = source string
-   ovector = matches from exec_pcre
-   count = match count
-   dest = destination
-   dlen = length of dest
- */
-
-int replace_pcre(const char *rep, const char *Src, int len, int *ovector, int cnt,
-				 char **Dest, int *Dlen)
+static void add_character(number_buffer *out, uint32_t c, int *flag)
 {
-    int dlen = 0;
-    char *dest = (char *) EMalloc(1);
-    char Ch;
-    int n, st;
-    int flag = 0;
-	
-    *Dest = dest;
-    *dest = '\0';
-    *Dlen = 0;
-	add(&dlen, &dest, Src, ovector[0], &flag);
-    while (*rep) {
-		switch (Ch = *rep++) {
-		case '\\':
-			switch (Ch = *rep++) {
-			case '0':
-			case '1':
-            case '2':
-            case '3':
-            case '4':
-            case '5':
-            case '6':
-            case '7':
-            case '8':
-            case '9':
-				if (Ch-48 < cnt) {
-					st = 0;
-					for (n = 0; n < Ch-48; n++) {
-						st += 2;
-					}
-					
-					if (ovector[st] != -1 && ovector[st+1] != 0) {
-						add(&dlen, &dest, Src + ovector[st], ovector[st+1] - ovector[st], &flag);
-					}
-					else {
-						return -1;
-					}
+	if (*flag != 0) {
+		if (*flag & FLAG_UP_CASE)
+			c = neu_simple_upper(c);
+		else if (*flag & FLAG_DOWN_CASE)
+			c = neu_simple_lower(c);
+		if (*flag & FLAG_UP_NEXT) {
+			c = neu_simple_upper(c);
+			*flag &= ~FLAG_UP_NEXT;
+		}
+		else if (*flag & FLAG_DOWN_NEXT) {
+			c = neu_simple_lower(c);
+			*flag &= ~FLAG_DOWN_NEXT;
+		}
+	}
+	neu_buffer_add(out, c);
+}
+
+static void add_bytes(number_buffer *out, const unsigned char *p, int n, int *flag)
+{
+	uint32_t c;
+
+	while (n > 0) {
+		int length = 1;
+		c = *p;
+		if (c >= 0x80)
+			length = neu_read_utf8(p, n, &c);
+		p += length;
+		n -= length;
+		add_character(out, c, flag);
+	}
+}
+
+/* The number of so many digits at p, or -1 if there are not that many */
+static int digits(const uint32_t *p, const uint32_t *end, int count, int base)
+{
+	int value = 0;
+
+	if (end - p < count)
+		return -1;
+	for ( ; count > 0; count--, p++) {
+		int digit = *p >= '0' && *p <= '9' ? (int)*p - '0'
+			: *p >= 'a' && *p <= 'f' ? (int)*p - 'a' + 10
+			: *p >= 'A' && *p <= 'F' ? (int)*p - 'A' + 10 : 99;
+		if (digit >= base)
+			return -1;
+		value = value * base + digit;
+	}
+	return value;
+}
+
+/* Add the replacement for one match. std/regex.e says what it can have in it. */
+static void add_replacement(number_buffer *out, const uint32_t *rep, const uint32_t *end,
+	const unsigned char *text, const int *ovector, int count)
+{
+	int flag = 0;
+
+	while (rep < end) {
+		uint32_t c = *rep++;
+		int number, used = 0;
+
+		if (c != '\\' || rep == end) {
+			add_character(out, c, &flag);
+			continue;
+		}
+		c = *rep++;
+		if (c >= '0' && c <= '9') {
+			int k = (int)c - '0';
+			if (k < count && ovector[2 * k] >= 0)
+				add_bytes(out, text + ovector[2 * k], ovector[2 * k + 1] - ovector[2 * k], &flag);
+			continue;
+		}
+		switch (c) {
+			case 'r': c = '\r'; break;
+			case 'n': c = '\n'; break;
+			case 'b': c = '\b'; break;
+			case 'a': c = '\a'; break;
+			case 't': c = '\t'; break;
+			case 'U': flag |= FLAG_UP_CASE;   continue;
+			case 'u': flag |= FLAG_UP_NEXT;   continue;
+			case 'L': flag |= FLAG_DOWN_CASE; continue;
+			case 'l': flag |= FLAG_DOWN_NEXT; continue;
+			case 'E':
+			case 'e':
+				flag &= ~(FLAG_UP_CASE | FLAG_DOWN_CASE);
+				continue;
+			case 'x':
+			case 'd':
+			case 'o':
+				used = c == 'x' ? 2 : 3;
+				number = digits(rep, end, used, c == 'x' ? 16 : c == 'd' ? 10 : 8);
+				if (number >= 0) {
+					c = (uint32_t)number;
+					rep += used;
 				}
 				break;
-            case 0:
-                if (dest) EFree(dest);
-                return -1; // error
-            case 'r':
-                Ch = '\r';
-                add(&dlen, &dest, &Ch, 1, &flag);
-                break;
-            case 'n':
-                Ch = '\n';
-                add(&dlen, &dest, &Ch, 1, &flag);
-                break;
-            case 'b':
-                Ch = '\b';
-                add(&dlen, &dest, &Ch, 1, &flag);
-                break;
-            case 'a':
-                Ch = '\a';
-                add(&dlen, &dest, &Ch, 1, &flag);
-                break;
-            case 't':
-                Ch = '\t';
-                add(&dlen, &dest, &Ch, 1, &flag);
-                break;
-            case 'U':
-                flag |= FLAG_UP_CASE;
-                break;
-            case 'u':
-                flag |= FLAG_UP_NEXT;
-                break;
-            case 'L':
-                flag |= FLAG_DOWN_CASE;
-                break;
-            case 'l':
-                flag |= FLAG_DOWN_NEXT;
-                break;
-            case 'E':
-            case 'e':
-                flag &= ~(FLAG_UP_CASE | FLAG_DOWN_CASE);
-                break;
-            case 'x': {
-                int N = 0;
-                int A = 0;
-				
-                if (*rep == 0) {
-                    EFree(dest);
-                    return 0;
-                }
-                N = toupper(*rep) - 48;
-                if (N > 9) N = N + 48 - 65 + 10;
-                if (N > 15) return 0;
-                rep++;
-                A = N << 4;
-                if (*rep == 0) {
-                    EFree(dest);
-                    return 0;
-                }
-                N = toupper(*rep) - 48;
-                if (N > 9) N = N + 48 - 65 + 10;
-                if (N > 15) return 0;
-                rep++;
-                A = A + N;
-                Ch = (char)A;
-            }
-				add(&dlen, &dest, &Ch, 1, &flag);
-				break;
-            case 'd': {
-                int N = 0;
-                int A = 0;
-				
-                if (*rep == 0) {
-                    EFree(dest);
-                    return 0;
-                }
-                N = toupper(*rep) - 48;
-                if (N > 9) {
-                    EFree(dest);
-                    return 0;
-                }
-                rep++;
-                A = N * 100;
-                if (*rep == 0) {
-                    EFree(dest);
-                    return 0;
-                }
-                N = toupper(*rep) - 48;
-                if (N > 9) {
-                    EFree(dest);
-                    return 0;
-                }
-                rep++;
-                A = N * 10;
-                if (*rep == 0) {
-                    EFree(dest);
-                    return 0;
-                }
-                N = toupper(*rep) - 48;
-                if (N > 9) {
-                    EFree(dest);
-                    return 0;
-                }
-                rep++;
-                A = A + N;
-                Ch = (char)A;
-            }
-				add(&dlen, &dest, &Ch, 1, &flag);
-				break;
-            case 'o': {
-                int N = 0;
-                int A = 0;
-				
-                if (*rep == 0) {
-                    EFree(dest);
-                    return 0;
-                }
-                N = toupper(*rep) - 48;
-                if (N > 7) {
-                    EFree(dest);
-                    return 0;
-                }
-                rep++;
-                A = N * 64;
-                if (*rep == 0) {
-                    EFree(dest);
-                    return 0;
-                }
-                N = toupper(*rep) - 48;
-                if (N > 7) {
-                    EFree(dest);
-                    return 0;
-                }
-                rep++;
-                A = N * 8;
-                if (*rep == 0) {
-                    EFree(dest);
-                    return 0;
-                }
-                N = toupper(*rep) - 48;
-                if (N > 7) {
-                    EFree(dest);
-                    return 0;
-                }
-                rep++;
-                A = A + N;
-                Ch = (char)A;
-            }
-				add(&dlen, &dest, &Ch, 1, &flag);
-				break;
-            default:
-                add(&dlen, &dest, &Ch, 1, &flag);
-                break;
-            }
-            break;
-        default:
-            add(&dlen, &dest, &Ch, 1, &flag);
-            break;
-        }
-    }
-	add(&dlen, &dest, Src + ovector[1], len - ovector[1] + 1, &flag);
-	
-    *Dlen = dlen;
-    *Dest = dest;
-	dest[dlen] = 0; // make sure it's zero terminated
-    return 0;
-}
-
-object find_replace_pcre(object x )
-{
-	int rc;
-	int ovector[30], out_len = 0;
-	pcre *re;
-	char *str, *rep, *out = 0;
-	
-	s1_ptr sub;
-	s1_ptr rep_s;
-	
-	object pcre_ptr;
-	int options;
-	int start_from;
-	int limit;
-	
-	// x[1] = pcre ptr
-	// x[2] = string to search
-	// x[3] = replacement
-	// x[4] = options
-	// x[5] = start_from
-	// x[6] = limit
-	
-	pcre_ptr = SEQ_PTR_U(x)->base[1];
-	re = get_re(pcre_ptr);
-	
-	sub = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
-	str = EMalloc(sub->length+1);
-	MakeCString( str, SEQ_PTR_U(x)->base[2], sub->length+1 );
-	
-	rep_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[3]);
-	rep = EMalloc(rep_s->length+1);
-	MakeCString(rep, SEQ_PTR_U(x)->base[3], rep_s->length+1);
-	
-	options    = get_int(SEQ_PTR_U(x)->base[4]);
-	start_from = get_int(SEQ_PTR_U(x)->base[5]) - 1;
-	limit      = get_int(SEQ_PTR_U(x)->base[6]);
-	out_len    = SEQ_PTR_U(SEQ_PTR_U(x)->base[2])->length;
-	
-	while (1) {
-		rc = pcre_exec(re, NULL, str, out_len, start_from, options, ovector, 30);
-		
-		if (rc <= 0 || limit == 0) {
-			EFree(rep);
-			
-			return NewString(str);
 		}
-		
-		if (out != 0) {
-			EFree(out);
-		}
-		
-		rc = replace_pcre(rep, str, out_len-1, ovector, rc, &out, &out_len);
-		EFree(str);
-		
-		str = EMalloc(out_len + 2);
-		copy_string(str, out, out_len + 1);
-		
-		start_from = ovector[0] + rep_s->length;
-		limit -= 1;
+		add_character(out, c, &flag);
 	}
-	
-	return ATOM_0;
 }
 
+object find_replace_pcre(object x)
+/* x is {regex, text, replacement, options, first character, most replacements or -1} */
+{
+	object_ptr arg = SEQ_PTR_U(x)->base + 1;
+	pcre *re = get_re(arg[0]);
+	subject t;
+	int ovector[30];
+	int options = get_int(arg[3]) | PCRE_NO_UTF8_CHECK;
+	int start = get_int(arg[4]) - 1;
+	int limit = get_int(arg[5]);
+	int rc, none = 0, done = 0;    /* done: the bytes that have been copied */
+	s1_ptr rep_s = SEQ_PTR_U(arg[2]);
+	uint32_t *rep;
+	intptr_t i;
+	number_buffer out;
+	object result;
+
+	if (limit == 0) {
+		Ref(arg[1]);
+		return arg[1];
+	}
+	make_subject(&t, arg[1]);
+	start = byte_of(&t, start);
+	rep = (uint32_t *)EMalloc((rep_s->length + 1) * sizeof(uint32_t));
+	for (i = 0; i < rep_s->length; i++)
+		rep[i] = neu_text_char(rep_s->base[i + 1]);
+	neu_buffer_start(&out, t.size);
+
+	while (limit != 0 &&
+			(rc = pcre_exec(re, NULL, (char *)t.bytes, t.size, start, options, ovector, 30)) >= 0) {
+		if (rc == 0)
+			rc = 10;
+		if (ovector[0] < done)
+			break;      /* \K can put the start of a match before the end of the last one */
+		add_bytes(&out, t.bytes + done, ovector[0] - done, &none);
+		add_replacement(&out, rep, rep + rep_s->length, t.bytes, ovector, rc);
+		done = start = ovector[1];
+		if (ovector[1] == ovector[0]) {
+			/* an empty match: go on after the next character */
+			if (start >= t.size)
+				break;
+			do
+				start++;
+			while (INSIDE(t.bytes[start]));
+		}
+		limit--;
+	}
+	add_bytes(&out, t.bytes + done, t.size - done, &none);
+
+	result = neu_numbers_to_sequence(out.data, out.used);
+	EFree((char *)out.data);
+	EFree((char *)rep);
+	EFree((char *)t.bytes);
+	return result;
+}

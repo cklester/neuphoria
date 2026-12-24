@@ -7,6 +7,7 @@ include std/net/common.e
 include std/search.e
 include std/socket.e as sock
 include std/text.e
+include std/unicode.e
 
 public enum OFFLINE, CONNECTING, ONLINE
 
@@ -81,7 +82,7 @@ function talk(integer c, sock:socket s, sequence address)
 	end while
 
 	chats[c][STATE] = ONLINE
-	chats[c][OUTPUT] = chats[c][NAME] & "\n"
+	chats[c][OUTPUT] = utf8_encode(chats[c][NAME] & "\n")
 	sequence input = ""
 	while not cancelled() do
 		if length(chats[c][OUTPUT]) then
@@ -97,7 +98,7 @@ function talk(integer c, sock:socket s, sequence address)
 			input &= more
 			integer at = find('\n', input)
 			while at do
-				sequence line = read_line(trim_tail(input[1 .. at]))
+				sequence line = read_line(trim_tail(utf8_decode(input[1 .. at], KEEP_BAD)))
 				add_line(c, line[1], line[2])
 				input = input[at + 1 .. $]
 				at = find('\n', input)
@@ -146,7 +147,7 @@ public procedure say(integer c, sequence text)
 	text = trim(text)
 	if chats[c][STATE] = ONLINE and length(text) then
 		add_line(c, chats[c][NAME], text)
-		chats[c][OUTPUT] &= chats[c][NAME] & " > " & text & "\n"
+		chats[c][OUTPUT] &= utf8_encode(chats[c][NAME] & " > " & text & "\n")
 	end if
 end procedure
 

@@ -5,6 +5,7 @@
 -- this file, says which files, and when and how to run it.
 --
 --   neu mkunicode.ex <folder of the database> <output .h>
+--   neu mkunicode.ex -letters <folder of the database> <output .h>
 --   neu mkunicode.ex -tests <folder of the database> <folder for the tests>
 
 include std/convert.e
@@ -397,6 +398,122 @@ procedure write_tables(sequence folder, sequence output)
 	printf(1, "%s: %d bytes of tables, Unicode %s\n", {output, total, version_of(folder)})
 end procedure
 
+------------------------------------------------------------ what every program has
+
+-- source/be_letters.c is in every program, so its tables are small: ranges.
+
+-- The ranges of the code points c for which wanted[c + 1] is not 0. Two that follow
+-- each other in a range are 1 apart, or 2 apart if the range is {first, last, 2}:
+-- capital and small letters often take turns. In a range all have the same value.
+function ranges(sequence wanted, integer turns)
+	sequence out = {}
+	integer c = 0
+	while c <= LAST do
+		object value = wanted[c + 1]
+		if value then
+			integer last = c, step = 1
+			while last < LAST and wanted[last + 2] = value do
+				last += 1
+			end while
+			if last = c and turns then
+				while last + 2 <= LAST and wanted[last + 3] = value and wanted[last + 2] != value do
+					last += 2
+					step = 2
+				end while
+				-- the ones between them are for another range
+				if step = 2 then
+					for i = c to last by 2 do
+						wanted[i + 1] = 0
+					end for
+					out = append(out, {c, last, step, value})
+					c += 1
+					continue
+				end if
+			end if
+			out = append(out, {c, last, step, value})
+			c = last + 1
+		else
+			c += 1
+		end if
+	end while
+	return out
+end function
+
+procedure write_ranges(integer f, sequence name, sequence wanted, integer changes)
+	sequence r = ranges(wanted, 1), values = {}
+	for i = 1 to length(r) do
+		values &= {r[i][1] * 2 + (r[i][3] = 2), r[i][2]}
+		if changes then
+			values &= r[i][4]
+		end if
+	end for
+	write_array(f, "int32_t", name, values, 4)
+end procedure
+
+procedure write_letters(sequence folder, sequence output)
+	sequence
+		letter = repeat(0, LAST + 1), capital = letter, small = letter, shown = letter,
+		to_upper = letter, to_lower = letter
+	sequence data = read_fields(folder, "UnicodeData.txt")
+	integer first = 0
+	for i = 1 to length(data) do
+		sequence f = data[i]
+		integer c = hex(f[1])
+		if match(", First>", f[2]) then
+			first = c
+			continue
+		elsif not match(", Last>", f[2]) then
+			first = c
+		end if
+		if f[3][1] = 'M' then
+			-- vowels of Hindi, for example, and accents that stand by themselves
+			letter[first + 1 .. c + 1] = 1
+		end if
+		if f[3][1] != 'C' and not find(f[3], {"Zl", "Zp"}) then
+			shown[first + 1 .. c + 1] = 1
+		end if
+		if length(f[13]) then
+			to_upper[c + 1] = hex(f[13]) - c
+		end if
+		if length(f[14]) then
+			to_lower[c + 1] = hex(f[14]) - c
+		end if
+	end for
+	-- these two join letters and emoji
+	shown[#200C + 1] = 1
+	shown[#200D + 1] = 1
+
+	data = read_fields(folder, "DerivedCoreProperties.txt")
+	for i = 1 to length(data) do
+		sequence r = range(data[i][1])
+		switch data[i][2] do
+			case "Alphabetic" then
+				letter[r[1] + 1 .. r[2] + 1] = 1
+			case "Uppercase" then
+				capital[r[1] + 1 .. r[2] + 1] = 1
+			case "Lowercase" then
+				small[r[1] + 1 .. r[2] + 1] = 1
+		end switch
+	end for
+
+	integer f = open(output, "wb")
+	if f = -1 then
+		printf(2, "cannot write %s\n", {output})
+		abort(1)
+	end if
+	puts(f, "/* Made by source/unicode/mkunicode.ex -letters from the Unicode Character\n" &
+		" * Database: do not edit. README.md there says how to make it again. The data are\n" &
+		" * Copyright (c) 1991-2026 Unicode, Inc., under source/unicode/LICENSE. */\n")
+	write_ranges(f, "letters", letter, 0)
+	write_ranges(f, "capitals", capital, 0)
+	write_ranges(f, "small_letters", small, 0)
+	write_ranges(f, "shown", shown, 0)
+	write_ranges(f, "to_upper", to_upper, 1)
+	write_ranges(f, "to_lower", to_lower, 1)
+	close(f)
+	printf(1, "%s: %d bytes of tables, Unicode %s\n", {output, total, version_of(folder)})
+end procedure
+
 --------------------------------------------------------------------- the tests
 
 -- The normalization tests, shorter: no comments, a column left empty if it is
@@ -455,10 +572,13 @@ sequence args = command_line()
 args = args[3..$]
 if length(args) = 3 and equal(args[1], "-tests") then
 	write_tests(args[2], args[3])
+elsif length(args) = 3 and equal(args[1], "-letters") then
+	write_letters(args[2], args[3])
 elsif length(args) = 2 then
 	write_tables(args[1], args[2])
 else
 	puts(2, "neu mkunicode.ex <folder of the database> <output .h>\n" &
+		"neu mkunicode.ex -letters <folder of the database> <output .h>\n" &
 		"neu mkunicode.ex -tests <folder of the database> <folder for the tests>\n")
 	abort(1)
 end if

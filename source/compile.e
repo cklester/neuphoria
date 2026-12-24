@@ -24,6 +24,7 @@ include std/search.e
 include std/convert.e
 include std/search.e
 include std/sequence.e
+include std/seqops.e
 
 include buildsys.e
 include c_decl.e
@@ -2486,7 +2487,7 @@ procedure opSTARTLINE()
 	source_line = slist[Code[pc+1]][LINE]
 	c_putc('\n')
 	offset = slist[Code[pc+1]][SRC]
-	line = fetch_line(offset)
+	line = seqops:bytes_to_text(fetch_line(offset))
 	if trace_called and
 		and_bits(slist[Code[pc+1]][OPTIONS], SOP_TRACE)
 	then
@@ -5918,8 +5919,8 @@ procedure opREPLACE()
 		c_stmt(  "replace_params.target    = &@;\n", Code[pc+5] )
 		c_stmt0( "Replace( &replace_params );\n")
 
-		target[MIN] = SeqLen(Code[pc+1])
-		SetBBType(Code[pc+5], TYPE_SEQUENCE, {-1,-1}, or_type( SeqElem(Code[pc+1]), SeqElem(Code[pc+2])),
+		-- not {-1,-1}: that says that the length stays the same
+		SetBBType(Code[pc+5], TYPE_SEQUENCE, novalue, or_type( SeqElem(Code[pc+1]), SeqElem(Code[pc+2])),
 			HasDelete( Code[pc+1] ) or HasDelete( Code[pc+2] ) )
 
 	c_stmt0("}\n")
@@ -6615,50 +6616,10 @@ end procedure
 procedure opGETC()
 -- read a character from a file
 	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
-	c_stmt("if (@ != last_r_file_no) {\n", Code[pc+1])
-	c_stmt("last_r_file_ptr = which_file(@, EF_READ);\n", Code[pc+1])
-
-	if TypeIsNot(Code[pc+1], TYPE_INTEGER) then
-		c_stmt("if (IS_ATOM_INT(@)){\n", Code[pc+1])
-	end if
-
-	c_stmt("last_r_file_no = @;\n", Code[pc+1])
-
-	if TypeIsNot(Code[pc+1], TYPE_INTEGER) then
-		c_stmt0("}\nelse{\n")
-		c_stmt0("last_r_file_no = NOVALUE;\n}\n")
-	end if
-
-	c_stmt0("}\n")
-	c_stmt0("if (last_r_file_ptr == xstdin) {\n")
-    m_stmtln("#if _WIN32")
-		c_stmt0("show_console();\n")
-    m_stmtln("#endif")
-	c_stmt0("if (in_from_keyb) {\n")
-	m_stmtln("#if defined(__unix__)")
-		if EGPM then
-			c_stmt("@ = mgetch(1);\n", Code[pc+2])  -- echo the character
-		else
-			-- c_stmt("@ = getch(1);\n", Code[pc+2])   -- echo the character
-			c_stmt("@ = getc((FILE*)xstdin);\n", Code[pc+2])   -- echo the character
-		end if
-	m_stmtln("#else")
-		c_stmt("@ = getKBchar();\n", Code[pc+2])
-	m_stmtln("#endif")
-	c_stmt0("}\n")
-	c_stmt0("else{\n")
-
-	-- don't bother with mygetc() - it might not be portable
-	-- to other DOS C compilers
-	c_stmt("@ = getc(last_r_file_ptr);\n", Code[pc+2])
-	c_stmt0("}\n")
-	c_stmt0("}\n")
-	c_stmt0("else{\n")
-
-	c_stmt("@ = getc(last_r_file_ptr);\n}\n", Code[pc+2])
+	c_stmt("@ = EGetc(@);\n", {Code[pc+2], Code[pc+1]})
 
 	CDeRefStr("_0")
-	target = {-1, 255}
+	target = {-1, #10FFFF}
 	SetBBType(Code[pc+2], TYPE_INTEGER, target, TYPE_OBJECT, 0)
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
 	pc += 3
@@ -8381,15 +8342,18 @@ function hex_char(integer c)
 end function
 
 export function is_string( sequence s )
+-- whether s can be written as a text: characters, but not a 0
 	for i = 1 to length(s) do
-		if not integer(s[i]) or s[i] > 255  or s[i] <= 0 then
+		if not integer(s[i]) or s[i] <= 0 or s[i] > #10FFFF or
+		(s[i] >= #D800 and s[i] <= #DFFF) then
 			return 0
 		end if
 	end for
 	return 1
 end function
 
-export procedure escape_string( t:string string )
+export procedure escape_string( sequence string )
+-- write some bytes as part of a string in C
 	integer use_hex = FALSE
 	for elem = 1 to length(string) do
 		if (string[elem] < 32 or string[elem] > 127) and
@@ -8439,6 +8403,7 @@ procedure init_string( symtab_index tp )
 		string = compress( string )
 		c_stmt0("string_ptr = \"")
 	else
+		string = seqops:text_to_bytes( string )
 		c_stmt0("_")
 		c_printf("%d = NewString(\"", SymTab[tp][S_TEMP_NAME])
 	end if
@@ -8706,6 +8671,7 @@ procedure BackEnd(atom ignore)
 			c_stmt0("int argc;\n")
 			c_stmt0("char **argv;\n\n")
 			c_stmt0("SetUnhandledExceptionFilter(Win_Machine_Handler);\n")
+			c_stmt0("neu_manifest();\n") -- see be_manifest.c
 			c_stmt0("default_heap = GetProcessHeap();\n")
 			c_stmt0("argc = 1;\n")
 			c_stmt0("Argc = 1;\n")
@@ -8795,7 +8761,7 @@ procedure BackEnd(atom ignore)
 			end while
 		end if
 		c_stmt0(sprintf("_0switch_ptr->base[%d] = NewString(\"", i ) )
-		escape_string( cmd_switch )
+		escape_string( seqops:text_to_bytes( cmd_switch ) )
 		c_stmt0("\");\n")
 	end for
 	c_stmt0( "_0switches = MAKE_SEQ( _0switch_ptr );\n")
@@ -8924,6 +8890,7 @@ procedure BackEnd(atom ignore)
 					string = compress( string )
 					c_stmt0("string_ptr = \"")
 				else
+					string = seqops:text_to_bytes( string )
 					c_printf( "\t_%d", SymTab[csym][S_FILE_NO] )
 					c_puts( SymTab[csym][S_NAME] )
 					c_puts(" = NewString(\"" )

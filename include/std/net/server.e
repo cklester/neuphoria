@@ -41,7 +41,7 @@
 -- | ##"files"##   | a sequence of the files that were sent with a form: see [[:uploaded_file]] |
 -- | ##"headers"## | a map; its keys are in lower case. See [[:header]] |
 -- | ##"cookies"## | a map |
--- | ##"body"##    | a sequence of bytes, what was sent, as it was sent |
+-- | ##"body"##    | a sequence of bytes, what was sent, as it was sent. [[:utf8_decode]] makes text of it, and [[:json_body]] reads it as JSON |
 -- | ##"address"## | the IP address of the visitor |
 --
 -- [[:param]] reads a value from ##"params"##, ##"query"## or ##"form"##, and does
@@ -50,15 +50,25 @@
 -- === The reply
 --
 -- A handler can return
--- * a **sequence of bytes**, sent as plain text
+-- * a **sequence of characters**, sent as plain text
 -- * a **map**, sent as JSON: ##return {"name" => "Ann", "age" => 30}##
 -- * a **status number**, such as 404
 -- * what [[:html_reply]], [[:json_reply]], [[:text_reply]], [[:file_reply]],
 --   [[:redirect_reply]] or [[:error_reply]] returned.
 --
 -- Such a reply is a map with the keys ##"status"##, ##"headers"## and ##"body"##.
+-- The body is a sequence of bytes, as it will be sent: ##html_reply## and the
+-- others have made UTF-8 of their text. A program that makes a map of its own can
+-- send other data in this way, such as a picture, and uses [[:utf8_encode]] for text.
 -- So that they are not mistaken for one, send data that has a ##"status"## with
 -- ##json_reply##.
+--
+-- === Text
+--
+-- Text is characters of any language on the side of the program, and UTF-8 on the
+-- side of the visitor. The server converts addresses, forms, cookies, messages of
+-- a [[:websocket]] and the replies above. What a visitor sends can hold bytes that
+-- are not text: each becomes ##REPLACEMENT_CHARACTER##.
 --
 -- === Security
 --
@@ -80,12 +90,12 @@ include std/async.e
 include std/base64.e as base64
 include std/data.e as data
 include std/datetime.e as dt
-include std/dll.e
 include std/error.e
 include std/filesys.e as fs
 include std/io.e as io
 include std/json.e
-include std/machine.e
+include std/seqops.e
+include std/unicode.e as unicode
 include std/socket.e as sock
 
 constant
@@ -223,62 +233,6 @@ function join_with(sequence parts, sequence between)
 	return s
 end function
 
--- the length of the valid UTF-8 character at s[i], or 0
-function utf8_length(sequence s, integer i)
-	integer c = s[i], more, least
-	if c < #80 then
-		return 1
-	elsif c >= #C2 and c < #E0 then
-		more = 1 least = #80
-		c = and_bits(c, #1F)
-	elsif c >= #E0 and c < #F0 then
-		more = 2 least = #800
-		c = and_bits(c, #0F)
-	elsif c >= #F0 and c < #F5 then
-		more = 3 least = #10000
-		c = and_bits(c, #07)
-	else
-		return 0
-	end if
-	if i + more > length(s) then
-		return 0
-	end if
-	for k = i + 1 to i + more do
-		if s[k] < #80 or s[k] > #BF then
-			return 0
-		end if
-		c = c * 64 + s[k] - #80
-	end for
-	if c < least or c > #10FFFF or (c >= #D800 and c <= #DFFF) then
-		return 0
-	end if
-	return more + 1
-end function
-
--- What a visitor sends can hold bytes that are not text, which json_text()
--- and others refuse. Each becomes the character that stands for such a byte.
-function clean_text(sequence s)
-	integer i = 1
-	while i <= length(s) and s[i] < #80 do
-		i += 1
-	end while
-	if i > length(s) then
-		return s
-	end if
-	sequence t = s[1 .. i - 1]
-	while i <= length(s) do
-		integer n = utf8_length(s, i)
-		if n then
-			t &= s[i .. i + n - 1]
-			i += n
-		else
-			t &= {#EF, #BF, #BD}
-			i += 1
-		end if
-	end while
-	return t
-end function
-
 function hex_digit(integer c)
 	if c >= '0' and c <= '9' then
 		return c - '0'
@@ -290,9 +244,10 @@ function hex_digit(integer c)
 	return -1
 end function
 
+-- the text of a part of an address, which is bytes
 function url_decode(sequence s, integer plus = 1)
 	if not find('%', s) and not (plus and find('+', s)) then
-		return clean_text(s)
+		return unicode:utf8_decode(s)
 	end if
 	sequence t = ""
 	integer i = 1
@@ -310,11 +265,12 @@ function url_decode(sequence s, integer plus = 1)
 		t &= c
 		i += 1
 	end while
-	return clean_text(t)
+	return unicode:utf8_decode(t)
 end function
 
 function url_encode(sequence s)
 	sequence t = ""
+	s = seqops:text_to_bytes(s)
 	for i = 1 to length(s) do
 		integer c = s[i]
 		if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or
@@ -780,7 +736,10 @@ end function
 --   [[:json_reply]]
 
 public function json_body(neu:map request, object otherwise = 0)
-	object x = json_parse(request["body"])
+	if not unicode:utf8_valid(request["body"]) then
+		return otherwise
+	end if
+	object x = json_parse(seqops:bytes_to_text(request["body"]))
 	if json_is_error(x) then
 		return otherwise
 	end if
@@ -790,8 +749,9 @@ end function
 --****
 -- === Making a reply
 
-function make_reply(integer status, sequence content_type, sequence body)
-	return {"status" => status, "headers" => {"Content-Type" => content_type}, "body" => body}
+function make_reply(integer status, sequence content_type, sequence text)
+	return {"status" => status, "headers" => {"Content-Type" => content_type},
+		"body" => seqops:text_to_bytes(text)}
 end function
 
 --**
@@ -834,7 +794,7 @@ end function
 -- makes a reply that is a web page.
 --
 -- Parameters:
---   # ##page## : a sequence of bytes, HTML in UTF-8
+--   # ##page## : a sequence of characters, the HTML
 --   # ##status## : an integer, 200 by default
 --
 -- Example 1:
@@ -853,14 +813,14 @@ end function
 -- makes a reply that is plain text.
 --
 -- Parameters:
---   # ##text## : a sequence of bytes, text in UTF-8
+--   # ##text## : a sequence of characters
 --   # ##status## : an integer, 200 by default
 
 public function text_reply(sequence text, integer status = 200)
 	return make_reply(status, "text/plain; charset=utf-8", text)
 end function
 
--- x is in the form that json_text() takes
+-- x, which is in the form that json_text() takes, without halves of surrogate pairs
 function clean_json(object x)
 	if atom(x) or length(x) = 0 then
 		return x
@@ -871,7 +831,7 @@ function clean_json(object x)
 	elsif find(x, {JSON_NULL, JSON_TRUE, JSON_FALSE}) then
 		return x
 	end if
-	return clean_text(x)
+	return unicode:utf8_decode(unicode:utf8_encode(x))
 end function
 
 function clean_items(sequence items)
@@ -903,7 +863,6 @@ public function json_reply(object value, integer status = 200)
 	value = json_from_data(value)
 	sequence text = machine_func(M_JSON_TEXT, {value, 0})
 	if json_is_error(text) then
-		-- most likely something from a visitor that is not text
 		text = json_text(clean_json(value))
 	end if
 	return make_reply(status, "application/json", text)
@@ -1000,7 +959,7 @@ end function
 -- Parameters:
 --   # ##reply## : a map, the reply
 --   # ##name## : a sequence of letters and digits
---   # ##value## : a sequence of bytes, short: browsers keep about 4000
+--   # ##value## : a sequence of characters, short: browsers keep about 4000
 --   # ##options## : a map
 --     * ##"max_age"## ~=> the seconds to keep it. Without it, the browser forgets
 --       the cookie when it closes. 0 deletes it.
@@ -1134,7 +1093,7 @@ function send_all(integer c, sequence bytes)
 		integer n = sock:send(sockets[c], bytes, 0, at)
 		if n < 0 then
 			if n = sock:ERR_NOT_BYTES then
-				puts(2, "server: a reply holds something that is not a byte (0 to 255), so it was not sent\n")
+				puts(2, "server: the body of a reply holds something that is not a byte (0 to 255), so it was not sent\n")
 			end if
 			return 0
 		end if
@@ -1225,6 +1184,7 @@ function parse_head(sequence head)
 			end if
 		end for
 		sequence name = lowercase(line[1 .. k - 1]), value = trimmed(line[k + 1 .. $])
+		value = seqops:bytes_to_text(value)
 		if data:has(headers, name) then
 			if find(name, {"host", "content-length", "transfer-encoding"}) then
 				return 400
@@ -1276,7 +1236,7 @@ function parse_head(sequence head)
 
 	map cookies = {=>}
 	if data:has(headers, "cookie") then
-		sequence parts = split_at(headers["cookie"], ';')
+		sequence parts = split_at(seqops:text_to_bytes(headers["cookie"]), ';')
 		for i = 1 to length(parts) do
 			k = find('=', parts[i])
 			if k then
@@ -1443,7 +1403,7 @@ end function
 
 -- a form with files: the result is {fields, files}, or a status
 function parse_multipart(sequence body, sequence content_type)
-	object boundary = header_part(content_type, "boundary")
+	object boundary = header_part(seqops:text_to_bytes(content_type), "boundary")
 	if atom(boundary) or length(boundary) = 0 or length(boundary) > 200 then
 		return 400
 	end if
@@ -1492,9 +1452,9 @@ function parse_multipart(sequence body, sequence content_type)
 		if atom(name) then
 			return 400
 		end if
-		name = clean_text(name)
+		name = unicode:utf8_decode(name)
 		if atom(filename) then
-			fields = append(fields, {name, clean_text(content)})
+			fields = append(fields, {name, unicode:utf8_decode(content)})
 		elsif length(filename) or length(content) then
 			-- old browsers send a whole path
 			for i = length(filename) to 1 by -1 do
@@ -1503,8 +1463,8 @@ function parse_multipart(sequence body, sequence content_type)
 					exit
 				end if
 			end for
-			files = append(files, {"name" => name, "filename" => clean_text(filename),
-				"type" => clean_text(kind), "data" => content})
+			files = append(files, {"name" => name, "filename" => unicode:utf8_decode(filename),
+				"type" => unicode:utf8_decode(kind), "data" => content})
 		end if
 		at = next
 	end while
@@ -1621,61 +1581,6 @@ constant DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$",
 	"com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
 	"lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"}
 
--- The web has file names in UTF-8, but on Windows open() and dir() take them in
--- the system's code page.
-ifdef WINDOWS then
-	constant
-		KERNEL32 = open_dll("kernel32.dll"),
-		TO_WIDE = define_c_func(KERNEL32, "MultiByteToWideChar",
-			{C_UINT, C_DWORD, C_POINTER, C_INT, C_POINTER, C_INT}, C_INT),
-		FROM_WIDE = define_c_func(KERNEL32, "WideCharToMultiByte",
-			{C_UINT, C_DWORD, C_POINTER, C_INT, C_POINTER, C_INT, C_POINTER, C_POINTER}, C_INT),
-		CODE_PAGE = c_func(define_c_func(KERNEL32, "GetACP", {}, C_UINT), {}),
-		UTF8 = 65001,
-		NO_BEST_FIT = #400 -- it would make a slash of some other characters
-
-	function convert(sequence s, integer have, integer want)
-		integer ascii = 1, n = length(s)
-		for i = 1 to n do
-			if s[i] >= #80 then
-				ascii = 0
-				exit
-			end if
-		end for
-		if ascii or have = want then
-			return s
-		end if
-		atom bytes = allocate_string(s), wide = allocate(2 * n + 2), room = allocate(4 * n + 4)
-		integer flags = 0
-		if want != UTF8 then
-			flags = NO_BEST_FIT
-		end if
-		n = c_func(TO_WIDE, {have, 0, bytes, n, wide, n})
-		n = c_func(FROM_WIDE, {want, flags, wide, n, room, 4 * length(s), NULL, NULL})
-		s = peek({room, n})
-		free(bytes)
-		free(wide)
-		free(room)
-		return s
-	end function
-
-	function disk_name(sequence s)
-		return convert(s, UTF8, CODE_PAGE)
-	end function
-
-	function web_name(sequence s)
-		return convert(s, CODE_PAGE, UTF8)
-	end function
-elsedef
-	function disk_name(sequence s)
-		return s
-	end function
-
-	function web_name(sequence s)
-		return s
-	end function
-end ifdef
-
 -- can this part of an address be a file or folder that may be seen?
 function safe_name(sequence name)
 	if length(name) = 0 or name[1] = '.' then
@@ -1723,7 +1628,6 @@ function folder_page(sequence folder, sequence path)
 				sequence name = entries[i][1]
 				integer is_folder = find('d', entries[i][2]) != 0
 				if is_folder = (pass = 1) and safe_name(name) then
-					name = web_name(name)
 					sequence slash = "", size = ""
 					if is_folder then
 						slash = "/"
@@ -1731,7 +1635,7 @@ function folder_page(sequence folder, sequence path)
 						size = sprintf(" <small>%d bytes</small>", {entries[i][3]})
 					end if
 					page &= "<li><a href=\"./" & url_encode(name) & slash & "\">" &
-						escape_html(clean_text(name)) & slash & "</a>" & size & "</li>\n"
+						escape_html(name) & slash & "</a>" & size & "</li>\n"
 				end if
 			end for
 		end for
@@ -1752,7 +1656,6 @@ function from_folders(neu:map request, sequence segments)
 				rest = rest[1 .. $ - 1]
 			end if
 			for i = 1 to length(rest) do
-				rest[i] = disk_name(rest[i])
 				if not safe_name(rest[i]) then
 					ok = 0
 					exit
@@ -1772,7 +1675,7 @@ function from_folders(neu:map request, sequence segments)
 						while length(there) > 1 and there[2] = '/' do
 							there = there[2 .. $]
 						end while
-						return redirect_reply(there & "/", 301)
+						return redirect_reply(seqops:bytes_to_text(there) & "/", 301)
 					end if
 					if path[$] != SLASH then
 						path &= SLASH
@@ -1904,8 +1807,11 @@ function answer(neu:map request)
 		return use_route(exact[method & " " & path], request)
 	end if
 
-	sequence segments = split_at(request["raw_path"][2 .. $], '/')
-	if not plain then
+	sequence segments
+	if plain then
+		segments = split_at(path[2 .. $], '/')
+	else
+		segments = split_at(request["raw_path"][2 .. $], '/')
 		for i = 1 to length(segments) do
 			segments[i] = url_decode(segments[i], 0)
 		end for
@@ -2016,7 +1922,7 @@ function head_text(integer status, neu:map headers, sequence cookies, atom size,
 	elsif not newer then
 		head &= "Connection: keep-alive\r\n"
 	end if
-	return head & CRLF
+	return seqops:text_to_bytes(head & CRLF)
 end function
 
 -- The result is 1 if the connection can go on.
@@ -2278,7 +2184,7 @@ function upgrade_reply(neu:map request, sequence found)
 			"Upgrade" => "websocket",
 			"Connection" => "Upgrade",
 			"Sec-WebSocket-Accept" =>
-				base64:encode(sha1(key & "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))},
+				base64:encode(sha1(seqops:text_to_bytes(key) & "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))},
 		"body" => "",
 		"websocket" => {found[R_HANDLER], found[R_EXTRA][1], request,
 			data:get(options, "max_message", 1024 * 1024),
@@ -2403,22 +2309,6 @@ procedure say_goodbye(integer c, integer code)
 	end if
 end procedure
 
-function is_text(sequence s)
-	integer i = 1
-	while i <= length(s) do
-		if s[i] < #80 then
-			i += 1
-		else
-			integer n = utf8_length(s, i)
-			if n = 0 then
-				return 0
-			end if
-			i += n
-		end if
-	end while
-	return 1
-end function
-
 function unmask(sequence bytes, sequence key)
 	integer n = length(bytes)
 	while length(key) < n do
@@ -2484,7 +2374,7 @@ function read_frames(integer c)
 				if size = 0 then
 					return 1000
 				elsif size = 1 or not close_code_ok(bytes[1] * 256 + bytes[2])
-						or not is_text(bytes[3 .. $]) then
+						or not unicode:utf8_valid(bytes[3 .. $]) then
 					return 1002
 				end if
 				return bytes[1] * 256 + bytes[2]
@@ -2498,8 +2388,11 @@ function read_frames(integer c)
 				end if
 				message &= bytes
 				if final then
-					if kind = F_TEXT and not is_text(message) then
-						return 1007
+					if kind = F_TEXT then
+						if not unicode:utf8_valid(message) then
+							return 1007
+						end if
+						message = seqops:bytes_to_text(message)
 					end if
 					if visitors[c][V_STATE] = OPEN then
 						inboxes[c] = append(inboxes[c], message)
@@ -2602,7 +2495,8 @@ end procedure
 --
 -- Returns:
 --   An **object**:
---   * a sequence of bytes, the message. Text is UTF-8.
+--   * a sequence, the message: characters if it was sent as text, or bytes if it
+--     was sent as binary data
 --   * 0 if the visitor has left, or the server stops
 --   * -1 if no message came in time
 --
@@ -2638,8 +2532,7 @@ end function
 --
 -- Parameters:
 --   # ##visitor## : an atom, which the handler got
---   # ##message## : a sequence of bytes. Text must be UTF-8; bytes that are not are
---     replaced.
+--   # ##message## : a sequence of characters, or of bytes if ##binary## is 1
 --   # ##binary## : an integer, 1 to send it as binary data. The page then gets a
 --     ##Blob## or an ##ArrayBuffer## rather than a string.
 --
@@ -2675,7 +2568,7 @@ function message_frame(sequence message, integer binary)
 		end for
 		return frame(F_BINARY, message)
 	end if
-	return frame(F_TEXT, clean_text(message))
+	return frame(F_TEXT, seqops:text_to_bytes(message))
 end function
 
 --**
@@ -2683,7 +2576,7 @@ end function
 --
 -- Parameters:
 --   # ##path## : a sequence, the path as it was given to [[:websocket]]
---   # ##message## : a sequence of bytes, as for [[:send_message]]
+--   # ##message## : a sequence, as for [[:send_message]]
 --   # ##except## : an atom, a visitor who should not get it
 --   # ##binary## : an integer, 1 to send it as binary data
 --

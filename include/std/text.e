@@ -231,9 +231,7 @@ public function trim(sequence source, object what=" \t\r\n", integer ret_index =
 	return seqops:trim_ends(source, what, AT_HEAD + AT_TAIL)
 end function
 
-ifdef UNIX then
-	constant TO_LOWER = 'a' - 'A'
-end ifdef
+constant TO_LOWER = 'a' - 'A'
 
 sequence lower_case_SET = {}
 sequence upper_case_SET = {}
@@ -404,55 +402,6 @@ public function get_encoding_properties( )
 	return {encoding_NAME, lower_case_SET, upper_case_SET}
 end function
 
-ifdef WINDOWS then
-	include std/dll.e
-	include std/machine.e
-	include std/types.e
-	atom
-		user32 = open_dll( "user32.dll"),
-		api_CharLowerBuff = define_c_func(user32, "CharLowerBuffA", {C_POINTER, C_INT}, C_INT),
-		api_CharUpperBuff = define_c_func(user32, "CharUpperBuffA", {C_POINTER, C_INT}, C_INT),
-		tm_size = 1024,
-		temp_mem = allocate(1024)
-
-	function change_case(object x, object api)
-		sequence changed_text
-		integer single_char = 0
-		integer len
-	
-		if not string(x) then
-			if atom(x) then
-				if x = 0 then
-					return 0
-				end if
-				x = {x}
-				single_char = 1
-			else
-				for i = 1 to length(x) do
-					x[i] = change_case(x[i], api)
-				end for
-				return x
-			end if
-		end if
-		if length(x) = 0 then
-			return x
-		end if
-		if length(x) >= tm_size then
-			tm_size = length(x) + 1
-			free(temp_mem)
-			temp_mem = allocate(tm_size)
-		end if
-		poke(temp_mem, x)
-		len = c_func(api, {temp_mem, length(x)} )
-		changed_text = peek({temp_mem, len})
-		if single_char then
-			return changed_text[1]
-		else
-			return changed_text
-		end if
-	end function
-end ifdef
-
 --**
 -- converts an atom or sequence to lower case.
 --
@@ -463,14 +412,14 @@ end ifdef
 --   A **sequence**, the lowercase version of ##x##
 --
 -- Comments:
--- * For //Windows// systems, this uses the current code page for conversion
--- * For //Unix// this only works on ASCII characters. It alters characters in
---   the ##'a'..'z'## range. If you need to do case conversion with other encodings
---   use the [[:set_encoding_properties]] first.
+-- * This changes the letters of every alphabet that has two cases.
+-- * One element stays one element. A letter whose other form has more than one
+--   character stays as it is: ##upper("Straﬂe")## is ##"STRAﬂE"##, where
+--   [[:upper_case]] of ##std/unicode.e## gives ##"STRASSE"##.
 -- * ##x## may be a sequence of any shape, all atoms of which will be acted upon.
 --
--- **WARNING**, When using ASCII encoding, this can also affect floating point
--- numbers in the range ##65## to ##90##.
+-- **WARNING**: a number in ##x## that is not meant as a character changes too, if it
+-- is that of a letter, such as ##65##.
 --
 -- Example 1:
 -- <eucode>
@@ -491,18 +440,7 @@ public function lower(object x)
 	if length(lower_case_SET) != 0 then
 		return stdseq:mapping(x, upper_case_SET, lower_case_SET)
 	end if
-	if sequence(x) then
-		object changed = seqops:lower_ascii(x)
-		if sequence(changed) then
-			return changed
-		end if
-	end if
-	
-	ifdef WINDOWS then
-		return change_case(x, api_CharLowerBuff)
-	elsedef	
-		return x + (x >= 'A' and x <= 'Z') * TO_LOWER
-	end ifdef
+	return seqops:lower_letters(x)
 end function
 
 --**
@@ -515,14 +453,14 @@ end function
 --   A **sequence**, the uppercase version of ##x##
 --
 -- Comments:
--- * For //Windows// systems, this uses the current code page for conversion
--- * For //Unix// this only works on ASCII characters. It alters characters in
---   the ##'a'..'z'## range. If you need to do case conversion with other encodings
---   use the [[:set_encoding_properties]] first.
+-- * This changes the letters of every alphabet that has two cases.
+-- * One element stays one element. A letter whose other form has more than one
+--   character stays as it is: ##upper("Straﬂe")## is ##"STRAﬂE"##, where
+--   [[:upper_case]] of ##std/unicode.e## gives ##"STRASSE"##.
 -- * ##x## may be a sequence of any shape, all atoms of which will be acted upon.
 --
--- **WARNING**, When using ASCII encoding, this can also affects floating point
--- numbers in the range ##97## to ##122##.
+-- **WARNING**: a number in ##x## that is not meant as a character changes too, if it
+-- is that of a letter, such as ##97##.
 --
 -- Example 1:
 -- <eucode>
@@ -543,18 +481,7 @@ public function upper(object x)
 	if length(upper_case_SET) != 0 then
 		return stdseq:mapping(x, lower_case_SET, upper_case_SET)
 	end if
-	if sequence(x) then
-		object changed = seqops:upper_ascii(x)
-		if sequence(changed) then
-			return changed
-		end if
-	end if
-	ifdef WINDOWS then
-		return change_case(x, api_CharUpperBuff)
-	elsedef	
-		return x - (x >= 'a' and x <= 'z') * TO_LOWER
-	end ifdef
-
+	return seqops:upper_letters(x)
 end function
 
 --**
@@ -1657,7 +1584,7 @@ public function format(sequence format_pattern, object arg_list = {})
 	    				currargv =""
 	    			end if
 				else
-					if string(arg_list[argn]) then
+					if types:string(arg_list[argn]) then
 						if length(idname) > 0 then
 							argtext = arg_list[argn][length(idname) + 1 .. $]
 						else
@@ -1816,7 +1743,7 @@ public function format(sequence format_pattern, object arg_list = {})
 								end if
 							end if
 
-							if string(tempv) then
+							if types:string(tempv) then
 								argtext = tempv
 							elsif integer(tempv) then
 								if istext then

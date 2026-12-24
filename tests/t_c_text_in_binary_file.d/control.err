@@ -1,0 +1,4 @@
+tests/t_c_text_in_binary_file.e:8
+8364 is not a byte (0 to 255): text must be encoded first, or go to a file in text mode 
+
+

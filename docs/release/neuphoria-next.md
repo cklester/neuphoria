@@ -1,0 +1,28 @@
+# Next release
+
+## Text in any language
+
+- **A text is a sequence of characters.** `length("中文")` is 2, and `s[i]` is a whole character. Files in text mode, the console, pipes, web pages, JSON, SQLite and C functions are converted from and to UTF-8 for you.
+- **Text and comments of a program** can have any character, and `'é'` is one.
+- **File names, program arguments and environment variables** work in any language on Windows too.
+- **`upper`, `lower`, `t_alpha`, `t_upper`** and the like know every alphabet. Regular expressions work on characters.
+- **`std/unicode.e`** is new: full rules for upper and lower case, normal forms, the characters a reader sees, UTF-8 and UTF-16.
+- **`read_bytes` and `write_bytes`** in `std/pipeio.e`.
+- **Keys have one set of numbers** on Windows, Linux and macOS, with names in `std/console.e`: `KC_LEFT`, `KC_F1`, `KC_LEFT + KM_CONTROL`. A typed character is its own number.
+
+### What to change in a program
+
+English text and files in binary mode work as before. Look at the page "Coming from Euphoria 4: Text" in the manual if a program
+
+- reads or writes a picture or other data with `read_file` or `write_file` and no mode: add `BINARY_MODE`. **Nothing warns you: the data is damaged without an error**;
+- writes data to a file opened with `"w"`, or reads it with `"r"`: use `"wb"` and `"rb"`;
+- writes UTF-8 by hand, such as `"\xC3\xA9"`, or converts text itself;
+- sends accented text through a socket: use `utf8_encode`;
+- has accented text in an EDS database: old records hold bytes;
+- uses `length(text)` as a size in bytes;
+- gives a list of whole numbers to `json_from_data`: write `json_array(list)`, for the list can be taken for a text;
+- compares keys with numbers. On Linux and macOS, Enter is 13 now, not 10, and Backspace 8, not 127. **Nothing warns you.** Special keys have the same numbers as on Windows, and `key_codes` and `set_keycodes` are gone.
+
+Writing a value above 255 to a file in binary mode now stops the program with an error. It used to write only a part of the value.
+
+**Windows 10 version 1903 or later** is needed.

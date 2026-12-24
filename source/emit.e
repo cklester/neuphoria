@@ -1022,9 +1022,9 @@ export procedure emit_op(integer op)
 		sequence paths
 
 		assignable = TRUE
-	    a = Pop()
+	    a = Pop() -- the argument no longer has a meaning
 	    emit_opcode(RIGHT_BRACE_N)
-	    paths = Include_paths(SymTab[a][S_OBJ])
+	    paths = Include_paths()
 	    emit(length(paths))
 	    for i=length(paths) to 1 by -1 do
 	        c = NewStringSym(paths[i])

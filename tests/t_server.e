@@ -9,6 +9,7 @@ include std/json.e
 include std/net/server.e
 include std/os.e
 include std/socket.e as sock
+include std/unicode.e
 include std/unittest.e
 
 function boom(map request)
@@ -90,7 +91,7 @@ function download(map request)
 end function
 
 function no_text(map request)
-	return "\xFF<"
+	return "ÿ<"
 end function
 
 function check(map request)
@@ -187,7 +188,7 @@ function body_of(sequence reply)
 end function
 
 function part(sequence reply, sequence path)
-	object x = json_parse(body_of(reply))
+	object x = json_parse(utf8_decode(body_of(reply)))
 	if json_is_error(x) then
 		return reply
 	end if
@@ -278,7 +279,7 @@ test_equal("HEAD has no body", "", body_of(r))
 test_true("HEAD has the length", match("Content-Length: 10\r\n", r))
 r = fetch("/number")
 test_true("a status number", match("HTTP/1.1 204 No Content\r\n", r) and not match("Content-Length", r))
-test_equal("text that is not UTF-8 is sent as it is", "\xFF<", body_of(fetch("/no-text")))
+test_equal("text is sent in UTF-8", "\xC3\xBF<", body_of(fetch("/no-text")))
 test_equal("a large reply", repeat('z', 3000000), body_of(fetch("/big")))
 test_true("a header cannot hold another", match("\r\nX-A: a  X-Evil: 1\r\n", fetch("/evil")))
 
@@ -295,7 +296,7 @@ test_equal("address", "127.0.0.1", part(r, {"address"}))
 test_equal("a whole address", "/show", part(fetch("http://example.org/show"), {"path"}))
 
 r = post("/show?a=0", "application/x-www-form-urlencoded; charset=utf-8", "a=1&n=%C3%A9+%")
-test_equal("form", "\xC3\xA9 %", part(r, {"form", "n"}))
+test_equal("form", "é %", part(r, {"form", "n"}))
 test_equal("form and query", {JSON_ARRAY, {"0", "1"}}, part(r, {"a"}))
 r = post("/show", "multipart/form-data; boundary=\"XX\"",
 	"before\r\n--XX\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\none\r\ntwo\r\n" &
@@ -307,7 +308,8 @@ test_equal("form without an end", "400", status_of(post("/show", "multipart/form
 	"--XX\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\none")))
 test_equal("form without a boundary", "400", status_of(post("/show", "multipart/form-data", "--XX--")))
 
-test_equal("json", `{"a":[1,300],"seen":true}`, body_of(post("/json", "application/json", `{"a":[1,300]}`)))
+test_equal("json", `{"a":[1,3.5],"seen":true}`, body_of(post("/json", "application/json", `{"a":[1,3.5]}`)))
+test_equal("json in another language", utf8_encode(`{"é":"中 😀","seen":true}`), body_of(post("/json", "application/json", utf8_encode(`{"é":"中 😀"}`))))
 test_equal("bad json", "400", status_of(post("/json", "application/json", `{"a":`)))
 test_equal("json with bytes that are not text", "400", status_of(post("/json", "application/json", "{\"a\":\"\xFF\"}")))
 

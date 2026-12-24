@@ -21,6 +21,7 @@ include std/net/webclient.e as web
 include std/sequence.e
 include std/sort.e
 include std/text.e
+include std/unicode.e
 include std/utils.e
 
 sequence weather_server = "https://api.open-meteo.com",
@@ -209,13 +210,14 @@ end function
 -- for a name in an address: letters stay, everything else is %XX
 public function url_encode(sequence s)
 	sequence r = ""
+	s = utf8_encode(s)
 	for i = 1 to length(s) do
 		integer c = s[i]
 		if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9')
 				or find(c, "-._~") then
 			r &= c
 		else
-			r &= "%" & upper(sprintf("%02x", and_bits(c, #FF)))
+			r &= "%" & upper(sprintf("%02x", c))
 		end if
 	end for
 	return r

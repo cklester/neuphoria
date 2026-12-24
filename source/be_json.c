@@ -9,13 +9,14 @@
  * The runtime's half of include/std/json.e. neu_json_parse() has yyjson
  * (source/third_party/yyjson) parse the text, then walks yyjson's values and
  * builds the Neuphoria object. neu_json_text() walks a Neuphoria object and
- * writes the text; yyjson formats the numbers.
+ * writes the text; yyjson formats the numbers. yyjson works on UTF-8, and the text
+ * on Neuphoria's side is characters.
  *
  * The form of each value (std/json.e documents it and must agree):
  *
  *   object              {JSON_OBJECT, keys, values}
  *   array               {JSON_ARRAY, items}
- *   string              a sequence of UTF-8 bytes
+ *   string              a sequence of characters
  *   number              an atom
  *   null, true, false   {JSON_NULL_TAG}, {JSON_TRUE_TAG}, {JSON_FALSE_TAG}
  *   error               {JSON_ERROR, position, message}
@@ -38,6 +39,7 @@
 #include "be_alloc.h"
 #include "be_map.h"
 #include "be_value.h"
+#include "be_unicode.h"
 
 #define JSON_OBJECT    (-1)
 #define JSON_ARRAY     (-2)
@@ -95,13 +97,8 @@ static object shared_tag(object *cached, object tag)
 
 static object string_object(yyjson_val *v)
 {
-	size_t i, n = unsafe_yyjson_get_len(v);
-	const unsigned char *p = (const unsigned char *)unsafe_yyjson_get_str(v);
-	s1_ptr s = NewS1((intptr_t)n);
-	object_ptr to = s->base + 1;
-	for (i = 0; i < n; i++)
-		to[i] = p[i];
-	return MAKE_SEQ(s);
+	return neu_utf8_to_sequence((const unsigned char *)unsafe_yyjson_get_str(v),
+		unsafe_yyjson_get_len(v), KEEP_BAD);
 }
 
 static int same_keys(yyjson_val *a, yyjson_val *b, size_t count)
@@ -206,29 +203,48 @@ static object value_object(parse_state *st, yyjson_val *v, int depth)
 	}
 }
 
-/* An error at a 0-based offset into text, as {JSON_ERROR, position, message} */
+/* whether an element of text is a character, which goes to *c */
+static int is_character(object x, uint32_t *c)
+{
+	intptr_t n;
+
+	if (!int_value(x, &n) || (uintptr_t)n > MAX_CODE_POINT || (n >= 0xD800 && n <= 0xDFFF))
+		return 0;
+	*c = (uint32_t)n;
+	return 1;
+}
+
+/* An error at a 0-based offset into text in UTF-8, as
+   {JSON_ERROR, position, message}. The position counts characters. */
 static object parse_error(s1_ptr text, size_t offset, const char *message)
 {
 	char buf[300];
-	size_t i, line = 1, column = 1;
-	intptr_t c;
-	for (i = 1; i <= offset && i <= (size_t)text->length; i++) {
+	unsigned char bytes[4];
+	size_t i, used = 0, line = 1, column = 1;
+	uint32_t c;
+	for (i = 1; i <= (size_t)text->length; i++) {
+		if (is_character(text->base[i], &c))
+			used += neu_write_utf8(c, bytes);
+		else
+			used++;
+		if (used > offset)
+			break;
 		column++;
-		if (int_value(text->base[i], &c) && c == '\n') {
+		if (text->base[i] == (object)'\n') {
 			line++;
 			column = 1;
 		}
 	}
 	snprintf(buf, sizeof(buf), "%s (line %lu, column %lu)", message,
 		(unsigned long)line, (unsigned long)column);
-	return json_error((intptr_t)offset + 1, buf);
+	return json_error((intptr_t)i, buf);
 }
 
 /* machine_func(M_JSON_PARSE, text) */
 object neu_json_parse(object x)
 {
 	s1_ptr text;
-	size_t i, n, bom = 0;
+	size_t i, n, size, bom = 0;
 	char *buf;
 	yyjson_doc *doc;
 	yyjson_read_err err;
@@ -236,17 +252,27 @@ object neu_json_parse(object x)
 	object result;
 
 	if (!IS_SEQUENCE(x))
-		return json_error(1, "the text is an atom, not a sequence of bytes");
+		return json_error(1, "the text is an atom, not a sequence of characters");
 	text = SEQ_PTR_U(x);
-	n = (size_t)text->length;
-	buf = EMalloc(n + YYJSON_PADDING_SIZE);
-	for (i = 0; i < n; i++) {
-		intptr_t c = text->base[i + 1];
-		if ((uintptr_t)c > 255 && (!int_value(c, &c) || (uintptr_t)c > 255)) {
+	size = (size_t)text->length + 64 + YYJSON_PADDING_SIZE;
+	buf = EMalloc(size);
+	n = 0;
+	for (i = 1; i <= (size_t)text->length; i++) {
+		uint32_t c;
+		if ((uintptr_t)text->base[i] < 0x80)
+			c = (uint32_t)text->base[i];
+		else if (!is_character(text->base[i], &c)) {
 			EFree(buf);
-			return parse_error(text, i, "this element of the text is not a byte (0 to 255)");
+			return parse_error(text, n, "this element of the text is not a character");
 		}
-		buf[i] = (char)c;
+		if (n + 4 + YYJSON_PADDING_SIZE > size) {
+			size = size + size / 2;
+			buf = ERealloc(buf, size);
+		}
+		if (c < 0x80)
+			buf[n++] = (char)c;
+		else
+			n += neu_write_utf8(c, (unsigned char *)buf + n);
 	}
 	memset(buf + n, 0, YYJSON_PADDING_SIZE);
 
@@ -350,8 +376,8 @@ static void add_place(write_state *st, place *at)
 	if (at->key != 0) {
 		s1_ptr key = SEQ_PTR_U(at->key);
 		used += (size_t)sprintf(st->error + used, "[\"");
-		for (i = 1; i <= (size_t)key->length && i <= 60; i++)
-			st->error[used++] = (char)key->base[i];
+		for (i = 1; i <= (size_t)key->length && i <= 60 && used + 10 < sizeof(st->error); i++)
+			used += neu_write_utf8(neu_text_char(key->base[i]), (unsigned char *)st->error + used);
 		strcpy(st->error + used, "\"]");
 	}
 	else
@@ -378,26 +404,28 @@ static int write_string(write_state *st, object x, place *at)
 	s1_ptr s = SEQ_PTR_U(x);
 	size_t i, n = (size_t)s->length;
 	object_ptr from = s->base + 1;
-	unsigned char *start, *to;
-	int ascii = 1;
+	unsigned char *to;
 
 	need(st, n * 6 + 2);    /* every byte as \u00xx */
 	st->buf[st->used++] = '"';
-	start = to = (unsigned char *)st->buf + st->used;
+	to = (unsigned char *)st->buf + st->used;
 	for (i = 0; i < n; i++) {
 		intptr_t c = from[i];
-		if ((uintptr_t)c > 255) {
+		if ((uintptr_t)c >= 0x80) {
+			uint32_t character;
 			if (IS_SEQUENCE(from[i]))
-				return fail(st, at, "element %" PRIdPTR " of a string is a sequence, not a byte"
+				return fail(st, at, "element %" PRIdPTR " of a string is a sequence, not a character"
 					" (is json_array() or json_object() missing?)", (intptr_t)i + 1);
-			if (!int_value(c, &c) || (uintptr_t)c > 255)
-				return fail(st, at, "element %" PRIdPTR " of a string is not a byte (0 to 255)",
+			if (!is_character(c, &character))
+				return fail(st, at, "element %" PRIdPTR " of a string is not a character",
 					(intptr_t)i + 1);
+			c = character;
 		}
 		if (c >= ' ' && c != '"' && c != '\\') {
-			*to++ = (unsigned char)c;
-			if (c >= 0x80)
-				ascii = 0;
+			if (c < 0x80)
+				*to++ = (unsigned char)c;
+			else
+				to += neu_write_utf8((uint32_t)c, to);
 			continue;
 		}
 		*to++ = '\\';
@@ -415,16 +443,6 @@ static int write_string(write_state *st, object x, place *at)
 				*to++ = '0';
 				*to++ = hex[c >> 4];
 				*to++ = hex[c & 15];
-		}
-	}
-	if (!ascii) {
-		size_t len, left = (size_t)(to - start);
-		while (left > 0) {
-			len = utf8_length(start, left);
-			if (len == 0)
-				return fail(st, at, "a string is not valid UTF-8");
-			start += len;
-			left -= len;
 		}
 	}
 	*to++ = '"';
@@ -573,9 +591,7 @@ object neu_json_text(object x)
 {
 	write_state st;
 	object result;
-	s1_ptr args, s;
-	size_t i;
-	object_ptr to;
+	s1_ptr args;
 
 	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 2)
 		RTFatal("json_text: expected {value, pretty}");
@@ -586,11 +602,7 @@ object neu_json_text(object x)
 	st.pretty = args->base[2] != ATOM_0;
 	st.error[0] = '\0';
 	if (write_value(&st, args->base[1], NULL, 0)) {
-		s = NewS1((intptr_t)st.used);
-		to = s->base + 1;
-		for (i = 0; i < st.used; i++)
-			to[i] = (unsigned char)st.buf[i];
-		result = MAKE_SEQ(s);
+		result = neu_utf8_to_sequence((unsigned char *)st.buf, st.used, KEEP_BAD);
 	}
 	else
 		result = json_error(0, st.error);

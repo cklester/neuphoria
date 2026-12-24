@@ -19,22 +19,48 @@ constant
 	SPLIT = 6,
 	SPLIT_ANY = 7,
 	TRIM = 8,
-	PLAIN_NUMBER = 9
+	PLAIN_NUMBER = 9,
+	TO_BYTES = 10,
+	TO_TEXT = 11,
+	ALL_OF_KIND = 12
 
 -- the elements of s in the order of compare(), or the reverse if order < 0
 export function sort_elements(sequence s, integer order)
 	return machine_func(M_SEQOPS, {SORT, s, order})
 end function
 
--- s, or anything within it, with a-z changed to A-Z; or 0 if it has characters
--- in it that need more than that
-export function upper_ascii(sequence s)
-	return machine_func(M_SEQOPS, {UPPER, s})
+-- x, or anything within it, with its letters changed to capitals
+export function upper_letters(object x)
+	return machine_func(M_SEQOPS, {UPPER, x})
 end function
 
--- the same with A-Z changed to a-z
-export function lower_ascii(sequence s)
-	return machine_func(M_SEQOPS, {LOWER, s})
+-- the same, to small letters
+export function lower_letters(object x)
+	return machine_func(M_SEQOPS, {LOWER, x})
+end function
+
+-- the bytes of a text, in UTF-8
+export function text_to_bytes(sequence text)
+	return machine_func(M_SEQOPS, {TO_BYTES, text})
+end function
+
+-- the text in bytes of UTF-8. A byte that is not part of valid UTF-8 is the
+-- character with that number.
+export function bytes_to_text(sequence bytes)
+	return machine_func(M_SEQOPS, {TO_TEXT, bytes})
+end function
+
+export enum
+	A_LETTER = 1,
+	A_CAPITAL,
+	A_SMALL_LETTER,
+	SHOWN
+
+-- Whether x, or each element of x if it is a sequence that is not empty, is a
+-- character of a kind, one of the four above. ascii has a 1 for each character below
+-- 128 that is to pass.
+export function all_of_kind(object x, integer kind, sequence ascii)
+	return machine_func(M_SEQOPS, {ALL_OF_KIND, x, kind, ascii})
 end function
 
 -- items[1] & delimiter & items[2] & ...
@@ -74,7 +100,16 @@ export function plain_number(sequence text, integer decimal_mark)
 	return machine_func(M_SEQOPS, {PLAIN_NUMBER, text, decimal_mark})
 end function
 
--- the bytes from where a file is to its end
+-- the bytes, or the characters in text mode, from where a file is to its end
 export function read_rest(integer fn)
 	return machine_func(M_SEQOPS, {READ_REST, fn})
+end function
+
+constant M_PCRE_EXEC = 70
+
+-- where a compiled regular expression matches in text, from an index on: for each
+-- match {{first, last}, ...} of all of it and of its groups
+export function all_matches_of(object re, sequence text, integer options, integer from,
+		integer groups)
+	return machine_func(M_PCRE_EXEC, {re, text, length(text), options, from, groups, 1})
 end function

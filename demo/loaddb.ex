@@ -6,6 +6,7 @@ include std/error.e
 include std/io.e
 include std/eds.e
 include std/text.e
+include std/unicode.e
 include std/sequence.e
 include std/search.e
 include std/get.e
@@ -45,7 +46,7 @@ procedure ProcessFile(sequence pFileName)
 	fpos = where(fh)
 	lLine = gets(fh)
 	while sequence(lLine) do
-		lLine = trim(lLine)	
+		lLine = trim(utf8_decode(lLine, KEEP_BAD))
 	
 		if length(lLine) > 0 then
 			

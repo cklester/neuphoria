@@ -444,6 +444,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_inline.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_json.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_machine.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_manifest.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_map.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_seqops.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_coverage.o \
@@ -453,6 +454,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_try.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_letters.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_unicode.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_utf8.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_socket.o \
@@ -478,10 +480,12 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_try.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_unwind.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_manifest.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_task.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_debug.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_letters.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_unicode.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_utf8.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_execute.o \
@@ -1204,7 +1208,7 @@ $(BUILDDIR)/$(OBJDIR)/back/be_inline.o : $(TRUNKDIR)/source/be_inline.c $(CONFIG
 	$(CC) -finline-functions $(BE_FLAGS) $(EBSDFLAG) $(RUNTIME_FLAGS) $(TRUNKDIR)/source/be_inline.c -o$(BUILDDIR)/$(OBJDIR)/back/be_inline.o
 endif
 ifdef PCRE_OBJECTS
-$(PREFIXED_PCRE_OBJECTS) : $(patsubst %.o,$(TRUNKDIR)/source/pcre/%.c,$(PCRE_OBJECTS)) $(TRUNKDIR)/source/pcre/config.h.unix $(TRUNKDIR)/source/pcre/pcre.h.unix
+$(PREFIXED_PCRE_OBJECTS) : $(patsubst %.o,$(TRUNKDIR)/source/pcre/%.c,$(PCRE_OBJECTS)) $(TRUNKDIR)/source/pcre/config.h.unix $(TRUNKDIR)/source/pcre/config.h.windows $(TRUNKDIR)/source/pcre/pcre.h.unix
 	$(MAKE) -C $(TRUNKDIR)/source/pcre all CC="$(PCRE_CC)" PCRE_CC="$(PCRE_CC)" EOSTYPE="$(EOSTYPE)" EOSFLAGS="$(EOSPCREFLAGS)" FPIC=$(FPIC)
 endif
 
@@ -1259,6 +1263,8 @@ $(BUILDDIR)/intobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)
 $(BUILDDIR)/intobj/back/be_unicode.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/intobj/back/be_unicode.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/intobj/back/be_unicode.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_unicode_data.h
+$(BUILDDIR)/intobj/back/be_letters.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/intobj/back/be_letters.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_letters_data.h
 $(BUILDDIR)/intobj/back/be_utf8.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/intobj/back/be_utf8.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/intobj/back/be_utf8.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h
@@ -1354,6 +1360,8 @@ $(BUILDDIR)/transobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDI
 $(BUILDDIR)/transobj/back/be_unicode.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/transobj/back/be_unicode.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/transobj/back/be_unicode.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_unicode_data.h
+$(BUILDDIR)/transobj/back/be_letters.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/transobj/back/be_letters.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_letters_data.h
 $(BUILDDIR)/transobj/back/be_utf8.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/transobj/back/be_utf8.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/transobj/back/be_utf8.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h
@@ -1450,6 +1458,8 @@ $(BUILDDIR)/libobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)
 $(BUILDDIR)/libobj/back/be_unicode.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_unicode.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/libobj/back/be_unicode.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_unicode_data.h
+$(BUILDDIR)/libobj/back/be_letters.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/libobj/back/be_letters.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_letters_data.h
 $(BUILDDIR)/libobj/back/be_utf8.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_utf8.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/libobj/back/be_utf8.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h

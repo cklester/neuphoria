@@ -65,6 +65,7 @@ include std/map.e
 include std/get.e
 include std/math.e
 include std/convert.e
+include std/unicode.e
 
 constant EU_RESERVED = {
 	"if", "end", "then", "procedure", "else", "for", "return", "do", "elsif",
@@ -1626,7 +1627,7 @@ if fh = -1 then
 	fail("cannot write " & out_file)
 end if
 for i = 1 to length(out) do
-	puts(fh, out[i] & "\n")
+	puts(fh, utf8_encode(out[i] & "\n"))
 end for
 close(fh)
 printf(1, "%s: %d lines", {out_file, length(out)})

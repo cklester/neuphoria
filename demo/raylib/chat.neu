@@ -102,8 +102,7 @@ end procedure
 
 constant SIZE = 20, ROW = 24, WIDEST = W - 200
 
--- text in rows that fit, broken at spaces where there are any. The text is
--- UTF-8, and is never cut inside a letter.
+-- text in rows that fit, broken at spaces where there are any
 function wrap(sequence text)
 	sequence rows = {}, row = ""
 	sequence words = split(text, ' ')
@@ -124,9 +123,6 @@ function wrap(sequence text)
 			integer n = length(row)
 			while n > 1 and MeasureText(row[1 .. n], SIZE) > WIDEST do
 				n -= 1
-				while n > 1 and and_bits(row[n + 1], #C0) = #80 do
-					n -= 1
-				end while
 			end while
 			rows = append(rows, row[1 .. n])
 			row = row[n + 1 .. $]

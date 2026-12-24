@@ -21,6 +21,7 @@ elsedef
 end ifdef
 
 include std/os.e
+include std/seqops.e
 include std/pretty.e
 include std/io.e
 include std/types.e
@@ -1281,7 +1282,7 @@ procedure opSTARTLINE()
 		end if
 		line = fetch_line(slist[a][SRC])
 		line = sprintf("%s:%d\t%s",
-					   {name_ext(known_files[slist[a][LOCAL_FILE_NO]]),
+					   {seqops:text_to_bytes(name_ext(known_files[slist[a][LOCAL_FILE_NO]])),
 						slist[a][LINE],
 						line})
 		trace_line += 1

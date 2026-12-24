@@ -21,13 +21,13 @@
 --
 -- === How JSON Looks in Neuphoria
 --
--- A sequence of bytes and an array of numbers would look the same, so arrays
+-- A sequence of characters and an array of numbers would look the same, so arrays
 -- and objects carry a tag that says which they are:
 --
 -- |= JSON              |= Neuphoria |
 -- | object             | ##{JSON_OBJECT, keys, values}##: ##keys## is a sequence of strings and ##values## a sequence of the same length, in the order of the text |
 -- | array              | ##{JSON_ARRAY, items}## |
--- | string             | a sequence of UTF-8 bytes |
+-- | string             | a sequence of characters |
 -- | number             | an integer, or an atom if it has a fraction or is out of an integer's range |
 -- | true, false, null  | ##JSON_TRUE##, ##JSON_FALSE##, ##JSON_NULL## |
 --
@@ -51,6 +51,7 @@
 namespace json
 
 include std/error.e
+include std/types.e
 
 constant
 	M_JSON_PARSE = 112,
@@ -82,7 +83,7 @@ public constant
 -- reads JSON text.
 --
 -- Parameters:
---   # ##text## : a sequence of bytes, the JSON text in UTF-8
+--   # ##text## : a sequence of characters, the JSON text
 --
 -- Returns:
 --   An **object**, the value in the form described above, or if ##text## is
@@ -93,8 +94,11 @@ public constant
 --
 -- Comments:
 --   * Only standard JSON is accepted: no comments, trailing commas or
---     ##NaN##. A UTF-8 byte order mark at the start is ignored.
---   * Escapes in strings become UTF-8: ##\u00e9## gives the bytes ##{#C3, #A9}##.
+--     ##NaN##. A byte order mark at the start is ignored.
+--   * An escape in a string becomes the character: ##\u00e9## gives ##'é'##.
+--   * A file with JSON in it is UTF-8: read it as text, with [[:read_file]]. The
+--     bytes of one, such as a message from a socket, have to be decoded first, with
+--     [[:utf8_decode]].
 --   * A whole number is an integer however it is written, so ##5##, ##5.0##
 --     and ##5e0## are all 5. A number out of an integer's range (on 64-bit,
 --     beyond about 4.6e18) becomes the nearest atom, which has about 16
@@ -151,14 +155,13 @@ end function
 --     spaces a level. The default is 0, the shortest text.
 --
 -- Returns:
---   A **sequence**, the JSON text in UTF-8.
+--   A **sequence** of characters, the JSON text.
 --
 -- Errors:
 --   Stops the program if ##x## is not such a value, with a message that says
 --   what is wrong and where. That covers a sequence that is neither tagged
---   nor a string of bytes, keys and values of different lengths, a string
---   that is not valid UTF-8, an infinity or a NaN, and nesting deeper than
---   1024. Use [[:json_valid]] first for data that may not be right.
+--   nor a string of characters, keys and values of different lengths, an
+--   infinity or a NaN, and nesting deeper than 1024. Use [[:json_valid]] first for data that may not be right.
 --
 -- Comments:
 --   Numbers with a fraction are written with the fewest digits that read
@@ -537,7 +540,7 @@ end function
 --   An **object**, for ##json_text##.
 --
 -- Comments:
---   A sequence that has only integers from 0 to 255 is taken for a string, and so
+--   A sequence that has only characters, integers from 0 to #10FFFF, is taken for a string, and so
 --   is an empty one. Any other sequence becomes an array. For a **list of
 --   numbers**, and for a list that can be empty, say so with [[:json_array]]:
 --
@@ -575,11 +578,9 @@ public function json_from_data(object x)
 	elsif length(x) = 3 and equal(x[1], JSON_OBJECT) and sequence(x[2]) and sequence(x[3]) then
 		return {JSON_OBJECT, x[2], items_from_data(x[3])}
 	end if
-	for i = 1 to length(x) do
-		if not integer(x[i]) or x[i] < 0 or x[i] > 255 then
-			return {JSON_ARRAY, items_from_data(x)}
-		end if
-	end for
+	if not types:string(x) then
+		return {JSON_ARRAY, items_from_data(x)}
+	end if
 	return x
 end function
 

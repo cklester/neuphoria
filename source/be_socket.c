@@ -1286,14 +1286,12 @@ object eusock_getservbyname(object x)
 		RTFatal("first argument to service_by_name must be a sequence");
 
 	name_s = SEQ_PTR_U(base[1]);
-	name   = EMalloc(name_s->length+1);
-	MakeCString(name, base[1], name_s->length+1 );
+	name = NewCString(base[1]);
 
 	if (IS_SEQUENCE(base[2]))
 	{
 		proto_s = SEQ_PTR_U(base[2]);
-		proto = EMalloc(proto_s->length+1);
-		MakeCString(proto, base[2], proto_s->length+1);
+		proto = NewCString(base[2]);
 	}
 	else
 	{
@@ -1344,8 +1342,7 @@ object eusock_getservbyport(object x)
 	if (IS_SEQUENCE(base[2]))
 	{
 		proto_s = SEQ_PTR_U(base[2]);
-		proto = EMalloc(proto_s->length+1);
-		MakeCString(proto, base[2], proto_s->length+1);
+		proto = NewCString(base[2]);
 	}
 	else
 	{
@@ -1448,8 +1445,7 @@ object eusock_gethostbyname(object x)
 		RTFatal("first argument to host_by_name must be a sequence");
 
 	name_s = SEQ_PTR_U(base[1]);
-	name   = EMalloc(name_s->length+1);
-	MakeCString(name, base[1], name_s->length+1 );
+	name = NewCString(base[1]);
 
 	// ent is static data, do not release
 	ent = gethostbyname(name);
@@ -1477,8 +1473,7 @@ object eusock_gethostbyaddr(object x)
 		RTFatal("first argument to host_by_addr must be a sequence");
 
 	address_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[1]);
-	address   = EMalloc(address_s->length+1);
-	MakeCString(address, SEQ_PTR_U(x)->base[1], address_s->length+1 );
+	address = NewCString(SEQ_PTR_U(x)->base[1]);
 
 	addr.s_addr = inet_addr(address);
 	if (addr.s_addr == INADDR_NONE)
@@ -1644,8 +1639,7 @@ object eusock_connect(object x)
 	addr->sin_port = htons(INT_VAL(he_port));
 
 	address_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
-	address   = EMalloc(address_s->length+1);
-	MakeCString(address, SEQ_PTR_U(x)->base[2], address_s->length+1);
+	address = NewCString(SEQ_PTR_U(x)->base[2]);
 
 	addr->sin_addr.s_addr = inet_addr(address);
 	if (addr->sin_addr.s_addr == INADDR_NONE)
@@ -1854,7 +1848,7 @@ object eusock_send(object x)
 	}
 
 	buf   = EMalloc(buf_s->length+1);
-	MakeCString(buf, args->base[2], buf_s->length + 1);
+	MakeCBytes(buf, args->base[2], buf_s->length + 1);
 	result = send(s, buf, buf_s->length, INT_VAL(flags));
 
 	EFree(buf);
@@ -2079,9 +2073,8 @@ object eusock_sendto(object x)
 
 	buf_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	buf   = EMalloc(buf_s->length+1);
-	MakeCString(buf, SEQ_PTR_U(x)->base[2], buf_s->length+1);
-	ip = EMalloc(ip_s->length + 1);
-    MakeCString(ip, SEQ_PTR_U(x)->base[4], ip_s->length+1);
+	MakeCBytes(buf, SEQ_PTR_U(x)->base[2], buf_s->length+1);
+	ip = NewCString(SEQ_PTR_U(x)->base[4]);
 
 	addr.sin_family = AF_INET;
 	addr.sin_port   = htons(port);
@@ -2171,8 +2164,7 @@ object eusock_bind(object x)
 	service = (struct sockaddr_in *)get_pos_int("bind", SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKADDR]);
 
 	address_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
-	address   = EMalloc(address_s->length+1);
-	MakeCString(address, SEQ_PTR_U(x)->base[2], address_s->length+1);
+	address = NewCString(SEQ_PTR_U(x)->base[2]);
 
 	service->sin_addr.s_addr = inet_addr(address);
 	service->sin_port        = htons(port);

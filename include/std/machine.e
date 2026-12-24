@@ -37,6 +37,7 @@ end ifdef
 include std/dll.e
 include std/error.e
 include std/types.e
+include std/seqops.e
 
 integer FREE_ARRAY_RID
 
@@ -731,7 +732,14 @@ end function
 --
 public function allocate_wstring(sequence s, types:boolean cleanup = 0 )
 	atom mem
-	
+
+	-- a character above #FFFF is two numbers in UTF-16
+	for i = length(s) to 1 by -1 do
+		if s[i] > #FFFF then
+			integer c = s[i] - #10000
+			s = replace(s, {#D800 + floor(c / #400), #DC00 + and_bits(c, #3FF)}, i)
+		end if
+	end for
 	mem = allocate( 2 * (length(s) + 1) )
 	if mem then
 		poke2(mem, s)
@@ -1422,7 +1430,14 @@ public function peek_wstring(atom addr)
 		ptr += 2
 	end while
 	
-	return peek2u({addr, (ptr - addr) / 2})
+	sequence s = peek2u({addr, (ptr - addr) / 2})
+	-- two numbers for a character above #FFFF become one
+	for i = length(s) - 1 to 1 by -1 do
+		if s[i] >= #D800 and s[i] <= #DBFF and s[i + 1] >= #DC00 and s[i + 1] <= #DFFF then
+			s = replace(s, #10000 + (s[i] - #D800) * #400 + s[i + 1] - #DC00, i, i + 1)
+		end if
+	end for
+	return s
 end function
 
 --****
@@ -2091,8 +2106,12 @@ end function
 -- stored, or 0 on failure.
 --
 -- Comments:
--- Only the 8 lowest bits of each atom in ##s## is stored. Use
--- ##allocate_wstring##  for storing double byte encoded strings.
+-- The text is stored as UTF-8, in which a character other than those of ASCII takes
+-- two to four bytes. ##length([[:utf8_encode]](s))## of ##std/unicode.e## says how many
+-- there are. [[:peek_string]] reads the text again. For the UTF-16 of the "W" functions
+-- of //Windows// use ##allocate_wstring##.
+--
+-- To store bytes that are not text, use [[:allocate_data]] and [[:poke]].
 --
 -- There is no ##allocate_string_low## function. However, you could easily
 -- craft one by adapting the code for ##allocate_string##.
@@ -2115,6 +2134,7 @@ end function
 public function allocate_string(sequence s, types:boolean cleanup = 0 )
 	atom mem
 	
+	s = seqops:text_to_bytes(s)
 	mem = allocate( length(s) + 1) -- Thanks to Igor
 	
 	if mem then

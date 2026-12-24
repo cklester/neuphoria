@@ -14,6 +14,10 @@ void screen_copy(struct char_cell a[MAX_LINES][MAX_COLS],
 
 void update_screen_string(char *s);
 
+// the second cell of a character that takes two
+#define SECOND_CELL 0xFFFFFFFF
+void put_cell(unsigned int c);
+
 // we need to record everything written to the screen
 extern struct char_cell screen_image[MAX_LINES][MAX_COLS];
 // plus have two alternate screens for interactive trace
@@ -70,8 +74,32 @@ void flush_screen(void);
 	void EClearLines(int first_line, int last_line, int len, WORD attributes);
 #endif
 
-int getKBcode();
-extern int VK_to_EuKBCode[256];
+#ifdef _WIN32
+int getKBcode(int wait);
+#endif
+
+/* What get_key() gives for the special keys, on every system: private numbers of
+   Unicode, so a character that is typed is always its own number. std/console.e has
+   the same numbers. */
+#define CODE_TAB       0xF8080      /* only with Shift or Ctrl; alone it is 9 */
+#define CODE_CLEAR     0xF8090      /* 5 on the numeric keypad */
+#define CODE_SPACE     0xF8190      /* only with Ctrl */
+#define CODE_INSERT    0xF81E0
+#define CODE_DELETE    0xF81F0
+#define CODE_PAGE_UP   0xF8200
+#define CODE_PAGE_DOWN 0xF8210
+#define CODE_END       0xF8220
+#define CODE_HOME      0xF8230
+#define CODE_LEFT      0xF8240
+#define CODE_UP        0xF8250
+#define CODE_RIGHT     0xF8260
+#define CODE_DOWN      0xF8270
+#define CODE_F(n)      (0xF8700 + 16 * ((n) - 1))
+/* added for each that is held down */
+#define CODE_WITH_CTRL  0x1000
+#define CODE_WITH_SHIFT 0x2000
+#define CODE_WITH_ALT   0x4000
+#define IS_SPECIAL_KEY(c) ((c) >= 0xF8000 && (c) <= 0xFFFFF)
 
 #ifdef __unix
 #define  VK_LBUTTON  (0x01) /*  Left mouse button */

@@ -133,7 +133,7 @@ global procedure weapon(weapon_system w, positive_atom strength)
 			else
 			    under = {} -- don't overwrite other objects 
 			end if
-			if get_key() = '\n' then  -- was 13
+			if get_key() = 13 then  -- Enter
 			    pod_effect(rx, ry)
 			    exit
 			end if

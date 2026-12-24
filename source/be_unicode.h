@@ -22,6 +22,19 @@ size_t neu_utf8_error(const unsigned char *p, size_t n);
 object neu_utf8_to_sequence(const unsigned char *p, size_t n, int bad);
 unsigned char *neu_sequence_to_utf8(s1_ptr s, size_t *n, intptr_t *bad);
 
+uint32_t neu_text_char(object x);
+int neu_data_byte(object x);
+int neu_char_width(uint32_t c);
+
+/* be_letters.c. std/seqops.e has the same numbers. */
+#define KIND_LETTER  1
+#define KIND_CAPITAL 2
+#define KIND_SMALL   3
+#define KIND_SHOWN   4   /* something to see: not a control character */
+uint32_t neu_simple_upper(uint32_t c);
+uint32_t neu_simple_lower(uint32_t c);
+int neu_is_kind(uint32_t c, int kind);
+
 int neu_get_number(object x, uint32_t max, uint32_t *result);
 uint32_t *neu_get_numbers(s1_ptr s, uint32_t max, intptr_t *bad);
 object neu_same_sequence(s1_ptr s);

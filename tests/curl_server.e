@@ -173,7 +173,7 @@ function handle_request(integer c, sequence head, sequence body)
 		case "/hello" then
 			reply(c, "200 OK", "Content-Type: text/plain" & CRLF & "X-Two: one" & CRLF &
 				"X-Two:  two " & CRLF, "hello")
-		case "/echo" then
+		case "/echo", "/echo?%C3%A9=%E4%B8%AD" then
 			reply(c, "200 OK", "X-Method: " & method & CRLF, head & CRLF & CRLF & body)
 		case "/empty" then
 			conns[c][C_OUT] &= "HTTP/1.1 204 No Content" & CRLF & CRLF

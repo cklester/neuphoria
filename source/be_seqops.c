@@ -22,6 +22,7 @@
 #include "be_rterror.h"
 #include "be_runtime.h"
 #include "be_seqops.h"
+#include "be_unicode.h"
 
 /***********/
 /* Sorting */
@@ -158,40 +159,105 @@ static object sort_sequence(s1_ptr s, int up)
 /* Case */
 /********/
 
-/* What a program expects of other characters depends on the system: see upper()
-   and lower() in std/text.e. */
-#ifdef _WIN32
-#define CASE_LIMIT 128
-#else
-#define CASE_LIMIT ((uintptr_t)MAXINT + 1)
-#endif
-
-/* x with its letters from first to first + 25 changed by delta, or NOVALUE if it
-   has something in it that this is not enough for. */
-static object change_case(s1_ptr s, object first, object delta)
+/* x, or anything within it, with each letter changed to its other form where that
+   is one character too */
+static object change_case(object x, uint32_t (*changed)(uint32_t))
 {
-	intptr_t n = s->length, i;
-	object_ptr p = s->base + 1, q;
-	s1_ptr result = NewS1(n);
+	s1_ptr s, result;
+	object_ptr p, q;
+	intptr_t n, i;
 
+	if (IS_ATOM_INT(x))
+		return (uintptr_t)x <= MAX_CODE_POINT ? (object)changed((uint32_t)x) : x;
+	if (IS_ATOM(x)) {
+		/* 97.5 becomes 65.5, as it always has */
+		eudouble d = DBL_PTR(x)->dbl;
+		if (d >= 0 && d < MAX_CODE_POINT + 1) {
+			uint32_t c = (uint32_t)d;
+			/* only as far as both ends of the alphabet: 122.5 is above z */
+			if (c != changed(c) && ((eudouble)c == d || (c != 'z' && c != 'Z')))
+				return NewDouble(d + changed(c) - c);
+		}
+		Ref(x);
+		return x;
+	}
+	if (!IS_SEQUENCE(x))
+		RTFatal("a map cannot be changed to upper or lower case");
+
+	s = SEQ_PTR_U(x);
+	n = s->length;
+	p = s->base + 1;
+	result = NewS1(n);
 	q = result->base + 1;
 	for (i = 0; i < n; i++) {
 		object c = p[i];
-		if ((uintptr_t)c < CASE_LIMIT) {
-			q[i] = c + ((uintptr_t)(c - first) < 26 ? delta : 0);
-			continue;
-		}
-		c = IS_SEQUENCE(c) ? change_case(SEQ_PTR_U(c), first, delta) : NOVALUE;
-		if (c == NOVALUE) {
-			/* drop what there is so far */
-			result->length = i;
-			q[i] = NOVALUE;
-			DeRefDS(MAKE_SEQ(result));
-			return NOVALUE;
-		}
-		q[i] = c;
+		if ((uintptr_t)c < 0x80)
+			q[i] = (object)changed((uint32_t)c);
+		else
+			q[i] = change_case(c, changed);
 	}
 	return MAKE_SEQ(result);
+}
+
+/* Whether x, or each element of x if it is a sequence, is a character above ASCII
+   and of a kind, or in ASCII and in a table of 128 */
+static int all_of_kind(object x, int kind, s1_ptr ascii)
+{
+	object_ptr elem = &x;
+	intptr_t left = 1;
+
+	if (IS_SEQUENCE(x)) {
+		elem = SEQ_PTR_U(x)->base + 1;
+		left = SEQ_PTR_U(x)->length;
+		if (left == 0)
+			return 0;
+	}
+	for ( ; left > 0; elem++, left--) {
+		uintptr_t c = (uintptr_t)*elem;
+		if (c < 0x80 ? ascii->base[c + 1] == ATOM_0
+				: c > MAX_CODE_POINT || !neu_is_kind((uint32_t)c, kind))
+			return 0;
+	}
+	return 1;
+}
+
+/********/
+/* Text */
+/********/
+
+/* the UTF-8 of a text; what is no character becomes U+FFFD */
+static object to_bytes(object x)
+{
+	s1_ptr s = SEQ_PTR_U(x);
+	unsigned char *buffer, *to;
+	object result;
+	intptr_t i;
+
+	if (neu_all_below(s, 0x80))
+		return neu_same_sequence(s);
+	buffer = to = (unsigned char *)EMalloc(s->length * 4 + 1);
+	for (i = 1; i <= s->length; i++)
+		to += neu_write_utf8(neu_text_char(s->base[i]), to);
+	result = NewSequence((char *)buffer, to - buffer);
+	EFree((char *)buffer);
+	return result;
+}
+
+/* the text in some bytes of UTF-8 */
+static object to_text(object x)
+{
+	s1_ptr s = SEQ_PTR_U(x);
+	char *buffer;
+	object result;
+	intptr_t n = s->length;
+
+	if (neu_all_below(s, 0x80))
+		return neu_same_sequence(s);
+	buffer = EMalloc(n + 1);
+	MakeCBytes(buffer, x, n + 1);
+	result = neu_utf8_to_sequence((unsigned char *)buffer, n, KEEP_BAD);
+	EFree(buffer);
+	return result;
 }
 
 /***********/
@@ -496,11 +562,15 @@ static object plain_number(s1_ptr s, object mark)
 /* Everything from where the file is to its end. */
 static object read_rest(object file_no)
 {
-	IFILE f = which_file(file_no, EF_READ);
-	size_t size = 1 << 16, used = 0, got;
+	struct file_info *file = file_for(file_no, EF_READ);
+	IFILE f = file->fptr;
+	size_t size = 1 << 16, used, got, start = 0;
 	char *buffer = EMalloc(size);
-	s1_ptr result;
-	size_t i;
+	object result;
+
+	used = file->waiting;
+	memcpy(buffer, file->next, used);
+	file->waiting = 0;
 
 	while ((got = fread(buffer + used, 1, size - used, f)) > 0) {
 		used += got;
@@ -509,15 +579,21 @@ static object read_rest(object file_no)
 			buffer = ERealloc(buffer, size);
 		}
 	}
-	result = NewS1((intptr_t)used);
-	for (i = 0; i < used; i++)
-		result->base[i + 1] = (unsigned char)buffer[i];
+	if (file->text) {
+		if (file->fresh && used >= 3 && memcmp(buffer, "\xEF\xBB\xBF", 3) == 0)
+			start = 3;
+		result = neu_utf8_to_sequence((unsigned char *)buffer + start, used - start, KEEP_BAD);
+	}
+	else
+		result = NewSequence(buffer, used);
+	file->fresh = 0;
 	EFree(buffer);
-	return MAKE_SEQ(result);
+	return result;
 }
 
 /* std/seqops.e has checked the arguments. */
-enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST, SPLIT, SPLIT_ANY, TRIM, PLAIN_NUMBER };
+enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST, SPLIT, SPLIT_ANY, TRIM, PLAIN_NUMBER,
+	TO_BYTES, TO_TEXT, ALL_OF_KIND };
 
 object neu_seqops(object x)
 {
@@ -529,11 +605,15 @@ object neu_seqops(object x)
 		case SORT:
 			return sort_sequence(SEQ_PTR_U(arg[1]), arg[2] >= 0);
 		case UPPER:
-			result = change_case(SEQ_PTR_U(arg[1]), 'a', 'A' - 'a');
-			return result == NOVALUE ? ATOM_0 : result;
+			return change_case(arg[1], neu_simple_upper);
 		case LOWER:
-			result = change_case(SEQ_PTR_U(arg[1]), 'A', 'a' - 'A');
-			return result == NOVALUE ? ATOM_0 : result;
+			return change_case(arg[1], neu_simple_lower);
+		case TO_BYTES:
+			return to_bytes(arg[1]);
+		case TO_TEXT:
+			return to_text(arg[1]);
+		case ALL_OF_KIND:
+			return all_of_kind(arg[1], (int)arg[2], SEQ_PTR_U(arg[3]));
 		case JOIN:
 			return join(SEQ_PTR_U(arg[1]), arg[2]);
 		case READ_REST:

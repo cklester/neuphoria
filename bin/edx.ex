@@ -43,34 +43,30 @@ include std/os.e
 include std/console.e
 include std/filesys.e
 include std/text.e
+include std/unicode.e
 
 constant TRUE = 1,
 		 FALSE = 0
 
- 
-    -- patch to fix Linux screen positioning
-procedure get_real_text_starting_position() 
-                sequence sss = "" 
-                integer ccc 
-                puts(1, 27&"[6n") 
-                while 1 do 
-                        ccc = get_key() 
-                        if ccc = 'R' then 
-                                exit 
-                        end if 
-                        if ccc != -1 then 
-                                sss &= ccc 
-                        end if 
-                end while 
-                sss = sss[3..$] 
-                sequence aa, bb 
-                aa = value(sss[1..find(';', sss)-1]) 
-                bb = value(sss[find(';', sss)+1..$]) 
-                position(aa[2], bb[2]) 
-end procedure 
-ifdef LINUX then 
-	get_real_text_starting_position() 
-end ifdef 
+
+procedure find_the_cursor()
+-- Ask the terminal where the cursor is. get_key() takes in the answer, for get_position().
+	ifdef UNIX then
+		atom limit = time() + 0.2
+		if get_key() then
+			-- now the terminal does not show what is typed, which the answer is to it
+		end if
+		puts(1, 27 & "[6n")
+		flush(1)
+		sequence before = get_position()
+		while time() < limit and equal(get_position(), before) do
+			if get_key() then
+			end if
+		end while
+	end ifdef
+end procedure
+
+find_the_cursor()
 
 -- special input characters
 constant CONTROL_B = 2,
@@ -84,96 +80,42 @@ constant CONTROL_B = 2,
 		 CONTROL_U = 21   -- alternate key for PAGE-UP in Linux
 		 
 
-integer ESCAPE, CR, NUM_PAD_ENTER, BS, HOME, END, CONTROL_HOME, CONTROL_END,
-		PAGE_UP, PAGE_DOWN, INSERT, NUM_PAD_SLASH,
-		DELETE, XDELETE, ARROW_LEFT, ARROW_RIGHT,
-		CONTROL_ARROW_LEFT, CONTROL_ARROW_RIGHT, ARROW_UP, ARROW_DOWN,
-		F1, F10, F11, F12, 
-		CONTROL_DELETE  -- key for line-delete 
+constant ESCAPE = KC_ESCAPE,
+		 CR = KC_ENTER,
+		 BS = KC_BACKSPACE,
+		 HOME = KC_HOME,
+		 END = KC_END,
+		 CONTROL_HOME = KC_HOME + KM_CONTROL,
+		 CONTROL_END = KC_END + KM_CONTROL,
+		 PAGE_UP = KC_PAGE_UP,
+		 PAGE_DOWN = KC_PAGE_DOWN,
+		 INSERT = KC_INSERT,
+		 DELETE = KC_DELETE,
+		 ARROW_LEFT = KC_LEFT,
+		 ARROW_RIGHT = KC_RIGHT,
+		 ARROW_UP = KC_UP,
+		 ARROW_DOWN = KC_DOWN,
+		 CONTROL_ARROW_LEFT = KC_LEFT + KM_CONTROL,
+		 CONTROL_ARROW_RIGHT = KC_RIGHT + KM_CONTROL,
+		 F1 = KC_F1,
+		 F10 = KC_F10,
+		 F11 = KC_F11,
+		 F12 = KC_F12,
+		 CONTROL_DELETE = KC_DELETE + KM_CONTROL -- key for line-delete
 						-- (not available on some systems)
 sequence delete_cmd, compare_cmd
 integer SAFE_CHAR -- minimum ASCII char that's safe to display
-sequence ignore_keys
-sequence window_swap_keys
+constant window_swap_keys = {KC_F1, KC_F2, KC_F3, KC_F4, KC_F5, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10}
 sequence window_name
 		 
 ifdef UNIX then
 	SAFE_CHAR = 32
 	delete_cmd = "rm "
 	compare_cmd = "diff "
-	ESCAPE = 27
-	CR = 10
-	NUM_PAD_ENTER = 10
-	BS = 127 -- 263
-	HOME = 262 
-	END = 360 
-	CONTROL_HOME = CONTROL_T -- (top)
-	CONTROL_END = CONTROL_B  -- (bottom)
-	PAGE_UP = 339 
-	PAGE_DOWN = 338 
-	INSERT = 331
-	DELETE = 330
-	XDELETE = -999 -- 127 -- in xterm
-	ARROW_LEFT = 260
-	ARROW_RIGHT = 261
-	CONTROL_ARROW_LEFT = CONTROL_L  -- (left)
-	CONTROL_ARROW_RIGHT = CONTROL_R -- (right)
-	ARROW_UP = 259
-	ARROW_DOWN = 258
-	window_swap_keys = {265,266,267,268,269,270,271,272,273,274} -- F1 - F10
-	F1 = 265
-	F10 = 274
-	F11 = 275
-	F12 = 276
-	CONTROL_DELETE = DELETE -- key for line-delete 
-							-- (not available on some systems)
-	NUM_PAD_SLASH = -999  -- Please check on console and Xterm
-	ignore_keys = {}
 elsifdef WINDOWS then
-object kc
-
-	kc = key_codes()
-	
 	SAFE_CHAR = 14
 	delete_cmd = "del "
 	compare_cmd = "fc /T "
-	ESCAPE = 27
-	CR = 13
-	BS = 8
-	HOME = kc[KC_HOME] --327
-	END = kc[KC_END] --335
-	CONTROL_HOME = HOME + KM_CONTROL -- 583
-	CONTROL_END = END + KM_CONTROL --591
-	PAGE_UP = kc[KC_PRIOR] --329
-	PAGE_DOWN = kc[KC_NEXT] --337
-	INSERT = kc[KC_INSERT] -- 338
-	DELETE = kc[KC_DELETE] --339
-	XDELETE = -999 -- never
-	ARROW_LEFT = kc[KC_LEFT] -- 331
-	ARROW_RIGHT = kc[KC_RIGHT] --333
-	CONTROL_ARROW_LEFT = ARROW_LEFT + KM_CONTROL --587
-	CONTROL_ARROW_RIGHT = ARROW_RIGHT + KM_CONTROL --589
-	ARROW_UP = kc[KC_UP] --328
-	ARROW_DOWN = kc[KC_DOWN] -- 336
-	window_swap_keys = {kc[KC_F1],
-						kc[KC_F2],
-						kc[KC_F3],
-						kc[KC_F4],
-						kc[KC_F5],
-						kc[KC_F6],
-						kc[KC_F7],
-						kc[KC_F8],
-						kc[KC_F9],
-						kc[KC_F10]} -- F1 - F10
-	F1 = kc[KC_F1] --315
-	F10 = kc[KC_F10] --324	
-	F11 = kc[KC_F11] --343
-	F12 = kc[KC_F12] --344
-	NUM_PAD_ENTER = kc[KC_RETURN] --284
-	NUM_PAD_SLASH = kc[KC_DIVIDE] --309	
-	CONTROL_DELETE = DELETE + KM_CONTROL --595 -- key for line-delete 
-	ignore_keys = {kc[KC_CAPITAL], kc[KC_CONTROL]+KM_CONTROL, kc[KC_SHIFT]+KM_SHIFT, kc[KC_MENU]+KM_ALT}
-	kc = 0
 end ifdef
 
 	window_name        = {"F01:","F02:","F03:","F04:","F05:","F06:","F07:","F08:","F09:","F10:"}
@@ -232,24 +174,19 @@ constant SHIFT = 4   -- 1..78 should be ok
 -- name of edit buffer temp file for Esc m command
 constant TEMPFILE = "editbuff.tmp" 
 
-constant ACCENT = 0  -- Set to 1 enables read accented characters from
-					 -- keyboard. Useful to write on spanish keyboard, 
-					 -- may cause problems on Windows using us-international 
-					 -- keyboard layout
-
 -------- END OF USER-MODIFIABLE PARAMETERS ------------------------------------
 
 
 -- Special keys that we can handle. Some are duplicates.
 -- If you add more, you should list them here:
-constant SPECIAL_KEYS = {ESCAPE, BS, DELETE, XDELETE, PAGE_UP, PAGE_DOWN,
+constant SPECIAL_KEYS = {ESCAPE, BS, DELETE, PAGE_UP, PAGE_DOWN,
 						 CONTROL_P, CONTROL_U, CONTROL_T, CONTROL_B,
 						 CONTROL_R, CONTROL_L,
 						 INSERT, CONTROL_DELETE, 
 						 CONTROL_D, ARROW_LEFT, ARROW_RIGHT, ARROW_UP, 
 						 ARROW_DOWN, CONTROL_ARROW_LEFT, CONTROL_ARROW_RIGHT,
 						 HOME, END, CONTROL_HOME, CONTROL_END,
-						 CUSTOM_KEY} & window_swap_keys & ignore_keys
+						 CUSTOM_KEY} & window_swap_keys
 
 -- output device:
 constant SCREEN = 1
@@ -319,8 +256,13 @@ end type
 
 type char(integer x)
 -- a character (including special key codes)
-	return x >= 0 and x <= 511
+	return x >= 0 and x <= #10FFFF
 end type
+
+function is_special(integer key)
+-- whether it is a special key, such as an arrow
+	return key >= #F8000 and key <= #FFFFF
+end function
 
 type extended_char(integer x)
 	return char(x) or x = -1
@@ -652,6 +594,11 @@ function clean(sequence line)
 	   		cr_removed = TRUE
 	  		line = line[1..$-2] & '\n'
 	   end if
+	elsedef
+		if length(line) > 1 and line[$-1] = '\r' then
+			-- the file was opened in binary mode
+			line = line[1..$-2] & '\n'
+		end if
 	end ifdef
 	
 	for i = 1 to length(line)-1 do
@@ -689,6 +636,48 @@ procedure new_buffer()
 	buffer = {}
 	buffer_multi = {}
 end procedure
+
+-- the files that are not in UTF-8: each of their characters is a byte
+sequence byte_files = {}
+
+function open_file(sequence name)
+-- open a file to edit it
+	integer fn = open(name, "rb")
+	if fn = -1 then
+		return -1
+	end if
+	integer valid = 1
+	object line = gets(fn)
+	while valid and sequence(line) do
+		valid = utf8_valid(line)
+		line = gets(fn)
+	end while
+	close(fn)
+	integer known = find(name, byte_files)
+	if known then
+		byte_files = remove(byte_files, known)
+	end if
+	if valid then
+		return open(name, "r")
+	end if
+	byte_files = append(byte_files, name)
+	return open(name, "rb")
+end function
+
+function is_byte_file(sequence name)
+-- whether to save the buffer in that way
+	if not find(name, byte_files) then
+		return FALSE
+	end if
+	for i = 1 to length(buffer) do
+		for j = 1 to length(buffer[i]) do
+			if buffer[i][j] > 255 then
+				return FALSE
+			end if
+		end for
+	end for
+	return TRUE
+end function
 
 procedure read_file(file_number file_no)
 -- read the entire file into buffer variable
@@ -1159,144 +1148,19 @@ function next_key()
 			c = CONTROL_C
 		end if 
 				
-		if c = NUM_PAD_ENTER then
-			c = CR
-		elsif c = NUM_PAD_SLASH then
-			c = '/'
-		elsif c = 296 or c = 282 and ACCENT = 1 then
-			-- Discart accent keystroke, and get accented character.
-			c = next_key()
-		elsif c = ESCAPE then
-			-- process escape sequence
+		if c = ESCAPE then
+			-- a key typed right after Esc is its command
 			c = get_key()
 			if c = -1 then
 				return ESCAPE -- it was just the Esc key
 			end if
-			
-			ifdef UNIX then
-				-- ANSI codes
-				if c = 79 then
-					c = wait_key()
-					if c = 0 then
-						return HOME
-					elsif c = 101 then
-						return END
-					elsif c = 80 then
-						return F1
-					elsif c = 81 then
-						return F1+1 -- F2
-					elsif c = 82 then
-						return F1+2 -- F3
-					elsif c = 83 then
-						return F1+3 -- F4
-					else
-						add_queue({79, c})
-					end if
-
-				elsif c = 91 then
-					c = get_key()
-		
-					if c >= 65 and c <= 68 then
-						if c = 65 then
-							return ARROW_UP
-						elsif c = 66 then
-							return ARROW_DOWN
-						elsif c = 67 then
-							return ARROW_RIGHT
-						else
-							return ARROW_LEFT
-						end if
- 
-					elsif c >= 49 and c <= 54 then
-						extended_char c2 = get_key()
-						if c = 49 then 
-							if c2 = 126 then
-								return HOME
-							elsif c2 >= 49 and c2 <= 53 then
-								if get_key() then --126
-								end if
-								return F1+c2-49
-							elsif c2 >= 55 and c2 <= 57 then
-								if get_key() then -- 126
-								end if
-								return F1+c2-50
-							end if
-						elsif c = 50 then
-							if c2 = 126 then
-								return INSERT
-							elsif c2 >= 48 and c2 <= 52 then
-								if get_key() then -- 126
-								end if
-								-- F11,F12 are not totally standard
-								if c2 = 51 then
-									return F11 -- some systems
-								elsif c2 = 52 then
-									return F12 -- some systems
-								else
-									return F1+c2-40 -- other systems
-								end if
-							end if
-						elsif c = 51 then
-							return DELETE
-						elsif c = 52 then
-							return END
-						elsif c = 53 then
-							return PAGE_UP
-						elsif c = 54 then
-							return PAGE_DOWN
-						else
-							-- F1..F4 might overlap with the above special keys
-							return F1+c-49  
-						end if
-		
-					elsif c = 72 then
-						return HOME
-		
-					elsif c = 70 then
-						return END
-		
-					else -- obsolete?
-						c = get_key()
-						if get_key() then -- 126
-						end if
-						add_queue({91, 49, c, 126})
-					end if    
-				else
-					add_queue({c})
-				end if
-			
-			elsedef
-				-- DOS/Windows
-				if c = 79 then
-					c = wait_key()
-					if c = 0 then
-						return HOME
-					elsif c = 101 then
-						return END
-					else
-						add_queue({79, c})
-					end if
-				
-				elsif c = 91 then
-					c = get_key() -- 49
-					c = get_key()
-					if get_key() then -- 126
-					end if
-					if c >= 49 and c <= 60 then
-						return F1+c-49 -- only F1..F4 are like this
-					else
-						add_queue({91, 49, c, 126})
-					end if
-				else
-					add_queue({c})
-				end if
-			end ifdef
-			
+			add_queue({c})
 			return ESCAPE
 		end if
 	end if
 	return c
 end function
+
 
 procedure refresh_all_windows()
 -- redisplay all the windows
@@ -1382,7 +1246,7 @@ function key_gets(sequence hot_keys, sequence history)
 			input_string = history[h]
 			column = init_column + length(input_string)
 			
-		elsif char = DELETE or char = XDELETE then
+		elsif char = DELETE then
 			if column - init_column < length(input_string) then
 				col = column-init_column
 				input_string = input_string[1..col] & 
@@ -1395,7 +1259,7 @@ function key_gets(sequence hot_keys, sequence history)
 		elsif char = END then
 			column = init_column+length(input_string)
 				
-		elsif (char >= 32 and char <= 255) or char = '\t' then
+		elsif (char >= 32 and not is_special(char)) or char = '\t' then
 			-- normal key
 			if first_key then
 				input_string = ""
@@ -1733,7 +1597,12 @@ procedure save_file(sequence save_name)
 		strip_cr = find('y', key_gets("yn", {}))
 	end if
 	set_top_line("")
-	file_no = open(save_name, "w")
+	integer as_bytes = is_byte_file(file_name)
+	if as_bytes then
+		file_no = open(save_name, "wb")
+	else
+		file_no = open(save_name, "w")
+	end if
 	if file_no = -1 then
 		printf(SCREEN, "Can't save %s - write permission denied", 
 			  {save_name})
@@ -1750,6 +1619,11 @@ procedure save_file(sequence save_name)
 				line = line[1..length(line)-1] & "\r\n"
 			end if
 		end if
+		ifdef WINDOWS then
+			if as_bytes then
+				line = line[1 .. $ - 1] & "\r\n"
+			end if
+		end ifdef
 		puts(file_no, convert_tabs(edit_tab_width, STANDARD_TAB_WIDTH, line))
 	end for
 	close(file_no)
@@ -2205,7 +2079,7 @@ function good(extended_char key)
 -- return TRUE if key should be processed
 	if find(key, SPECIAL_KEYS) then
 		return TRUE
-	elsif key >= ' ' and key <= 255 then
+	elsif key >= ' ' and not is_special(key) then
 		return TRUE
 	elsif key = '\t' or key = CR then
 		return TRUE
@@ -2278,7 +2152,7 @@ procedure edit_file()
 					DisplayLine(1, 1, FALSE)
 				end if
 
-			elsif key = DELETE or key = XDELETE then
+			elsif key = DELETE then
 				if not adding_to_kill then
 					kill_buffer = {buffer[b_line][b_col]}
 				elsif sequence(kill_buffer[1]) then
@@ -2369,9 +2243,6 @@ procedure edit_file()
 						try_auto_complete(key)
 					end if
 				
-				elsif find(key, ignore_keys) then
-					-- ignore
-				
 				else
 					insert(key)
 
@@ -2429,7 +2300,7 @@ procedure ed(sequence command)
 		abort(1) -- file_name was just whitespace - quit
 	end if
 	file_history = update_history(file_history, file_name)
-	file_no = open(file_name, "r")
+	file_no = open_file(file_name)
 
 	-- turn off multi_color & auto_complete for non .e files
 	multi_color = WANT_COLOR_SYNTAX

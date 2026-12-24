@@ -38,6 +38,17 @@
 -- * There is no ##set_proxy_server##: libcurl reads the environment variables
 --   ##http_proxy## and ##https_proxy##.
 --
+-- === Text
+--
+-- Text is characters of any language on the side of the program, and UTF-8 on the
+-- network. The ##Content-Type## decides which data is text: ##text/~*##, JSON, XML,
+-- JavaScript and the fields of a form. Such an answer comes as characters, and such
+-- data is encoded when it is sent, also when no ##Content-Type## is given. Any other
+-- data, such as a picture, is a sequence of bytes both ways. An answer in another
+-- character set than UTF-8, which is rare, stays bytes too.
+--
+-- To get the bytes of an answer whatever its type is, use [[:http_download]].
+--
 -- === Waiting
 --
 -- A request waits for its answer, but only the task that made it does: the
@@ -105,6 +116,7 @@ include std/error.e
 include std/filesys.e
 include std/machine.e
 include std/os.e
+include std/seqops.e
 include std/search.e
 include std/sequence.e
 include std/text.e
@@ -451,10 +463,63 @@ function is_bytes(object s)
 	return 1
 end function
 
+-- whether a Content-Type is that of text in UTF-8
+function is_text_type(object kind)
+	if atom(kind) then
+		return 0
+	end if
+	kind = lower(kind)
+	integer k = match("charset=", kind)
+	if k then
+		sequence set = trim(kind[k + 8 .. $], " \t\"'")
+		if not begins("utf-8", set) and not begins("utf8", set) and not begins("us-ascii", set) then
+			return 0
+		end if
+	end if
+	k = find(';', kind)
+	if k then
+		kind = trim(kind[1 .. k - 1])
+	end if
+	return begins("text/", kind) or ends("+json", kind) or ends("+xml", kind) or
+		find(kind, {"application/json", "application/xml", "application/javascript",
+			"application/x-javascript", "application/x-www-form-urlencoded",
+			"application/graphql", "application/yaml", "application/x-ndjson"})
+end function
+
+-- the value of a header in {{name, value}, ...}, or 0
+function find_header(sequence headers, sequence name)
+	for i = 1 to length(headers) do
+		if equal(lower(headers[i][1]), name) then
+			return headers[i][2]
+		end if
+	end for
+	return 0
+end function
+
+-- A URL with the characters after its host that are not ASCII as "%C3%A9"
+function ascii_url(sequence url)
+	integer k = match("://", url)
+	if k then
+		k = find('/', url, k + 3)
+	end if
+	if k = 0 then
+		return url
+	end if
+	sequence rest = seqops:text_to_bytes(url[k .. $]), encoded = url[1 .. k - 1]
+	for i = 1 to length(rest) do
+		if rest[i] < 128 then
+			encoded &= rest[i]
+		else
+			encoded &= upper(sprintf("%%%02x", rest[i]))
+		end if
+	end for
+	return encoded
+end function
+
 -- text for a URL or a header: a line break in it would start a header of its
 -- own, and a zero byte would end the C string
 function is_line(object s)
-	if not is_bytes(s) then
+	if not types:string(s) then
 		return 0
 	end if
 	for i = 1 to length(s) do
@@ -594,7 +659,7 @@ function on_body(atom data, atom size, atom count, atom user)
 end function
 
 function on_header(atom data, atom size, atom count, atom user)
-	sequence line = trim(peek({data, size * count}))
+	sequence line = trim(seqops:bytes_to_text(peek({data, size * count})))
 	if begins("HTTP/", line) then
 		-- another answer: after a redirect, or after "100 Continue"
 		transfers[user][T_HEADERS] = {}
@@ -755,7 +820,8 @@ end function
 --   # ##method## : a sequence, such as ##"GET"## or ##"PUT"##
 --   # ##url## : a sequence, the address, with ##http:~//## or ##https:~//##
 --   # ##headers## : a sequence, headers to send, each ##{name, value}##
---   # ##body## : a sequence of bytes to send
+--   # ##body## : a sequence to send: characters if it is text, or else bytes. See
+--     //Text// above.
 --   # ##timeout## : an atom, the seconds the whole request may take; 0
 --     for no limit
 --
@@ -765,7 +831,8 @@ end function
 --   * ##status## is the server's answer, such as 200 or 404.
 --   * ##headers## is a list of ##{name, value}##, with the names in lower
 --     case.
---   * ##body## is a sequence of bytes.
+--   * ##body## is a sequence of characters if the answer is text, or else of
+--     bytes. See //Text// above.
 --
 -- Comments:
 --   Redirects are followed, up to ten, for GET, HEAD and POST. Another method,
@@ -781,8 +848,7 @@ end function
 --
 --   Connections are kept open for the next request to the same server.
 --
---   The body arrives as the server sent it, except that compression is
---   undone. Text is most often in UTF-8.
+--   Compression of the body is undone.
 --
 -- Example 1:
 -- <eucode>
@@ -813,10 +879,7 @@ function request(sequence method, sequence url, sequence headers, sequence body,
 	if not is_line(url) then
 		return {WEB_ERR_BAD_ARGUMENT, "the URL is not a line of text"}
 	end if
-	if not is_bytes(body) then
-		return {WEB_ERR_BAD_ARGUMENT, "the body is not a sequence of bytes, 0 to 255"}
-	end if
-	if length(method) = 0 or not t_alpha(method) then
+	if length(method) = 0 or not t_alpha(method) or not t_ascii(method) then
 		return {WEB_ERR_BAD_ARGUMENT, "the method is not a word such as GET"}
 	end if
 	if timeout < 0 then
@@ -825,6 +888,17 @@ function request(sequence method, sequence url, sequence headers, sequence body,
 	object list = header_list(headers)
 	if sequence(list) then
 		return list
+	end if
+	object kind = find_header(headers, "content-type")
+	if atom(kind) or is_text_type(kind) then
+		if not types:string(body) then
+			curl_slist_free_all(list)
+			return {WEB_ERR_BAD_ARGUMENT, "the body is not a sequence of characters"}
+		end if
+		body = seqops:text_to_bytes(body)
+	elsif not is_bytes(body) then
+		curl_slist_free_all(list)
+		return {WEB_ERR_BAD_ARGUMENT, "the body is not a sequence of bytes, 0 to 255"}
 	end if
 
 	integer t = 0
@@ -837,7 +911,7 @@ function request(sequence method, sequence url, sequence headers, sequence body,
 	end if
 	atom easy = transfers[t][T_EASY]
 
-	rc = set_common(easy, transfers[t][T_ERROR], url, list, timeout)
+	rc = set_common(easy, transfers[t][T_ERROR], ascii_url(url), list, timeout)
 	if rc = CURLE_OK then
 		rc = allow_protocols(easy, "http,https", CURLPROTO_HTTP + CURLPROTO_HTTPS)
 	end if
@@ -888,6 +962,8 @@ function request(sequence method, sequence url, sequence headers, sequence body,
 			transfers[t][T_BODY]}
 		if fn then
 			result[HTTP_BODY] = transfers[t][T_SIZE]
+		elsif is_text_type(find_header(result[HTTP_HEADERS], "content-type")) then
+			result[HTTP_BODY] = seqops:bytes_to_text(result[HTTP_BODY])
 		end if
 	else
 		result = failure(outcome, transfers[t][T_ERROR])
@@ -930,6 +1006,7 @@ end function
 
 function form_encode(sequence s)
 	sequence r = ""
+	s = seqops:text_to_bytes(s)
 	for i = 1 to length(s) do
 		integer c = s[i]
 		if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9')
@@ -947,7 +1024,7 @@ end function
 --
 -- Parameters:
 --   # ##url## : a sequence, the address, with ##http:~//## or ##https:~//##
---   # ##data## : a sequence, either bytes to send as they are, or the fields
+--   # ##data## : a sequence, either text or bytes to send, or the fields
 --     of a form, each ##{name, value}##, which are encoded
 --   # ##headers## : a sequence, headers to send, each ##{name, value}##
 --   # ##timeout## : an atom, the seconds the whole request may take
@@ -985,7 +1062,7 @@ public function http_post(sequence url, sequence data, sequence headers = {}, at
 		for i = 1 to length(data) do
 			integer ok = 0
 			if sequence(data[i]) and length(data[i]) = 2 then
-				if is_bytes(data[i][1]) and is_bytes(data[i][2]) then
+				if types:string(data[i][1]) and types:string(data[i][2]) then
 					ok = 1
 				end if
 			end if
@@ -1197,7 +1274,7 @@ public function ws_connect(sequence url, sequence headers = {}, atom timeout = 3
 		return {WEB_ERR_NO_LIBRARY, "curl_easy_init failed"}
 	end if
 	atom h = transfers[t][T_EASY], buffer = transfers[t][T_ERROR]
-	integer rc = set_common(h, buffer, url, list, timeout)
+	integer rc = set_common(h, buffer, ascii_url(url), list, timeout)
 	if rc = CURLE_OK then
 		rc = curl_setopt(h, CURLOPT_PROTOCOLS_STR, "ws,wss")
 	end if
@@ -1353,7 +1430,7 @@ end function
 -- Returns:
 --   An **object**:
 --   * 0 if no whole message has arrived yet
---   * ##{WS_TEXT, bytes}## or ##{WS_BINARY, bytes}##, a message
+--   * ##{WS_TEXT, characters}## or ##{WS_BINARY, bytes}##, a message
 --   * ##{WS_CLOSE, {code, reason}}## if the WebSocket was closed; ##code##
 --     is 1000 for a normal end, 1005 if the server gave none, and 1006 if
 --     the connection just ended
@@ -1436,7 +1513,7 @@ function receive(integer ws)
 				if and_bits(flags, CURLWS_CLOSE) then
 					sequence reason = {1005, ""}
 					if length(data) >= 2 then
-						reason = {data[1] * 256 + data[2], data[3 .. $]}
+						reason = {data[1] * 256 + data[2], seqops:bytes_to_text(data[3 .. $])}
 						data = data[1 .. 2]
 					end if
 					if not sockets[s][S_BUSY] then
@@ -1465,6 +1542,9 @@ function receive(integer ws)
 			sockets[s][S_DATA] &= data
 			if whole and not and_bits(flags, CURLWS_CONT) then
 				sequence message = {sockets[s][S_KIND], sockets[s][S_DATA]}
+				if message[1] = WS_TEXT then
+					message[2] = seqops:bytes_to_text(message[2])
+				end if
 				sockets[s][S_KIND] = 0
 				sockets[s][S_DATA] = ""
 				return message
@@ -1478,7 +1558,8 @@ end function
 --
 -- Parameters:
 --   # ##ws## : an integer from [[:ws_connect]]
---   # ##data## : a sequence of bytes. Text must be in UTF-8.
+--   # ##data## : a sequence of characters, or of bytes if ##kind## is
+--     ##WS_BINARY##
 --   # ##kind## : an integer, ##WS_TEXT## (the default) or ##WS_BINARY##
 --   # ##timeout## : an atom, the seconds to wait for a network that is too
 --     busy to take the message, and for messages that other tasks are sending
@@ -1512,14 +1593,18 @@ public function ws_send(integer ws, sequence data, integer kind = WS_TEXT, atom 
 	if sequence(sockets[s][S_CLOSED]) then
 		return {WEB_ERR_CLOSED, "this WebSocket was closed"}
 	end if
-	if not is_bytes(data) then
-		return {WEB_ERR_BAD_ARGUMENT, "the message is not a sequence of bytes, 0 to 255"}
-	end if
 	integer flags
 	if kind = WS_TEXT then
 		flags = CURLWS_TEXT
+		if not types:string(data) then
+			return {WEB_ERR_BAD_ARGUMENT, "the message is not a sequence of characters"}
+		end if
+		data = seqops:text_to_bytes(data)
 	elsif kind = WS_BINARY then
 		flags = CURLWS_BINARY
+		if not is_bytes(data) then
+			return {WEB_ERR_BAD_ARGUMENT, "the message is not a sequence of bytes, 0 to 255"}
+		end if
 	else
 		return {WEB_ERR_BAD_ARGUMENT, "the kind of message is not WS_TEXT or WS_BINARY"}
 	end if
@@ -1575,12 +1660,17 @@ public procedure ws_close(integer ws, integer code = 1000, sequence reason = "",
 	end if
 	sockets[s][S_CLOSING] = 1
 	atom stop_at = time() + timeout
+	-- whole characters, at most 123 bytes
+	reason = head(reason, 123)
+	while length(seqops:text_to_bytes(reason)) > 123 do
+		reason = reason[1 .. $ - 1]
+	end while
 	object m = take_turn(ws, stop_at, 1)
 	if not is_error(m) then
 		m = send_pong(ws, stop_at)
 		if not is_error(m) then
 			m = send_frame(ws, floor(code / 256) & remainder(code, 256) &
-				head(reason, 123), CURLWS_CLOSE, stop_at)
+				seqops:text_to_bytes(reason), CURLWS_CLOSE, stop_at)
 		end if
 		-- To hang up with data still unread can lose the frame just sent, so
 		-- read until the server's close frame.

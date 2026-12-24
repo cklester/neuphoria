@@ -55,10 +55,10 @@ md5sum_p = pipeio:exec("md5sum", pipeio:create())
 integer size = 0
 while sequence(line) and length(line) and size < archive_limit entry do
 	puts(tar_ball_fd, line)
-	pipeio:write(md5sum_p[pipeio:STDIN], line)
+	pipeio:write_bytes(md5sum_p[pipeio:STDIN], line)
 	puts(1,'.')
 entry
-	line = pipeio:read(tarz_p[pipeio:STDOUT], 10240)
+	line = pipeio:read_bytes(tarz_p[pipeio:STDOUT], 10240)
 	size += 10240
 end while
 pipeio:close(tarz_p[pipeio:STDIN])

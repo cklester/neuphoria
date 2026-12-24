@@ -1,6 +1,6 @@
-tests/t_c_high_byte.e:3
-<0101>:: illegal character in source
-� 1 then
+t_c_high_byte.e:3
+<0093>:: the character  can only be in text and comments: names have the letters A to Z, digits and _
+ 1 then
 ^
 
 

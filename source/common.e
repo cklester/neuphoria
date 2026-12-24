@@ -55,13 +55,51 @@ integer cmdline_eudir = 0
 export function open_locked(sequence file_path)
 	integer fh
 
-	fh = open(file_path, "u")
+	-- in binary mode: the scanner itself decodes the text in a program
+	fh = open(file_path, "ub")
 
 	if fh = -1 then
-		fh = open(file_path, "r")
+		fh = open(file_path, "rb")
 	end if
 
 	return fh
+end function
+
+-- UTF-8 for the scanner and the translator. This is not std/unicode.e, because
+-- that needs a Neuphoria runtime, and Euphoria 4.1 must be able to run this source.
+
+export function utf8_char(sequence s, integer i)
+-- The character of the UTF-8 text s that starts at s[i], and the index after it.
+-- A byte that is not part of valid UTF-8 is the character with that number.
+	integer c = s[i], more, lowest
+	if c >= #C2 and c <= #DF then
+		more = 1
+		lowest = #80
+		c -= #C0
+	elsif c >= #E0 and c <= #EF then
+		more = 2
+		lowest = #800
+		c -= #E0
+	elsif c >= #F0 and c <= #F4 then
+		more = 3
+		lowest = #10000
+		c -= #F0
+	else
+		return {c, i + 1}
+	end if
+	if i + more > length(s) then
+		return {s[i], i + 1}
+	end if
+	for j = i + 1 to i + more do
+		if s[j] < #80 or s[j] > #BF then
+			return {s[i], i + 1}
+		end if
+		c = c * 64 + s[j] - #80
+	end for
+	if c < lowest or c > #10FFFF or (c >= #D800 and c <= #DFFF) then
+		return {s[i], i + 1}
+	end if
+	return {c, i + more + 1}
 end function
 
 --**

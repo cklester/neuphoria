@@ -14,6 +14,7 @@ include std/io.e
 include std/machine.e
 include std/math.e
 include std/pretty.e
+include std/seqops.e
 include std/text.e
 
 -- === Database File Format
@@ -254,6 +255,8 @@ function get4()
 	return peek4u(mem0)
 end function
 
+-- The names of tables are in UTF-8. Records and keys keep any numbers.
+
 function get_string()
 -- read a 0-terminated string at current position in database file
 	sequence s
@@ -275,7 +278,7 @@ function get_string()
 	  entry
 		c = getc(current_db)
 	end while
-	return s[1..i]
+	return seqops:bytes_to_text(s[1..i])
 end function
 
 function equal_string(sequence target)
@@ -283,6 +286,7 @@ function equal_string(sequence target)
 	integer c
 	integer i
 
+	target = seqops:text_to_bytes(target)
 	i = 0
 	while c with entry do
 		if c = -1 then
@@ -1600,7 +1604,7 @@ public function db_create_table(sequence name, integer init_records = DEF_INIT_R
 	sequence remaining
 	integer init_index
 
-	if not cstring(name) then
+	if not types:cstring(name) then
 		return DB_BAD_NAME
 	end if
 	
@@ -1652,8 +1656,9 @@ public function db_create_table(sequence name, integer init_records = DEF_INIT_R
 	putn(repeat(0, (init_index-1) * 8))
 
 	-- store new table
-	name_ptr = db_allocate(length(name)+1)
-	putn(name & 0)
+	sequence stored_name = seqops:text_to_bytes(name)
+	name_ptr = db_allocate(length(stored_name)+1)
+	putn(stored_name & 0)
 
 	io:seek(current_db, tables+4+(nt-1)*SIZEOF_TABLE_HEADER)
 	put4(name_ptr)
@@ -1885,8 +1890,9 @@ public procedure db_rename_table(sequence name, sequence new_name)
 	io:seek(current_db, table)
 	db_free(get4())
 
-	table_ptr = db_allocate(length(new_name)+1)
-	putn(new_name & 0)
+	sequence stored_name = seqops:text_to_bytes(new_name)
+	table_ptr = db_allocate(length(stored_name)+1)
+	putn(stored_name & 0)
 
 	io:seek(current_db, table)
 	put4(table_ptr)

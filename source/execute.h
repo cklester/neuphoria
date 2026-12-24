@@ -311,6 +311,10 @@ static inline int AS_COUNT(object ob)
 struct file_info {
 	IFILE fptr;  // C FILE pointer
 	int mode;    // file mode
+	unsigned char text;    // it is UTF-8, which the program sees as characters
+	unsigned char fresh;   // nothing read yet: a byte order mark may come first
+	unsigned char waiting; // how many bytes are in next[]: read, but not used
+	unsigned char next[3];
 };
 
 struct arg_info {
@@ -351,7 +355,7 @@ struct private_block {
 #define MAX_LINES 100
 #define MAX_COLS 200
 struct char_cell {
-	char ascii;
+	unsigned int ascii;  // the character
 	char fg_color;
 	char bg_color;
 };
@@ -367,7 +371,10 @@ struct char_cell {
 #include <limits.h>
 #endif
 
-#ifdef PATH_MAX
+#ifdef _WIN32
+   /* the 260 characters of a path can be three times as many bytes of UTF-8 */
+#  define MAX_FILE_NAME (3 * 260)
+#elif defined(PATH_MAX)
 #  define MAX_FILE_NAME PATH_MAX
 #else
 #  define MAX_FILE_NAME 255
@@ -580,7 +587,7 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_PCRE_GET_OVECTOR_SIZE 97
 #define M_GET_RAND           98
 #define M_HAS_CONSOLE        99
-#define M_KEY_CODES          100
+/* 100 was M_KEY_CODES */
 #define M_F80_TO_A           101
 #define M_INFINITY           102
 #define M_CALL_STACK         103

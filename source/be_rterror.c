@@ -65,17 +65,9 @@
 #define MAX_VARS_PER_LINE 6
 #define MAX_TRACEBACK 100 /* maximum number of levels of traceback to show */
 
-#ifdef __unix
-#define FLIP_TO_MAIN 265  /* F1 */
-#define FLIP_TO_DEBUG 266 /* F2 */
-#define DOWN_ARROW 258
-
-#else
-
-#define FLIP_TO_MAIN VK_to_EuKBCode[0x70] /* 315  F1 */
-#define FLIP_TO_DEBUG VK_to_EuKBCode[0x71] /* 316  F2 */
-#define DOWN_ARROW VK_to_EuKBCode[0x28] /* 336 */
-#endif
+#define FLIP_TO_MAIN CODE_F(1)
+#define FLIP_TO_DEBUG CODE_F(2)
+#define DOWN_ARROW CODE_DOWN
 
 struct display_slot {
 	symtab_ptr sym;
@@ -290,11 +282,7 @@ static void DisplayLine(long n, int highlight)
 	if (slist[n].options & (OP_PROFILE_STATEMENT | OP_PROFILE_TIME))
 		line += 4;
 	if (line[0] == END_OF_FILE_CHAR) {
-#ifdef __unix
-		append_string(TempBuff, "\376\n", TEMP_SIZE - strlen(TempBuff) - 1);
-#else
-		append_string(TempBuff, "\021\n", TEMP_SIZE - strlen(TempBuff) - 1);
-#endif
+		append_string(TempBuff, "\342\227\204\n", TEMP_SIZE - strlen(TempBuff) - 1); /* a triangle */
 		screen_output(NULL, TempBuff);
 	}
 	else {
@@ -831,29 +819,6 @@ static void DebugCommand()
 		} else if (c == '2') {
 			c = FLIP_TO_DEBUG;
 		}
-#ifdef __unix
-		// must handle ANSI codes
-		if (c == 27) {
-			c = get_key(TRUE);
-			if (c == '[') {
-				c = get_key(TRUE);
-				if (c == 'B') {
-					c = DOWN_ARROW;
-				}
-				else if (c == '1') {
-					c = get_key(TRUE);
-					if (c == '1') {
-						c = FLIP_TO_MAIN;
-						get_key(TRUE);  // 126
-					}
-					else if (c == '2') {
-						c = FLIP_TO_DEBUG;
-						get_key(TRUE); // 126
-					}
-				}
-			}
-		}
-#endif
 		if (c == FLIP_TO_MAIN) {
 			SaveDebugImage();
 			MainScreen(); /* we will be in DEBUG_SCREEN here */

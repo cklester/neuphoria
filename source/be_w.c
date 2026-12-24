@@ -56,6 +56,7 @@
 #include "be_machine.h"
 #include "be_runtime.h"
 #include "be_rterror.h"
+#include "be_unicode.h"
 
 /******************/
 /* Local defines  */
@@ -82,9 +83,9 @@ HANDLE console_var_display; // HANDLE for WIN32 output to large sequence display
 HANDLE console_save;   // place to save console_output while in trace screen
 DWORD orig_console_mode; // console modes in effect when program starts.
 
-#endif
-
-int VK_to_EuKBCode[256] = {
+/* The code of each key that Windows knows. Those that only change others, such as Shift,
+   and the ones that switch something, such as Caps Lock, have none. */
+static const int key_code[256] = {
 -1,
 0xF8010, // VK_LBUTTON  (0x01) Left mouse button
 0xF8020, // VK_RBUTTON  (0x02) Right mouse button
@@ -99,11 +100,11 @@ int VK_to_EuKBCode[256] = {
 0xF8090, // VK_CLEAR  (0x0C) CLEAR key NUMPAD-5
 0xF80A0, // VK_RETURN  (0x0D) ENTER key NUMPAD-ENTER
 -1,-1, // -  (0x0E-0F) Undefined
-0xF80B0, // VK_SHIFT  (0x10) SHIFT key
-0xF80C0, // VK_CONTROL  (0x11) CTRL key
-0xF80D0, // VK_MENU  (0x12) ALT key
+-1, // VK_SHIFT  (0x10) SHIFT key
+-1, // VK_CONTROL  (0x11) CTRL key
+-1, // VK_MENU  (0x12) ALT key
 0xF80E0, // VK_PAUSE  (0x13) PAUSE key
-0xF80F0, // VK_CAPITAL  (0x14) CAPS LOCK key
+-1, // VK_CAPITAL  (0x14) CAPS LOCK key
 0xF8100, // VK_KANA  (0x15) Input Method Editor (IME) Kana mode
 -1, // -  (0x16) Undefined
 0xF8110, // VK_JUNJA  (0x17) IME Junja mode
@@ -168,8 +169,8 @@ int VK_to_EuKBCode[256] = {
 0xF8580, //  (0x58) X key
 0xF8590, //  (0x59) Y key
 0xF85A0, //  (0x5A) Z key
-0xF8290, // VK_LWIN  (0x5B) Left Windows key (Microsoft Natural keyboard) 
-0xF82A0, // VK_RWIN  (0x5C) Right Windows key (Natural keyboard)
+-1, // VK_LWIN  (0x5B) Left Windows key (Microsoft Natural keyboard) 
+-1, // VK_RWIN  (0x5C) Right Windows key (Natural keyboard)
 0xF82B0, // VK_APPS  (0x5D) Applications key (Natural keyboard)
 -1, // -  (0x5E) Reserved
 0xF82C0, // VK_SLEEP  (0x5F) Computer Sleep key
@@ -214,16 +215,16 @@ int VK_to_EuKBCode[256] = {
 0xF8860, // VK_F23  (0x86H) F23 key
 0xF8870, // VK_F24  (0x87H) F24 key
 -1,-1,-1,-1,-1,-1,-1,-1, // -  (0x88-8F) Unassigned
-0xF82E0, // VK_NUMLOCK  (0x90) NUM LOCK key
-0xF82F0, // VK_SCROLL  (0x91) SCROLL LOCK key
+-1, // VK_NUMLOCK  (0x90) NUM LOCK key
+-1, // VK_SCROLL  (0x91) SCROLL LOCK key
 0xF85B0,0xF85C0,0xF85D0,0xF85E0,0xF85F0, //  (0x92-96) OEM specific
 -1,-1,-1,-1,-1,-1,-1,-1,-1, // -  (0x97-9F) Unassigned
-0xF83A0, // VK_LSHIFT  (0xA0) Left SHIFT key
-0xF83B0, // VK_RSHIFT  (0xA1) Right SHIFT key
-0xF83C0, // VK_LCONTROL  (0xA2) Left CONTROL key
-0xF83D0, // VK_RCONTROL  (0xA3) Right CONTROL key
-0xF83E0, // VK_LMENU  (0xA4) Left MENU key
-0xF83F0, // VK_RMENU  (0xA5) Right MENU key
+-1, // VK_LSHIFT  (0xA0) Left SHIFT key
+-1, // VK_RSHIFT  (0xA1) Right SHIFT key
+-1, // VK_LCONTROL  (0xA2) Left CONTROL key
+-1, // VK_RCONTROL  (0xA3) Right CONTROL key
+-1, // VK_LMENU  (0xA4) Left MENU key
+-1, // VK_RMENU  (0xA5) Right MENU key
 0xF8880, // VK_BROWSER_BACK  (0xA6) Windows 2000/XP: Browser Back key
 0xF8890, // VK_BROWSER_FORWARD  (0xA7) Windows 2000/XP: Browser Forward key
 0xF88A0, // VK_BROWSER_REFRESH  (0xA8) Windows 2000/XP: Browser Refresh key
@@ -277,6 +278,7 @@ int VK_to_EuKBCode[256] = {
 0xF8400, // VK_OEM_CLEAR  (0xFE) Clear key
 -1
 };
+#endif
 
 
 
@@ -295,7 +297,6 @@ static SMALL_RECT screen_loc;
 #endif
 static char *expanded_string = 0;
 static char *expanded_ptr;
-static char *expanded_end;
 static int must_flush = TRUE; /* flush output to screen or not */
 static int collect_next;   /* place to store next collect output */
 static int collect_free;   /* number of chars of empty space remaining */
@@ -408,6 +409,17 @@ void screen_copy(struct char_cell a[MAX_LINES][MAX_COLS],
     }
 }
 
+void put_cell(unsigned int c)
+/* write the character of one cell of the screen */
+{
+    unsigned char bytes[4];
+
+    if (c == 0)
+        c = ' ';
+    if (c != SECOND_CELL)
+        iwrite(bytes, neu_write_utf8(c, bytes), 1, stdout);
+}
+
 void screen_show()
 // display a screen
 {
@@ -418,7 +430,7 @@ void screen_show()
         for (j = 0; j < col_max; j++) {
             SetTColor(screen_image[i][j].fg_color);
             SetBColor(screen_image[i][j].bg_color);
-            iputc(screen_image[i][j].ascii, stdout);
+            put_cell(screen_image[i][j].ascii);
         }
     }
     iflush(stdout);
@@ -595,102 +607,83 @@ static void end_of_line(int c)
 }
 
 #ifdef _WIN32
-int getKBcode()
-// Get the next keyboard code used by the user on the console
+static int key_of_event(INPUT_RECORD *event)
+/* the code of the key or character that an event brings, or -1 if it brings none */
 {
-    BOOL success;
-    DWORD nread;
-    DWORD state;
-    int vkey;
-    INPUT_RECORD buff[4];
-    int EuChar = -2;
+    static int first_half = 0;  // of a character above 0xFFFF, which is two events
+    DWORD state = event->Event.KeyEvent.dwControlKeyState;
+    int vkey = event->Event.KeyEvent.wVirtualKeyCode;
+    int c = event->Event.KeyEvent.uChar.UnicodeChar;
+    int with = 0;
+
+    if (event->EventType != KEY_EVENT)
+        return -1;
+    if (!event->Event.KeyEvent.bKeyDown) {
+        // a character that was typed as Alt and digits comes when the Alt key goes up
+        if (vkey != VK_MENU || c == 0)
+            return -1;
+    }
+    if (c >= 0xD800 && c <= 0xDBFF) {
+        first_half = c;
+        return -1;
+    }
+    if (c >= 0xDC00 && c <= 0xDFFF) {
+        if (first_half == 0)
+            return -1;
+        c = 0x10000 + ((first_half - 0xD800) << 10) + (c - 0xDC00);
+        first_half = 0;
+        return c;
+    }
+
+    if (state & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED))
+        with |= CODE_WITH_CTRL;
+    if (state & SHIFT_PRESSED)
+        with |= CODE_WITH_SHIFT;
+    if (state & (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED))
+        with |= CODE_WITH_ALT;
+
+    if (vkey == VK_RETURN)
+        return 13;
+    if (vkey == VK_BACK)
+        return 8;
+    if (c != 0 && (vkey != VK_TAB || with == 0) &&
+            (vkey != VK_SPACE || with != CODE_WITH_CTRL))
+        return c;
+    if (vkey > 255 || key_code[vkey] < 0)
+        return -1;
+    return key_code[vkey] | with;
+}
+
+int getKBcode(int wait)
+// The next key or character from the console. If there is none, wait for it, or
+// return -1 if wait is FALSE.
+{
+    INPUT_RECORD event;
+    DWORD count;
+    int code;
 
     while (1) {
-        success = ReadConsoleInput(
-                    console_input,
-                    &buff[0],
-                    1,
-                    &nread
-                    );
-        if (! success) {
-            EuChar = -1;
-            break;
-        }
-    
-        if (buff[0].EventType != KEY_EVENT) { // only interested in keyboard events.
-            continue;
-        }
-
-        if (! buff[0].Event.KeyEvent.bKeyDown) { // only interested in key DOWN events
-            continue;
-        }
-
-        EuChar = buff[0].Event.KeyEvent.uChar.UnicodeChar;
-        state  = buff[0].Event.KeyEvent.dwControlKeyState;
-        vkey   = buff[0].Event.KeyEvent.wVirtualKeyCode;
-
-        //printf("DEBUG %d %d %d\n", (int)EuChar, (int)state, (int)vkey);
-        /* Special handling of keypad keys ...
-            When NUMLOCK is on, keys should report digits etc
-            When NUMLOCK is off, keys should report NUMKEYPAD keys
-        */
-        if (vkey == 111) { // keypad DIVIDE
-            state = state & (~ENHANCED_KEY);    // Not really an enhanced key.
-            EuChar = 47;
-        }
-        if (vkey == 111 ||  // DIVIDE
-            vkey == 106 ||  // MULTIPLY
-            vkey == 109 ||  // MINUS
-            vkey == 107 ||  // PLUS
-            vkey == 110 ) { // PERIOD
-                if (!(state & NUMLOCK_ON)) {
-                    EuChar = 0;
-                }
-        }
-
-        if (vkey == 13 ) { // ENTER
-                if ((state & NUMLOCK_ON)) {
-                    state = state & (~ENHANCED_KEY);    // Not really an enhanced key.
-                }
-        }
-
-        if ( EuChar == 0 || // extended key pressed
-            (EuChar == 9 && vkey != 73) || // TAB key but not CTRL-I
-            (ENHANCED_KEY & state)) // enhanced key pressed
-        {
-            EuChar = VK_to_EuKBCode[vkey];
-            if (EuChar < 0) {
-                continue;	// Unsupported code so ignore it.
-            }
-
-            // Adjust code for Ctrl/Alt/Shift combinations.
-            if ( (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED) & state) {
-                EuChar |= 0x1000;
-            }
-            if ( SHIFT_PRESSED & state) {
-                EuChar |= 0x2000;
-            }
-            if ( (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED) & state) {
-                EuChar |= 0x4000;
-            }
-        }
-        break;
-        
+        if (!wait && (!PeekConsoleInputW(console_input, &event, 1, &count) || count == 0))
+            return -1;
+        if (!ReadConsoleInputW(console_input, &event, 1, &count) || count == 0)
+            return -1;
+        code = key_of_event(&event);
+        if (code >= 0)
+            return code;
     }
-    return EuChar;
 }
 #endif
-static char *old_string = 0;
-static int  oldstr_len = 0;
-static void MyWriteConsole(char *string, int nchars)
-// write a string of plain characters to the console and
-// update the cursor position
+static int MyWriteConsole(char *string, int nbytes, int ncells)
+// Write a string of plain characters, in UTF-8, to the console and update the
+// cursor position. Returns how many cells the string takes, which ncells is an
+// estimate of.
 {
-    unsigned long i;
+    DWORD written;
     static int first = 0;
+    static wchar_t *wide = NULL;
+    static int wide_size = 0;
+    int i, n, start;
     CONSOLE_SCREEN_BUFFER_INFO console_info;
-
-    COORD ch;
 
     show_console();
     /* hack - if we are neu, output something to avoid data appearing on the
@@ -703,82 +696,71 @@ static void MyWriteConsole(char *string, int nchars)
         }
         first = 1;
     }
+    if (nbytes == 0)
+        return 0;
 
-    buff_size.X = nchars;
+    if (nbytes > wide_size) {
+        wide_size = nbytes + 256;
+        if (wide != NULL)
+            EFree((char *)wide);
+        wide = (wchar_t *)EMalloc(wide_size * sizeof(wchar_t));
+    }
+    n = MultiByteToWideChar(CP_UTF8, 0, string, nbytes, wide, wide_size);
 
-    screen_loc.Top = console_info.dwCursorPosition.Y;
-    screen_loc.Bottom = screen_loc.Top;
-    screen_loc.Left = console_info.dwCursorPosition.X; //screen_col-1;
-//     screen_loc.Right = console_info.dwMaximumWindowSize.X - 1;
-    screen_loc.Right = console_info.dwSize.X - 1;
-
-    if (EuConsole){
-
-	    ch.X = screen_loc.Left;
-	    ch.Y = screen_loc.Top;
-		if (old_string == 0) {
-			oldstr_len = max(nchars + 3, 256);
-			old_string = (char *)EMalloc(oldstr_len);
-			if (old_string == 0) return;
-		}
-	
-		if (nchars > oldstr_len) {
-			oldstr_len = nchars + 3;
-			old_string = (char *)ERealloc(old_string, oldstr_len);
-			if (old_string == 0) return;
-		}
-	
-	    charcopy(old_string, oldstr_len, string, nchars);
-	
-		// Blank out any EOL characters
-	    for (i = 0; i < nchars; i++)
-	    {
-	        if (old_string[i] == '\n')
-	            old_string[i] = ' ';
-	        else if (old_string[i] == '\r')
-	            old_string[i] = ' ';
-	    }
-	
-	    SetConsoleCursorPosition(console_output, ch);
-	    WriteConsole(console_output, old_string, nchars, &i, NULL);
-	    SetConsoleCursorPosition(console_output, ch);
-
-    } else {
-
-	    i = 0;
-// 	    if( line_buffer_size < console_info.dwMaximumWindowSize.X || line_buffer == NULL){
-	    if( line_buffer_size < console_info.dwSize.X || line_buffer == NULL){
-	        if (line_buffer != 0) {
-	            EFree((char *)line_buffer);
-	        }
-//	        line_buffer_size = console_info.dwMaximumWindowSize.X;
-	        line_buffer_size = console_info.dwSize.X;
-	        line_buffer = (CHAR_INFO*) EMalloc( sizeof( CHAR_INFO ) * line_buffer_size );
-	    }
-	
-	    while (*string != '\0' && i < line_buffer_size) {
-		    // Avoid outputing newline characters.
-		    char ch;
-		    
-		    ch = *string;
-		    if ( ch != '\n' && ch != '\r')
-	        	line_buffer[i].Char.AsciiChar = ch;
-	        else
-	        	line_buffer[i].Char.AsciiChar = ' ';
-	        line_buffer[i].Attributes = console_info.wAttributes;
-	        string++;
-	        i++;
-	    }
-	    WriteConsoleOutput(console_output,
-	                       line_buffer, // was:  &line_buffer ?
-	                       buff_size,
-	                       buff_start,
-	                       &screen_loc);
+    // Blank out any EOL characters
+    for (i = 0; i < n; i++) {
+        if (wide[i] == '\n' || wide[i] == '\r')
+            wide[i] = ' ';
     }
 
-    console_info.dwCursorPosition.X += nchars; // what if becomes 80? (i.e 1 too big)
+    start = console_info.dwCursorPosition.X;
+    if (EuConsole) {
+        WriteConsoleW(console_output, wide, n, &written, NULL);
+    }
+    else if (n != ncells) {
+        // Some characters take two cells or none, and only the console knows
+        // exactly which. It must not go to the next line by itself.
+        DWORD mode = 0;
+
+        GetConsoleMode(console_output, &mode);
+        SetConsoleMode(console_output, mode & ~ENABLE_WRAP_AT_EOL_OUTPUT);
+        WriteConsoleW(console_output, wide, n, &written, NULL);
+        SetConsoleMode(console_output, mode);
+        if (start + ncells < console_info.dwSize.X) {
+            CONSOLE_SCREEN_BUFFER_INFO after;
+            if (GetConsoleScreenBufferInfo(console_output, &after))
+                ncells = after.dwCursorPosition.X - start;
+            return ncells;
+        }
+    }
+    else {
+        if (line_buffer_size < console_info.dwSize.X || line_buffer == NULL) {
+            if (line_buffer != 0) {
+                EFree((char *)line_buffer);
+            }
+            line_buffer_size = console_info.dwSize.X;
+            line_buffer = (CHAR_INFO*) EMalloc( sizeof( CHAR_INFO ) * line_buffer_size );
+        }
+
+        for (i = 0; i < n && i < line_buffer_size; i++) {
+            line_buffer[i].Char.UnicodeChar = wide[i];
+            line_buffer[i].Attributes = console_info.wAttributes;
+        }
+        buff_size.X = i;
+        screen_loc.Top = console_info.dwCursorPosition.Y;
+        screen_loc.Bottom = screen_loc.Top;
+        screen_loc.Left = start;
+        screen_loc.Right = console_info.dwSize.X - 1;
+        WriteConsoleOutputW(console_output,
+                           line_buffer,
+                           buff_size,
+                           buff_start,
+                           &screen_loc);
+    }
+
+    console_info.dwCursorPosition.X += ncells; // what if becomes 80? (i.e 1 too big)
     SetConsoleCursorPosition(console_output, console_info.dwCursorPosition);
-    //screen_col += nchars;
+    return ncells;
 }
 #endif
 
@@ -795,12 +777,24 @@ void flush_screen()
     expand_tabs("");
 }
 
+static int next_character(char *s, uint32_t *c)
+/* the length and the number of the first character of s */
+{
+    int length = neu_read_utf8((unsigned char *)s, strnlen(s, 4), c);
+
+    if (length < 0) {
+        *c = (unsigned char)*s;
+        length = 1;
+    }
+    return length;
+}
 
 #ifdef __unix
 void update_screen_string(char *s)
 // record that a string of characters was written to the screen
 {
-    int i, col, line;
+    int i, col, line, width;
+    uint32_t c;
 #define USS_len (60)
     char buff[USS_len];
 
@@ -815,19 +809,42 @@ void update_screen_string(char *s)
     }
     // we shouldn't get any \n's or \r's, but just in case:
     while (s[i] != 0 && s[i] != '\n' && s[i] != '\r' && col < col_max) {
-        screen_image[line][col].ascii = s[i];
-        screen_image[line][col].fg_color = current_fg_color;
-        screen_image[line][col].bg_color = current_bg_color;
-        col += 1;
+        int length = next_character(s + i, &c);
+        for (width = neu_char_width(c); width > 0 && col < col_max; width--) {
+            screen_image[line][col].ascii = c;
+            screen_image[line][col].fg_color = current_fg_color;
+            screen_image[line][col].bg_color = current_bg_color;
+            c = SECOND_CELL;
+            col += 1;
+        }
         if (col < 0 || col > col_max) {
 			snprintf(buff, USS_len, "col corrupted (%d)", col);
 			buff[USS_len - 1] = 0; // ensure NULL
             debug_msg(buff);
         }
-        i += 1;
+        i += length;
     }
 }
 #endif
+
+static int expanded_cells = 0;  /* how many cells the characters in it take */
+
+static void write_expanded()
+/* write what expand_tabs() has collected */
+{
+    *expanded_ptr = '\0';
+#ifdef _WIN32
+    expanded_cells = MyWriteConsole(expanded_string, expanded_ptr - expanded_string, expanded_cells);
+#endif
+#ifdef __unix
+    iputs(expanded_string, stdout);
+    iflush(stdout);
+    update_screen_string(expanded_string);
+#endif
+    screen_col += expanded_cells;
+    expanded_ptr = expanded_string; // make it empty
+    expanded_cells = 0;
+}
 
 static void expand_tabs(char *raw_string)
 /* Expand tabs and truncate long lines.
@@ -838,37 +855,30 @@ static void expand_tabs(char *raw_string)
  * to the screen so far, not what we have buffered.
  */
 {
-    int c, i, nblanks, true_screen_col;
-	static int screen_width;
-	int colpos;
+    uint32_t c;
+    int width, nblanks, true_screen_col;
+    int used, more;
+    static int size;
 
     if (expanded_string == 0) {
-	    screen_width = 200;
-	    expanded_string = (char *)EMalloc(screen_width + 3); // Extra 3 for \n\r\0
-	    expanded_ptr = expanded_string;
-	    expanded_end = expanded_string + screen_width;
+        size = 256;
+        expanded_string = (char *)EMalloc(size);
+        expanded_ptr = expanded_string;
     }
-    
-    while ((c = *raw_string++) != 0) {
 
-        if (screen_col + (expanded_ptr - expanded_string) > col_max) {
+    while (*raw_string != 0) {
+        raw_string += next_character(raw_string, &c);
+        width = c < 0x80 ? 1 : neu_char_width(c);
+
+        if (screen_col + expanded_cells + width - 1 > col_max) {
             // going past right margin
             if (wrap_around) {
                 /* what if 0 chars to write? */
-                *expanded_ptr = '\0';
+                write_expanded();
 #ifdef _WIN32
-                MyWriteConsole(expanded_string,
-                               expanded_ptr - expanded_string);
                 end_of_line('\n');
 #endif // _WIN32
-#ifdef __unix
-                iputs(expanded_string, stdout);
-                iflush(stdout);
-                update_screen_string(expanded_string);
-#endif // __unix
-
                 screen_col = 1;
-                expanded_ptr = expanded_string; // make it empty
             }
             else {
                 if (c != '\n' && c != '\r')
@@ -876,77 +886,52 @@ static void expand_tabs(char *raw_string)
             }
         }
 
+        used = expanded_ptr - expanded_string;
+        more = 4 + TAB_WIDTH + 1;
+        if (used + more > size) {
+            size = 2 * size + more;
+            expanded_string = (char *)ERealloc(expanded_string, size);
+            expanded_ptr = expanded_string + used;
+        }
+
         if (c == '\t') {
-            true_screen_col = screen_col + expanded_ptr - expanded_string;
+            true_screen_col = screen_col + expanded_cells;
             /* expand with blanks */
             nblanks = ((true_screen_col - 1) & ~(TAB_WIDTH - 1)) +
                       (TAB_WIDTH + 1) - true_screen_col;
             if (true_screen_col + nblanks > col_max)
                 nblanks = col_max - true_screen_col + 1;
-            for (i = 1; i <= nblanks; i++) {
-	            if (expanded_ptr >= expanded_end) {
-		            colpos = expanded_ptr - expanded_string;
-		            screen_width += 100;
-		            expanded_string = (char *)ERealloc(expanded_string, screen_width + 3);
-		            expanded_ptr = expanded_string + colpos;
-		            expanded_end = expanded_string + screen_width;
-	            }
+            for ( ; nblanks > 0; nblanks--) {
                 *expanded_ptr++ = ' ';
+                expanded_cells++;
             }
         }
 
         else if (c == '\n' || c == '\r') {
+            write_expanded();
 #ifdef _WIN32
-            MyWriteConsole(expanded_string, expanded_ptr - expanded_string);
             end_of_line(c);
 #endif
-
 #ifdef __unix
             // curses advances to next line if given \r or \n beyond 80
-            *expanded_ptr = '\0';
-            iputs(expanded_string, stdout);
-            iflush(stdout);
-            update_screen_string(expanded_string);
             iputc(c, stdout);
             iflush(stdout);
 #endif
-
             screen_col = 1;
             if (c == '\n' && screen_line < config.numtextrows-1)
                 screen_line += 1;
-
-            expanded_ptr = expanded_string;
         }
 
         else if (screen_col <= col_max) {
-//             if (expanded_ptr >= expanded_end) {
-// 	            colpos = expanded_ptr - expanded_string;
-// 	            screen_width += 100;
-// 	            expanded_string = (char *)ERealloc(expanded_string, screen_width + 3);
-// 	            expanded_ptr = expanded_string + colpos;
-// 	            expanded_end = expanded_string + screen_width;
-//             }
-	        
             // normal characters
-            *expanded_ptr++ = c;
+            expanded_ptr += neu_write_utf8(c, (unsigned char *)expanded_ptr);
+            expanded_cells += width;
         }
     } // end while
 
     /* left over characters - flush? */
-    if (expanded_ptr != expanded_string && must_flush) {
-
-        *expanded_ptr = '\0';
-#ifdef _WIN32
-        MyWriteConsole(expanded_string, expanded_ptr - expanded_string);
-#endif
-#ifdef __unix
-        iputs(expanded_string, stdout);
-        iflush(stdout);
-        update_screen_string(expanded_string);
-#endif
-        screen_col += expanded_ptr - expanded_string;
-        expanded_ptr = expanded_string;
-    }
+    if (expanded_ptr != expanded_string && must_flush)
+        write_expanded();
 }
 
 
