@@ -808,23 +808,30 @@ public function escape(string s)
 end function
 
 --**
--- returns the number of capturing subpatterns (the ovector size) for a regex.
+-- returns the number of groups (capturing subpatterns) in a regex.
 --
 -- Parameters:
 --   # ##ex## : a regex
---   # ##maxsize## : optional maximum number of named groups to get data from
+--   # ##maxsize## : the largest number to return. The default, 0, is for no limit.
 --
 -- Returns:
---   An **integer**
+--   An **integer**, the number of groups. The whole match is not one of them.
+--
+-- Example 1:
+-- <eucode>
+-- include std/regex.e as re
+-- integer n = re:get_ovector_size(re:new(`(\d+)-(\d+)`))
+-- -- n is 2
+-- </eucode>
 --
 
 public function get_ovector_size(regex ex, integer maxsize=0)
 	integer m = machine_func(M_PCRE_GET_OVECTOR_SIZE, {ex})
-	if (m > maxsize) then
+	if maxsize > 0 and m > maxsize then
 		return maxsize
 	end if
 	
-	return m+1
+	return m
 end function
 
 --****
