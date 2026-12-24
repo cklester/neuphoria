@@ -130,10 +130,6 @@ procedure main()
 	-- we have our own, possibly different, idea of argc and argv
 	argv = command_line()
 
-	if BIND then
-		argv = extract_options(argv)
-	end if
-
 	argc = length(argv)
 
 	Argv = argv
@@ -145,9 +141,7 @@ procedure main()
 
 	InitGlobals()
 
-	if TRANSLATE or BIND or INTERPRET then
-		InitBackEnd(0)
-	end if
+	InitBackEnd(0)
 
 	src_file = GetSourceName()
 
@@ -205,9 +199,6 @@ procedure main()
 	-- now run the appropriate back-end
 	if TRANSLATE then
 		BackEnd(0) -- translate IL to C
-
-	elsif BIND then
-		OutputIL()
 
 	elsif INTERPRET and not test_only then
 		ifdef not STDDEBUG then

@@ -1,0 +1,7 @@
+tests/t_c_high_byte.e:3
+<0101>:: illegal character in source
+Å 1 then
+^
+
+
+--- Defined Words ---

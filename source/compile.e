@@ -8947,9 +8947,4 @@ procedure BackEnd(atom ignore)
 end procedure
 mode:set_backend( routine_id("BackEnd") )
 
-procedure OutputIL()
--- not used
-end procedure
-set_output_il( routine_id("OutputIL" ))
-
 

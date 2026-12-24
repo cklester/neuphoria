@@ -1,8 +1,7 @@
 -- (c) Copyright - See License.txt
 
 -- Store front-end data structures in memory
--- Called from (a) interpreter front-end
---          or (b) backend.ex (using different s.t. offsets)
+-- Called from the interpreter front-end
 
 ifdef ETYPE_CHECK then
 	with type_check
@@ -28,10 +27,7 @@ include syncolor.e
 include euphoria/symstruct.e
 
 procedure InitBackEnd(integer x)
-	if not BIND then
-		intoptions()	
-	end if
-	
+	intoptions()
 end procedure
 mode:set_init_backend( routine_id("InitBackEnd") )
 
@@ -39,32 +35,20 @@ constant SOURCE_CHUNK = 10000 -- copied from scanner.e !!
 
 
 public function get_next( symtab_index sym )
-	if get_backend() then
-		while sym and 
-		((sequence(SymTab[sym]) and sym_scope( sym ) = SC_UNDEFINED) or atom( SymTab[sym] ) ) do
-			if sequence(SymTab[sym]) then
-				sym = SymTab[sym][S_NEXT]
-			else
-				sym = SymTab[sym]
-			end if
-		end while
-	else
-		while sym and sym_scope( sym ) = SC_UNDEFINED do
-			sym = SymTab[sym][S_NEXT]
-			
-		end while
-	end if
+	while sym and sym_scope( sym ) = SC_UNDEFINED do
+		sym = SymTab[sym][S_NEXT]
+	end while
 	return sym
 end function
 
 
-procedure BackEnd(integer il_file)
+procedure BackEnd(integer ignore)
 -- Store the required front-end data structures in memory.
 -- Offsets are used in some places rather than pointers.
 -- They will be replaced in the back-end.
 	atom addr, st, nm, ms, sl, lit, fn, entry_addr
 	atom e_addr, l_addr, no_name, include_info, include_node, include_array
-	integer string_size, short, size, repcount
+	integer string_size, size, repcount
 	sequence lit_string, other_strings
 	object eentry
 	
@@ -112,7 +96,7 @@ procedure BackEnd(integer il_file)
 				
 				if find(eentry[S_TOKEN], RTN_TOKS) then
 					-- routines only
-					if sequence(eentry[S_CODE]) and (get_backend() or eentry[S_OPCODE]=0) then  
+					if sequence(eentry[S_CODE]) and eentry[S_OPCODE] = 0 then  
 						-- routines with code
 						e_addr = allocate( sizeof( C_POINTER ) * (length(eentry[S_CODE]) + 1 ) ) -- IL code
 						poke_pointer(e_addr, length(eentry[S_CODE]))
@@ -177,8 +161,7 @@ procedure BackEnd(integer il_file)
 	end if
 	
 	-- slist is in run-length compressed form
-	-- elements might be atoms (rep count), or 2 or 4 wide sequences
-	-- 2-wide means no SRC or OPTIONS (IL from disk)
+	-- elements might be atoms (rep count) or 4 wide sequences
 	
 	size = 0
 	for i = 1 to length(slist) do
@@ -202,35 +185,28 @@ procedure BackEnd(integer il_file)
 			repcount = 1
 		else
 			eentry = slist[i-1]
-			if length(eentry) < 4 then
-				eentry[1] += 1
-			else
-				eentry[LINE] += 1
-			end if
+			eentry[LINE] += 1
 			repcount = slist[i]
 		end if
 		
-		short = length(eentry) < 4
 		sequence started_file = repeat( 0, length( known_files ) )
 		for j = 1 to repcount do
-			poke2(addr + SL_LINE, eentry[LINE-short])  -- hits 4,5,6,7 
+			poke2(addr + SL_LINE, eentry[LINE])  -- hits 4,5,6,7 
 											  -- 7 should be 0 unless 16 million
-			poke(addr + SL_FILE_NO, eentry[LOCAL_FILE_NO-short])
-			if not short then
-				if eentry[SRC] then
-					poke_pointer(addr, all_source[1+floor(eentry[SRC]/SOURCE_CHUNK)]
-						+ remainder(eentry[SRC], SOURCE_CHUNK)) -- store actual address
-				end if
-				poke(addr + SL_OPTIONS, eentry[OPTIONS]) -- else leave it 0
+			poke(addr + SL_FILE_NO, eentry[LOCAL_FILE_NO])
+			if eentry[SRC] then
+				poke_pointer(addr, all_source[1+floor(eentry[SRC]/SOURCE_CHUNK)]
+					+ remainder(eentry[SRC], SOURCE_CHUNK)) -- store actual address
 			end if
-			if started_file[eentry[LOCAL_FILE_NO-short]] then
+			poke(addr + SL_OPTIONS, eentry[OPTIONS])
+			if started_file[eentry[LOCAL_FILE_NO]] then
 				poke4( addr + SL_MULTILINE, -1 )
 			else
 				poke4( addr + SL_MULTILINE, 0 )
-				started_file[eentry[LOCAL_FILE_NO-short]] = 1
+				started_file[eentry[LOCAL_FILE_NO]] = 1
 			end if
 			addr += SL_SIZE
-			eentry[LINE-short] += 1
+			eentry[LINE] += 1
 		end for
 	end for
 	
@@ -245,14 +221,13 @@ procedure BackEnd(integer il_file)
 		string_size += length(other_strings[i])+1
 	end for
 	
-	ms = allocate( sizeof( C_POINTER ) * (10 + length(other_strings) ) ) -- miscellaneous
+	ms = allocate( sizeof( C_POINTER ) * (9 + length(other_strings) ) ) -- miscellaneous
 	poke_pointer( ms, {
 						max_stack_per_call,
 						AnyTimeProfile,
 						AnyStatementProfile,
 						sample_size,
 						gline_number,
-						il_file,
 						length(warning_list),
 						length(known_files),   -- stored in 0th position
 						$
@@ -262,7 +237,7 @@ procedure BackEnd(integer il_file)
 	fn = allocate(string_size)
 	
 	for i = 1 to length(other_strings) do
-		poke_pointer(ms + 8 * sizeof( C_POINTER ) + (i-1) * sizeof( C_POINTER ), fn)
+		poke_pointer(ms + 7 * sizeof( C_POINTER ) + (i-1) * sizeof( C_POINTER ), fn)
 			
 		poke(fn, other_strings[i])
 		fn += length(other_strings[i])

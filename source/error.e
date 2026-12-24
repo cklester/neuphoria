@@ -203,7 +203,7 @@ export procedure Cleanup(integer status)
 	end if
 	
 	w = ShowWarnings()
-	if not TRANSLATE and (BIND or show_error) and (w or Errors) then
+	if not TRANSLATE and show_error and (w or Errors) then
 		if not batch_job and not test_only then
 			screen_output(STDERR, GetMsgText(PRESS_ENTER,0))
 			getc(0) -- wait

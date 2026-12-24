@@ -11,26 +11,20 @@ end ifdef
 
 integer interpret
 integer translate
-integer bind
 integer do_extra_check
 integer init_backend_rid = -1
 integer backend_rid = -1
-integer extract_options_rid
-integer output_il_rid
-integer backend
 integer check_platform_rid = -1
 integer target_plat = platform()
 
 type valid_mode( sequence mode )
-	return find(mode, {"interpret","translate","bind","backend"})
+	return find(mode, {"interpret","translate"})
 end type
 
 
 export procedure set_mode( valid_mode mode, integer extra_check )
 	interpret = equal( mode, "interpret" )
 	translate = equal( mode, "translate" )
-	bind      = equal( mode, "bind" )
-	backend   = equal( mode, "backend" )
 	do_extra_check = extra_check
 end procedure
 
@@ -68,33 +62,9 @@ export function get_translate()
 	return translate
 end function
 
-export function get_bind()
-	return bind
-end function
-
-export function get_backend()
-	return backend
-end function
-
 export function get_extra_check()
 	return do_extra_check
 end function
-
-export procedure set_extract_options( integer rid )
-	extract_options_rid = rid
-end procedure
-
-export function extract_options( sequence s )
-	return call_func( extract_options_rid, {s} )
-end function
-
-export procedure set_output_il( integer rid )
-	output_il_rid = rid
-end procedure
-
-export procedure OutputIL()
-	call_proc( output_il_rid, {} )
-end procedure
 
 export procedure set_target_platform( integer target )
 	target_plat = target
