@@ -91,6 +91,7 @@ namespace async
 
 include std/error.e
 include std/map.e
+include std/sort.e
 
 constant M_ROUTINE_INFO = 114
 
@@ -346,16 +347,36 @@ procedure watch()
 		woken = 0
 		sweep()
 
-		for i = length(timers) to 1 by -1 do
+		-- Several can be due, when the system slept for longer than it was asked
+		-- to. The task that is woken last has its turn first, so go from the
+		-- latest to the earliest.
+		atom now = time()
+		sequence over = {}
+		for i = 1 to length(timers) do
 			sequence op = map:get(ops, timers[i])
-			if time() >= op[O_DUE] then
-				finish(timers[i], 0)
+			if now >= op[O_DUE] then
+				over = append(over, {op[O_DUE], timers[i], TIMER})
 			end if
 		end for
-		for w = length(waiters) to 1 by -1 do
+		for w = 1 to length(waiters) do
 			atom t = waiters[w][W_UNTIL]
-			if t and time() >= t then
-				wake(w)
+			if t and now >= t then
+				over = append(over, {t, waiters[w][W_TASK], 0})
+			end if
+		end for
+		if length(over) > 1 then
+			over = sort(over)
+		end if
+		for i = length(over) to 1 by -1 do
+			if over[i][3] = TIMER then
+				finish(over[i][2], 0)
+			else
+				for w = 1 to length(waiters) do
+					if waiters[w][W_TASK] = over[i][2] then
+						wake(w)
+						exit
+					end if
+				end for
 			end if
 		end for
 
