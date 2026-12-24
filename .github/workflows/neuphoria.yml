@@ -54,8 +54,10 @@ jobs:
           # The daily run repeats a commit unless main itself has tested it.
           from='.event == "push" or .event == "workflow_dispatch" or .event == "schedule"'
           [ "$GITHUB_EVENT_NAME" = schedule ] && from="($from) and .head_branch == \"main\""
-          runs=$(gh api "$RUNS/workflows/neuphoria.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
-            -q ".workflow_runs[] | select($from) | .id") || runs=
+          # Not status=success in the address: that search misses a run that has
+          # only just finished.
+          runs=$(gh api "$RUNS/workflows/neuphoria.yml/runs?head_sha=$GITHUB_SHA&per_page=50" \
+            -q ".workflow_runs[] | select(.conclusion == \"success\") | select($from) | .id") || runs=
           for r in $runs; do
             # a run that skipped the tests succeeds too, so look at its jobs
             passed=$(gh api "$RUNS/runs/$r/jobs?per_page=100" \
