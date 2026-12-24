@@ -525,7 +525,9 @@ function setup_build()
 				-- which Euphoria's inf/nan handling depends on
 				-- -ffp-contract=off: a product and a sum are rounded one by one,
 				-- as the interpreter does it
-				c_flags &= sprintf(" -c -w -fsigned-char -O2 -ffp-contract=off %s %s%s",
+				-- -jump-threading-...=0: with jump threading, clang 22 can take a
+				-- sum for never negative and give 0 for floor(x + x / 2). See tests/t_clang.e.
+				c_flags &= sprintf(" -c -w -fsigned-char -O2 -ffp-contract=off -mllvm -jump-threading-threshold=0 -mllvm -jump-threading-phi-threshold=0 %s %s%s",
 						{ m_flag, quote_argument("-I" & adjust_for_build_file(get_eucompiledir())), ZIG_CFLAGS })
 			else
 				c_flags &= sprintf(" -c -w -fsigned-char -O2 -ffp-contract=off %s %s",
