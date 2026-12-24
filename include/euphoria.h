@@ -701,6 +701,24 @@ void ThrowAt(object value, int line);
 	|| (IS_PACKED_S1(SEQ_PTR(s)) && (uintptr_t)(i) - 1 < (uintptr_t)PACKED_LEN(SEQ_PTR(s))))
 void CheckReading(object s, object i);
 void CheckWriting(object s, object i);
+/* ob[i] for an integer i, with an error if there is no such element. An element of an
+   ordinary sequence, by far the most usual, takes a single test. */
+static inline object READ_OTHER(object ob, object i)
+{
+	if (!(IS_SEQUENCE(ob) && IN_RANGE(ob, i)))
+		CheckReading(ob, i);
+	return OTHER_ELEMENT(SEQ_PTR(ob), i);
+}
+#define READ_SEQ(ob, i) (PLAIN_PLACE(SEQ_PTR(ob), i) ? SEQ_PTR(ob)->base[i] : READ_OTHER(ob, i))
+#define READ_ANY(ob, i) (IS_SEQUENCE(ob) && PLAIN_PLACE(SEQ_PTR(ob), i) ? SEQ_PTR(ob)->base[i] : READ_OTHER(ob, i))
+/* As PUT_LETTER(), also with an error if there is no such element. *var is a sequence. */
+static inline int PUT_OTHER(object_ptr var, object i, object v)
+{
+	if (!IN_RANGE(*var, i))
+		CheckWriting(*var, i);
+	return PUT_LETTER(var, i, v);
+}
+#define PUT_CHECKED(var, i, v) (!PLAIN_PLACE(SEQ_PTR(*(var)), i) && PUT_OTHER(var, i, v))
 /* a variable that holds its double directly, before it has a value: a NaN that
    no calculation gives */
 #define NOT_SET __builtin_nan("0x5e7")

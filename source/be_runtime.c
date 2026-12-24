@@ -724,6 +724,15 @@ void Append(object_ptr target, object s1, object a)
 		RTFatal("a map cannot be appended to, as if it were a sequence");
 	s1p = SEQ_PTR(s1);
 	if (IS_PACKED_S1(s1p)) {
+		/* the usual case for a text: a character of one byte, and there is room */
+		if (PACKED_KIND(s1p) == 1 && (uintptr_t)a < 0x100 && s1 == *target && s1p->ref == 1
+			&& s1p->postfill > 0 && TEXT_LIST(s1p) == NULL
+			&& (uint64_t)PACKED_LEN(s1p) < PACKED_LEN_MAX) {
+			TEXT_DATA(s1p)[PACKED_LEN(s1p)] = (unsigned char)a;
+			s1p->postfill--;
+			s1p->cleanup = (cleanup_ptr)((uintptr_t)s1p->cleanup + 4); /* length + 1 */
+			return;
+		}
 		if (packed_append(target, s1, a))
 			return;
 		s1p = SEQ_PTR_U(s1);

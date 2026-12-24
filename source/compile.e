@@ -2849,12 +2849,20 @@ procedure opRHS_SUBS()
 	-- text can always be read as it is.
 	integer may_be_packed = op = PASSIGN_OP_SUBS or SeqElem( source ) != TYPE_INTEGER
 	integer borrows = may_be_packed and op != RHS_SUBS_I and IsBorrower( target )
-	check_subs( "Reading", source, subs, op = PASSIGN_OP_SUBS )
+	-- the usual read does the check and the read together
+	integer checked_read = run_time_checks and not borrows and TypeIs( subs, TYPE_INTEGER )
+	if not checked_read then
+		check_subs( "Reading", source, subs, op = PASSIGN_OP_SUBS )
+	end if
 	switch op do
 		case PASSIGN_OP_SUBS then
-			c_stmt0("_2 = (object)SEQ_PTR(*(intptr_t *)_3);\n")
+			if not checked_read then
+				c_stmt0("_2 = (object)SEQ_PTR(*(intptr_t *)_3);\n")
+			end if
 		case ASSIGN_OP_SUBS then
-			c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+			if not checked_read then
+				c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+			end if
 			-- element type of pc[1] is changed
 			if maybe_map then
 				subs_assigned( source, TYPE_OBJECT, 0 )
@@ -2862,7 +2870,9 @@ procedure opRHS_SUBS()
 				SetBBType(Code[pc+1], TYPE_SEQUENCE, novalue, TYPE_OBJECT, 0 )
 			end if
 		case else
-			c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+			if not checked_read then
+				c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+			end if
 	end switch
 
 	-- _2 has the sequence
@@ -2882,8 +2892,14 @@ procedure opRHS_SUBS()
 		-- target is given again as the left side, so that its name is written each
 		-- time: a variable that is known to be 0 would otherwise give "&box0"
 		c_stmt("@1 = ELEMENT((s1_ptr)_2, @2, &box@1);\n", {target, subs}, target )
-	else
+	elsif not checked_read then
 		c_stmt("@ = READ_AT((s1_ptr)_2, @);\n", {target, subs} )
+	elsif op = PASSIGN_OP_SUBS then
+		c_stmt("@ = READ_ANY(*(object_ptr)_3, @);\n", {target, subs}, target )
+	elsif TypeIs( source, TYPE_SEQUENCE ) then
+		c_stmt("@ = READ_SEQ(@, @);\n", {target, source, subs}, target )
+	else
+		c_stmt("@ = READ_ANY(@, @);\n", {target, source, subs}, target )
 	end if
 	
 	if TypeIsNot( subs, TYPE_INTEGER) then
@@ -3310,7 +3326,14 @@ procedure opASSIGN_SUBS()
 	symtab_index rhs = Code[pc+3]
 	integer direct = stores_direct(pc) -- see unbox.e
 
-	check_subs( "Writing", Code[pc+1], Code[pc+2], opcode = PASSIGN_SUBS )
+	-- the usual store does the check together with the test for a text. (Not when
+	-- the value has a reference, which an error would lose.)
+	integer checked_store = run_time_checks and opcode != PASSIGN_SUBS and not direct
+		and TypeIs( Code[pc+1], TYPE_SEQUENCE ) and TypeIs( Code[pc+2], TYPE_INTEGER )
+		and TypeIs( rhs, TYPE_INTEGER )
+	if not checked_store then
+		check_subs( "Writing", Code[pc+1], Code[pc+2], opcode = PASSIGN_SUBS )
+	end if
 
 	if direct then
 		-- it has no memory yet
@@ -3354,7 +3377,9 @@ procedure opASSIGN_SUBS()
 	if Code[pc+1] = rhs then
 		stored = "_0"
 	end if
-	if opcode = PASSIGN_SUBS then
+	if checked_store then
+		c_stmt("if (!PUT_CHECKED(&@3, @1, " & stored & ")) {\n", {Code[pc+2], rhs, Code[pc+1]})
+	elsif opcode = PASSIGN_SUBS then
 		c_stmt("if (!PUT_LETTER((object_ptr)_3, @1, " & stored & ")) {\n", {Code[pc+2], rhs})
 	else
 		c_stmt("if (!PUT_LETTER(&@3, @1, " & stored & ")) {\n", {Code[pc+2], rhs, Code[pc+1]})
