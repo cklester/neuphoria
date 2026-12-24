@@ -100,7 +100,10 @@ static int is_nan(double d)
 	return (bits << 1) > UINT64_C(0xffe0000000000000);
 }
 
+#include "be_text.h"
+
 static uint64_t hash_sequence(s1_ptr s);
+static uint64_t hash_text(s1_ptr s);
 static uint64_t hash_map(map_ptr m);
 
 /* A number to stand for x in a hash: x itself if it is an integer. */
@@ -121,6 +124,8 @@ static inline uint64_t hash_word(object x)
 	}
 	if (IS_MAP(x))
 		return hash_map(MAP_PTR(x));
+	if (is_text(x))
+		return hash_text(SEQ_PTR(x));
 	return hash_sequence(SEQ_PTR_U(x));
 }
 
@@ -166,6 +171,42 @@ static uint64_t hash_sequence(s1_ptr s)
 		h = mix(hash_word(p[0]) ^ K0 ^ h, hash_word(p[1]) ^ K1);
 	if (n)
 		h = mix(hash_word(p[0]) ^ K0 ^ h, K1);
+	return mix(h ^ K1, K2);
+}
+
+/* four characters of a byte each, as 16 bits each */
+static inline uint64_t spread(uint64_t v)
+{
+	v = (v | v << 16) & UINT64_C(0x0000FFFF0000FFFF);
+	return (v | v << 8) & UINT64_C(0x00FF00FF00FF00FF);
+}
+
+/* the same as hash_sequence() of the same characters */
+static uint64_t hash_text(s1_ptr s)
+{
+	const unsigned char *d = TEXT_DATA(s);
+	int width = TEXT_WIDTH(s);
+	intptr_t i = 0, n = PACKED_LEN(s);
+	uint64_t h = (uint64_t)n ^ K2;
+
+	for ( ; n - i >= 8; i += 8) {
+		if (width == 1) {
+			uint64_t v;
+			memcpy(&v, d + i, 8);
+			h = mix(spread(v & 0xFFFFFFFF) ^ K0 ^ h, spread(v >> 32) ^ K1);
+		}
+		else {
+			uint64_t w[8];
+			int j;
+			for (j = 0; j < 8; j++)
+				w[j] = text_get(d, width, i + j);
+			h = mix8(h, w);
+		}
+	}
+	for ( ; n - i >= 2; i += 2)
+		h = mix(text_get(d, width, i) ^ K0 ^ h, text_get(d, width, i + 1) ^ K1);
+	if (i < n)
+		h = mix(text_get(d, width, i) ^ K0 ^ h, K1);
 	return mix(h ^ K1, K2);
 }
 
@@ -644,6 +685,12 @@ static int same_map(map_ptr a, map_ptr b, int (*same)(object, object))
 int equal_objects(object a, object b)
 {
 	if (IS_SEQUENCE(a) && IS_SEQUENCE(b)) {
+		if (is_text(a) && is_text(b))
+			return text_equal(SEQ_PTR(a), SEQ_PTR(b));
+		if (is_text(a))
+			return SEQ_LEN(a) == SEQ_LEN(b) && text_compare_list(SEQ_PTR(a), SEQ_PTR_U(b)) == 0;
+		if (is_text(b))
+			return SEQ_LEN(a) == SEQ_LEN(b) && text_compare_list(SEQ_PTR(b), SEQ_PTR_U(a)) == 0;
 		if (IS_PACKED_S1(SEQ_PTR(a)) && IS_PACKED_S1(SEQ_PTR(b)))
 			return packed_compare(SEQ_PTR(a), SEQ_PTR(b)) == 0;
 		s1_ptr sa = SEQ_PTR_U(a), sb = SEQ_PTR_U(b);

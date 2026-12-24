@@ -1414,6 +1414,8 @@ void code_set_pointers(intptr_t **code)
 }
 
 
+#include "be_text.h"
+
 void symtab_set_pointers()
 /* set some symbol table fields to absolute pointers, rather than indexes */
 {
@@ -1421,6 +1423,9 @@ void symtab_set_pointers()
 	struct symtab_entry *s;
 	intptr_t **code;
 
+#ifndef ERUNTIME
+	text_init();
+#endif
 	s = fe.st;
 	len = *(intptr_t *)s;  // number of entries
 
@@ -1460,7 +1465,7 @@ void symtab_set_pointers()
 			if (s->obj) {
 				// namespaces, some constants and literal values only
 				string_ptr = (unsigned char *)s->obj;
-				s->obj = decompress(0);
+				s->obj = text_literal(decompress(0));
 			}
 			else {
 				// Set constants to NOVALUE because there may be
@@ -4559,7 +4564,7 @@ void do_exec(intptr_t *start_pc)
 					DBL_PTR(a)->cleanup = (cleanup_ptr) obj_ptr;
 				}
 				else{ // sequence or map
-					if( (!UNIQUE(SEQ_PTR_U(a)) && !SEQ_PTR_U(a)->cleanup) ||
+					if( (!UNIQUE(SEQ_PTR_U(a)) && !SEQ_PTR_U(a)->cleanup) || (IS_SEQUENCE(a) && IS_WIDENED(SEQ_PTR(a))) ||
 					(((symtab_ptr)pc[1])->mode == M_CONSTANT && ((symtab_ptr)pc[1])->name == 0) ){
 						a = CopyObject(a);
 						b = 0;
@@ -4658,8 +4663,8 @@ void do_exec(intptr_t *start_pc)
 				}
 				if (!IS_SEQUENCE(a))
 					RTFatal("First argument to remove() must be a sequence or a map");
-				s1 = SEQ_PTR_U(a);
-				seqlen = s1->length;
+				s1 = is_text(a) ? SEQ_PTR(a) : SEQ_PTR_U(a);
+				seqlen = SEQ_LEN(a);
 				b = *(object_ptr)pc[2];  //start
 				if (!IS_ATOM(b))
 					RTFatal("Second argument to remove() must be an atom");
@@ -4693,6 +4698,10 @@ void do_exec(intptr_t *start_pc)
 				}
 				if (end_pos >= seqlen) //remove tail
 					Head(s1,nvars,obj_ptr);   //nvars=1+final length
+				else if (IS_TEXT_S1(s1)) {
+					*obj_ptr = text_without(s1, nvars - 1, end_pos);
+					DeRef(top);
+				}
 				else { // carve slice out
 					assign_slice_seq = &s1;
 					if( (a == *obj_ptr) && (SEQ_PTR(a)->ref == 1) ){
@@ -4733,8 +4742,8 @@ void do_exec(intptr_t *start_pc)
 				a = *(object_ptr)pc[1];  // source
 				if (!IS_SEQUENCE(a))
 					RTFatal("First argument to head() must be a sequence");
-				s1 = SEQ_PTR_U(a);
-				seqlen = s1->length;
+				s1 = is_text(a) ? SEQ_PTR(a) : SEQ_PTR_U(a);
+				seqlen = SEQ_LEN(a);
 				b = *(object_ptr)pc[2];   // start
 				if (!IS_ATOM(b))
 					RTFatal("Second argument to head() must be an atom");
@@ -4768,8 +4777,8 @@ void do_exec(intptr_t *start_pc)
 				a = *(object_ptr)pc[1];  // source
 				if (!IS_SEQUENCE(a))
 					RTFatal("First argument to tail() must be a sequence");
-				s1 = SEQ_PTR_U(a);
-				seqlen = s1->length;
+				s1 = is_text(a) ? SEQ_PTR(a) : SEQ_PTR_U(a);
+				seqlen = SEQ_LEN(a);
 
 				b = *(object_ptr)pc[2];  // length
 				if (!IS_ATOM(b))

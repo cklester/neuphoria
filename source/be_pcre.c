@@ -174,7 +174,7 @@ pcre *get_re(object x) {
 	// Makes sure that the regex has been compiled, and then returns
 	// the compiled regex
 	pcre_cleanup_ptr rcp = (pcre_cleanup_ptr)(SEQ_PTR_U(x)->cleanup);
-	if (rcp == 0) {
+	if (rcp == 0 || IS_WIDENED(SEQ_PTR(x))) {
 		return 0;
 	}
 	

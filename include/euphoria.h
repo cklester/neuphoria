@@ -290,11 +290,11 @@ typedef struct s1 *s1_ptr;
    LIST_PTR() does too, for reading or writing one element. */
 #define IS_PACKED_S1(s)  __builtin_expect(((uintptr_t)(s)->cleanup) & 1, 0)
 #define PACKED_LEN(s)    ((intptr_t)(((uintptr_t)(s)->cleanup >> 2) & (uintptr_t)PACKED_LEN_MAX))
-#define PACKED_LEN_MAX   (((uint64_t)1 << 34) - 1)
+#define PACKED_LEN_MAX   (((uint64_t)1 << 32) - 1)
 #define PACKED_ALL_DBL(s) (((uintptr_t)(s)->cleanup) & 2)
 #define PACKED_DATA(s)   ((double *)((s)->base + 2))
 /* Whether a double can be stored in s, packed, as it is */
-#define TAKES_DBL(s)     (IS_PACKED_S1(s) && PACKED_ALL_DBL(s) && (s)->ref == 1)
+#define TAKES_DBL(s)     (IS_PACKED_S1(s) && ((uint64_t)(uintptr_t)(s)->cleanup >> 34 & 3) == 0 && PACKED_ALL_DBL(s) && (s)->ref == 1)
 void eu_can_use_packed(void);
 void unpack_seq(s1_ptr);
 void unpack_to_index(s1_ptr);

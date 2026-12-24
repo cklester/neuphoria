@@ -20,6 +20,8 @@
 #include "be_alloc.h"
 #include "be_rterror.h"
 #include "be_unicode.h"
+#include "be_runtime.h"
+#include "be_text.h"
 
 /*************/
 /* Sequences */
@@ -97,7 +99,10 @@ void neu_buffer_add(number_buffer *b, uint32_t c)
 object neu_numbers_to_sequence(const uint32_t *a, size_t n)
 {
 	size_t i;
-	s1_ptr s = NewS1((intptr_t)n);
+	s1_ptr s;
+	if (text_results)
+		return text_from_numbers(a, n);
+	s = NewS1((intptr_t)n);
 	object_ptr to = s->base + 1;
 	for (i = 0; i < n; i++)
 		to[i] = MAKE_INT(a[i]);
@@ -217,6 +222,22 @@ size_t neu_utf8_error(const unsigned char *p, size_t n)
 	return i;
 }
 
+/* how many bytes there are before the first that is not ASCII */
+size_t neu_ascii_length(const unsigned char *p, size_t n)
+{
+	size_t i = 0;
+	uint64_t w[4];
+
+	for ( ; i + sizeof w <= n; i += sizeof w) {
+		memcpy(w, p + i, sizeof w);
+		if ((w[0] | w[1] | w[2] | w[3]) & UINT64_C(0x8080808080808080))
+			break;
+	}
+	while (i < n && p[i] < 0x80)
+		i++;
+	return i;
+}
+
 /* The n bytes at p as a sequence of code points. bad says what becomes of bytes
    that are not valid: REPLACE_BAD or KEEP_BAD. */
 object neu_utf8_to_sequence(const unsigned char *p, size_t n, int bad)
@@ -229,10 +250,9 @@ object neu_utf8_to_sequence(const unsigned char *p, size_t n, int bad)
 	object_ptr to;
 	size_t ascii = 0;
 
-	while (ascii < n && p[ascii] < 0x80)
-		ascii++;
+	ascii = neu_ascii_length(p, n);
 	if (ascii == n)
-		return NewSequence((char *)p, n);
+		return text_results && n > 0 ? text_from_bytes(p, n) : NewSequence((char *)p, n);
 	count = ascii;
 	for (i = ascii; i < n; ) {
 		length = neu_read_utf8(p + i, n - i, &c);
@@ -260,6 +280,19 @@ object neu_utf8_to_sequence(const unsigned char *p, size_t n, int bad)
 		}
 		i += length;
 		*to++ = MAKE_INT(c);
+	}
+	if (text_results) {
+		uint32_t all = 0;
+		int width;
+		s1_ptr t;
+		for (i = 1; i <= (size_t)count; i++)
+			all |= (uint32_t)result->base[i];
+		width = width_for(all);
+		t = new_text(count, 0, width);
+		for (i = 0; i < (size_t)count; i++)
+			text_put(TEXT_DATA(t), width, i, (uint32_t)result->base[i + 1]);
+		EFree((char *)result);
+		return MAKE_SEQ(t);
 	}
 	return MAKE_SEQ(result);
 }

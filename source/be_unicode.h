@@ -19,6 +19,7 @@
 int neu_read_utf8(const unsigned char *p, size_t n, uint32_t *c);
 int neu_write_utf8(uint32_t c, unsigned char *p);
 size_t neu_utf8_error(const unsigned char *p, size_t n);
+size_t neu_ascii_length(const unsigned char *p, size_t n);
 object neu_utf8_to_sequence(const unsigned char *p, size_t n, int bad);
 unsigned char *neu_sequence_to_utf8(s1_ptr s, size_t *n, intptr_t *bad);
 

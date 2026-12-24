@@ -453,6 +453,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_try.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_letters.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_text.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_unicode.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_utf8.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_socket.o \
@@ -484,6 +485,7 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_debug.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_letters.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_text.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_unicode.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_utf8.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_execute.o \
