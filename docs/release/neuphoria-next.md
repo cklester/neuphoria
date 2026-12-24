@@ -26,3 +26,5 @@ English text and files in binary mode work as before. Look at the page "Coming f
 Writing a value above 255 to a file in binary mode now stops the program with an error. It used to write only a part of the value.
 
 **Windows 10 version 1903 or later** is needed.
+
+`uname()` gives the real version of Windows: `"Windows10"` or `"Windows11"`, with its build number. It used to say `"Windows8"` on both.
