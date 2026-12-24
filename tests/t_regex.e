@@ -228,6 +228,75 @@ test_equal("split_limit() a delimiter last", { "a", "" }, regex:split_limit(dash
 test_equal("split_limit() before a delimiter that is last", { "a", "b-" }, regex:split_limit(dash, "a-b-", 1))
 test_equal("split_limit() a last piece of one character", { "a", "b" }, regex:split_limit(dash, "a-b", 1))
 
+-- where to start, and options, in split and find_replace
+test_equal("split() from: the text before it stays in the first piece", { "a-b", "c" }, regex:split(dash, "a-b-c", 3))
+test_equal("split() from a delimiter", { "a", "b", "c" }, regex:split(dash, "a-b-c", 2))
+test_equal("split() from after the end", { "a-b" }, regex:split(dash, "a-b", 9))
+test_equal("split() from, in characters", { "é-中", "c" }, regex:split(dash, "é-中-c", 3))
+test_equal("split() with an option", { "", "a-b" }, regex:split(dash, "-a-b", 1, regex:ANCHORED))
+test_equal("split() with an option in a sequence", { "ab" }, regex:split(regex:new("$"), "ab", 1, {regex:NOTEOL}))
+test_equal("split_limit() from", { "a-b", "c-d" }, regex:split_limit(dash, "a-b-c-d", 1, 3))
+test_equal("split_limit() with an option", { "", "a-b" }, regex:split_limit(dash, "-a-b", 2, 1, regex:ANCHORED))
+
+test_equal("find_replace() from", "a-b+c+d", regex:find_replace(dash, "a-b-c-d", "+", 3))
+test_equal("find_replace() from, in characters", "é-中+c+d", regex:find_replace(dash, "é-中-c-d", "+", 3))
+test_equal("find_replace() from after the end", "a-b", regex:find_replace(dash, "a-b", "+", 9))
+test_equal("find_replace() with an option", "+++ d", regex:find_replace(regex:new(`\w`), "abc d", "+", 1, regex:ANCHORED))
+test_equal("find_replace() with an option in a sequence", "ab", regex:find_replace(regex:new("^"), "ab", "+", 1, {regex:NOTBOL}))
+test_equal("find_replace_limit() from", "a-b+c-d", regex:find_replace_limit(dash, "a-b-c-d", "+", 1, 3))
+test_equal("find_replace_limit() with an option", "++c d", regex:find_replace_limit(regex:new(`\w`), "abc d", "+", 2, 1, regex:ANCHORED))
+test_equal("find_replace_limit() none", "a-b", regex:find_replace_limit(dash, "a-b", "+", 0))
+test_equal("find_replace_limit() more than there are", "a+b", regex:find_replace_limit(dash, "a-b", "+", 99))
+test_equal("find() from before the start", regex:ERROR_BADOFFSET, regex:find(dash, "a-b", 0))
+
+-- options that had no test
+test_equal("UNGREEDY takes as little as it can", {{1,1}}, regex:find(regex:new("a+", regex:UNGREEDY), "aaa"))
+test_equal("UNGREEDY turns ? around", {{1,3}}, regex:find(regex:new("a+?", regex:UNGREEDY), "aaa"))
+test_equal("AUTO_CALLOUT does not change what matches", {{2,3}}, regex:find(regex:new("a+", regex:AUTO_CALLOUT), "xaa"))
+test_equal("DFA_SHORTEST is not for find()", regex:ERROR_BADOPTION, regex:find(dash, "a-b", 1, regex:DFA_SHORTEST))
+test_equal("DFA_RESTART is not for find()", regex:ERROR_BADOPTION, regex:find(dash, "a-b", 1, regex:DFA_RESTART))
+
+-- the first character of every match
+function starts(regex r, sequence text, object options = regex:DEFAULT)
+	sequence found = regex:find_all(r, text, 1, options)
+	for i = 1 to length(found) do
+		found[i] = found[i][1][1]
+	end for
+	return found
+end function
+
+--                     12 34 56 7 89     01     2
+constant line_ends = "a\rb\nc\r\nd\u2028e\u0085f"
+constant newlines = {
+	{ regex:NEWLINE_CR,      { 1, 3, 7 } },
+	{ regex:NEWLINE_LF,      { 1, 5, 8 } },
+	{ regex:NEWLINE_CRLF,    { 1, 8 } },
+	{ regex:NEWLINE_ANY,     { 1, 3, 5, 8, 10, 12 } },
+	{ regex:NEWLINE_ANYCRLF, { 1, 3, 5, 8 } }
+}
+for i = 1 to length(newlines) do
+	sequence name = regex:option_spec_to_string(newlines[i][1])
+	test_equal(name[1] & " in new(): where lines start", newlines[i][2],
+		starts(regex:new("^.", {newlines[i][1], regex:MULTILINE}), line_ends))
+	test_equal(name[1] & " in find_all(): where lines start", newlines[i][2],
+		starts(regex:new("^.", regex:MULTILINE), line_ends, newlines[i][1]))
+end for
+test_equal("NEWLINE_CR: a dot matches a line feed", {{1,2}}, regex:find(regex:new("a.", regex:NEWLINE_CR), "a\nb"))
+test_equal("NEWLINE_LF: a dot does not", regex:ERROR_NOMATCH, regex:find(regex:new("a.", regex:NEWLINE_LF), "a\nb"))
+
+test_equal("BSR_ANYCRLF: \\R is CR, LF or both", { 2, 4, 6 }, starts(regex:new(`\R`, regex:BSR_ANYCRLF), line_ends))
+test_equal("BSR_UNICODE: \\R is every line end", { 2, 4, 6, 9, 11 }, starts(regex:new(`\R`, regex:BSR_UNICODE), line_ends))
+test_equal("BSR_ANYCRLF in find_all()", { 2, 4, 6 }, starts(regex:new(`\R`), line_ends, regex:BSR_ANYCRLF))
+test_equal("both BSR options are an error", 0, regex:new(`\R`, {regex:BSR_ANYCRLF, regex:BSR_UNICODE}))
+
+-- how many groups find() gives
+regex groups = regex:new("(a)(b)(c)")
+test_equal("find() gives all groups", {{1,3},{1,1},{2,2},{3,3}}, regex:find(groups, "abc"))
+test_equal("find() gives as many groups as asked for", {{1,3},{1,1}}, regex:find(groups, "abc", 1, regex:DEFAULT, 1))
+test_equal("find() without groups", {{1,3}}, regex:find(groups, "abc", 1, regex:DEFAULT, 0))
+test_true("get_ovector_size() is enough for all groups", regex:get_ovector_size(groups, 30) >= 3)
+test_equal("get_ovector_size() is not more than the most", 2, regex:get_ovector_size(groups, 2))
+
 re = regex:new("(x)")
 test_true("regex matched groups 1", regex(re))
 
