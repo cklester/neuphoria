@@ -318,40 +318,36 @@ test_not_equal("a number is not used again", open[50], again)
 
 ------------------------------------------------------------------ mistakes in the program
 
-ifdef EUC then
-	-- translated programs cannot have a try yet
-elsedef
-	-- the message of the error that calling this routine makes
-	function message(sequence name, sequence args)
-		try
-			object ignored = call_func(routine_id(name), args)
-		catch e
-			return e["message"]
-		end try
-		return "no error"
-	end function
+-- the message of the error that calling this routine makes
+function message(sequence name, sequence args)
+	try
+		object ignored = call_func(routine_id(name), args)
+	catch e
+		return e["message"]
+	end try
+	return "no error"
+end function
 
-	procedure stops(sequence name, sequence mention, sequence got)
-		test_true(name & ": says " & mention & ", not " & got, match(mention, got) != 0)
-	end procedure
+procedure stops(sequence name, sequence mention, sequence got)
+	test_true(name & ": says " & mention & ", not " & got, match(mention, got) != 0)
+end procedure
 
-	object other = sqlite_open(":memory:")
-	object orphan = sqlite_prepare(other, "select 1")
-	sqlite_close(other)
-	stops("closed database", "sqlite_exec: this database is not open", message("sqlite_exec", {other, "select 1", {}}))
-	stops("statement of it", "sqlite_next: this statement is not open", message("sqlite_next", {orphan, 0}))
-	stops("finalized statement", "not open", message("sqlite_run", {add, {1}}))
-	stops("statement as a database", "is a statement, not a database", message("sqlite_query", {q, "select 1", {}, 0}))
-	stops("database as a statement", "is a database, not a statement", message("sqlite_all", {db, {}, 0}))
-	stops("a number", "the first argument is not a database", message("sqlite_last_id", {-5}))
-	stops("a made-up number", "not open", message("sqlite_last_id", {5}))
-	stops("a map", "the first argument is not a database", message("sqlite_last_id", {{"a" => 1}}))
-	stops("an error value", "this is an error, not a database: cannot open no/such/x",
-		message("sqlite_exec", {sqlite_open("no/such/x"), "select 1", {}}))
-	stops("a wrong mode", "SQL_READ_ONLY", message("sqlite_open", {":memory:", 9}))
-	stops("must", "SQLite: near \"selct\"", message("sqlite_must", {sqlite_exec(db, "selct")}))
-	test_equal("the database still works", {{1}}, sqlite_query(db, "select 1"))
-end ifdef
+object other = sqlite_open(":memory:")
+object orphan = sqlite_prepare(other, "select 1")
+sqlite_close(other)
+stops("closed database", "sqlite_exec: this database is not open", message("sqlite_exec", {other, "select 1", {}}))
+stops("statement of it", "sqlite_next: this statement is not open", message("sqlite_next", {orphan, 0}))
+stops("finalized statement", "not open", message("sqlite_run", {add, {1}}))
+stops("statement as a database", "is a statement, not a database", message("sqlite_query", {q, "select 1", {}, 0}))
+stops("database as a statement", "is a database, not a statement", message("sqlite_all", {db, {}, 0}))
+stops("a number", "the first argument is not a database", message("sqlite_last_id", {-5}))
+stops("a made-up number", "not open", message("sqlite_last_id", {5}))
+stops("a map", "the first argument is not a database", message("sqlite_last_id", {{"a" => 1}}))
+stops("an error value", "this is an error, not a database: cannot open no/such/x",
+	message("sqlite_exec", {sqlite_open("no/such/x"), "select 1", {}}))
+stops("a wrong mode", "SQL_READ_ONLY", message("sqlite_open", {":memory:", 9}))
+stops("must", "SQLite: near \"selct\"", message("sqlite_must", {sqlite_exec(db, "selct")}))
+test_equal("the database still works", {{1}}, sqlite_query(db, "select 1"))
 
 sqlite_close(db)
 test_report()

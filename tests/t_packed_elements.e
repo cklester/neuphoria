@@ -167,4 +167,21 @@ sequence so = ordinary(sq)
 sequence sp = sq * 1
 test_equal("default parameters", show(so[3] * 2 + so[4]), show(default(sp)))
 
+-- A variable that is known to be 0 when it gets an element: neuc wrote its value where
+-- the name of its number on the stack belongs, and the C compiler refused that.
+function known_zero(sequence list, sequence from)
+	atom total = 0
+	for i = 1 to length(from) do
+		integer p = from[i]
+		atom x = 0, y = 0
+		if p then
+			x = list[p]
+			y = list[p + 0.5]
+		end if
+		total += x * 2 + y
+	end for
+	return total
+end function
+test_equal("a variable that was 0", 13.5, known_zero({1, 2, 3} * 0.5 + 0.5, {0, 1, 0, 2, 3}))
+
 test_report()

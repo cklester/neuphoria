@@ -1,0 +1,152 @@
+-- flight_world.neu: the land under flight.neu, with no window, so that tests/t_flight.e
+-- can check it. The land has no end: the height of any place is worked out from its
+-- coordinates alone, so a piece of land is the same each time you come back to it.
+
+include std/math.e
+
+-- Smooth noise (Ken Perlin's): on each corner of a grid is a direction, chosen by
+-- shuffled numbers, and in between the height goes smoothly from one to the next.
+sequence shuffled = repeat(0, 256)
+sequence slope_x = repeat(0, 256), slope_z = slope_x
+
+public procedure new_land(integer seed)
+	set_rand(seed)
+	for i = 1 to 256 do
+		shuffled[i] = i - 1
+	end for
+	for i = 256 to 2 by -1 do
+		integer other = rand(i), keep = shuffled[i]
+		shuffled[i] = shuffled[other]
+		shuffled[other] = keep
+	end for
+	for i = 1 to 256 do
+		slope_x[i] = cos(shuffled[i] * PI / 128)
+		slope_z[i] = sin(shuffled[i] * PI / 128)
+	end for
+end procedure
+new_land(1)
+
+public function noise(atom x, atom z) -- from about -0.7 to 0.7, and 0 on the corners
+	integer cx = floor(x), cz = floor(z)
+	x -= cx
+	z -= cz
+	-- the numbers of the four corners
+	integer a = shuffled[and_bits(cx, 255) + 1], b = shuffled[and_bits(cx + 1, 255) + 1]
+	integer aa = and_bits(a + cz, 255) + 1, ab = and_bits(a + cz + 1, 255) + 1
+	integer ba = and_bits(b + cz, 255) + 1, bb = and_bits(b + cz + 1, 255) + 1
+	atom u = x * x * x * (x * (x * 6 - 15) + 10), v = z * z * z * (z * (z * 6 - 15) + 10)
+	atom top = slope_x[aa] * x + slope_z[aa] * z
+	top += u * (slope_x[ba] * (x - 1) + slope_z[ba] * z - top)
+	atom bottom = slope_x[ab] * x + slope_z[ab] * (z - 1)
+	bottom += u * (slope_x[bb] * (x - 1) + slope_z[bb] * (z - 1) - bottom)
+	return top + v * (bottom - top)
+end function
+
+public constant SEA = 0
+
+-- The height of a place: large hills, ridges on the high ones, and small bumps
+public function height(atom x, atom z)
+	atom wide = noise(x / 420, z / 420) + 0.12
+	atom h = wide * 70
+	if wide > -0.1 then
+		-- a ridge is where the noise goes through 0; the 0.006 makes it a little round
+		atom ridge = noise(x / 150 + 7.3, z / 150 + 2.9)
+		ridge = 1.1 - 2 * sqrt(ridge * ridge + 0.006)
+		h += (wide + 0.1) * ridge * ridge * 95
+	end if
+	h += noise(x / 48 + 31.7, z / 48 + 11.1) * 14
+	h += noise(x / 17, z / 17) * (3 + h * 0.03)
+	return h
+end function
+
+-- The land is made in square pieces of CELLS by CELLS squares.
+public constant CELLS = 32, CELL = 3, PIECE = CELLS * CELL
+constant SIDE = CELLS + 1, WITH_EDGE = SIDE + 2
+
+constant SAND = {205, 190, 140}, GRASS = {92, 142, 62}, WOOD = {52, 102, 50}
+constant ROCK = {122, 112, 102}, SNOW = {242, 246, 252}
+constant SHALLOW = {70, 160, 175}, DEEP = {24, 72, 125}
+
+function between(sequence a, sequence b, atom part)
+	if part <= 0 then
+		return a
+	elsif part >= 1 then
+		return b
+	end if
+	return a + (b - a) * part
+end function
+
+-- the colour of a place, by its height and by how flat it is (1 is level)
+public function colour_of(atom h, atom flat)
+	if h <= SEA then
+		return between(SHALLOW, DEEP, (SEA - h) / 14)
+	end if
+	sequence colour = between(SAND, GRASS, (h - 1.5) / 2)
+	colour = between(colour, WOOD, (h - 10) / 14)
+	colour = between(colour, ROCK, (h - 34) / 14)
+	-- snow lies where it is high and not too steep
+	colour = between(colour, SNOW, (h - 50) / 8 - (1 - flat) * 2)
+	return between(ROCK, colour, (flat - 0.62) / 0.16)
+end function
+
+-- One piece, whose corner is at (px, pz) * PIECE: {points, colours}. The points are x, y, z
+-- one after the other, and the colours red, green, blue, 255.
+constant SUN_X = 0.55, SUN_Y = 0.62, SUN_Z = 0.56
+public function make_piece(integer px, integer pz)
+	sequence high = repeat(0, WITH_EDGE * WITH_EDGE)
+	integer at = 0
+	for row = -1 to SIDE do
+		atom z = pz * PIECE + row * CELL
+		for column = -1 to SIDE do
+			at += 1
+			high[at] = height(px * PIECE + column * CELL, z)
+		end for
+	end for
+	sequence points = repeat(0, SIDE * SIDE * 3), colours = repeat(255, SIDE * SIDE * 4)
+	integer p = 0, c = 0
+	for row = 0 to CELLS do
+		at = (row + 1) * WITH_EDGE + 1
+		for column = 0 to CELLS do
+			at += 1
+			atom h = high[at], flat = 1, light = 1
+			if h > SEA then
+				-- how it slopes, and so how much sun it gets
+				atom dx = high[at - 1] - high[at + 1], dz = high[at - WITH_EDGE] - high[at + WITH_EDGE]
+				flat = 2 * CELL / sqrt(dx * dx + dz * dz + 4 * CELL * CELL)
+				light = (dx * SUN_X + 2 * CELL * SUN_Y + dz * SUN_Z) * flat / (2 * CELL)
+				if light < 0 then
+					light = 0
+				end if
+				light = 0.42 + 0.85 * light
+			end if
+			sequence colour = colour_of(h, flat) * light
+			for i = 1 to 3 do
+				if colour[i] > 255 then
+					colour[i] = 255
+				end if
+				colours[c + i] = floor(colour[i])
+			end for
+			c += 4
+			if h < SEA then
+				h = SEA
+			end if
+			points[p + 1] = column * CELL
+			points[p + 2] = h
+			points[p + 3] = row * CELL
+			p += 3
+		end for
+	end for
+	return {points, colours}
+end function
+
+-- which points make the triangles of a piece, three numbers for each, from 0
+public function triangles()
+	sequence result = {}
+	for row = 0 to CELLS - 1 do
+		for column = 0 to CELLS - 1 do
+			integer a = row * SIDE + column
+			result &= {a, a + SIDE, a + 1, a + 1, a + SIDE, a + SIDE + 1}
+		end for
+	end for
+	return result
+end function

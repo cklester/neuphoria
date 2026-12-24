@@ -1,0 +1,67 @@
+-- markov.neu: reads a book and writes nonsense in its style.
+--
+--   neu markov.neu [file.txt [words]]
+--
+-- For every two words that follow each other, it remembers which words came
+-- next in the book. Then it starts somewhere, and keeps choosing one of the words
+-- that followed the last two. Without a file it reads "Alice's Adventures in
+-- Wonderland". Each run is different.
+
+include std/console.e
+include std/convert.e
+include std/data.e
+include std/filesys.e
+include std/io.e
+include std/sequence.e
+include std/text.e
+
+sequence cmd = command_line()
+integer wanted = 150
+if length(cmd) < 3 then
+	cmd = append(cmd, dirname(cmd[2], 1) & SLASH & "alice.txt")
+elsif length(cmd) > 3 then
+	wanted = to_number(cmd[4])
+end if
+object book = read_file(cmd[3])
+if atom(book) then
+	puts(2, "Cannot read " & cmd[3] & "\n")
+	abort(1)
+end if
+
+-- quotation marks and brackets would not come in pairs, so they are left out
+sequence words = split_any(book, " \t\r\n\"()[]*_", , 1)
+map followers = {=>}     -- "two words" -> the words that came next
+sequence starts = {}     -- where sentences begin
+for i = 1 to length(words) - 2 do
+	sequence two = words[i] & ' ' & words[i + 1]
+	followers[two] = append(get(followers, two, {}), words[i + 2])
+	if i > 1 and find(words[i - 1][$], ".!?") and find(words[i][1], "ABCDEFGHIJKLMNOPQRSTUVWXYZ") then
+		starts &= i
+	end if
+end for
+if length(starts) = 0 then
+	puts(2, "There is too little text in " & cmd[3] & "\n")
+	abort(1)
+end if
+
+integer at = starts[rand(length(starts))]
+sequence a = words[at], b = words[at + 1], line = a & ' ' & b
+integer count = 2
+-- when there are enough words, the sentence is still finished
+while count < wanted or not find(b[$], ".!?") do
+	sequence choice = get(followers, a & ' ' & b, {})
+	if length(choice) = 0 or count > wanted + 200 then
+		exit -- the end of the book, or a sentence that goes on and on
+	end if
+	a = b
+	b = choice[rand(length(choice))]
+	count += 1
+	if length(line) + length(b) > 75 then
+		puts(1, line & "\n")
+		line = b
+	else
+		line &= ' ' & b
+	end if
+end while
+puts(1, line & "\n")
+maybe_any_key("\nPress a key to close...")

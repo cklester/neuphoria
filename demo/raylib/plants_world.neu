@@ -1,0 +1,204 @@
+-- plants_world.neu: how the plants of plants.neu grow and bend, with no window, so that
+-- tests/t_plants.e can check it.
+--
+-- A plant is a branch with smaller branches on it, which have smaller branches on them:
+-- one short procedure that calls itself makes them all. What tells a tree from a fern is
+-- a line of numbers in KINDS.
+
+include std/math.e
+include std/utils.e
+
+-- A plant: one sequence for each property, with an element for each branch. A branch
+-- comes after the one that it grows from, whose number is in PARENT (0: the ground).
+public enum PARENT, ANGLE, LONG, THICK, BORN, LEAF, BEND, KIND
+
+public enum TREE, WILLOW, PINE, FERN, FLOWER
+public constant KIND_NAMES = {"Tree", "Willow", "Pine", "Fern", "Flower"}
+
+constant GROWS = 0.7        -- how many seconds a branch takes
+
+sequence parent, angle, long, thick, born, leaf, bend
+
+function about(atom x, atom part) -- a number near x
+	return x * (1 + part * (rand(2001) - 1001) / 1000)
+end function
+
+function branch(integer from, atom turn, atom size, atom wide, atom when, integer is_leaf = 0)
+	parent = append(parent, from)
+	angle = append(angle, turn)
+	long = append(long, size)
+	thick = append(thick, wide)
+	born = append(born, when)
+	leaf = append(leaf, is_leaf)
+	-- thin branches bend more
+	bend = append(bend, 0.05 / (1 + wide * 0.6))
+	return length(parent)
+end function
+
+-- a branch, and all that grows on it
+procedure tree(integer from, atom turn, atom size, atom wide, integer level, atom when, atom droop)
+	integer me = branch(from, turn, size, wide, when)
+	when += GROWS
+	if level = 0 then
+		for i = -1 to 1 do
+			integer ignored = branch(me, i + (rand(100) - 50) / 60, 9, 6, when, 1)
+		end for
+		return
+	end if
+	integer sides = 2 + (rand(3) = 1)
+	for i = 1 to sides do
+		-- spread them over the width, and let the twigs of a willow hang down
+		atom away = ((i - 0.5) / sides - 0.5) * about(1.25, 0.35)
+		tree(me, away + droop * away, size * about(0.77, 0.15), max({wide * 0.66, 1}), level - 1,
+			when + rand(100) / 250, droop)
+	end for
+end procedure
+
+procedure willow_twig(integer from, atom turn, atom when)
+	-- each piece turns a little more towards the ground
+	integer me = from
+	for i = 1 to 8 + rand(4) do
+		me = branch(me, turn, 13, 1.3, when)
+		integer ignored = branch(me, 0.7, 7, 3, when + GROWS, 1)
+		ignored = branch(me, -0.7, 7, 3, when + GROWS, 1)
+		turn *= 0.8
+		when += GROWS * 0.4
+	end for
+end procedure
+
+procedure willow()
+	integer me = 0
+	atom when = 0
+	for i = 1 to 5 do
+		me = branch(me, (rand(100) - 50) / 400, 34, 13 - i * 1.6, when)
+		when += GROWS
+		if i > 2 then
+			for side = -1 to 1 by 2 do
+				integer arm = branch(me, side * about(0.75, 0.2), 38, 4, when)
+				for twig = 1 to 3 do
+					willow_twig(arm, side * about(0.22 + twig * 0.13, 0.3), when + GROWS)
+				end for
+			end for
+		end if
+	end for
+	for side = -1 to 1 by 2 do
+		willow_twig(me, side * 0.8, when)
+		willow_twig(me, side * 0.6, when)
+	end for
+end procedure
+
+constant STEPS = 17      -- how many rows of branches a pine has
+
+procedure pine()
+	integer me = 0
+	for i = 1 to STEPS do
+		atom left = 1 - i / (STEPS + 1)
+		me = branch(me, (rand(100) - 50) / 1500, 19, 1.5 + 8 * left, i * GROWS * 0.35)
+		if i > 2 then
+			for side = -1 to 1 by 2 do
+				integer arm = me
+				for k = 1 to ceil(left * 7) do
+					arm = branch(arm, side * iif(k = 1, about(1.75, 0.05), -0.06), 13, 2, (i * 0.35 + k * 0.4) * GROWS)
+					for needle = -2 to 2 do
+						integer ignored = branch(arm, needle * 0.55, 17, 3, (i * 0.35 + k * 0.4 + 1) * GROWS, 1)
+					end for
+				end for
+			end for
+		end if
+	end for
+	for needle = -1 to 1 do
+		me = branch(me, needle * 0.3, 14, 3, (STEPS * 0.35 + 1) * GROWS, 1)
+	end for
+end procedure
+
+procedure fern()
+	for leaf_no = 1 to 7 do
+		-- the leaves of a fern come from one point, and each looks like a small fern
+		integer me = 0
+		atom turn = (leaf_no - 4) * about(0.27, 0.1), size = 15
+		atom curl = turn * 0.09
+		for i = 1 to 14 do
+			me = branch(me, iif(i = 1, turn, curl), size, 2.6, (i + leaf_no) * GROWS * 0.25)
+			for side = -1 to 1 by 2 do
+				integer ignored = branch(me, side * 1.05, 3 + size * 1.5 * sin(PI * (i + 1) / 17), 3,
+					(i + leaf_no + 2) * GROWS * 0.25, 1)
+			end for
+			size *= 0.93
+		end for
+	end for
+end procedure
+
+procedure flower()
+	integer me = 0
+	atom when = 0
+	for i = 1 to 7 do
+		me = branch(me, (rand(100) - 50) / 500, 14, 3, when)
+		when += GROWS * 0.5
+		if i = 2 or i = 4 then
+			integer ignored = branch(me, 0.9, 26, 7, when, 1)
+			ignored = branch(me, -0.9, 26, 7, when, 1)
+		end if
+	end for
+	for i = 0 to 10 do -- 2: a petal, 3: the middle
+		integer ignored = branch(me, i * 2 * PI / 11, 17, 7, when, 2)
+	end for
+	me = branch(me, 0, 1, 11, when, 3)
+end procedure
+
+public function plant(integer kind)
+	parent = {}
+	angle = {}
+	long = {}
+	thick = {}
+	born = {}
+	leaf = {}
+	bend = {}
+	switch kind do
+		case TREE then tree(0, 0, 62, 13, 7, 0, 0)
+		case WILLOW then willow()
+		case PINE then pine()
+		case FERN then fern()
+		case FLOWER then flower()
+	end switch
+	return {parent, angle, long, thick, born, leaf, bend, kind}
+end function
+
+-- how old a plant is when it has stopped growing, in seconds
+public function grown_up(sequence a_plant)
+	return max(a_plant[BORN]) + GROWS
+end function
+
+-- Where the branches are when the plant is `age` seconds old and the wind blows: {how far
+-- each is grown (0 to 1), its end to the right, its end above the ground, its direction}.
+-- A branch bends with those that carry it, so the top moves most.
+public enum PART, RIGHT, UP, WAY
+public function shape(sequence a_plant, atom age, atom wind, atom now_)
+	sequence from = a_plant[PARENT], turns = a_plant[ANGLE], sizes = a_plant[LONG]
+	sequence starts = a_plant[BORN], bends = a_plant[BEND]
+	integer count = length(from)
+	sequence part = repeat(0, count), right = part, up_ = part, way = part
+	for i = 1 to count do
+		atom grown = (age - starts[i]) / GROWS
+		if grown > 0 then
+			if grown > 1 then
+				grown = 1
+			end if
+			integer p = from[i]
+			atom at = turns[i], x = 0, y = 0
+			if p then
+				at += way[p]
+				x = right[p]
+				y = up_[p]
+			end if
+			-- the wind blows to the right: it turns what stands one way, what hangs the
+			-- other way, and a level branch hardly at all
+			at += wind * bends[i] * (0.6 + sin(now_ * 2.1 + i * 0.37)) * cos(at)
+			part[i] = grown
+			way[i] = at
+			grown *= sizes[i]
+			right[i] = x + sin(at) * grown
+			up_[i] = y + cos(at) * grown
+		end if
+	end for
+	return {part, right, up_, way}
+end function
