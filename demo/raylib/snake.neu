@@ -1,0 +1,341 @@
+-- snake.neu: Snake for up to eight players. One steers with the arrow keys, another with
+-- W, A, S and D, and the others with their phones: press P for the QR code. The computer
+-- can play too. A player comes in with the first key. Who has 30 apples first wins; who runs into a snake loses half of them.
+--
+--   neu snake.neu [frames]
+--
+-- Only this computer can join until you allow others: see the panel with the QR code.
+-- There is no password: it is for your own network. The rules are in snake_world.neu,
+-- the server for the phones is in snake_feed.neu, and their page is snake.html. It needs
+-- raygui: see README.md.
+--
+-- With a number of frames, it plays by itself, saves snake.png after that many and stops.
+
+include std/async.e
+include std/convert.e
+include std/math.e
+include std/sort.e
+include raylib/raylib.e
+include raylib/raygui.e
+include ../net/share.neu
+include latin_text.neu
+include phone_panel.neu
+include snake_feed.neu
+include snake_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant CELL = 20, BAR = 56, SIDE = 230, FIELD_W = WIDE * CELL, FIELD_H = HIGH * CELL
+constant W = FIELD_W + SIDE, H = FIELD_H + BAR
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria: Snake")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+SetExitKey(KEY_NULL) -- Escape closes the panel, not the window
+GuiSetStyle(DEFAULT, TEXT_SIZE, 20)
+
+constant
+	-- the same as in snake.html
+	COLOURS = {{72, 199, 116, 255}, {74, 163, 255, 255}, {255, 107, 107, 255}, {255, 193, 69, 255},
+		{185, 128, 255, 255}, {53, 208, 200, 255}, {255, 138, 209, 255}, {255, 148, 71, 255}},
+	BACK = {16, 19, 28, 255}, TILE = {21, 25, 37, 255}, SOFT = {150, 158, 180, 255}, EDGE = {40, 47, 66, 255}
+
+-- players without a phone: phones have numbers above 0
+constant ARROWS = -1, LETTERS = -2, COMPUTER = -10
+constant ARROW_KEYS = {KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_LEFT}, LETTER_KEYS = {KEY_W, KEY_D, KEY_S, KEY_A}
+integer computers = 0
+
+procedure add_computer()
+	if join_snakes(COMPUTER - computers, sprintf("Computer %d", computers + 1), 1) then
+		computers += 1
+	end if
+end procedure
+
+procedure remove_computer()
+	if computers then
+		computers -= 1
+		leave_snakes(COMPUTER - computers)
+	end if
+end procedure
+
+-- What flies around when something happens: {x, y, speed right, speed down, life, colour}
+sequence sparks = {}
+procedure burst(integer cell, sequence colour, integer count)
+	for i = 1 to count do
+		atom a = rand(360) * PI / 180, v = 20 + rand(140)
+		sparks = append(sparks, {(remainder(cell, WIDE) + 0.5) * CELL, (floor(cell / WIDE) + 0.5) * CELL,
+			cos(a) * v, sin(a) * v, 0.3 + rand(50) / 100, colour})
+	end for
+end procedure
+
+procedure draw_sparks(atom passed)
+	sequence left = {}
+	for i = 1 to length(sparks) do
+		sequence s = sparks[i]
+		s[1] += s[3] * passed
+		s[2] += s[4] * passed
+		s[5] -= passed
+		if s[5] > 0 then
+			disc({s[1], s[2] + BAR}, 1 + s[5] * 5, s[6])
+			left = append(left, s)
+		end if
+	end for
+	sparks = left
+end procedure
+
+-- a full circle: with smooth edges raylib leaves a speck in the middle
+procedure disc(sequence at, atom r, sequence colour)
+	DrawCircleV(at, r, colour)
+	DrawRectangleV(at - r / 4, {r / 2, r / 2}, colour)
+end procedure
+
+function middle(atom cell)
+	return {(remainder(cell, WIDE) + 0.5) * CELL, (floor(cell / WIDE) + 0.5) * CELL + BAR}
+end function
+
+-- one piece of a snake, between two cells side by side, from part `a` to part `b` of the
+-- way. Where the snake leaves the field it is drawn on both sides.
+function piece(integer from, integer next, atom a, atom b, atom thick, sequence colour)
+	sequence p = middle(from), d = middle(next) - p, q
+	integer round = 0
+	for i = 1 to 2 do
+		if abs(d[i]) > CELL then
+			d[i] = -sign(d[i]) * CELL
+			round = 1
+		end if
+	end for
+	q = p + d * b
+	DrawLineEx(p + d * a, q, thick, colour)
+	disc(p + d * a, thick / 2, colour)
+	disc(q, thick / 2, colour)
+	if round then
+		sequence other = middle(next) - d
+		q = other + d * b
+		DrawLineEx(other + d * a, q, thick, colour)
+		disc(q, thick / 2, colour)
+	end if
+	return q
+end function
+
+-- `part` is how far everybody is on the way from one cell to the next
+procedure draw_snake(sequence one, atom part)
+	sequence body = one[P_BODY], colour = COLOURS[one[P_COLOUR]], q
+	integer n = length(body)
+	if n = 1 then
+		q = middle(body[1])
+	else
+		-- the tail follows the cell that it has left
+		if one[P_OLD] != body[n] then
+			q = piece(one[P_OLD], body[n], part, 1, CELL * 0.55, colour)
+		end if
+		for i = n to 3 by -1 do
+			q = piece(body[i], body[i - 1], 0, 1, CELL * (0.55 + 0.3 * (n - i) / n), colour)
+		end for
+		q = piece(body[2], body[1], 0, part, CELL * 0.85, colour)
+	end if
+	disc(q, CELL * 0.52, colour)
+	-- eyes, looking ahead
+	sequence ahead = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
+	ahead = ahead[one[P_WAY] + 1]
+	for side = -1 to 1 by 2 do
+		sequence eye = q + ahead * 3 + {-ahead[2], ahead[1]} * side * 4.5
+		disc(eye, 3.4, WHITE)
+		disc(eye + ahead * 1.3, 1.8, {15, 15, 25, 255})
+	end for
+end procedure
+
+procedure draw_field(atom part, atom passed)
+	BeginScissorMode(0, BAR, FIELD_W, FIELD_H)
+	for y = 0 to HIGH - 1 do
+		for x = remainder(y, 2) to WIDE - 1 by 2 do
+			DrawRectangle(x * CELL, y * CELL + BAR, CELL, CELL, TILE)
+		end for
+	end for
+	sequence apples = food()
+	for i = 1 to length(apples) do
+		sequence p = middle(apples[i])
+		atom r = CELL * (0.36 + 0.04 * sin(GetTime() * 4 + i))
+		disc(p, r + 3, {255, 90, 80, 50})
+		disc(p, r, {240, 72, 62, 255})
+		disc(p + {-2, -2}, r * 0.3, {255, 190, 180, 255})
+		DrawLineEx(p + {0, -r}, p + {3, -r - 5}, 2.5, {110, 170, 80, 255})
+	end for
+	sequence all = snakes()
+	for i = 1 to length(all) do
+		if all[i][P_ALIVE] then
+			draw_snake(all[i], part)
+		end if
+	end for
+	draw_sparks(passed)
+	EndScissorMode()
+end procedure
+
+procedure draw_side()
+	integer x = FIELD_W + 18, y = BAR + 18
+	DrawRectangle(FIELD_W, BAR, SIDE, FIELD_H, {24, 28, 41, 255})
+	DrawText("Apples", x, y, 20, SOFT)
+	DrawText(sprintf("to %d", GOAL), W - 18 - MeasureText(sprintf("to %d", GOAL), 20), y, 20, SOFT)
+	y += 34
+	sequence all = snakes(), order = {}
+	for i = 1 to length(all) do
+		order = append(order, {-all[i][P_SCORE], i})
+	end for
+	order = sort(order)
+	for k = 1 to length(order) do
+		sequence one = all[order[k][2]], colour = COLOURS[one[P_COLOUR]], score = sprintf("%d", one[P_SCORE])
+		disc({x + 7, y + 10}, 7, colour)
+		sequence name = for_font(one[P_NAME])
+		while MeasureText(name, 20) > 130 do
+			name = name[1 .. $ - 1]
+		end while
+		if one[P_ALIVE] then
+			DrawText(name, x + 24, y, 20, RAYWHITE)
+		else
+			DrawText(name, x + 24, y, 20, SOFT)
+		end if
+		DrawText(score, W - 18 - MeasureText(score, 20), y, 20, RAYWHITE)
+		DrawRectangle(x, y + 26, SIDE - 36, 4, EDGE)
+		DrawRectangle(x, y + 26, floor((SIDE - 36) * min({1, one[P_SCORE] / GOAL})), 4, colour)
+		y += 46
+	end for
+	y = H - 150
+	DrawText("Steer with the", x, y, 20, SOFT)
+	DrawText("arrows, W A S D", x, y + 26, 20, SOFT)
+	DrawText("or a phone.", x, y + 52, 20, SOFT)
+	DrawText("Space: pause", x, y + 92, 20, SOFT)
+end procedure
+
+integer paused = 0
+procedure draw_top()
+	DrawRectangle(0, 0, W, BAR, {32, 37, 53, 255})
+	DrawText("Snake", 20, 13, 30, RAYWHITE)
+	if GuiButton({FIELD_W - 498, 10, 170, 36}, "Phones (P)") then
+		open_panel()
+	end if
+	if GuiButton({FIELD_W - 318, 10, 200, 36}, "Add a computer") then
+		add_computer()
+	end if
+	if GuiButton({FIELD_W - 108, 10, 100, 36}, "Remove") then
+		remove_computer()
+	end if
+	sequence at = page_address()
+	DrawText(at, W - 16 - MeasureText(at, 20), 18, 20, SOFT)
+end procedure
+
+procedure say_large(sequence big, sequence small)
+	integer x = floor(FIELD_W / 2), y = BAR + floor(FIELD_H / 2)
+	DrawRectangle(0, y - 70, FIELD_W, 140, {10, 12, 20, 215})
+	DrawText(big, x - floor(MeasureText(big, 40) / 2), y - 44, 40, RAYWHITE)
+	DrawText(small, x - floor(MeasureText(small, 20) / 2), y + 18, 20, SOFT)
+end procedure
+
+procedure use_keys()
+	for i = 1 to 4 do
+		if IsKeyPressed(ARROW_KEYS[i]) then
+			integer ignored = join_snakes(ARROWS, "Arrows")
+			turn_snake(ARROWS, i - 1)
+		end if
+		if IsKeyPressed(LETTER_KEYS[i]) then
+			integer ignored = join_snakes(LETTERS, "W A S D")
+			turn_snake(LETTERS, i - 1)
+		end if
+	end for
+	if IsKeyPressed(KEY_P) then
+		open_panel()
+	end if
+	if IsKeyPressed(KEY_SPACE) then
+		paused = not paused
+	end if
+end procedure
+
+integer port = serve_snakes(8091, 0, file_beside("snake.html"))
+if port = 0 then
+	puts(2, "The page for phones cannot be served: is there a network?\n")
+end if
+pages_at(port, 0)
+if shot_at then
+	for i = 1 to 5 do
+		add_computer()
+	end for
+else
+	add_computer()
+end if
+
+constant STEP = 0.11 -- seconds
+atom waited = 0, won_at = 0
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	atom passed = min({GetFrameTime(), 0.1})
+	if shot_at then
+		passed = STEP / 2
+		if frames = 25 then
+			example_panel()
+		elsif frames = 35 then
+			close_panel()
+		end if
+	elsif not panel_is_open() then
+		use_keys()
+	end if
+
+	-- a phone may play on while the panel is open; the others wait for it to close
+	if not paused then
+		waited += passed
+	end if
+	while waited >= STEP do
+		waited -= STEP
+		sequence events = step_snakes()
+		for i = 1 to length(events) do
+			object one = snake_of(events[i][2])
+			if events[i][1] = CRASHED then
+				burst(events[i][3], COLOURS[one[P_COLOUR]], 60)
+			else
+				burst(events[i][3], {255, 120, 100, 255}, 10)
+			end if
+		end for
+		snake_tell()
+	end while
+	if length(won_by()) then
+		if won_at = 0 then
+			won_at = GetTime()
+		elsif GetTime() - won_at > 6 then
+			won_at = 0
+			new_game()
+		end if
+	end if
+
+	BeginDrawing()
+	ClearBackground(BACK)
+	draw_field(waited / STEP, passed)
+	draw_side()
+	if panel_is_open() then
+		GuiLock()
+		draw_top()
+		GuiUnlock()
+		draw_panel(W, H, BAR)
+	else
+		draw_top()
+		if length(won_by()) then
+			say_large(for_font(won_by()) & " has won!", "The next game begins in a moment")
+		elsif paused then
+			say_large("Paused", "Space goes on")
+		elsif length(snakes()) = computers and not shot_at then
+			say_large("Press an arrow key to play", "or P to play with a phone")
+		end if
+	end if
+	EndDrawing()
+	task_yield() -- the phones' turn
+
+	if frames = shot_at then
+		TakeScreenshot("snake.png")
+		exit
+	end if
+end while
+CloseWindow()

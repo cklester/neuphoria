@@ -1,0 +1,414 @@
+-- quarry.neu: slabs of stone fall into a pit. Fill a row and it is dug away, and you are
+-- one metre deeper. What then hangs loose falls down, and may fill another row.
+--
+--   neu quarry.neu [frames]
+--
+-- Left and Right move a slab, Up and Z turn it, Down lets it sink and Space drops it.
+-- P pauses, M is for the sound, and Tab lets the computer play. The rules are in
+-- quarry_world.neu; the sounds are calculated, so there are no files to load.
+--
+-- With a number of frames, the computer plays in silence, and the program saves
+-- quarry.png after that many frames and stops.
+
+include std/convert.e
+include std/math.e
+include std/rand.e
+include raylib/raylib.e
+include made_sounds.neu
+include quarry_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant CELL = 34, PIT_X = 246, PIT_Y = 40
+constant W = PIT_X * 2 + PIT_W * CELL, H = PIT_Y * 2 + PIT_H * CELL - 10
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria: Quarry")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+start_sounds(shot_at)
+sequence thud = crash_sound(0.22, 0.12), crumble = crash_sound(0.7, 0.4), rubble = crash_sound(1.6, 0.08)
+sequence tick = slide_sound(0.05, 500, 300, 0.1), chime = chime_sound({523, 659, 784}),
+	deeper = chime_sound({392, 523, 659, 784})
+
+constant SOFT = {168, 160, 150, 255}, BRIGHT = {245, 238, 226, 255}, GOLD = {255, 205, 110, 255}
+-- amber, jade, lapis, garnet, sandstone, malachite, rose quartz, amethyst and slate
+constant STONES = {{226, 160, 58}, {104, 184, 128}, {70, 112, 196}, {186, 62, 72}, {206, 176, 130},
+	{38, 142, 126}, {222, 142, 158}, {142, 96, 190}, {120, 136, 156}}
+-- the earth around the pit, for each level
+constant EARTH = {{74, 56, 44}, {82, 50, 40}, {60, 56, 60}, {46, 58, 66}, {58, 44, 66}, {72, 38, 38}, {36, 40, 48}}
+
+function mixed(sequence a, sequence b, atom part)
+	return floor(a + (b - a) * part)
+end function
+
+-- One stone. Its edges are light above and left, and dark below and right, but where it
+-- is joined to the next one there is no edge, so that a slab looks like one piece.
+procedure draw_stone(atom x, atom y, integer value, atom size, integer opaque = 255)
+	sequence colour = STONES[floor(value / 16)]
+	integer up = and_bits(value, JOIN_UP), right = and_bits(value, JOIN_RIGHT),
+		down = and_bits(value, JOIN_DOWN), left = and_bits(value, JOIN_LEFT)
+	atom edge = size * 0.11, x1 = x + (not left), y1 = y + (not up), x2 = x + size - (not right), y2 = y + size - (not down)
+	sequence light = mixed(colour, {255, 255, 255}, 0.42) & opaque, dark = mixed(colour, {0, 0, 0}, 0.42) & opaque
+	DrawRectangleRec({x1, y1, x2 - x1, y2 - y1}, colour & opaque)
+	-- grains, the same in every stone of a kind
+	for i = 1 to 5 do
+		integer k = floor(value / 16)
+		atom gx = (13 + remainder(k * 37 + i * 53, 66)) / 100, gy = (13 + remainder(k * 61 + i * 29, 68)) / 100
+		DrawRectangleRec({x + gx * size, y + gy * size, 3, 2}, mixed(colour, {255 * remainder(i, 2), 255 * remainder(i, 2),
+			255 * remainder(i, 2)}, 0.16) & opaque)
+	end for
+	if not up then
+		DrawRectangleRec({x1, y1, x2 - x1, edge}, light)
+	end if
+	if not left then
+		DrawRectangleRec({x1, y1, edge, y2 - y1}, light)
+	end if
+	if not down then
+		DrawRectangleRec({x1, y2 - edge, x2 - x1, edge}, dark)
+	end if
+	if not right then
+		DrawRectangleRec({x2 - edge, y1, edge, y2 - y1}, dark)
+	end if
+end procedure
+
+-- layers of earth, which move up as the pit gets deeper
+atom depth = 0
+sequence pebbles = {}
+for i = 1 to 170 do
+	pebbles = append(pebbles, {rand(W), rand(1600), 2 + rand(7), rand(40) - 20})
+end for
+procedure draw_earth()
+	integer first = floor(depth * CELL / 90)
+	for i = 0 to ceil(H / 90) + 1 do
+		integer layer = first + i
+		sequence colour = mixed(EARTH[1 + remainder(floor(layer / 3), length(EARTH))],
+			EARTH[1 + remainder(floor(layer / 3) + 1, length(EARTH))], remainder(layer, 3) / 3)
+		colour = max_0(colour + remainder(layer * 7, 5) * 3 - 6)
+		atom y = layer * 90 - depth * CELL
+		DrawRectangleRec({0, y, W, 91}, colour & 255)
+		for x = 0 to W by 60 do
+			-- an uneven border between two layers
+			DrawCircleV({x + remainder(layer * 31, 60), y + 92}, 26 + remainder(x / 60 * 17 + layer * 5, 13), colour & 255)
+		end for
+	end for
+	for i = 1 to length(pebbles) do
+		sequence p = pebbles[i]
+		atom y = p[2] - depth * CELL
+		y -= 1600 * floor(y / 1600)
+		if y < H + 10 then
+			integer shade = 90 + p[4]
+			DrawEllipse(p[1], y, p[3], p[3] * 0.7, {shade, shade - 10, shade - 20, 70})
+		end if
+	end for
+end procedure
+function max_0(sequence colour)
+	for i = 1 to 3 do
+		colour[i] = max({0, colour[i]})
+	end for
+	return colour
+end function
+
+-- dust and splinters: {x, y, speed right, speed down, life, size, colour}
+sequence dust = {}
+procedure throw_up(atom x, atom y, integer count, atom speed, sequence colour)
+	for i = 1 to count do
+		if length(dust) < 1200 then
+			dust = append(dust, {x + rand(CELL) - CELL / 2, y, (rand(200) - 100) / 100 * speed, -rand(100) / 100 * speed,
+				0.3 + rand(60) / 100, 1 + rand(4), colour})
+		end if
+	end for
+end procedure
+procedure draw_dust(atom passed)
+	sequence left = {}
+	for i = 1 to length(dust) do
+		sequence d = dust[i]
+		d[4] += 700 * passed
+		d[1] += d[3] * passed
+		d[2] += d[4] * passed
+		d[5] -= passed
+		if d[5] > 0 then
+			DrawRectangleRec({d[1], d[2], d[6], d[6]}, d[7] & floor(255 * min({1, d[5] * 3})))
+			left = append(left, d)
+		end if
+	end for
+	dust = left
+end procedure
+
+procedure text_at(sequence text, atom x, atom y, integer size, sequence colour)
+	DrawText(text, x - floor(MeasureText(text, size) / 2), y, size, colour)
+end procedure
+
+atom seen_y = 1, shaking = 0, news_left = 0
+integer best = 0, auto = shot_at > 0, paused = 0, playing = 0
+sequence news = ""
+
+procedure draw_pit()
+	DrawRectangle(PIT_X - 8, PIT_Y - 8, PIT_W * CELL + 16, PIT_H * CELL + 16, {20, 15, 13, 255})
+	DrawRectangleGradientV(PIT_X, PIT_Y, PIT_W * CELL, PIT_H * CELL, {44, 35, 31, 255}, {28, 22, 20, 255})
+	for x = 1 to PIT_W - 1 do
+		DrawRectangle(PIT_X + x * CELL, PIT_Y, 1, PIT_H * CELL, {255, 240, 220, 10})
+	end for
+	for y = 1 to PIT_H do
+		for x = 1 to PIT_W do
+			if pit[y][x] then
+				atom px = PIT_X + (x - 1) * CELL, py = PIT_Y + (y - 1) * CELL
+				if find(y, full_rows) then
+					-- the row glows, and then breaks from the middle to both sides
+					atom gone = clearing() * 1.6 - abs(x - 6.5) / 10
+					if gone < 0.6 then
+						draw_stone(px, py, pit[y][x], CELL)
+						DrawRectangleRec({px, py, CELL, CELL}, {255, 244, 214, floor(230 * min({1, clearing() * 3}))})
+					end if
+				else
+					draw_stone(px, py, pit[y][x], CELL)
+				end if
+			end if
+		end for
+	end for
+	if state = PLAYING then
+		integer low = landing()
+		BeginScissorMode(PIT_X, PIT_Y, PIT_W * CELL, PIT_H * CELL)
+		for i = 1 to length(slab) do
+			atom px = PIT_X + (slab_x + slab[i][1] - 1) * CELL
+			-- where it would land
+			DrawRectangleRec({px + 3, PIT_Y + (low + slab[i][2] - 1) * CELL + 3, CELL - 6, CELL - 6}, STONES[kind] & 55)
+			draw_stone(px, PIT_Y + (seen_y + slab[i][2] - 1) * CELL, kind * 16 + joins(slab, i), CELL)
+		end for
+		EndScissorMode()
+	end if
+end procedure
+
+procedure draw_sides()
+	integer x = 28
+	DrawRectangleRounded({14, 32, PIT_X - 40, 318}, 0.06, 6, {18, 14, 12, 190})
+	DrawText("QUARRY", x, 50, 40, BRIGHT)
+	DrawText("Points", x, 112, 20, SOFT)
+	DrawText(sprintf("%d", score), x, 134, 30, BRIGHT)
+	DrawText("Deep", x, 180, 20, SOFT)
+	DrawText(sprintf("%d m", rows), x, 202, 30, GOLD)
+	DrawText("Level", x, 248, 20, SOFT)
+	DrawText(sprintf("%d", level), x, 270, 30, BRIGHT)
+	DrawText(sprintf("Best %d", best), x, 314, 20, SOFT)
+	DrawRectangleRounded({14, H - 262, PIT_X - 40, 232}, 0.06, 6, {18, 14, 12, 190})
+	sequence keys = {"Left, Right: move", "Up, Z: turn", "Down: sink", "Space: drop", "P: pause", "M: sound", "Tab: computer"}
+	for i = 1 to length(keys) do
+		DrawText(keys[i], x, H - 274 + i * 28, 20, SOFT)
+	end for
+	x = PIT_X + PIT_W * CELL + 26
+	DrawRectangleRounded({x, 32, PIT_X - 40, 440}, 0.06, 6, {18, 14, 12, 190})
+	DrawText("Next", x + 16, 48, 20, SOFT)
+	for i = 1 to length(coming) do
+		sequence stones = SLABS[coming[i]]
+		atom size = 30 - 5 * (i > 1)
+		integer tall = 0
+		for k = 1 to length(stones) do
+			tall = max({tall, stones[k][2] + 1})
+		end for
+		atom left = x + (PIT_X - 40 - wide(stones) * size) / 2, top = 82 + (i - 1) * 130 + (110 - tall * size) / 2
+		for k = 1 to length(stones) do
+			draw_stone(left + stones[k][1] * size, top + stones[k][2] * size, coming[i] * 16 + joins(stones, k), size)
+		end for
+	end for
+end procedure
+
+procedure banner(sequence large, sequence small)
+	DrawRectangle(PIT_X, 290, PIT_W * CELL, 150, {14, 10, 9, 225})
+	text_at(large, W / 2, 316, 50, BRIGHT)
+	text_at(small, W / 2, 388, 20, GOLD)
+end procedure
+
+procedure happened(sequence events)
+	for i = 1 to length(events) do
+		integer n = events[i][2]
+		switch events[i][1] do
+			case E_LANDED then
+				play(thud, 0.5, 0.8, 0.9 + rand(20) / 100)
+			case E_ROWS then
+				play(crumble)
+				shaking = 0.12 * n
+				for r = 1 to n do
+					for x = 1 to PIT_W do
+						throw_up(PIT_X + (x - 0.5) * CELL, PIT_Y + (full_rows[r] - 0.5) * CELL, 7, 260,
+							STONES[floor(pit[full_rows[r]][x] / 16)])
+					end for
+				end for
+				if n > 1 then
+					news = sprintf("%d rows!", n)
+					news_left = 1.6
+				end if
+			case E_CHAIN then
+				news = sprintf("Chain of %d!", n)
+				news_left = 1.8
+				play(chime, 0.5, 1, 0.9 + n * 0.12)
+			case E_LEVEL then
+				news = sprintf("Level %d", n)
+				news_left = 1.8
+				play(deeper)
+			case E_OVER then
+				play(rubble)
+				if not auto or shot_at then
+					best = max({best, score})
+				end if
+		end switch
+	end for
+end procedure
+
+-- a key that repeats while it is held
+sequence held = {0, 0}
+function pressed(integer key, integer which, atom passed)
+	if IsKeyPressed(key) then
+		held[which] = -0.17
+		return 1
+	elsif IsKeyDown(key) then
+		held[which] += passed
+		if held[which] > 0.045 then
+			held[which] = 0
+			return 1
+		end if
+	end if
+	return 0
+end function
+
+-- the computer turns and moves a slab a little at a time, and then drops it
+sequence aim = {}
+atom thinking = 0
+procedure computer_plays(atom passed)
+	if state != PLAYING then
+		aim = {}
+		return
+	end if
+	if length(aim) = 0 then
+		aim = best_place()
+		aim = {turned(slab, aim[1]), aim[2]}
+		thinking = 0
+	end if
+	thinking += passed
+	if thinking < 0.07 then
+		return
+	end if
+	thinking = 0
+	integer ignored
+	if not equal(slab, aim[1]) then
+		ignored = turn_slab()
+	elsif slab_x != aim[2] and move_slab(sign(aim[2] - slab_x)) then
+		-- on its way
+	else
+		happened(drop_slab())
+		aim = {}
+	end if
+end procedure
+
+procedure begin(integer computer)
+	start_quarry()
+	playing = 1
+	paused = 0
+	auto = computer
+	aim = {}
+	seen_y = 1
+	depth = 0
+end procedure
+
+procedure use_keys(atom passed)
+	integer moved = 0
+	if pressed(KEY_LEFT, 1, passed) then
+		moved += move_slab(-1)
+	end if
+	if pressed(KEY_RIGHT, 2, passed) then
+		moved += move_slab(1)
+	end if
+	if IsKeyPressed(KEY_UP) then
+		moved += turn_slab()
+	end if
+	if IsKeyPressed(KEY_Z) then
+		moved += turn_slab(3)
+	end if
+	if moved then
+		play(tick)
+	end if
+	if IsKeyPressed(KEY_SPACE) then
+		happened(drop_slab())
+	end if
+end procedure
+
+start_quarry()
+if shot_at then
+	set_rand(77)
+	begin(1)
+end if
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	atom passed = min({GetFrameTime(), 0.05})
+	if shot_at then
+		passed = 1 / 60
+	end if
+	if IsKeyPressed(KEY_ENTER) and (state = OVER or not playing) then
+		begin(0)
+	elsif IsKeyPressed(KEY_TAB) then
+		if state = OVER or not playing then
+			begin(1)
+		else
+			auto = not auto
+			aim = {}
+		end if
+	elsif IsKeyPressed(KEY_P) and playing then
+		paused = not paused
+	elsif IsKeyPressed(KEY_M) then
+		switch_sounds()
+	end if
+	if playing and not paused then
+		if auto then
+			computer_plays(passed)
+			happened(step_quarry(passed))
+		else
+			use_keys(passed)
+			happened(step_quarry(passed, IsKeyDown(KEY_DOWN)))
+		end if
+		if slab_y < seen_y then
+			seen_y = slab_y
+		else
+			seen_y += (slab_y - seen_y) * min({1, passed * 30})
+		end if
+	end if
+	depth += (rows - depth) * min({1, passed * 5})
+	news_left -= passed
+	shaking = max({0, shaking - passed})
+
+	BeginDrawing()
+	draw_earth()
+	sequence camera = {{0, 0}, {0, 0}, 0, 1}
+	if shaking > 0 then
+		camera[1] = {rand(13) - 7, rand(13) - 7} * min({1, shaking * 3})
+	end if
+	BeginMode2D(camera)
+	draw_pit()
+	draw_dust(passed)
+	EndMode2D()
+	draw_sides()
+	if not playing then
+		banner("Quarry", "Press Enter to dig")
+	elsif state = OVER then
+		banner("The pit is full", sprintf("%d m deep. Enter: dig again", rows))
+	elsif paused then
+		banner("Paused", "P goes on")
+	elsif news_left > 0 then
+		text_at(news, W / 2 + 2, 152, 40, {0, 0, 0, floor(200 * min({1, news_left}))})
+		text_at(news, W / 2, 150, 40, {255, 225, 150, floor(255 * min({1, news_left}))})
+	end if
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("quarry.png")
+		exit
+	end if
+end while
+stop_sounds()
+CloseWindow()

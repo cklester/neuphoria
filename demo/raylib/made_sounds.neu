@@ -1,0 +1,86 @@
+-- made_sounds.neu: sounds for games that are calculated when the program starts, so that
+-- there are no files to load. It is not a demo itself: meteors.neu and quarry.neu use it.
+-- Without a sound device everything stays silent.
+
+include std/machine.e
+include std/math.e
+include raylib/raylib.e
+
+public constant RATE = 22050
+integer ready = 0, loud = 1
+
+public procedure start_sounds(integer silent = 0)
+	InitAudioDevice()
+	ready = IsAudioDeviceReady()
+	if ready and silent then
+		SetMasterVolume(0)
+	end if
+end procedure
+
+public procedure stop_sounds()
+	if ready then
+		CloseAudioDevice()
+	end if
+end procedure
+
+public procedure switch_sounds()
+	loud = not loud
+end procedure
+
+-- a sound of numbers from -1 to 1
+public function sound_of(sequence values)
+	if not ready then
+		return {}
+	end if
+	integer n = length(values)
+	atom at = allocate(n * 2, 1)
+	poke2(at, floor(values * 32000))
+	return LoadSoundFromWave({n, RATE, 16, 1, at})
+end function
+
+-- a tone that goes from one height to another
+public function slide_sound(atom seconds, atom from, atom to_, atom volume)
+	sequence s = repeat(0, floor(RATE * seconds))
+	atom phase = 0
+	for i = 1 to length(s) do
+		atom part = i / length(s)
+		phase += from * power(to_ / from, part) / RATE
+		s[i] = (2 * (phase - floor(phase)) - 1) * power(1 - part, 2) * volume
+	end for
+	return sound_of(s)
+end function
+
+-- noise that gets duller, as if a rock breaks
+public function crash_sound(atom seconds, atom dull)
+	sequence s = repeat(0, floor(RATE * seconds))
+	atom low = 0
+	for i = 1 to length(s) do
+		atom part = i / length(s)
+		low += (rand(20001) / 10000 - 1 - low) * dull * (1 - 0.85 * part)
+		s[i] = max({-1, min({1, low * 2.2 * power(1 - part, 2)})}) * 0.8
+	end for
+	return sound_of(s)
+end function
+
+-- notes that ring, one after the other
+public function chime_sound(sequence notes)
+	integer each = floor(RATE * 0.09)
+	sequence s = repeat(0, each * (length(notes) + 3))
+	for k = 1 to length(notes) do
+		integer first = (k - 1) * each
+		for i = 1 to length(s) - first do
+			s[first + i] += sin(2 * PI * notes[k] * i / RATE) * exp(-i / RATE * 9) * 0.22
+		end for
+	end for
+	return sound_of(s)
+end function
+
+-- `where` is from 0 (left) to 1 (right)
+public procedure play(sequence sound, atom where = 0.5, atom volume = 1, atom pitch = 1)
+	if ready and loud then
+		SetSoundVolume(sound, volume)
+		SetSoundPan(sound, 0.8 - 0.6 * where)
+		SetSoundPitch(sound, pitch)
+		PlaySound(sound)
+	end if
+end procedure

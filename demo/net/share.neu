@@ -1,5 +1,5 @@
 -- share.neu: helps a demo to show its page. It is not a demo itself: live.neu and
--- ../raylib/board.neu use it.
+-- the demos in ../raylib with a page for phones use it.
 
 include std/filesys.e
 include std/io.e
@@ -36,6 +36,14 @@ public function start_page_server(integer port, integer shared)
 		used = start_server(0, options)
 	end if
 	return used
+end function
+
+-- Let other computers join, or stop that. Those who are there have to join again.
+-- The result is the port, or 0.
+public function restart_page_server(integer port, integer shared)
+	stop_server()
+	wait_for_server()
+	return start_page_server(port, shared)
 end function
 
 -- How likely it is that others in a home network can reach an address: 1 is best.

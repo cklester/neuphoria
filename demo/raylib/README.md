@@ -33,6 +33,9 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `filters.neu` | blur, edges, pencil, cartoon, text art and more, on a picture or on a photo that you drop on it. Drag the line to compare before and after. The filters are in `filters_world.neu`. It needs raygui |
 | `plants.neu` | trees, ferns and flowers grow and sway in the wind, through the seasons. Click to plant one. How they grow is in `plants_world.neu` |
 | `flight.neu` | a flight over mountains and lakes that never end: the land is made ahead of you. It flies by itself until you steer. The land is made in `flight_world.neu` |
+| `snake.neu` | Snake for up to eight players on one screen: two at the keyboard, the others with their phones, and the computer too. Press P for a QR code that a phone's camera can read; others can join only if you allow it. The rules are in `snake_world.neu`, the server for the phones is in `snake_feed.neu`, and their page is `snake.html`. It needs raygui |
+| `meteors.neu` | fly a small ship through a field of rocks that break when you shoot them. Tab lets the computer fly. The rules are in `meteors_world.neu`, and `made_sounds.neu` calculates the sounds |
+| `quarry.neu` | a puzzle with falling slabs of two, three or five stones. Fill a row to dig it away; stones that then hang loose fall, and may fill another. Tab lets the computer play. The rules are in `quarry_world.neu` |
 
 ## Speed
 

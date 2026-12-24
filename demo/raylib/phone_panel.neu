@@ -1,0 +1,127 @@
+-- phone_panel.neu: a panel with a QR code, with which a phone opens the page of a demo.
+-- It is not a demo itself: board.neu and snake.neu use it. It needs raygui.
+
+include std/math.e
+include raylib/raylib.e
+include raylib/raygui.e
+include ../net/qr.neu
+include ../net/share.neu
+
+constant DARK = {35, 38, 47, 255}, QUIET = {115, 118, 128, 255}
+constant PANEL_W = 460, PANEL_H = 560
+
+integer page_port = 0, page_shared = 0
+sequence network = {}      -- the addresses for others
+integer shown = 0          -- is the panel open? Then it is the number of the address
+sequence qr = {}
+
+-- The pages are served at this port, to other computers too if they are shared.
+public procedure pages_at(integer port, integer shared)
+	page_port = port
+	page_shared = shared
+	network = {}
+	if shared then
+		network = addresses()
+	end if
+	for i = 1 to length(network) do
+		printf(1, "Others can join at http://%s:%d\n", {network[i], port})
+	end for
+end procedure
+
+public function page_address()
+	if length(network) then
+		return sprintf("%s:%d", {network[1], page_port})
+	end if
+	return sprintf("127.0.0.1:%d", page_port)
+end function
+
+procedure show_code(integer which)
+	shown = which
+	qr = {}
+	if length(network) then
+		qr = qr_code(sprintf("http://%s:%d", {network[which], page_port}))
+	end if
+end procedure
+
+public procedure open_panel()
+	show_code(1)
+end procedure
+
+-- for a picture: addresses that are made up
+public procedure example_panel()
+	network = {"192.168.1.5", "10.0.0.5"}
+	show_code(1)
+end procedure
+
+public procedure close_panel()
+	shown = 0
+end procedure
+
+public function panel_is_open()
+	return shown != 0
+end function
+
+procedure draw_code(integer middle, integer y, integer room)
+	integer n = length(qr), one = floor(room / (n + 8)) -- with a light edge of 4
+	integer x = middle - floor(n * one / 2)
+	y += floor((room - n * one) / 2)
+	for r = 1 to n do
+		for c = 1 to n do
+			if qr[r][c] then
+				DrawRectangle(x + (c - 1) * one, y + (r - 1) * one, one, one, BLACK)
+			end if
+		end for
+	end for
+end procedure
+
+integer middle_x = 0
+procedure centred(sequence text, integer y, sequence colour)
+	DrawText(text, middle_x - floor(MeasureText(text, 20) / 2), y, 20, colour)
+end procedure
+
+-- in the middle of a window of this size, below a bar at the top
+public procedure draw_panel(integer w, integer h, integer bar)
+	integer left = floor((w - PANEL_W) / 2), top = bar + floor((h - bar - PANEL_H) / 2)
+	middle_x = floor(w / 2)
+	DrawRectangle(0, bar, w, h - bar, {0, 0, 0, 90})
+	DrawRectangleRounded({left, top, PANEL_W, PANEL_H}, 0.05, 8, WHITE)
+	integer x = left + 30, y = top + 24, below = top + PANEL_H - 62
+	if length(network) then
+		centred("Point your phone's camera at this", y, DARK)
+		draw_code(middle_x, y + 24, 340)
+		centred(sprintf("http://%s:%d", {network[shown], page_port}), y + 370, DARK)
+		centred("The phone must be in the same network", y + 402, QUIET)
+		if length(network) > 1 then
+			centred(sprintf("Address %d of %d", {shown, length(network)}), y + 430, QUIET)
+			if GuiButton({x, below, 250, 40}, "Try another address") then
+				show_code(remainder(shown, length(network)) + 1)
+			end if
+		end if
+	elsif page_shared then
+		centred("This computer's address in the network", y + 100, DARK)
+		centred("could not be found. Is it connected?", y + 130, DARK)
+		if GuiButton({x, below, 250, 40}, "Look again") then
+			pages_at(page_port, 1)
+			show_code(1)
+		end if
+	else
+		centred("Now only this computer can join.", y + 60, DARK)
+		centred("Let phones and computers", y + 120, DARK)
+		centred("in your network join too?", y + 146, DARK)
+		centred("There is no password.", y + 200, QUIET)
+		ifdef WINDOWS then
+			centred("If Windows asks, allow private", y + 240, QUIET)
+			centred("networks only.", y + 266, QUIET)
+		end ifdef
+		if GuiButton({x, below, 250, 40}, "Let them join") then
+			integer port = restart_page_server(page_port, 1)
+			if port then
+				pages_at(port, 1)
+			end if
+			show_code(1)
+		end if
+	end if
+	if GuiButton({left + PANEL_W - 130, below, 100, 40}, "Close") or IsKeyPressed(KEY_ESCAPE) then
+		shown = 0
+	end if
+end procedure
