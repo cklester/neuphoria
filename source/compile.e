@@ -1339,11 +1339,73 @@ export procedure FindTries(symtab_index sub)
 	end if
 end procedure
 
+-- The routines that can run inside a try, once find_protected() has found them.
+-- An error leaves only these: anywhere else it ends the program.
+map:map protected = map:new()
+integer protected_known = FALSE
+
+function calls_in( sequence code, integer from_pc, integer to_pc )
+-- the routines that some instructions call
+	sequence called = {}
+	integer at = from_pc
+	while at < to_pc do
+		if find( code[at], {PROC, PROC_TAIL} ) then
+			called &= code[at+1]
+		end if
+		at = advance( at, code )
+	end while
+	return called
+end function
+
+procedure find_protected()
+-- Starts with what is called between a TRY_BEGIN and its catch, and with every
+-- routine that has a routine_id: call_func(), tasks, delete routines and calls from
+-- C can run those at any time. What these call is protected too.
+	sequence to_do = {}
+	symtab_pointer sub = TopLevelSub
+	while sub do
+		if sub = TopLevelSub or (find( SymTab[sub][S_TOKEN], RTN_TOKS ) and SymTab[sub][S_USAGE] != U_DELETED) then
+			sequence code = SymTab[sub][S_CODE]
+			sequence tries = find_ops( 1, TRY_BEGIN, code )
+			for i = 1 to length( tries ) do
+				to_do &= calls_in( code, tries[i][1], tries[i][2][2] )
+			end for
+			if sub != TopLevelSub and SymTab[sub][S_RI_TARGET] then
+				to_do &= sub
+			end if
+		end if
+		sub = SymTab[sub][S_NEXT]
+	end while
+	while length( to_do ) do
+		sub = to_do[$]
+		to_do = to_do[1..$-1]
+		if not map:has( protected, sub ) then
+			map:put( protected, sub, 1 )
+			sequence code = SymTab[sub][S_CODE]
+			to_do &= calls_in( code, 1, length( code ) + 1 )
+		end if
+	end while
+	protected_known = TRUE
+end procedure
+
+function runs_in_try( symtab_index sub )
+	if not LAST_PASS then
+		return TRUE -- (nothing is written yet, and more routines may turn out to be unused)
+	end if
+	if not protected_known then
+		find_protected()
+	end if
+	return map:has( protected, sub )
+end function
+
 --**
--- With a try in the program: must the C variable for s let go of what it has when
--- an error leaves the routine?
+-- With a try in the program: must the C variable for s, which is one of the current
+-- routine's, let go of what it has when an error leaves the routine?
 export function Owns(symtab_index s)
 	integer type_of
+	if not runs_in_try( try_sub ) or OwnsNothing( s ) then
+		return FALSE
+	end if
 	if SymTab[s][S_MODE] = M_TEMP then
 		if find( SymTab[s][S_TEMP_NAME], borrowing ) then
 			return FALSE

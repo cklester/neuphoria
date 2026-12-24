@@ -4152,6 +4152,15 @@ procedure Procedure_call(token tok)
 	end if
 end procedure
 
+procedure Ignore_result( symtab_pointer result )
+-- after a function that was called as a statement
+	if TRANSLATE and result > 0 and SymTab[result][S_MODE] = M_TEMP and equal( SymTab[result][S_OBJ], NOVALUE ) then
+		-- (in the interpreter, flush_temps() does this)
+		emit_opnd( result )
+		emit_op( DEREF_TEMP )
+	end if
+end procedure
+
 procedure Print_statement()
 -- parse a '?' print statement
 	emit_opnd(NewIntSym(1)) -- stdout
@@ -4485,7 +4494,7 @@ procedure Statement_list()
 			StartSourceLine(TRUE)
 			Procedure_call(tok)
 			clear_op()
-			if Pop() then end if
+			Ignore_result( Pop() )
 
 		elsif id = IF then
 			StartSourceLine(TRUE)
@@ -4561,7 +4570,7 @@ procedure Statement_list()
 				StartSourceLine( TRUE )
 				Procedure_call(tok)
 				clear_op()
-				if Pop() then end if
+				Ignore_result( Pop() )
 				ExecCommand()
 				continue
 			else
@@ -5355,7 +5364,7 @@ export procedure real_parser(integer nested)
 					StartSourceLine( TRUE )
 					Procedure_call(tok)
 					clear_op()
-					if Pop() then end if
+					Ignore_result( Pop() )
 					ExecCommand()
 
 			else
@@ -5412,7 +5421,7 @@ export procedure real_parser(integer nested)
 
 			Procedure_call(tok)
 			clear_op()
-			if Pop() then end if
+			Ignore_result( Pop() )
 			ExecCommand()
 
 		elsif id = RETURN then

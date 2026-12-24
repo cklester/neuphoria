@@ -28,6 +28,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unwind.h>
+#ifdef __APPLE__
+#include <dlfcn.h>
+#endif
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_machine.h"
@@ -76,6 +79,39 @@ static int can(void)
 	return frame != NULL && frame->level == c_level;
 }
 
+static uintptr_t function_start(struct _Unwind_Context *context, uintptr_t *here)
+/* where the function starts that context is about, and a place in it */
+{
+	uintptr_t start = (uintptr_t)_Unwind_GetRegionStart(context);
+
+	/* (the return address can be after the end, when the call never returns) */
+	*here = (uintptr_t)_Unwind_GetIP(context) - 1;
+#ifdef __APPLE__
+	/* The linker for macOS makes one entry for functions next to each other that
+	   save the same registers. Then start is where the first of them starts. */
+	{
+		Dl_info symbol;
+		int low = 0, high = place_count;
+
+		if (dladdr((void *)*here, &symbol) != 0 && (uintptr_t)symbol.dli_saddr > start
+				&& (uintptr_t)symbol.dli_saddr <= *here)
+			start = (uintptr_t)symbol.dli_saddr;
+		/* without a symbol table, the list of routines knows most of them */
+		while (low < high) {
+			int middle = (low + high) / 2;
+
+			if ((uintptr_t)places[middle].address <= *here)
+				low = middle + 1;
+			else
+				high = middle;
+		}
+		if (low > 0 && (uintptr_t)places[low - 1].address > start)
+			start = (uintptr_t)places[low - 1].address;
+	}
+#endif
+	return start;
+}
+
 #if !defined(_WIN32) && (defined(__x86_64__) || defined(__aarch64__))
 #ifdef __x86_64__
 #define FRAME_REGISTER 6
@@ -107,12 +143,16 @@ static __attribute__((noinline)) void find_out(void)
 static int has_the_try(struct _Unwind_Context *context, struct try_frame *frame)
 /* Is it the turn of the function with the try? */
 {
+	uintptr_t function = (uintptr_t)frame->function, start, here;
+
 	if (gives_top || frame->function == NULL)
 		return (char *)_Unwind_GetCFA(context) >= frame->place;
 	/* A function that it called can still have its frame register, and one
 	   that is the same function, called by itself, has another. */
-	return (char *)_Unwind_GetGR(context, FRAME_REGISTER) == frame->place
-		&& _Unwind_GetRegionStart(context) == (uintptr_t)frame->function;
+	if ((char *)_Unwind_GetGR(context, FRAME_REGISTER) != frame->place)
+		return 0;
+	start = function_start(context, &here);
+	return start == function || (start < function && function <= here);
 }
 #else
 static void find_out(void)
@@ -193,8 +233,9 @@ static _Unwind_Reason_Code trace_function(struct _Unwind_Context *context, void 
 {
 	struct trace *trace = (struct trace *)param;
 	struct routine_place key, *place;
+	uintptr_t here;
 
-	key.address = (void *)_Unwind_GetRegionStart(context);
+	key.address = (void *)function_start(context, &here);
 	place = (struct routine_place *)bsearch(&key, places, place_count, sizeof key, compare_places);
 	if (place == NULL)
 		return _URC_NO_REASON;
