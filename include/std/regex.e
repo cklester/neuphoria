@@ -1224,7 +1224,7 @@ public function split_limit(regex re, string text, integer limit=0, integer from
 		end if
 	end for
 	
-	if last < length(text) then
+	if last <= length(text) then
 		result &= { text[last..$] }
 	end if
 	

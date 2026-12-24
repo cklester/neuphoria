@@ -102,7 +102,7 @@ public function get_pid()
 end function
 
 ifdef WINDOWS then
-	constant M_UNAME = dll:define_c_func( dll:open_dll("kernel32.dll"), "GetVersionExA", { dll:C_POINTER }, dll:C_INT)
+	constant M_UNAME = dll:define_c_func( dll:open_dll("ntdll.dll"), "RtlGetVersion", { dll:C_POINTER }, dll:C_INT)
 elsifdef UNIX then
 	constant M_UNAME = 76
 end ifdef
@@ -127,12 +127,14 @@ end ifdef
 --
 --    On //Windows// returns the following in order:
 -- {{{
---        Windows Platform (out of WinCE, Win9x, WinNT, Win32s, or Unknown Windows)
---        Name of Windows OS (Windows 3.1, Win95, WinXP, etc)
---        Platform Number
+--        Windows Platform (always WinNT)
+--        Name of Windows OS (Windows10 or Windows11; a server has the name of the
+--        Windows it was made from)
+--        Service Pack (usually an empty string)
+--        Platform Number (always 2)
 --        Build Number
 --        Minor OS version number
---        Major OS version number
+--        Major OS version number (10 on Windows 11 too; its build numbers start at 22000)
 -- }}}
 --
 --    On ##UNKNOWN## returns an OS name of ##"UNKNOWN"##. No other information is returned.
@@ -146,79 +148,26 @@ end ifdef
 
 public function uname()
 	ifdef WINDOWS then
-		atom buf
-		sequence sbuf
-		integer maj, mine, build, plat
-		buf = machine:allocate(148)
-		poke4(buf, 148)
-		if c_func(M_UNAME, {buf}) then
-			maj = peek4u(buf+4)
-			mine = peek4u(buf+8)
-			build = peek4u(buf+12)
-			plat = peek4u(buf+16)
-			sbuf = {}
-			if plat = 0 then
-				sbuf = append(sbuf, "Win32s")
-				sbuf = append(sbuf, sprintf("Windows %d.%d", {maj,mine}))
-			elsif plat = 1 then
-				sbuf = append(sbuf, "Win9x")
-				if mine = 0 then
-					sbuf = append(sbuf, "Win95")
-				elsif mine = 10 then
-					sbuf = append(sbuf, "Win98")
-				elsif mine = 90 then
-					sbuf = append(sbuf, "WinME")
-				else
-					sbuf = append(sbuf, sprintf("Windows %d.%d", {maj,mine}))
-				end if
-			elsif plat = 2 then
-				sbuf = append(sbuf, "WinNT")
-				if maj = 6 then
-					if mine = 0 then
-						sbuf = append(sbuf, "Vista") -- or Win2008
-					elsif mine = 1 then
-						sbuf = append(sbuf, "Windows7") -- or Win2008 R2
-					elsif mine = 2 then
-						sbuf = append(sbuf, "Windows8") -- or Win2012
-					else
-						sbuf = append(sbuf, sprintf("Windows %d.%d", {maj,mine}))
-					end if
-				elsif maj = 5 then
-					if mine = 0 then
-						sbuf = append(sbuf, "Win2K")
-					elsif mine = 1 then
-						sbuf = append(sbuf, "WinXP")
-					elsif mine = 2 then
-						sbuf = append(sbuf, "Win2003") -- according to http://msdn.microsoft.com/en-us/library/windows/desktop/ms724834%28v=vs.85%29.aspx
-					else
-						sbuf = append(sbuf, sprintf("Windows %d.%d", {maj,mine}))
-					end if
-				elsif maj = 4 and mine = 0 then
-					sbuf = append(sbuf, "WinNT 4.0")
-				elsif maj = 3 and mine = 51 then
-					sbuf = append(sbuf, "WinNT 3.51")
-				elsif maj = 3 and mine = 50 then --is it 50 or 5?
-					sbuf = append(sbuf, "WinNT 3.5")
-				elsif maj = 3 and mine = 1 then
-					sbuf = append(sbuf, "WinNT 3.1")
-				else
-					sbuf = append(sbuf, sprintf("WinNT %d.%d", {maj,mine}))
-				end if
-			elsif plat = 3 then
-				sbuf = append(sbuf, "WinCE")
-				sbuf = append(sbuf, sprintf("WinCE %d.%d", {maj,mine}))
-			else
-				sbuf = append(sbuf, "Unknown Windows")
-				sbuf = append(sbuf, sprintf("Version %d.%d", {maj,mine}))
-			end if
-			sbuf = append(sbuf, peek_string(buf+20))
-			sbuf &= {plat, build, mine, maj}
-			machine:free( buf )
-			return sbuf
-		else
-			machine:free( buf )
+		-- RtlGetVersion, because GetVersionEx says Windows 8 to every program whose
+		-- manifest does not name a later Windows.
+		integer size = 276 -- of an OSVERSIONINFOW
+		atom buf = machine:allocate(size)
+		poke4(buf, size)
+		if c_func(M_UNAME, {buf}) != 0 then
+			machine:free(buf)
 			return {}
 		end if
+		integer maj = peek4u(buf+4), mine = peek4u(buf+8), build = peek4u(buf+12), plat = peek4u(buf+16)
+		sequence service_pack = machine:peek_wstring(buf+20), name
+		machine:free(buf)
+		if maj = 10 and build >= 22000 then
+			name = "Windows11"
+		elsif maj = 10 then
+			name = "Windows10"
+		else
+			name = sprintf("Windows %d.%d", {maj, mine})
+		end if
+		return {"WinNT", name, service_pack, plat, build, mine, maj}
 	elsifdef UNIX then
 		object o = machine_func(M_UNAME, {})
 		if atom(o) then
