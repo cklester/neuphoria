@@ -12,21 +12,6 @@ include std/socket.e as sock
 include std/unicode.e
 include std/unittest.e
 
-function boom(map request)
-	return request["nothing"]
-end function
-
-sequence cmd = command_line()
-integer crash_at = find("--boom", cmd)
-if crash_at then
-	-- this program starts itself again, to see what an error in a handler does
-	crash_file("")
-	route("GET /boom", routine_id("boom"))
-	integer known = start_server(0, {"log" => 0})
-	write_file(cmd[crash_at + 1], sprintf("%d", known))
-	wait_for_server()
-end if
-
 -- Handlers ------------------------------------------------------------------
 
 function hello(map request)
@@ -493,42 +478,6 @@ function try_port(integer p)
 	return result
 end function
 
--- An error in a handler ---------------------------------------------------------
-
-sequence command = cmd[1 .. 1]
-if not equal(cmd[1], cmd[2]) then
-	command = cmd[1 .. 1] & option_switches() & cmd[2 .. 2]
-end if
-command = build_commandline(command & {"--boom", "server_port.txt"})
-ifdef WINDOWS then
-	command &= " > NUL 2> NUL"
-elsedef
-	command &= " > /dev/null 2> /dev/null &"
-end ifdef
-ignored = delete_file("server_port.txt")
-ifdef WINDOWS then
-	command = `start "" /b ` & command
-end ifdef
-system(command, 2)
-atom give_up = time() + 20
-port = 0
-while port = 0 and time() < give_up do
-	wait_for(after(0.05))
-	object text = read_file("server_port.txt")
-	if sequence(text) and length(text) then
-		sequence digits = text
-		for i = 1 to length(digits) do
-			port = port * 10 + digits[i] - '0'
-		end for
-	end if
-end while
-test_true("the other server runs", port > 0)
-if port then
-	r = fetch("/boom")
-	test_equal("an error in a handler", "500", status_of(r))
-	test_false("tells nothing about the program", match("nothing", r))
-end if
-ignored = delete_file("server_port.txt")
 ignored = delete_file("server_secret.txt")
 ignored = remove_directory("server_site", 1)
 

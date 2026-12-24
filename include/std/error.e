@@ -260,3 +260,45 @@ end procedure
 public procedure crash_routine(integer func)
 	machine_proc(M_CRASH_ROUTINE, func)
 end procedure
+
+--**
+-- gives the text of an error that a ##catch## got: its message, and the
+-- places in the program that led to it.
+--
+-- Parameters:
+--   # ##problem## : a map, what the ##catch## got
+--
+-- Returns:
+--   A **sequence**, several lines of text without a new line at the end.
+--
+-- Example 1:
+-- <eucode>
+-- try
+--     run(job)
+-- catch problem
+--     puts(2, error_text(problem) & "\n")
+-- end try
+-- -- subscript value 9 is out of bounds, reading from a sequence of length 3
+-- --     at jobs.ex:12 in price_of()
+-- --     at jobs.ex:30 in run()
+-- </eucode>
+--
+-- See Also:
+--   [[:try statement]]
+
+-- (object and not map, since Euphoria 4.1 reads this file to build neu)
+public function error_text(object problem)
+	sequence text = problem["message"], stack = problem["stack"]
+	for i = 1 to length(stack) do
+		object call = stack[i]
+		text &= "\n    at " & call["file"]
+		if call["line"] then -- a translated program does not always know it
+			text &= sprintf(":%d", call["line"])
+		end if
+		text &= " in " & call["routine"]
+		if call["routine"][1] != '<' then
+			text &= "()"
+		end if
+	end for
+	return text
+end function

@@ -1,5 +1,8 @@
 t_c_finally_uncaught.e:6 in procedure p() 
-subscript value 5 is out of bounds, reading from a sequence of length 2 
+subscript value 5 is out of bounds, reading from a sequence of length 2
+It happened at:
+    t_c_finally_uncaught.e:4 in p()
+    t_c_finally_uncaught.e:9 in <TopLevel> 
     s = {1,2}
     i = 5
 
