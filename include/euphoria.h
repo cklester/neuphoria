@@ -470,6 +470,7 @@ void ctrace(char *);
 object e_floor(object);
 object DoubleToInt(object);
 object machine(object, object);
+object neu_sqlite(object);
 object Repeat(object, object);
 void RepeatElem(object*, object, int);
 object SequenceCopy(s1_ptr);

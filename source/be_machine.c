@@ -3334,6 +3334,12 @@ object machine(object opcode, object x)
 			case M_JSON_TEXT:
 				return neu_json_text(x);
 
+#ifdef EUSQLITE
+			/* only in neu: a translated program calls neu_sqlite() itself */
+			case M_SQLITE:
+				return neu_sqlite(x);
+#endif
+
 			case M_ROUTINE_INFO:
 				return routine_info(x);
 
