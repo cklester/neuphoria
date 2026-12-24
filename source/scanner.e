@@ -47,17 +47,6 @@ end ifdef
 constant INCLUDE_LIMIT = 30   -- maximum depth of nested includes
 constant MAX_FILE = 256       -- maximum number of source files
 
--- Single-byte codes used by (legacy) binder/shrouder
--- update when keyword or builtin added
--- see also keylist.e, euphoria\bin\keywords.e
-constant NUM_KEYWORDS = 24
-constant NUM_BUILTINS = 64
-constant KEYWORD_BASE = 128  -- 129..152  must be one-byte values - no overlap
-constant BUILTIN_BASE = 170  -- 171..234  N.B. can't use: 253,254,255
-							 -- Note: we did not include the latest multitasking
-							 -- builtins, since we now have a new method of
-							 -- binding/shrouding that does not use single-byte
-							 -- codes
 -- global variables
 export symtab_index new_include_space -- new namespace qualifier or NULL
 
@@ -128,8 +117,6 @@ export procedure InitLex()
 	char_class['_']      = DIGIT
 	char_class['a'..'z'] = LETTER
 	char_class['A'..'Z'] = LETTER
-	char_class[KEYWORD_BASE+1..KEYWORD_BASE+NUM_KEYWORDS] = KEYWORD
-	char_class[BUILTIN_BASE+1..BUILTIN_BASE+NUM_BUILTINS] = BUILTIN
 
 	char_class[' '] = BLANK
 	char_class['\t'] = BLANK
@@ -2094,13 +2081,6 @@ export function Scanner()
 				ungetch()
 				return {BANG, 0}
 			end if
-
-		elsif class = KEYWORD then
-			return {keylist[ch - KEYWORD_BASE][K_TOKEN], 0}
-
-		elsif class = BUILTIN then
-			name = keylist[ch - BUILTIN_BASE + NUM_KEYWORDS][K_NAME]
-			return keyfind(name, -1)
 
 		elsif class = BACK_QUOTE then
 			return ExtendedString( '`' )

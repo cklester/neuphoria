@@ -688,9 +688,6 @@ function new_inline_var( integer ps, integer reuse = 1 )
 		
 	end if
 	Block_var( var )
-	if BIND then
-		add_ref( {VARIABLE, var} )
-	end if
 	return var
 end function
 

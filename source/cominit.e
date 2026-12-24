@@ -107,14 +107,11 @@ end procedure
 export procedure show_banner()
 	sequence prod_name, memory_type
 
-	if INTERPRET and not BIND then
+	if INTERPRET then
 		prod_name = GetMsgText(EUPHORIA_INTERPRETER,0)
 
 	elsif TRANSLATE then
 		prod_name = GetMsgText(EUPHORIA_TO_C_TRANSLATOR,0)
-
-	elsif BIND then
-		prod_name = GetMsgText(EUPHORIA_BINDER,0)
 	end if
 
 	ifdef EU_MANAGED_MEM then

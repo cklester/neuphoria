@@ -100,7 +100,6 @@ char *type_error_msg = "\ntype_check failure, ";   /* changeable message */
 /* Local variables */
 /*******************/
 
-#ifndef BACKEND
 #ifdef __unix
 static int MainCol;   /* Main foreground color */
 static int MainBkCol; /* Main background color */
@@ -120,7 +119,6 @@ static struct display_slot display_list[MAX_VAR_LINES * MAX_VARS_PER_LINE];
 static long tstamp = 1; /* time stamp for deleting vars on display */
 static IFILE conin; 
 
-#endif
 
 static int first_debug;           /* first time into debug screen */
 static long trace_line;      /* current traced line */
@@ -128,12 +126,10 @@ static long trace_line;      /* current traced line */
 /**********************/
 /* Declared functions */
 /**********************/
-#ifndef BACKEND
 static void screen_blank();
 static void SaveDebugImage();
 static void RestoreDebugImage();
 static void ShowName();
-#endif
 
 /*********************/
 /* Defined functions */
@@ -188,7 +184,6 @@ void InitDebug()
 	trace_line = 0;
 }
 
-#ifndef BACKEND
 static void set_bk_color(int c)
 /* set the background color for color displays 
    otherwise just leave the background as black */
@@ -444,13 +439,11 @@ static void ShowTraceLine(long line_num)
 	}
 }
 
-#endif //not BACKEND
 
 void MainScreen()
 /* switch to main screen from debug screen */
 /* caller must check if screen == MAIN_SCREEN already */
 {
-#ifndef BACKEND
 #ifdef EXTRA_CHECK
 	if (current_screen == MAIN_SCREEN)
 		RTInternal("we're already in main screen");
@@ -477,7 +470,6 @@ void MainScreen()
 	SetBColor(MainBkCol);
 #endif
 	Wrap(MAKE_INT(MainWrap));
-#endif // not BACKEND
 	current_screen = MAIN_SCREEN;
 }
 
@@ -488,7 +480,6 @@ static void LocateFail()
 	Cleanup(1);
 }
 
-#ifndef BACKEND
 static void ClearSlot(int i)
 /* mark a display slot as available */
 {
@@ -1024,7 +1015,6 @@ static void ShowName()
 		DisplayVar(name_ptr, TRUE);
 }
 
-#endif // not BACKEND
 
 static void ListTraceLine(int gline)
 /* write traced line out to ex.err */

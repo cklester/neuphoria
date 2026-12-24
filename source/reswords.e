@@ -271,8 +271,6 @@ export constant
 export constant
 	BACK_QUOTE   = -12,
 	NUMBER_SIGN  = -11,
-	KEYWORD      = -10,
-	BUILTIN      = -9,
 	BLANK        = -8,
 	DIGIT        = -7,
 	NEWLINE      = -6,
