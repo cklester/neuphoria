@@ -512,13 +512,13 @@ object neu_utf(object x)
 
 	switch (arg[0]) {
 		case UTF8_DECODE:
-			return utf8_decode(s, (int)arg[2]);
+			return as_text(utf8_decode(s, (int)arg[2]));
 		case UTF8_ENCODE:
-			return utf8_encode(s);
+			return utf8_encode(s);    /* bytes are a list */
 		case UTF8_ERROR:
 			return utf8_error(s);
 		case UTF16_DECODE:
-			return utf16_decode(s);
+			return as_text(utf16_decode(s));
 		case UTF16_ENCODE:
 			return utf16_encode(s);
 	}

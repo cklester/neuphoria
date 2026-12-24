@@ -1586,7 +1586,7 @@ public function format(sequence format_pattern, object arg_list = {})
 	    				currargv =""
 	    			end if
 				else
-					if types:string(arg_list[argn]) then
+					if types:all_characters(arg_list[argn]) then
 						if length(idname) > 0 then
 							argtext = arg_list[argn][length(idname) + 1 .. $]
 						else
@@ -1745,7 +1745,7 @@ public function format(sequence format_pattern, object arg_list = {})
 								end if
 							end if
 
-							if types:string(tempv) then
+							if types:all_characters(tempv) then
 								argtext = tempv
 							elsif integer(tempv) then
 								if istext then
@@ -1923,7 +1923,7 @@ public function format(sequence format_pattern, object arg_list = {})
 							argtext = argtext & repeat(' ', width - length(argtext))
 						end if
     				end if
-    				result &= argtext
+    				result &= seqops:to_string(argtext)
 
     			else
     				if spacer then

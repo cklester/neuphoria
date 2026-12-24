@@ -5,6 +5,7 @@
 --
 
 namespace pretty
+include std/seqops.e
 
 constant M_MAP = 115, MAP_PAIRS = 5
 
@@ -57,8 +58,8 @@ procedure indent()
 			pretty_out('\n')
 			pretty_chars = 0
 		end if
-		pretty_out(repeat(' ', (pretty_start_col-1) + 
-								pretty_level * pretty_indent))	
+		pretty_out(seqops:to_string(repeat(' ', (pretty_start_col-1) + 
+								pretty_level * pretty_indent)))	
 	end if
 	
 end procedure
@@ -163,6 +164,10 @@ procedure rPrint(object a)
 		end if
 		pretty_out(sbuff)
 	
+	elsif pretty_ascii and seqops:is_string(a) then
+		cut_line(1)
+		pretty_out(seqops:quoted(a))
+
 	else
 		-- sequence 
 		cut_line(1)

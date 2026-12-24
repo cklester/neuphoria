@@ -642,7 +642,7 @@ end procedure
 
 type string_of_strings(sequence x)
     for i = 1 to length(x) do
-        if not types:string(x[i]) then
+        if not types:all_characters(x[i]) then
             return 0
         end if
     end for

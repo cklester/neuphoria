@@ -719,7 +719,7 @@ public function repeat_pattern(object pattern, integer count)
 	sequence result
 
 	if count<=0 then
-		return {}
+		return head(pattern, 0)
 	end if
 	ls = length(pattern)
 	count *= ls
@@ -727,7 +727,7 @@ public function repeat_pattern(object pattern, integer count)
 	for i=1 to count by ls do
 		result[i..i+ls-1] = pattern
 	end for
-	return result
+	return seqops:like(result, pattern)
 end function
 
 --****
@@ -981,7 +981,7 @@ public function pad_head(object target, integer size, object ch=' ')
 		return target
 	end if
 
-	return repeat(ch, size - length(target)) & target
+	return seqops:like(repeat(ch, size - length(target)), target) & target
 end function
 
 --**
@@ -1024,7 +1024,7 @@ public function pad_tail(object target, integer size, object ch=' ')
 		return target
 	end if
 
-	return target & repeat(ch, size - length(target))
+	return target & seqops:like(repeat(ch, size - length(target)), target)
 end function
 
 --**
@@ -1521,7 +1521,7 @@ end function
 
 public function patch(sequence target, sequence source, integer start, object filler = ' ')
 	if start + length(source) <= 0 then
-		return source & repeat(filler, -start-length(source))+1 & target
+		return seqops:like(source & repeat(filler, -start-length(source))+1 & target, target)
 	elsif start + length(source) <= length(target) then
 		if start<=0 then
 			return source & target[start+length(source)..$]
@@ -1533,7 +1533,7 @@ public function patch(sequence target, sequence source, integer start, object fi
 	elsif start <= length(target)+1 then
 		return target[1..start-1] & source
 	else
-		return target & repeat(filler,start-length(target)-1) & source
+		return seqops:like(target & repeat(filler,start-length(target)-1) & source, target)
 	end if
 end function
 
@@ -1900,7 +1900,7 @@ public function filter(sequence source, object rid, object userdata = {}, object
 				end if
 			end for
 	end switch
-	return dest[1..idx]
+	return seqops:like(dest[1..idx], source)
 end function
 
 without warning strict
@@ -1994,7 +1994,7 @@ public function extract(sequence source, sequence indexes)
 		end if
 		indexes[i] = source[p]
 	end for
-	return indexes
+	return seqops:like(indexes, source)
 end function
 
 --**
@@ -2092,14 +2092,15 @@ public function split( sequence st, object delim=' ', integer no_empty = 0, inte
 
 	if equal(delim, "") then
 		-- Handle the simple case of split("123", ""), opposite is join({"1","2","3"}, "") -- "123"
+		sequence pieces = repeat(0, length(st))
 		for i = 1 to length(st) do
-			st[i] = {st[i]}
+			pieces[i] = st[i .. i]
 			limit -= 1
 			if limit = 0 then
-				return append(st[1 .. i],st[i+1 .. $])
+				return append(pieces[1 .. i],st[i+1 .. $])
 			end if
 		end for
-		return st
+		return pieces
 	end if
 
 	return seqops:split_at(st, delim, limit, no_empty)
@@ -2314,19 +2315,14 @@ public function breakup(sequence source, object size, integer style = BK_LEN)
 	-- Place each source element into its appropriate target sub-sequence.
 	for i = 1 to length(size) do
 		if source_idx <= length(source) then
-			integer k = 1
-			ns[i] = repeat(0, size[i])
-			for j = 1 to size[i] do
-				if source_idx > length(source) then
-					ns[i] = ns[i][1 .. k-1]
-					exit
-				end if
-				ns[i][k] = source[source_idx]
-				k += 1
-				source_idx += 1
-			end for
+			integer last = source_idx + size[i] - 1
+			if last > length(source) then
+				last = length(source)
+			end if
+			ns[i] = source[source_idx .. last]
+			source_idx = last + 1
 		else
-			ns[i] = {}
+			ns[i] = head(source, 0)
 		end if
 	end for
 
@@ -2374,6 +2370,9 @@ end function
 
 
 public function flatten(sequence pSource, object pDelim={})
+	if seqops:is_string(pSource) then
+		return pSource
+	end if
 	sequence lResult
 	object lTemp
 	
@@ -3021,7 +3020,7 @@ public function remove_dups(sequence source_data, integer proc_option = RD_PRESO
 	end if
 
 	sequence lResult
-	lResult = {}
+	lResult = head(source_data, 0)
 	for i = 1 to length(source_data) do
 		if not find(source_data[i], lResult) then
 			lResult = append(lResult, source_data[i])
@@ -3092,6 +3091,15 @@ public function combine(sequence source_data, integer proc_option = COMBINE_SORT
 		lTotalSize += length(source_data[i])
 	end for
 
+	-- strings together are a string
+	integer all_strings = 1
+	for i = 1 to length(source_data) do
+		if not seqops:is_string(source_data[i]) then
+			all_strings = 0
+			exit
+		end if
+	end for
+
 	lResult = repeat(0, lTotalSize)
 	lPos = 1
 	for i = 1 to length(source_data) do
@@ -3099,6 +3107,10 @@ public function combine(sequence source_data, integer proc_option = COMBINE_SORT
 		lPos += length(source_data[i])
 	end for
 	
+	if all_strings then
+		lResult = seqops:to_string(lResult)
+	end if
+
 	if proc_option = COMBINE_SORTED then
 		return stdsort:sort(lResult)
 	else
@@ -3135,7 +3147,7 @@ end function
 public function minsize(object source_data, integer min_size = floor(length(source_data) * 1.5), object new_data = 0)
 
     if length(source_data) < min_size then
-        source_data &= repeat(new_data, min_size - length(source_data))
+        source_data &= seqops:like(repeat(new_data, min_size - length(source_data)), source_data)
     end if
     
     return source_data

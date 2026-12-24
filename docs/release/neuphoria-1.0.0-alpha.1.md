@@ -36,6 +36,7 @@ These programs are not signed yet.
 
 - **Faster programs.** Arithmetic, sequences, maps, text and memory have all been sped up, above all in programs made by `neuc`.
 - **A map type built in**, with `=>`, and `for key => value in m` to go through one. `std/data.e` helps with nested data.
+- **A string type.** `string name = "Ann"` holds only text, and anything else put in it is an error. `string(x)` tells text from a list of numbers. Text takes far less memory than before, and `?` shows it as text: `"Ann"` instead of `{65,110,110}`.
 - **HTTPS and WebSockets** in `std/net/webclient.e`.
 - **Several things at once** with `std/async.e`: a download can go on while the rest of the program runs.
 - **JSON** in `std/json.e`.
@@ -51,6 +52,9 @@ Most Euphoria 4 programs run unchanged. These are the exceptions:
 
 - **The programs have new names:** `neu`, `neuw` and `neuc` instead of `eui`, `euiw` and `euc`. You can have both languages on one computer.
 - **Libraries that take Euphoria's own objects do not work.** That means wxEuphoria, and DLLs written in Euphoria 4 that exchange sequences. Libraries with a plain C interface work.
+- **`?`, `print` and `sprint` show text in quotes.** `? "Hi"` shows `"Hi"` instead of `{72,105}`. `value()` and `get()` read both.
+- **`string` is a built-in type.** `string(x)` from `std/types.e` was true for any list of character codes. Now it is true only for real text, so `string({72,105})` is 0; use `all_characters(x)` for the old meaning. A program can still define its own type named `string`.
+- **Text that starts as `{}` or comes from `repeat(' ', 10)` is a list of numbers.** It equals the same text and works as before, but `?` shows numbers and `string(x)` is 0. Start with `""`, or put it in a `string` variable.
 - **64-bit only.**
 - **`std/net/http.e` is gone.** Use `std/net/webclient.e`.
 - **Numbers with a fraction are 64-bit**, as in most languages. 64-bit Euphoria 4 kept a few more digits.

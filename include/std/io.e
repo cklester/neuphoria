@@ -55,7 +55,7 @@ public constant EOF = (-1)
 -- <built-in> procedure ##?## 
 --
 -- Description:
--- displays an object using numbers and braces.
+-- displays an object as it would be written in a program.
 --
 -- Note:
 -- There are no parenthesis delimiting the single argument to this procedure.
@@ -78,13 +78,15 @@ public constant EOF = (-1)
 -- <built-in> procedure print(integer fn, object x)
 --
 -- Description:
--- displays an object using numbers and braces.
+-- displays an object as it would be written in a program.
 --
 -- Comments:
 -- All data objects are in //binary// format within computer hardware; something that is easy to forget. An output
 -- routine must convert these binary values into "text" to be human readable.
 -- The procedures ##print## and ##?## produce a "text" representation of an object that is output to a file or device.
--- The text shows the __numerical form__ of the object.
+-- A string is shown in quotes, as it would be written in a program. In it, ##\n##, ##\t##, ##\r##, ##\"## and
+-- ##\\## stand for those characters, and ##\xHH##, ##\uHHHH## or ##\UHHHHHHHH## for others that cannot be shown.
+-- Any other object is shown as numbers.
 -- If the object ##x## is a sequence it uses braces **##{ , , , }##** to
 -- show the structure.
 --
@@ -101,9 +103,9 @@ public constant EOF = (-1)
 -- Example 1:
 -- <eucode>
 -- include std/io.e
--- print(STDOUT, "ABC")   -- output is:  "{65,66,67}"
--- puts (STDOUT, "ABC")    -- output is:  "ABC"
--- print(STDOUT, "65")    -- output is:  "65"
+-- print(STDOUT, "ABC")   -- output is:  "ABC", with the quotes
+-- puts (STDOUT, "ABC")    -- output is:  ABC
+-- print(STDOUT, {65, 66}) -- output is:  {65,66}
 -- puts (STDOUT, 65)       -- output is:  "A"  (ASCII-65 ==> 'A')
 -- print(STDOUT, 65.1234) -- output is:  "65.1234"
 -- puts (STDOUT, 65.1234)  -- output is:  "A" (Converts to integer first)
@@ -686,7 +688,7 @@ public function get_dstring(integer fh, integer delim = 0)
 		c = getc(fh)
 	end while
 
-	return s[1..i]
+	return seqops:to_string(s[1..i])
 end function
 
 --****

@@ -51,6 +51,7 @@ s1_ptr text_as_list(s1_ptr s);
 s1_ptr list_copy(object x);
 void drop_list(s1_ptr s);
 object as_text(object x);
+object with_texts(object list);
 int is_a_string(object x);
 int make_string(object_ptr var);
 int all_characters(object x);

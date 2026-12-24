@@ -715,6 +715,32 @@ object eu_letter(s1_ptr s, intptr_t i)
 	return (object)text_at(s, i - 1);
 }
 
+/* for translated programs: see euphoria.h */
+int eu_put_letter(object_ptr var, object subscript, object v)
+{
+	s1_ptr s = SEQ_PTR(*var);
+	intptr_t i;
+
+	if (!IS_TEXT_S1(s))
+		return 0;
+	i = IS_ATOM_INT(subscript) ? subscript : (intptr_t)DBL_PTR(subscript)->dbl;
+	if (IS_ATOM_INT(v)) {
+		if (s->ref == 1 && text_store(s, i - 1, v))
+			return 1;
+		if (text_assign_slice(var, i - 1, 1, v))
+			return 1;
+	}
+	s = SequenceCopy(s);
+	*var = MAKE_SEQ(s);
+	return 0;
+}
+
+/* an empty sequence, which is a text if x is one */
+object EmptyLike(object x)
+{
+	return is_text(x) ? text_part(SEQ_PTR(x), 0, 0) : MAKE_SEQ(NewS1(0));
+}
+
 /* whether x is a string */
 int is_a_string(object x)
 {
@@ -731,4 +757,21 @@ int make_string(object_ptr var)
 		return 0;
 	*var = as_text(*var);
 	return 1;
+}
+
+/* a list of what is in the list x, with each list of characters as text */
+object with_texts(object x)
+{
+	s1_ptr from, to;
+	intptr_t i;
+
+	if (!text_results || !IS_SEQUENCE(x) || is_text(x))
+		return x;
+	from = SEQ_PTR_U(x);
+	to = NewS1(from->length);
+	for (i = 1; i <= from->length; i++) {
+		Ref(from->base[i]);
+		to->base[i] = as_text(from->base[i]);
+	}
+	return MAKE_SEQ(to);
 }

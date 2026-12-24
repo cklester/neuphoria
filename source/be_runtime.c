@@ -834,7 +834,8 @@ s1_ptr Add_internal_space(object a,int at,int len)
 			int base_offset;
 			new_len = EXTRA_EXPAND(nseq + len);
 			base_offset = (object_ptr)seq->base - (object_ptr)seq;
-			new_seq = (s1_ptr)ERealloc((char *)seq, (new_len + 1)*sizeof(s1_ptr) + sizeof( struct s1 ));
+			/* a slice may have left unused places before element 1, so count from the base */
+			new_seq = (s1_ptr)ERealloc((char *)seq, (base_offset + new_len + 1) * sizeof(object));
 			new_seq->base = (object_ptr)(new_seq) + base_offset;
 			seq = new_seq;
 			seq->postfill = new_len - (len + nseq) - 1;
@@ -1002,6 +1003,12 @@ object Remove_elements(int start, int stop, int in_place )
 	int n = stop-start+1;
 	s1_ptr s1 = *assign_slice_seq;
 
+	if (IS_TEXT_S1(s1)) {
+		object rest = text_without(s1, start - 1, stop);
+		if (in_place)
+			DeRefSP(s1);
+		return rest;
+	}
 	if (in_place) {
 		int i;
 		object_ptr p = s1->base + start;
@@ -1522,6 +1529,7 @@ void eu_can_use_packed(void)
 {
 #ifdef ERUNTIME
 	pack_results = CAN_PACK;
+	text_init();
 #ifdef NEU_PACK_TEST
 	if (getenv("NEU_PACK_TEST") != NULL) {
 		pack_test = atoi(getenv("NEU_PACK_TEST"));

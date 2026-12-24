@@ -1789,7 +1789,7 @@ public function poke_string(atom buffaddr, integer buffsize, sequence s)
 		return 0
 	end if
 	
-	if not types:string(s) then
+	if not types:all_characters(s) then
 		return 0
 	end if
 	

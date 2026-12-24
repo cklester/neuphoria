@@ -701,12 +701,12 @@ public function match_replace(object needle, sequence haystack, object replaceme
 	if atom(needle) then
 		needle = {needle}
 	end if
-	if atom(replacement) then
-		replacement = {replacement}
-	end if
 
 	needle_len = length(needle) - 1
-	replacement_len = length(replacement)
+	replacement_len = 1
+	if sequence(replacement) then
+		replacement_len = length(replacement)
+	end if
 
 	scan_from = 1
 	while posn with entry do

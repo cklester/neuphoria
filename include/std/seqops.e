@@ -131,3 +131,11 @@ end function
 export function quoted(object s)
 	return machine_func(M_SEQOPS, {QUOTED, s})
 end function
+
+-- x as a string if model is one and x can be
+export function like(object x, object model)
+	if is_string(model) then
+		return to_string(x)
+	end if
+	return x
+end function

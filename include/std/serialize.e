@@ -4,6 +4,7 @@
 -- <<LEVELTOC level=2 depth=4>>
 
 namespace serialize
+include std/seqops.e
 
 include std/convert.e
 include std/dll.e
@@ -24,7 +25,8 @@ constant I2B = 249,   -- 2-byte signed integer follows
 		 S4B = 255,   -- sequence, 4-byte length follows, then elements
 		 I8B = 0,     -- 8-byte integer, for 4.1 compatibility
 		 F10B= 1,     -- 10-byte floating point, for 4.1 compatibility
-		 MAPB= 2      -- a map: {key, value, key, value, ...} follows, serialized
+		 MAPB= 2,     -- a map: {key, value, key, value, ...} follows, serialized
+		 STRB= 3      -- a string: its characters follow, serialized as a sequence
 
 constant M_MAP = 115, MAP_PAIRS = 5, MAP_FROM_LIST = 7
 
@@ -131,6 +133,8 @@ function deserialize_file(integer fh, integer c)
 						getc(fh), getc(fh)})
 				elsif len = MAPB then
 					return machine_func(M_MAP, {MAP_FROM_LIST, deserialize_file(fh, 0)})
+				elsif len = STRB then
+					return seqops:to_string(deserialize_file(fh, 0))
 				else
 					error:crash( "Invalid sequence serialization" )
 				end if
@@ -223,6 +227,9 @@ function deserialize_object(sequence sdata, integer pos, integer c)
 				elsif len = MAPB then
 					s = deserialize_object(sdata, pos, 0)
 					return {machine_func(M_MAP, {MAP_FROM_LIST, s[1]}), s[2]}
+				elsif len = STRB then
+					s = deserialize_object(sdata, pos, 0)
+					return {seqops:to_string(s[1]), s[2]}
 				else
 					error:crash( "Invalid sequence serialization" )
 				end if
@@ -463,6 +470,18 @@ public function serialize(object x)
 			s &= x4[i]
 		end for
 		return S4B & {MAPB, 0, 0, 0} & serialize(s)
+
+	elsif seqops:is_string(x) then
+		s = S4B & {STRB, 0, 0, 0}
+		if length(x) <= 255 then
+			s &= {S1B, length(x)}
+		else
+			s &= S4B & convert:int_to_bytes(length(x))
+		end if
+		for i = 1 to length(x) do
+			s &= serialize(x[i])
+		end for
+		return s
 
 	else
 		-- sequence

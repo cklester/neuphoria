@@ -3439,9 +3439,18 @@ procedure opCONCAT_N()
 	n = Code[pc+1] -- number of items
 	-- operands are in reverse order
 	x = val[Code[pc+2]] -- last one
+	integer strings = seqops:is_string(x), lists = sequence(x) and not strings
 	for i = pc+3 to pc+n+1 do
+		if seqops:is_string(val[Code[i]]) then
+			strings = 1
+		elsif sequence(val[Code[i]]) then
+			lists = 1
+		end if
 		x = val[Code[i]] & x
 	end for
+	if strings and not lists then
+		x = seqops:to_string(x) -- two characters next to each other made a list
+	end if
 	target = Code[pc+n+2]
 	val[target] = x
 	pc += n+3
@@ -5116,6 +5125,10 @@ procedure InitBackEnd()
 		val[i] = SymTab[i][S_OBJ] -- might be NOVALUE
 		if is_text_sym(i) then
 			val[i] = seqops:to_string(val[i])
+		elsif seqops:is_string(val[i]) then
+			-- a literal such as x"4142" is a list, though the scanner made it of text
+			val[i] &= 0.5
+			val[i] = remove(val[i], length(val[i]))
 		end if
 		SymTab[i][S_OBJ] = 0
 	end for

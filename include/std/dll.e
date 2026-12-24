@@ -199,7 +199,7 @@ constant M_OPEN_DLL  = 50,
 --     [[:define_c_func]], [[:define_c_proc]], [[:define_c_var]], [[:c_func]], [[:c_proc]]
 
 public function open_dll(sequence file_name)
-	if length(file_name) > 0 and types:string(file_name) then
+	if length(file_name) > 0 and types:all_characters(file_name) then
 		return machine_func(M_OPEN_DLL, file_name)
 	end if
 

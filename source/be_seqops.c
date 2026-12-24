@@ -257,6 +257,8 @@ static int all_of_kind(object x, int kind, s1_ptr ascii)
 	if (is_text(x)) {
 		s1_ptr s = SEQ_PTR(x);
 		intptr_t i;
+		if (PACKED_LEN(s) == 0)
+			return 0;
 		for (i = 0; i < PACKED_LEN(s); i++) {
 			uint32_t c = text_at(s, i);
 			if (c < 0x80 ? ascii->base[c + 1] == ATOM_0 : !neu_is_kind(c, kind))

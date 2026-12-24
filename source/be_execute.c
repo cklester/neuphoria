@@ -855,14 +855,36 @@ static intptr_t recover_rhs_subscript(object subscript, s1_ptr s)
 
 static int recover_lhs_subscript(object subscript, s1_ptr s);
 
-static intptr_t recover_assign_subscript(object subscript, s1_ptr s, object value)
+static int store_wide(object_ptr var, s1_ptr s, object subscript, object value)
+/* value goes into the text s, whose characters are too narrow for it: this puts a
+   wider text into *var instead. s itself is kept a while, for the caller. */
+{
+	static object kept = 0;
+	object was = MAKE_SEQ(s), old = kept;
+	intptr_t i = IS_ATOM_INT(subscript) ? subscript
+		: IS_ATOM_DBL(subscript) ? (intptr_t)DBL_PTR(subscript)->dbl : 0;
+
+	if ((uintptr_t)value > 0x10FFFF || (uintptr_t)(i - 1) >= (uintptr_t)PACKED_LEN(s))
+		return 0;
+	RefDS(was);
+	if (!text_assign_slice(var, i - 1, 1, value)) {
+		DeRefDS(was);
+		return 0;
+	}
+	kept = was;
+	DeRef(old);
+	return 1;
+}
+
+static intptr_t recover_assign_subscript(object subscript, s1_ptr s, object value, object_ptr var)
 /* As recover_lhs_subscript(), when value is to be assigned there. If s is
    packed and value fits in, this puts it in, and returns a "subscript" that
    leads to a spare place, for the caller to put value in as well. */
 {
 	static object spare = 0;
 
-	if (IS_PACKED_S1(s) && packed_store(s, subscript, value)) {
+	if (IS_PACKED_S1(s) && (packed_store(s, subscript, value)
+		|| (IS_TEXT_S1(s) && store_wide(var, s, subscript, value)))) {
 		object old = spare;
 		spare = 0;
 		DeRef(old);
@@ -1442,6 +1464,8 @@ void symtab_set_pointers()
 
 #ifndef ERUNTIME
 	text_init();
+	fe.argv = with_texts(fe.argv);
+	fe.switches = with_texts(fe.switches);
 #endif
 	s = fe.st;
 	len = *(intptr_t *)s;  // number of entries
@@ -2140,6 +2164,7 @@ void do_exec(intptr_t *start_pc)
 	int end_pos;
 	int going_up;
 	object_ptr result_ptr;
+	object_ptr place;             /* the variable, or element, that an element is assigned in */
 	object result_val=0;
 	int cf;
 	int seqlen;
@@ -2458,6 +2483,7 @@ void do_exec(intptr_t *start_pc)
 					obj_ptr = (object_ptr)CopyToChange((s1_ptr)obj_ptr);
 					**(object_ptr *)pc[1] = MAKE_SEQ(obj_ptr);
 				}
+				place = *(object_ptr *)pc[1];
 				*(object_ptr)pc[1] = 0; // to preclude DeRef of C pointer
 				goto as;
 
@@ -2494,13 +2520,14 @@ void do_exec(intptr_t *start_pc)
 					obj_ptr = (object_ptr)CopyToChange((s1_ptr)obj_ptr);
 					*(object_ptr)pc[1] = MAKE_SEQ(obj_ptr);
 				}
+				place = (object_ptr)pc[1];
 
 			  as:
 				a = *(object_ptr)pc[2]; /* the subscript */
 				if ((uintptr_t)(a-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
 					/* subscript out of bounds (or it's a double) */
 					tpc = pc;
-					a = recover_assign_subscript(a, (s1_ptr)obj_ptr, top);
+					a = recover_assign_subscript(a, (s1_ptr)obj_ptr, top, place);
 				}
 
 				obj_ptr = a + ((s1_ptr)obj_ptr)->base;
@@ -2533,7 +2560,7 @@ void do_exec(intptr_t *start_pc)
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
 					/* subscript out of bounds (or it's a double) */
 					tpc = pc;
-					top = recover_assign_subscript(top, (s1_ptr)obj_ptr, *(object_ptr)pc[3]);
+					top = recover_assign_subscript(top, (s1_ptr)obj_ptr, *(object_ptr)pc[3], (object_ptr)pc[1]);
 				}
 				obj_ptr = top + ((s1_ptr)obj_ptr)->base;
 				top = *obj_ptr;   // the previous value
@@ -4863,8 +4890,8 @@ void do_exec(intptr_t *start_pc)
 					*obj_ptr = top;
 				}
 				else if (nvars >= seqlen) {
-					DeRef(*obj_ptr);
 					Ref(a);
+					DeRef(*obj_ptr);
 					*obj_ptr = a;
 				}
 				else

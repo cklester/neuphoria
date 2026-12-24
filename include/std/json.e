@@ -578,7 +578,7 @@ public function json_from_data(object x)
 	elsif length(x) = 3 and equal(x[1], JSON_OBJECT) and sequence(x[2]) and sequence(x[3]) then
 		return {JSON_OBJECT, x[2], items_from_data(x[3])}
 	end if
-	if not types:string(x) then
+	if not types:all_characters(x) then
 		return {JSON_ARRAY, items_from_data(x)}
 	end if
 	return x

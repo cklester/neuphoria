@@ -1038,10 +1038,10 @@ public function db_connect(sequence dbalias, sequence path="", sequence dboption
 	end if
 	
 	-- If the options are in a single string, convert it to a list of key-value pairs.
-	if types:string(dboptions) then
+	if types:all_characters(dboptions) then
 		dboptions = text:keyvalues(dboptions)
 		for i = 1 to length(dboptions) do
-			if types:string(dboptions[i][2]) then
+			if types:all_characters(dboptions[i][2]) then
 				dboptions[i][2] = convert:to_number(dboptions[i][2])
 			end if
 		end for

@@ -149,6 +149,7 @@ public constant builtins = {
 	"sizeof",
 	"splice",
 	"sprintf",
+	"string",
 	"sqrt",
 	"system",
 	"system_exec",

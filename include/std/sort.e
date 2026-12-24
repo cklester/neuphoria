@@ -415,7 +415,7 @@ public function merge(sequence a, sequence b, integer compfunc = -1, object user
 		s[n .. $] = a[al .. $]
 	end if
 	
-	return s
+	return seqops:like(s, a)
 end function
 
 --**

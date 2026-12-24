@@ -302,6 +302,7 @@ void unpack_to_index(s1_ptr);
 object eu_letter(s1_ptr, intptr_t);
 int is_a_string(object);
 int make_string(object_ptr);
+s1_ptr SequenceCopy(s1_ptr);
 static inline s1_ptr SEQ_PTR_U(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
@@ -349,6 +350,54 @@ static inline object ELEMENT(s1_ptr s, intptr_t i, d_ptr box)
 	}
 	return s->base[i];
 }
+
+/* Element i of s, which has one: a letter of a text, or as it is in an ordinary
+   sequence. Anything else that is packed has no length either. */
+static inline object OTHER_ELEMENT(s1_ptr s, intptr_t i)
+{
+	if (IS_PACKED_S1(s)) {
+		uint64_t kind = (uint64_t)(uintptr_t)s->cleanup >> 34 & 3;
+		if (kind == 1)
+			return ((unsigned char *)((object_ptr)(s + 1) + 2))[i - 1];
+		if (kind != 0)
+			return eu_letter(s, i);
+		unpack_to_index(s);
+	}
+	return s->base[i];
+}
+#define PLAIN_PLACE(s, i) __builtin_expect((uintptr_t)(i) - 1 < (uintptr_t)(s)->length, 1)
+static inline object READ_AT(s1_ptr s, intptr_t i)
+{
+	return PLAIN_PLACE(s, i) ? s->base[i] : OTHER_ELEMENT(s, i);
+}
+/* Whether v was put into the text in *var. If it is a text that v cannot be put
+   into, it is a list after this. */
+int eu_put_letter(object_ptr var, object subscript, object v);
+static inline int PUT_LETTER(object_ptr var, object subscript, object v)
+{
+	return !PLAIN_PLACE(SEQ_PTR(*var), subscript) && IS_PACKED_S1(SEQ_PTR(*var))
+		&& eu_put_letter(var, subscript, v);
+}
+/* The sequence in *var, as an ordinary one, whose elements are about to change */
+static inline s1_ptr LIST_TO_CHANGE(object_ptr var)
+{
+	s1_ptr s = SEQ_PTR(*var);
+	if (IS_PACKED_S1(s)) {
+		s = SequenceCopy(s);
+		*var = MAKE_SEQ(s);
+	}
+	return s;
+}
+/* A text as it is, or an ordinary sequence */
+static inline s1_ptr TEXT_OR_LIST(object ob)
+{
+	s1_ptr s = SEQ_PTR(ob);
+	if (IS_PACKED_S1(s) && ((uint64_t)(uintptr_t)s->cleanup >> 34 & 3) == 0)
+		unpack_seq(s);
+	return s;
+}
+object EmptyLike(object);
+object as_text(object);
 
 #define RefDS(a) ++(SEQ_PTR(a)->ref)    
 #define RefDSn(a,n) (SEQ_PTR(a)->ref += n)    
@@ -481,7 +530,6 @@ object neu_sqlite(object);
 object neu_unicode(object);
 object Repeat(object, object);
 void RepeatElem(object*, object, int);
-object SequenceCopy(s1_ptr);
 object CopyObject(object);
 void cleanup_object(object);
 
