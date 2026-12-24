@@ -21,6 +21,11 @@ A program that has its own type named `string` keeps it. `serialize()` marks str
 
 Two old errors are gone: `s = tail(s, n)` with all of `s` freed it too early, and `insert` or `splice` after a slice could write past the end of the sequence.
 
+## Keeping values by name
+
+- **`std/store.e`** is new: a file that works like a map. `store_put(s, "window", {800, 600})` keeps any value, and `store_get(s, "window")` gives it back, also the next time the program runs. The file is an SQLite database, so a crash does not damage it, and several programs can use it at once.
+- **`std/store_eds.e`** copies the tables of an old EDS database to a store.
+
 ## Text in any language
 
 - **A text is a sequence of characters.** `length("中文")` is 2, and `s[i]` is a whole character. Files in text mode, the console, pipes, web pages, JSON, SQLite and C functions are converted from and to UTF-8 for you.
