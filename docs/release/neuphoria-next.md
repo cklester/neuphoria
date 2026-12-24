@@ -50,3 +50,19 @@ Writing a value above 255 to a file in binary mode now stops the program with an
 `uname()` gives the real version of Windows: `"Windows10"` or `"Windows11"`, with its build number. It used to say `"Windows8"` on both.
 
 `split` and `split_limit` in `std/regex.e` give every piece. They dropped a last piece that was empty or had one character: `"a,b,"` split at the commas is now `{"a", "b", ""}`, and an empty text gives `{""}`.
+
+## Pointers and handles from C are exact
+
+On a 64-bit system, a pointer or handle with its highest bit set came back from C as a different one, because it was rounded. Windows gives such handles by chance, so a program could draw with the wrong pen, or fail, in one run and not in the next. The demos `taskwire` and `winwire` did.
+
+- **`C_POINTER` and `peek_pointer` give a signed integer**, so `INVALID_HANDLE_VALUE` is `-1`, as in C.
+- **A pointer is never rounded.** A number that is too large to be one is an error.
+- **`C_SIZE_T` and `C_UINTPTR` are unsigned numbers**, no longer other names for `C_POINTER`.
+
+### What to change in a program
+
+- Test a handle with `= 0` or `!= 0`. **Nothing warns you if you use `> 0` or `<= 0`**, and a good handle can be negative now.
+- Write `-1` for a pointer that is all ones, not `#FFFFFFFFFFFFFFFF`.
+- Use `C_ULONGLONG` or `peek8u` for a 64-bit number that is not a pointer.
+
+"Pointers and Handles" in the manual has the details.

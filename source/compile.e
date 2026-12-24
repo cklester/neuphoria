@@ -992,7 +992,7 @@ end procedure
 procedure seg_peek_string(integer target, integer source, integer mode)
 -- emit code for a single-byte peek  - uses _1 as a temp
 	if mode = 1 then
-		c_stmt("@ = NewString((char *)(uintptr_t)(DBL_PTR(@)->dbl));\n",
+		c_stmt("@ = NewString((char *)pointer_value(\"peek_string\", @));\n",
 				{target, source})
 	else
 		c_stmt("@ =  NewString((char *)@);\n", {target, source})
@@ -1000,19 +1000,9 @@ procedure seg_peek_string(integer target, integer source, integer mode)
 
 end procedure
 
-procedure seg_peek_pointer(integer target, integer source, integer mode)
+procedure seg_peek_pointer(integer target, integer source)
 -- emit code for a pointer sized peek
-	if mode = 1 then
-		c_stmt( "@ = *(uintptr_t *)(uintptr_t)(DBL_PTR(@)->dbl);\n", {target, source})
-	else
-		c_stmt( "@ = *(intptr_t *)@;\n", {target, source})
-	end if
-	
-	c_stmt("if ((uintptr_t)@ > (uintptr_t)MAXINT){\n",
-				target)
-	c_stmt("@ = NewDouble((eudouble)(uintptr_t)@);\n",
-				{target, target})
-	c_stmt0("}\n")
+	c_stmt("@ = make_pointer(*(uintptr_t *)pointer_value(\"peek_pointer\", @));\n", {target, source})
 	-- FIX: in first BB we might assume TYPE_INTEGER, value 0
 	-- so CName will output a 0 instead of the var's name
 	SetBBType( target, GType(target), novalue, TYPE_OBJECT, 0)
@@ -1028,7 +1018,7 @@ procedure seg_peek1(integer target, integer source, integer mode)
 	end if
 	
 	if mode = 1 then
-		c_stmt(sprintf("@ = *(%sint8_t *)(uintptr_t)(DBL_PTR(@)->dbl);\n", {sign}),
+		c_stmt(sprintf("@ = *(%sint8_t *)pointer_value(\"peek\", @);\n", {sign}),
 				{target, source})
 	else
 		c_stmt(sprintf("@ = *(%sint8_t *)@;\n",{sign}), {target, source})
@@ -1044,7 +1034,7 @@ procedure seg_peek2(integer target, integer source, integer mode)
 		sign = ""
 	end if
 	if mode = 1 then
-		c_stmt(sprintf("@ = *(%sint16_t *)(uintptr_t)(DBL_PTR(@)->dbl);\n",{sign}),
+		c_stmt(sprintf("@ = *(%sint16_t *)pointer_value(\"peek\", @);\n",{sign}),
 				{target, source})
 	else
 		c_stmt(sprintf("@ = *(%sint16_t *)@;\n",{sign}), {target, source})
@@ -1061,7 +1051,7 @@ procedure seg_peek4(integer target, integer source, boolean dbl)
 		sign = ""
 	end if
 	if dbl then
-		c_stmt( sprintf( "@ = (object)*(%sint32_t *)(uintptr_t)(DBL_PTR(@)->dbl);\n", {sign} ),
+		c_stmt( sprintf( "@ = (object)*(%sint32_t *)pointer_value(\"peek\", @);\n", {sign} ),
 				{target, source})
 
 	else
@@ -1093,7 +1083,7 @@ procedure seg_peek8(integer target_sym, integer source, boolean dbl, integer op)
 		sign = ""
 	end if
 	if dbl then
-		c_stmt( sprintf( "peek8_longlong = *(%sint64_t *)(uintptr_t)(DBL_PTR(@)->dbl);\n", {sign} ),
+		c_stmt( sprintf( "peek8_longlong = *(%sint64_t *)pointer_value(\"peek\", @);\n", {sign} ),
 			source)
 
 	else
@@ -1169,10 +1159,9 @@ procedure seg_poke8(integer source, boolean dbl)
 end procedure
 
 procedure seg_pokeptr(integer source, boolean dbl)
--- poke an 8-byte value into poke8_addr
-	-- WATCOM etc.
+-- poke a pointer into pokeptr_addr
 	if dbl then
-		c_stmt("*pokeptr_addr = eu_dbl_to_uptr(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*pokeptr_addr = pointer_value(\"poke_pointer\", @);\n", source)
 	else
 		c_stmt("*pokeptr_addr = (uintptr_t)@;\n", source)
 	end if
@@ -6290,7 +6279,7 @@ procedure opPEEK()
 			case PEEKS then           seg_peek1( target_sym, arg, 0)
 			case PEEK4U, PEEK4S then  seg_peek4( target_sym, arg, 0)
 			case PEEK8U, PEEK8S then  seg_peek8(target_sym, arg, 0, op)
-			case PEEK_POINTER then    seg_peek_pointer( target_sym, arg, 0 )
+			case PEEK_POINTER then    seg_peek_pointer( target_sym, arg )
 			case PEEK2U, PEEK2S then  seg_peek2( target_sym, arg, 0)
 			case else
 				-- peek_string
@@ -6313,7 +6302,7 @@ procedure opPEEK()
 			case PEEK2U, PEEK2S then   seg_peek2( target_sym, arg, 1)
 			case PEEK4U, PEEK4S then   seg_peek4(target_sym, arg, 1)
 			case PEEK8U, PEEK8S then   seg_peek8( target_sym, arg, 1, op )
-			case PEEK_POINTER then    seg_peek_pointer( target_sym, arg, 1 )
+			case PEEK_POINTER then    seg_peek_pointer( target_sym, arg )
 			case else
 				-- peek_string
 				seg_peek_string( target_sym, arg, 1 )
@@ -6334,15 +6323,15 @@ procedure opPEEK()
 		c_stmt("_1 = (object)SEQ_PTR_U(@);\n", arg)
 		switch op do
 			case PEEK, PEEKS  then
-				c_stmt0("peek_addr = (uint8_t *)get_pos_int(\"peek\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("peek_addr = (uint8_t *)pointer_value(\"peek\", *(((s1_ptr)_1)->base+1));\n")
 			case PEEK2S, PEEK2U then
-				c_stmt0("peek2_addr = (uint16_t *)get_pos_int(\"peek2s/peek2u\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("peek2_addr = (uint16_t *)pointer_value(\"peek2\", *(((s1_ptr)_1)->base+1));\n")
 			case PEEK4S, PEEK4U then
-				c_stmt0("peek4_addr = (uint32_t *)get_pos_int(\"peek4s/peek4u\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("peek4_addr = (uint32_t *)pointer_value(\"peek4\", *(((s1_ptr)_1)->base+1));\n")
 			case PEEK8S, PEEK8U then
-				c_stmt0("peek8_addr = (uint64_t *)get_pos_int(\"peek8s/peek8u\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("peek8_addr = (uint64_t *)pointer_value(\"peek8\", *(((s1_ptr)_1)->base+1));\n")
 			case PEEK_POINTER then
-				c_stmt0("peekptr_addr = (uintptr_t *)get_pos_int(\"peek_pointer/peek_pointer\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("peekptr_addr = (uintptr_t *)pointer_value(\"peek_pointer\", *(((s1_ptr)_1)->base+1));\n")
 		end switch
 		c_stmt0("_2 = get_pos_int(\"peek\", *(((s1_ptr)_1)->base+2));\n")
 		c_stmt("pokeptr_addr = (uintptr_t *)NewS1(_2);\n", Code[pc+2])
@@ -6383,11 +6372,7 @@ procedure opPEEK()
 				c_stmt0("*pokeptr_addr = _1;\n")
 				
 			case PEEK_POINTER then
-				c_stmt0("_1 = (object)*peekptr_addr++;\n")
-				c_stmt0("if ((uintptr_t)_1 > (uintptr_t)MAXINT){\n")
-				c_stmt0("_1 = NewDouble((eudouble)(uintptr_t)_1);\n")
-				c_stmt0("}\n")
-				c_stmt0("*pokeptr_addr = _1;\n")
+				c_stmt0("*pokeptr_addr = make_pointer(*peekptr_addr++);\n")
 			case PEEK4U then
 				c_stmt0("_1 = (object)*peek4_addr++;\n")
 				c_stmt0("if ((uintptr_t)_1 > (uintptr_t)MAXINT){\n")
@@ -6507,7 +6492,6 @@ procedure opPOKE()
         if not TypeIsIn( ptr, TYPES_AO) then
             c_stmt0("{\n" )
         end if
-        c_stmt("eudouble temp_dbl = DBL_PTR(@)->dbl;\n", ptr )
 		switch op do
 			case POKE_POINTER then
 				c_stmt0("pokeptr_addr = (uintptr_t *)")
@@ -6520,7 +6504,7 @@ procedure opPOKE()
 			case else
 				c_stmt0("poke_addr = (uint8_t *)")
 		end switch
-		c_stmt0("(uintptr_t)temp_dbl;\n")
+		c_stmt("pointer_value(\"poke\", @);\n", ptr)
         if not TypeIsIn( ptr, TYPES_AO) then
 		    c_stmt0("}\n" )
         end if		
@@ -6609,7 +6593,7 @@ procedure opPOKE()
 		sequence _2 = "eu_dbl_to_u64(DBL_PTR(_2)->dbl)"
 		switch op do
 			case POKE_POINTER then
-				c_stmt0( sprintf( "*pokeptr_addr++ = (uintptr_t)%s;\n", {_2}) )
+				c_stmt0("*pokeptr_addr++ = pointer_value(\"poke_pointer\", _2);\n")
 
 			case POKE8 then
 				c_stmt0( sprintf( "*poke8_addr++ = %s;\n", {_2}) )
@@ -6658,7 +6642,7 @@ procedure opCALL()
 	c_stmt("if (IS_ATOM_INT(@))\n", Code[pc+1])
 	c_stmt("_0 = (object)@;\n", Code[pc+1])
 	c_stmt0("else\n")
-	c_stmt("_0 = (object)(uintptr_t)(DBL_PTR(@)->dbl);\n", Code[pc+1])
+	c_stmt("_0 = (object)pointer_value(\"call\", @);\n", Code[pc+1])
 	c_stmt0("call_machine_code((uintptr_t)_0);\n")
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
 	pc += 2

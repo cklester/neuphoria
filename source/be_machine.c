@@ -15,6 +15,7 @@
 
 #define _LARGEFILE64_SOURCE
 #include <stdlib.h>
+#include <inttypes.h>
 #include <stdint.h>
 #if defined(_WIN32) && INTPTR_MAX == INT64_MAX
 // MSVCRT doesn't handle long double output correctly
@@ -249,6 +250,44 @@ uintptr_t get_pos_int(char *where, object x)
 	else {
 		RTFatal("%s: an integer was expected, not a sequence", where);
 	}
+}
+
+/* Pointers. A pointer, or an address or handle that C keeps in one, is a signed
+   number in Neuphoria on a 64-bit system. That is what the hardware and Windows
+   do: the unused high bits repeat the highest used one, so INVALID_HANDLE_VALUE
+   is -1. Read like this, every one of them fits an integer. Read as unsigned,
+   those with the high bit set need more bits than a double has, and came back as
+   a different pointer. One that does not fit is an error, never rounded.
+   On a 32-bit system it is unsigned, and a double holds it exactly. */
+object make_pointer(uintptr_t p)
+{
+#if INTPTR_MAX != INT32_MAX
+	if ((intptr_t)p < MININT || (intptr_t)p > MAXINT)
+		RTFatal("a pointer from C, #%" PRIXPTR ", does not fit an integer", p);
+	return (object)p;
+#else
+	return MAKE_UINT(p);
+#endif
+}
+
+uintptr_t pointer_value(char *where, object x)
+/* the pointer in x, an atom; where names the operation for the error message */
+{
+	eudouble d;
+	if (IS_ATOM_INT(x))
+		return (uintptr_t)x;
+	if (!IS_ATOM(x))
+		RTFatal("%s: a pointer was expected, not a sequence", where);
+	d = DBL_PTR(x)->dbl;
+#if INTPTR_MAX != INT32_MAX
+	/* written so that a NaN fails too */
+	if (!(d >= MININT_DBL && d < MAXINT_DBL_PLUS1))
+		RTFatal("%s: %.17g is not a pointer: a pointer is an integer, "
+				"negative if its highest bit is set", where, (double)d);
+	return (uintptr_t)(intptr_t)d;
+#else
+	return eu_dbl_to_uptr(d);
+#endif
 }
 
 IFILE long_iopen(char *name, char *mode)
@@ -829,7 +868,7 @@ static object user_allocate(object x)
 	nbytes = get_int(x);
 	addr = SysMalloc(nbytes);
 
-	return MAKE_UINT(addr);
+	return make_pointer((uintptr_t)addr);
 }
 
 static object Where(object x)
@@ -1996,8 +2035,8 @@ object memory_copy(object d, object s, object n)
 	char *src;
 	unsigned nbytes;
 
-	dest   = (char *)get_pos_int("mem_copy", d);
-	src    = (char *)get_pos_int("mem_copy", s);
+	dest   = (char *)pointer_value("mem_copy", d);
+	src    = (char *)pointer_value("mem_copy", s);
 	nbytes = get_pos_int("mem_copy", n);
 
 	memmove(dest, src, nbytes); /* overlapping regions handled correctly */
@@ -2011,7 +2050,7 @@ object memory_set(object d, object v, object n)
 	int value;
 	unsigned nbytes;
 
-	dest   = (char *)get_pos_int("mem_set", d);
+	dest   = (char *)pointer_value("mem_set", d);
 	value  = (int)get_pos_int("mem_set", v);
 	nbytes = get_pos_int("mem_set", n);
 	memset(dest, value, nbytes);
@@ -2072,7 +2111,7 @@ object OpenDll(object x)
 		}
 		open_dll_list[open_dll_count++] = lib;
 	}
-	return MAKE_UINT(lib);
+	return make_pointer((uintptr_t)lib);
 }
 
 object DefineCVar(object x)
@@ -2092,7 +2131,7 @@ object DefineCVar(object x)
 	x = (object)SEQ_PTR_U(x);
 
 	lib = (HINSTANCE)*(((s1_ptr)x)->base+1);
-	lib = (HINSTANCE)get_pos_int("define_c_proc/func", (object)lib);
+	lib = (HINSTANCE)pointer_value("define_c_proc/func", (object)lib);
 
 	variable_name =  *(((s1_ptr)x)->base+2);
 	if (IS_ATOM(variable_name))
@@ -2115,7 +2154,7 @@ object DefineCVar(object x)
 		return ATOM_M1;
 #endif
 	addr = (uintptr_t)variable_address;
-	return MAKE_UINT(addr);
+	return make_pointer((uintptr_t)addr);
 }
 
 
@@ -2149,7 +2188,7 @@ object DefineC(object x)
 	}
 	else {
 		/* 32-bit address of lib was supplied */
-		lib = (HINSTANCE)get_pos_int("define_c_proc/func", (object)lib);
+		lib = (HINSTANCE)pointer_value("define_c_proc/func", (object)lib);
 	}
 
 	routine_name = *(((s1_ptr)x)->base+2);
@@ -2165,7 +2204,7 @@ object DefineC(object x)
 		/* machine code routine */
 		if (IS_ATOM(routine_name)) {
 			/* addr */
-			proc_address = (intptr_t (*)())get_pos_int("define_c_proc/func",
+			proc_address = (intptr_t (*)())pointer_value("define_c_proc/func",
 										(object)routine_name);
 		}
 		else {
@@ -2176,7 +2215,7 @@ object DefineC(object x)
 			proc_address = (intptr_t (*)())*(SEQ_PTR_U(routine_name)->base+2);
 			if (!IS_ATOM((object)proc_address))
 				RTFatal("expected {'+', address} as second argument of define_c_proc/func");
-			proc_address = (intptr_t (*)())get_pos_int("define_c_proc/func", (object)proc_address);
+			proc_address = (intptr_t (*)())pointer_value("define_c_proc/func", (object)proc_address);
 
 			t = (intptr_t)*(SEQ_PTR_U(routine_name)->base+1);
 			t = ATOM_TO_ATOM_INT((object)t);
@@ -2425,7 +2464,7 @@ static object stub_call_back(uintptr_t routine)
 		callback_stub_routine[callback_stubs_used++] = routine;
 	}
 	addr = (uintptr_t)callback_stub[i];
-	return MAKE_UINT(addr); /* MAKE_UINT evaluates its argument twice */
+	return make_pointer(addr);
 }
 #endif
 object CallBack(object x)
@@ -2655,7 +2694,7 @@ object CallBack(object x)
 	addr = (uintptr_t)copy_addr;
 
 	/* Return new address. */
-	return MAKE_UINT(addr);
+	return make_pointer((uintptr_t)addr);
 }
 
 #ifdef EUFFI
@@ -3135,7 +3174,7 @@ object machine(object opcode, object x)
 				break;
 				
 			case M_FREE:
-				addr = (char *)get_pos_int("free", x);
+				addr = (char *)pointer_value("free", x);
 				if (addr != NULL) {
 					EFree(addr);
 				}

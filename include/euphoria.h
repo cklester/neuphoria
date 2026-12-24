@@ -508,6 +508,8 @@ object compare(object, object);
 int equal_objects(object, object);
 void EFree(char *);
 intptr_t get_pos_int(char *, intptr_t);
+object make_pointer(uintptr_t);
+uintptr_t pointer_value(char *, object);
 object memory_set(object d, object v, object n);
 object memory_copy(object d, object s, object n);
 object EOpen(object, object, object);
