@@ -214,6 +214,13 @@ test_equal("split() #1", { "euphoria programming", "source code", "reference man
 test_equal("split_limit() #1", { "euphoria programming", "source code, reference manual" },
 	regex:split_limit(re, "euphoria programming, source code, reference manual", 1))
 
+regex dash = regex:new("-")
+test_equal("split() a last piece of one character", { "a", "b", "c" }, regex:split(dash, "a-b-c"))
+test_equal("split() one character, no delimiter", { "a" }, regex:split(dash, "a"))
+test_equal("split() a last piece of two characters", { "a", "bc" }, regex:split(dash, "a-bc"))
+test_equal("split() a delimiter first", { "", "a" }, regex:split(dash, "-a"))
+test_equal("split_limit() a last piece of one character", { "a", "b" }, regex:split_limit(dash, "a-b", 1))
+
 re = regex:new("(x)")
 test_true("regex matched groups 1", regex(re))
 
