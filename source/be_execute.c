@@ -812,6 +812,12 @@ static int IntegerCheck(object_ptr var)
 /* What to add to s->base to get to slot, a place outside s */
 #define SLOT_FROM(slot, s) ((intptr_t)((uintptr_t)(slot) - (uintptr_t)(s)->base) / (intptr_t)sizeof(object))
 
+#include "be_text.h"
+
+/* whether subscript is an integer, and the place of a character in the compact text s */
+#define IS_LETTER_OF(subscript, s) \
+	(IS_TEXT_S1(s) && (uintptr_t)((subscript) - 1) < (uintptr_t)PACKED_LEN(s))
+
 static intptr_t recover_rhs_subscript(object subscript, s1_ptr s)
 /* rhs subscript failed initial check, but might be ok. Returns the subscript
    to use. The length of a packed sequence reads 0, so its elements come here
@@ -2288,6 +2294,10 @@ void do_exec(intptr_t *start_pc)
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
 					if (IS_MAP(*(object_ptr)pc[1]))
 						goto rhs_map;
+					if (IS_LETTER_OF(top, (s1_ptr)obj_ptr)) {
+						top = (object)text_at((s1_ptr)obj_ptr, top - 1);
+						goto rhs_done;
+					}
 					tpc = pc;
 					top = recover_rhs_subscript(top, (s1_ptr)obj_ptr);
 				}
@@ -2324,6 +2334,10 @@ void do_exec(intptr_t *start_pc)
 					tpc = pc;
 					if (IS_MAP(*(object_ptr)pc[1])) {
 						top = MapGet(*(object_ptr)pc[1], top);
+						goto rhs_i;
+					}
+					if (IS_LETTER_OF(top, (s1_ptr)obj_ptr)) {
+						top = (object)text_at((s1_ptr)obj_ptr, top - 1);
 						goto rhs_i;
 					}
 					top = recover_rhs_subscript(top, (s1_ptr)obj_ptr);
@@ -2383,6 +2397,10 @@ void do_exec(intptr_t *start_pc)
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
 					/* possibly bad subscript */
 					tpc = pc;
+					if (IS_LETTER_OF(top, (s1_ptr)obj_ptr)) {
+						top = (object)text_at((s1_ptr)obj_ptr, top - 1);
+						goto aos_done;
+					}
 					top = recover_rhs_subscript(top, (s1_ptr)obj_ptr);
 				}
 				top = (object)*(top + ((s1_ptr)obj_ptr)->base);

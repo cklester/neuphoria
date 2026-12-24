@@ -236,11 +236,23 @@ uint64_t neu_map_hash(map_ptr m)
 
 static inline uint32_t hash_key(object key)
 {
-	return (uint32_t)(IS_SEQUENCE(key) ? hash_sequence(SEQ_PTR_U(key))
-									   : mix(hash_word(key) ^ K0, K1));
+	return (uint32_t)(is_text(key) ? hash_text(SEQ_PTR(key))
+								   : IS_SEQUENCE(key) ? hash_sequence(SEQ_PTR_U(key))
+								   : mix(hash_word(key) ^ K0, K1));
 }
 
 static int same_map(map_ptr a, map_ptr b, int (*same)(object, object));
+
+/* whether two sequences, at least one of them compact text, are equal */
+static inline int same_text(object a, object b)
+{
+	if (is_text(a) && is_text(b))
+		return text_equal(SEQ_PTR(a), SEQ_PTR(b));
+	if (SEQ_LEN(a) != SEQ_LEN(b))
+		return 0;
+	return (is_text(a) ? text_compare_list(SEQ_PTR(a), SEQ_PTR_U(b))
+					   : text_compare_list(SEQ_PTR(b), SEQ_PTR_U(a))) == 0;
+}
 
 static int same_key(object a, object b)
 {
@@ -271,6 +283,8 @@ static int same_key(object a, object b)
 		intptr_t n;
 		if (!IS_SEQUENCE(b))
 			return 0;
+		if (is_text(a) || is_text(b))
+			return same_text(a, b);
 		sa = SEQ_PTR_U(a);
 		sb = SEQ_PTR_U(b);
 		n = sa->length;
@@ -303,8 +317,12 @@ static inline int same_key_quick(object a, object b)
 	if (IS_ATOM_INT(a) && IS_ATOM_INT(b))
 		return a == b;
 	if (IS_SEQUENCE(a) && IS_SEQUENCE(b)) {
-		s1_ptr sa = SEQ_PTR_U(a), sb = SEQ_PTR_U(b);
+		s1_ptr sa, sb;
 		object la, lb;
+		if (is_text(a) || is_text(b))
+			return same_text(a, b);
+		sa = SEQ_PTR_U(a);
+		sb = SEQ_PTR_U(b);
 		if (sa->length != sb->length)
 			return 0;
 		if (sa->length > 0) {
@@ -692,12 +710,8 @@ static int same_map(map_ptr a, map_ptr b, int (*same)(object, object))
 int equal_objects(object a, object b)
 {
 	if (IS_SEQUENCE(a) && IS_SEQUENCE(b)) {
-		if (is_text(a) && is_text(b))
-			return text_equal(SEQ_PTR(a), SEQ_PTR(b));
-		if (is_text(a))
-			return SEQ_LEN(a) == SEQ_LEN(b) && text_compare_list(SEQ_PTR(a), SEQ_PTR_U(b)) == 0;
-		if (is_text(b))
-			return SEQ_LEN(a) == SEQ_LEN(b) && text_compare_list(SEQ_PTR(b), SEQ_PTR_U(a)) == 0;
+		if (is_text(a) || is_text(b))
+			return same_text(a, b);
 		if (IS_PACKED_S1(SEQ_PTR(a)) && IS_PACKED_S1(SEQ_PTR(b)))
 			return packed_compare(SEQ_PTR(a), SEQ_PTR(b)) == 0;
 		s1_ptr sa = SEQ_PTR_U(a), sb = SEQ_PTR_U(b);
