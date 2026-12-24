@@ -9,6 +9,7 @@
 -- information.
 
 namespace base64
+include std/seqops.e
 
 include std/sequence.e
 include std/search.e
@@ -162,6 +163,7 @@ public function encode(sequence in, integer wrap_column = 0)
 	end for
 
 	-- TODO: This surely is not the most efficient way of handling this
+	result = seqops:to_string(result)
 	if wrap_column > 0 then
 		result = stdseq:breakup(result, wrap_column)
 		result = stdseq:join(result, "\r\n")

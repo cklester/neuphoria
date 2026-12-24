@@ -925,7 +925,7 @@ end function
 public function to_string(object data_in, integer string_quote = 0, integer embed_string_quote = '"')
 	sequence data_out
 	
-	if types:string(data_in) then
+	if types:all_characters(data_in) then
 		if string_quote = 0 then
 			return data_in
 		end if

@@ -81,7 +81,7 @@ length("four")
 (1 +
 	2) * 3
 "a" & 'b'
-`, "5\n6\n4\n9\n{97,98}\n")
+`, "5\n6\n4\n9\n\"ab\"\n")
 
 check("a routine over several lines", `
 function twice(integer n)
@@ -259,6 +259,11 @@ end for
 test_true("a mistake in an include file", match("repl_test.e:2\n", written[2]))
 test_equal("no failure of the parser itself", 0, match("machine-level", written[2])
 	or match("out of bounds", written[2]))
+
+check("text and lists after a mistake",
+	"? {\"one\", \"two\", \"three\", = }\nconstant a = {72, 105}, b = \"Hi\", c = {72, 105}\n"
+	& "? a\n? b\n? c\n? {string(a), string(b), string(c)}\nstring s = a\n? s\n? a\n",
+	"{72,105}\n\"Hi\"\n{72,105}\n{0,1,0}\n\"Hi\"\n{72,105}\n", {"<prompt>:1"})
 
 check("the end of the input in the middle", "? 1\nif 1 then\n? 2\n", "1\n", {"<prompt>:4"})
 

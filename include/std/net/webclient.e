@@ -519,7 +519,7 @@ end function
 -- text for a URL or a header: a line break in it would start a header of its
 -- own, and a zero byte would end the C string
 function is_line(object s)
-	if not types:string(s) then
+	if not types:all_characters(s) then
 		return 0
 	end if
 	for i = 1 to length(s) do
@@ -891,7 +891,7 @@ function request(sequence method, sequence url, sequence headers, sequence body,
 	end if
 	object kind = find_header(headers, "content-type")
 	if atom(kind) or is_text_type(kind) then
-		if not types:string(body) then
+		if not types:all_characters(body) then
 			curl_slist_free_all(list)
 			return {WEB_ERR_BAD_ARGUMENT, "the body is not a sequence of characters"}
 		end if
@@ -1062,7 +1062,7 @@ public function http_post(sequence url, sequence data, sequence headers = {}, at
 		for i = 1 to length(data) do
 			integer ok = 0
 			if sequence(data[i]) and length(data[i]) = 2 then
-				if types:string(data[i][1]) and types:string(data[i][2]) then
+				if types:all_characters(data[i][1]) and types:all_characters(data[i][2]) then
 					ok = 1
 				end if
 			end if
@@ -1596,7 +1596,7 @@ public function ws_send(integer ws, sequence data, integer kind = WS_TEXT, atom 
 	integer flags
 	if kind = WS_TEXT then
 		flags = CURLWS_TEXT
-		if not types:string(data) then
+		if not types:all_characters(data) then
 			return {WEB_ERR_BAD_ARGUMENT, "the message is not a sequence of characters"}
 		end if
 		data = seqops:text_to_bytes(data)

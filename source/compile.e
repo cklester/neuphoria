@@ -2845,19 +2845,24 @@ procedure opRHS_SUBS()
 
 	-- A packed sequence (see euphoria.h) has only doubles. One can be read as it
 	-- is when the target is a borrower: then the target refers to box_x, on the
-	-- stack. Any other read unpacks the sequence first.
+	-- stack. READ_AT(), any other read, unpacks the sequence first. A letter of a
+	-- text can always be read as it is.
 	integer may_be_packed = op = PASSIGN_OP_SUBS or SeqElem( source ) != TYPE_INTEGER
 	integer borrows = may_be_packed and op != RHS_SUBS_I and IsBorrower( target )
-	check_subs( "Reading", source, subs, op = PASSIGN_OP_SUBS )
-	sequence list = "LIST_PTR"
-	if borrows or not may_be_packed then
-		list = "SEQ_PTR"
+	-- the usual read does the check and the read together
+	integer checked_read = run_time_checks and not borrows and TypeIs( subs, TYPE_INTEGER )
+	if not checked_read then
+		check_subs( "Reading", source, subs, op = PASSIGN_OP_SUBS )
 	end if
 	switch op do
 		case PASSIGN_OP_SUBS then
-			c_stmt0("_2 = (object)" & list & "(*(intptr_t *)_3);\n")
+			if not checked_read then
+				c_stmt0("_2 = (object)SEQ_PTR(*(intptr_t *)_3);\n")
+			end if
 		case ASSIGN_OP_SUBS then
-			c_stmt("_2 = (object)" & list & "(@);\n", Code[pc+1])
+			if not checked_read then
+				c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+			end if
 			-- element type of pc[1] is changed
 			if maybe_map then
 				subs_assigned( source, TYPE_OBJECT, 0 )
@@ -2865,7 +2870,9 @@ procedure opRHS_SUBS()
 				SetBBType(Code[pc+1], TYPE_SEQUENCE, novalue, TYPE_OBJECT, 0 )
 			end if
 		case else
-			c_stmt("_2 = (object)" & list & "(@);\n", Code[pc+1])
+			if not checked_read then
+				c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
+			end if
 	end switch
 
 	-- _2 has the sequence
@@ -2875,7 +2882,7 @@ procedure opRHS_SUBS()
 			c_stmt("@1 = ELEMENT((s1_ptr)_2, (object)(DBL_PTR(@2)->dbl), &box@1);\n",
 					{ target, subs }, target )
 		else
-			c_stmt("@ = (object)*(((s1_ptr)_2)->base + (object)(DBL_PTR(@)->dbl));\n",
+			c_stmt("@ = READ_AT((s1_ptr)_2, (object)(DBL_PTR(@)->dbl));\n",
 					{ target, subs })
 		end if
 		c_stmt0("}\n")
@@ -2885,8 +2892,14 @@ procedure opRHS_SUBS()
 		-- target is given again as the left side, so that its name is written each
 		-- time: a variable that is known to be 0 would otherwise give "&box0"
 		c_stmt("@1 = ELEMENT((s1_ptr)_2, @2, &box@1);\n", {target, subs}, target )
+	elsif not checked_read then
+		c_stmt("@ = READ_AT((s1_ptr)_2, @);\n", {target, subs} )
+	elsif op = PASSIGN_OP_SUBS then
+		c_stmt("@ = READ_ANY(*(object_ptr)_3, @);\n", {target, subs}, target )
+	elsif TypeIs( source, TYPE_SEQUENCE ) then
+		c_stmt("@ = READ_SEQ(@, @);\n", {target, source, subs}, target )
 	else
-		c_stmt("@ = (object)*(((s1_ptr)_2)->base + @);\n", {target, subs} )
+		c_stmt("@ = READ_ANY(@, @);\n", {target, source, subs}, target )
 	end if
 	
 	if TypeIsNot( subs, TYPE_INTEGER) then
@@ -3313,7 +3326,14 @@ procedure opASSIGN_SUBS()
 	symtab_index rhs = Code[pc+3]
 	integer direct = stores_direct(pc) -- see unbox.e
 
-	check_subs( "Writing", Code[pc+1], Code[pc+2], opcode = PASSIGN_SUBS )
+	-- the usual store does the check together with the test for a text. (Not when
+	-- the value has a reference, which an error would lose.)
+	integer checked_store = run_time_checks and opcode != PASSIGN_SUBS and not direct
+		and TypeIs( Code[pc+1], TYPE_SEQUENCE ) and TypeIs( Code[pc+2], TYPE_INTEGER )
+		and TypeIs( rhs, TYPE_INTEGER )
+	if not checked_store then
+		check_subs( "Writing", Code[pc+1], Code[pc+2], opcode = PASSIGN_SUBS )
+	end if
 
 	if direct then
 		-- it has no memory yet
@@ -3350,6 +3370,19 @@ procedure opASSIGN_SUBS()
 		end if
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
+	end if
+
+	-- a character can go straight into a text, and anything else makes a list of it
+	sequence stored = "@2"
+	if Code[pc+1] = rhs then
+		stored = "_0"
+	end if
+	if checked_store then
+		c_stmt("if (!PUT_CHECKED(&@3, @1, " & stored & ")) {\n", {Code[pc+2], rhs, Code[pc+1]})
+	elsif opcode = PASSIGN_SUBS then
+		c_stmt("if (!PUT_LETTER((object_ptr)_3, @1, " & stored & ")) {\n", {Code[pc+2], rhs})
+	else
+		c_stmt("if (!PUT_LETTER(&@3, @1, " & stored & ")) {\n", {Code[pc+2], rhs, Code[pc+1]})
 	end if
 
 	-- a double can go straight into a packed sequence
@@ -3414,6 +3447,7 @@ procedure opASSIGN_SUBS()
 		if into_packed then
 			c_stmt0("}\n")
 		end if
+		c_stmt0("}\n") -- of PUT_LETTER
 		if maybe_map then
 			c_stmt0("}\n")
 		end if
@@ -3445,6 +3479,7 @@ procedure opASSIGN_SUBS()
 		end if
 		-- (also if the same value was there: rhs has a reference of its own)
 		c_stmt0("DeRef(_1);\n")
+		c_stmt0("}\n") -- of PUT_LETTER
 		c_stmt0("}\n")
 
 	else
@@ -3468,6 +3503,7 @@ procedure opASSIGN_SUBS()
 				c_stmt0("DeRefDS(_1);\n")
 			end if
 		end if
+		c_stmt0("}\n") -- of PUT_LETTER
 		-- we can't say that all element types are GType(Code[pc+3])
 		-- at this point, but we must adjust the global view
 		-- of the element type. We shouldn't say TYPE_OBJECT either.
@@ -3995,7 +4031,7 @@ procedure opLHS_SUBS()
 		c_stmt("_3 = (object)MapElement(*(object_ptr)_3, @);\n", subs)
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
-		c_stmt0("_2 = (object)SEQ_PTR_U(*(object_ptr)_3);\n")
+		c_stmt0("_2 = (object)LIST_TO_CHANGE((object_ptr)_3);\n")
 
 	elsif opcode = LHS_SUBS1 then
 		-- sequence is stored in a variable
@@ -4006,7 +4042,7 @@ procedure opLHS_SUBS()
 			c_stmt0("}\n")
 			c_stmt0("else {\n")
 		end if
-		c_stmt("_2 = (object)SEQ_PTR_U(@);\n", Code[pc+1])
+		c_stmt("_2 = (object)LIST_TO_CHANGE(&@);\n", Code[pc+1])
 
 	else
 		-- LHS_SUBS1_COPY
@@ -4028,7 +4064,7 @@ procedure opLHS_SUBS()
 		else
 			SetBBType(Code[pc+4], TYPE_SEQUENCE, target, SeqElem(Code[pc+1]), HasDelete( Code[pc+1] ) )
 		end if
-		c_stmt("_2 = (object)SEQ_PTR_U(@);\n", Code[pc+4])
+		c_stmt("_2 = (object)LIST_TO_CHANGE(&@);\n", Code[pc+4])
 	end if
 
 	c_stmt0("if (!UNIQUE(_2)) {\n")
@@ -4247,6 +4283,34 @@ procedure opIS_A_MAP()
 	SetBBType(Code[pc+2], TYPE_INTEGER, target, TYPE_OBJECT, 0)
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
 	pc += 3
+end procedure
+
+procedure opIS_A_STRING()
+	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
+	if TypeIsIn(Code[pc+1], TYPES_IAD) then
+		c_stmt("@ = 0;\n", Code[pc+2])
+	else
+		c_stmt("@ = is_a_string(@);\n", {Code[pc+2], Code[pc+1]})
+	end if
+	CDeRefStr("_0")
+	target = {0, 1}
+	SetBBType(Code[pc+2], TYPE_INTEGER, target, TYPE_OBJECT, 0)
+	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
+	pc += 3
+end procedure
+
+procedure opSTRING_CHECK()
+-- makes a list of characters a string, with or without run_time_checks
+	symtab_index sym = Code[pc+1]
+	if not IsUnboxed( sym ) then
+		if run_time_checks and SymTab[sym][S_MODE] = M_NORMAL then
+			c_stmt( "if (!make_string(&@1)) {\nWrongType(&@1, 't', \"" & plain_name( sym ) & "\");\n}\n",
+				sym, sym )
+		else
+			c_stmt( "make_string(&@);\n", sym, sym )
+		end if
+	end if
+	pc += 2
 end procedure
 
 procedure opMAP_LITERAL()
@@ -5774,8 +5838,9 @@ procedure opHEAD()
 	c_stmt("int len = SEQ_LEN(@);\n",{Code[pc+1]})
 	c_stmt("int size = AS_COUNT(@);\n", Code[pc+2])
 	c_stmt0("if (size <= 0){\n")
+	c_stmt("_1 = EmptyLike(@);\n", Code[pc+1])
 	c_stmt("DeRef( @ );\n", {Code[pc+3]} )
-	c_stmt("@ = MAKE_SEQ(NewS1(0));\n", {Code[pc+3]})
+	c_stmt("@ = _1;\n", {Code[pc+3]})
 	c_stmt0("}\n")
 	c_stmt0("else if (len <= size) {\n")
 	if Code[pc+1] != Code[pc+3] then
@@ -5785,7 +5850,7 @@ procedure opHEAD()
 	end if
 	c_stmt0("}\n")
 	c_stmt0("else{\n" )
-	c_stmt("Head(SEQ_PTR_U(@),size+1,&@);\n",{Code[pc+1], Code[pc+3]})
+	c_stmt("Head(TEXT_OR_LIST(@),size+1,&@);\n",{Code[pc+1], Code[pc+3]})
 	c_stmt0("}\n")
 	c_stmt0("}\n")
 	SetBBType(Code[pc+3], TYPE_SEQUENCE, novalue, SeqElem(Code[pc+1]),
@@ -5800,8 +5865,9 @@ procedure opTAIL()
 	c_stmt("int len = SEQ_LEN(@);\n",{Code[pc+1]})
 	c_stmt("int size = AS_COUNT(@);\n", Code[pc+2])
 	c_stmt0("if (size <= 0) {\n")
+	c_stmt("_1 = EmptyLike(@);\n", Code[pc+1])
 	c_stmt("DeRef(@);\n", Code[pc+3], Code[pc+3])
-	c_stmt("@ = MAKE_SEQ(NewS1(0));\n", {Code[pc+3]})
+	c_stmt("@ = _1;\n", {Code[pc+3]})
 	c_stmt0("}\n")
 	c_stmt0("else if (len <= size) {\n")
 	if Code[pc+1] != Code[pc+3] then
@@ -5810,7 +5876,7 @@ procedure opTAIL()
 		c_stmt("@ = @;\n",{Code[pc+3], Code[pc+1]})
 	end if
 	c_stmt0("}\n")
-	c_stmt("else Tail(SEQ_PTR_U(@), len-size+1, &@);\n",{Code[pc+1], Code[pc+3]})
+	c_stmt("else Tail(TEXT_OR_LIST(@), len-size+1, &@);\n",{Code[pc+1], Code[pc+3]})
 	c_stmt0("}\n")
 	SetBBType(Code[pc+3], TYPE_SEQUENCE, novalue, SeqElem(Code[pc+1]),
 		HasDelete(Code[pc+1]) )
@@ -5828,8 +5894,8 @@ procedure opREMOVE()
 		c_stmt0("else\n")
 	end if
 	c_stmt0("{\n")
-	c_stmt("s1_ptr assign_space = SEQ_PTR_U(@);\n", {Code[pc+1]})
-	c_stmt0("int len = assign_space->length;\n")
+	c_stmt("s1_ptr assign_space = TEXT_OR_LIST(@);\n", {Code[pc+1]})
+	c_stmt("int len = SEQ_LEN(@);\n", Code[pc+1])
 	c_stmt("int start = AS_COUNT(@);\n", Code[pc+2])
 	c_stmt("int stop = AS_COUNT(@);\n", Code[pc+3])
 	c_stmt0("if (stop > len){\n")
@@ -5846,12 +5912,12 @@ procedure opREMOVE()
 	c_stmt0("else if (start < 2) {\n")
 	c_stmt0("if (stop >= len) {\n")
 	-- use Head() here, which might result in an in-place modification
-	c_stmt("Head( SEQ_PTR_U(@), 1, &@ );\n", { Code[pc+1], Code[pc+4] })
+	c_stmt("Head( TEXT_OR_LIST(@), 1, &@ );\n", { Code[pc+1], Code[pc+4] })
 	c_stmt0("}\n")
-	c_stmt("else Tail(SEQ_PTR_U(@), stop+1, &@);\n",{Code[pc+1], Code[pc+4]})
+	c_stmt("else Tail(TEXT_OR_LIST(@), stop+1, &@);\n",{Code[pc+1], Code[pc+4]})
 	c_stmt0("}\n")
 	c_stmt0("else if (stop >= len){\n")
-		c_stmt("Head(SEQ_PTR_U(@), start, &@);\n",{Code[pc+1], Code[pc+4]})
+		c_stmt("Head(TEXT_OR_LIST(@), start, &@);\n",{Code[pc+1], Code[pc+4]})
 	c_stmt0("}\n")
 	c_stmt0("else {\n")
 	c_stmt0("assign_slice_seq = &assign_space;\n")
@@ -6779,7 +6845,7 @@ procedure assign_delete_target( symtab_index target, symtab_index obj )
 		if TypeIs( obj, TYPE_DOUBLE ) then
 			c_stmt( "@ = NewDouble( DBL_PTR(@)->dbl );\n", {target, obj})
 		elsif TypeIs( obj, TYPE_SEQUENCE ) then
-			c_stmt( "@ = MAKE_SEQ(SequenceCopy( SEQ_PTR_U(@) ));\n", {target, obj} )
+			c_stmt( "@ = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", {target, obj} )
 		else
 			c_stmt( "if( IS_ATOM_DBL( @ ) ){\n", obj )
 				c_stmt( "@ = NewDouble( DBL_PTR(@)->dbl );\n", {target, obj})
@@ -6848,7 +6914,7 @@ procedure opDELETE_ROUTINE()
 			SetBBType(target, GType(obj), ObjMinMax(obj), TYPE_OBJECT, 1)
 		else
 			c_stmt("RefDS(@);\n", obj )
-			c_stmt("_2 = MAKE_SEQ(SequenceCopy( SEQ_PTR_U(@) ));\n", obj )
+			c_stmt("_2 = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", obj )
 			c_stmt0("SEQ_PTR_U(_2)->cleanup = (cleanup_ptr)_1;\n")
 			SetBBType(target, GType(obj), {SeqLen(obj), 0}, SeqElem(obj), 1)
 		end if
@@ -7478,6 +7544,12 @@ export procedure init_opcodes()
 
 			case "IS_A_MAP" then
 				operation[i] = routine_id("opIS_A_MAP")
+
+			case "IS_A_STRING" then
+				operation[i] = routine_id("opIS_A_STRING")
+
+			case "STRING_CHECK" then
+				operation[i] = routine_id("opSTRING_CHECK")
 
 			case "SPACE_USED" then
 				operation[i] = routine_id("opSPACE_USED")
@@ -8383,7 +8455,7 @@ procedure init_string( symtab_index tp )
 	sequence string
 
 	string = SymTab[tp][S_OBJ]
-	integer decompress = not is_string( string )
+	integer decompress = not is_text_sym( tp ) or not is_string( string )
 
 	if decompress then
 		-- it's a more complex object, so we'll compress
@@ -8398,7 +8470,12 @@ procedure init_string( symtab_index tp )
 	escape_string( string )
 
 	if decompress then
-		c_printf("\";\n\t_%d = decompress( 0 );\n", SymTab[tp][S_TEMP_NAME])
+		if is_text_sym( tp ) then
+			-- a text with a character 0 in it
+			c_printf("\";\n\t_%d = as_text(decompress( 0 ));\n", SymTab[tp][S_TEMP_NAME])
+		else
+			c_printf("\";\n\t_%d = decompress( 0 );\n", SymTab[tp][S_TEMP_NAME])
+		end if
 	else
 		c_puts("\");\n")
 	end if
@@ -8870,7 +8947,7 @@ procedure BackEnd(atom ignore)
 			-- non-integer constant
 			if sequence( SymTab[csym][S_OBJ] ) then
 				string = SymTab[csym][S_OBJ]
-				integer decompress = not is_string( string )
+				integer decompress = not is_text_sym( csym ) or not is_string( string )
 
 				if decompress then
 					-- it's a more complex object, so we'll compress
@@ -8888,7 +8965,11 @@ procedure BackEnd(atom ignore)
 				if decompress then
 					c_printf( "\";\n\t_%d", SymTab[csym][S_FILE_NO] )
 					c_puts( SymTab[csym][S_NAME] )
-					c_printf(" = decompress( 0 );\n", SymTab[csym][S_TEMP_NAME])
+					if is_text_sym( csym ) then
+						c_puts(" = as_text(decompress( 0 ));\n")
+					else
+						c_puts(" = decompress( 0 );\n")
+					end if
 				else
 					c_puts("\");\n")
 				end if

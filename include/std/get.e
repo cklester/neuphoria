@@ -71,16 +71,37 @@ procedure skip_blanks()
 	end while
 end procedure
 
-constant ESCAPE_CHARS = "n'\"t\\r",
-		 ESCAPED_CHARS = "\n'\"\t\\\r"
+constant BAD_ESCAPE = -1 -- no character
+constant ESCAPE_CHARS = "n'\"t\\r0e",
+		 ESCAPED_CHARS = "\n'\"\t\\\r" & {0, 27}
 
 function escape_char(char c)
 -- return escape character
 	natural i
 
+	i = find(c, "xuU")
+	if i then
+		-- the number of the character, in 2, 4 or 8 hexadecimal digits
+		atom number = 0
+		for d = 1 to power(2, i) do
+			get_ch()
+			integer digit = find(ch, "0123456789ABCDEFabcdef")
+			if digit = 0 then
+				return BAD_ESCAPE
+			end if
+			if digit > 16 then
+				digit -= 6
+			end if
+			number = number * 16 + digit - 1
+		end for
+		if number > #10FFFF then
+			return BAD_ESCAPE
+		end if
+		return number
+	end if
 	i = find(c, ESCAPE_CHARS)
 	if i = 0 then
-		return GET_FAIL
+		return BAD_ESCAPE
 	else
 		return ESCAPED_CHARS[i]
 	end if
@@ -96,7 +117,7 @@ function get_qchar()
 	if ch = '\\' then
 		get_ch()
 		c = escape_char(ch)
-		if c = GET_FAIL then
+		if c = BAD_ESCAPE then
 			return {GET_FAIL, 0}
 		end if
 	elsif ch = '\'' then
@@ -147,7 +168,7 @@ function get_string()
 		elsif ch = '\\' then
 			get_ch()
 			ch = escape_char(ch)
-			if ch = GET_FAIL then
+			if ch = BAD_ESCAPE then
 				return {GET_FAIL, 0}
 			end if
 		end if

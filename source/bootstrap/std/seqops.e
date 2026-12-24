@@ -211,3 +211,37 @@ export function all_matches_of(object re, sequence text, integer options, intege
 		end if
 	end while
 end function
+
+-- there are no strings in 4.1.0: a string is what string() is true of
+export function is_string(object x)
+	return 0
+end function
+
+export function to_string(object x)
+	return x
+end function
+
+export function quoted(object s)
+	return s
+end function
+
+-- the type that is built into Neuphoria, as far as 4.1.0 can have it
+export type string(object x)
+	if not sequence(x) then
+		return 0
+	end if
+	for i = 1 to length(x) do
+		if not integer(x[i]) or x[i] < 0 or x[i] > #10FFFF then
+			return 0
+		end if
+	end for
+	return 1
+end type
+
+-- x as a string if model is one and x can be
+export function like(object x, object model)
+	if is_string(model) then
+		return to_string(x)
+	end if
+	return x
+end function

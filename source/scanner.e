@@ -629,13 +629,13 @@ procedure default_namespace( )
 	if tok[T_ID] = VARIABLE and equal( SymTab[tok[T_SYM]][S_NAME], "namespace" ) then
 		-- add the default namespace
 		tok = call_func( scanner_rid, {} )
-		if tok[T_ID] != VARIABLE and not equal( tok[T_SYM], map_type ) then
+		if tok[T_ID] != VARIABLE and not find( tok[T_SYM], {map_type, string_type} ) then
 			CompileErr(MISSING_DEFAULT_NAMESPACE_QUALIFIER)
 		end if
 
 		sym = tok[T_SYM]
 
-		if sym != map_type then
+		if sym != map_type and sym != string_type then
 			SymTab[sym][S_FILE_NO] = current_file_no
 		end if
 		sym  = NameSpace_declaration( sym )
@@ -1406,7 +1406,7 @@ function ExtendedString(integer ech)
 			string_text = string_text[1 .. $-1]
 		end if
 	end if
-	return {STRING, NewStringSym(string_text)}
+	return {STRING, NewStringSym(string_text, 1)}
 end function
 
 function GetHexString(integer maxnibbles = 2)
@@ -1909,7 +1909,7 @@ export function Scanner()
 			if ch = '\n' or ch = '\r' then
 				CompileErr(END_OF_LINE_REACHED_WITH_NO_CLOSING)
 			end if
-			return {STRING, NewStringSym(yytext)}
+			return {STRING, NewStringSym(yytext, 1)}
 
 		elsif class = PLUS then
 			ch = getch()

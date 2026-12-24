@@ -1068,7 +1068,7 @@ end type
 --
 -- Comments:
 -- A **character** is defined as a positive integer or zero. This is a broad
--- definition: [[:string]] accepts only the numbers that Unicode has.
+-- definition: [[:all_characters]] accepts only the numbers that Unicode has.
 --
 -- Example 1:
 -- <eucode>
@@ -1192,26 +1192,31 @@ public type ascii_string( object x )
 end type
 
 --**
--- tests for a string sequence.
+-- tests whether every element of a sequence is a character.
 --
 -- Returns:
 --  TRUE if argument is a sequence that only contains zero or more characters.
 --
 -- Comments:
--- A character is an integer in the range [0 to #10FFFF].
+-- A character is an integer in the range [0 to #10FFFF]. A list of them passes this test,
+-- and so does a string. The built-in type ##string## tells those two apart: a variable of
+-- that type turns such a list into a string.
 --
 -- Example 1:
 -- <eucode>
--- string(-1)            -- FALSE (not a sequence)
--- string("abc'6")       -- TRUE (all single characters)
--- string({1, 2, "abc'6"}) -- FALSE (contains a sequence)
--- string({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- string({1, 2, 'a'})    -- TRUE
--- string({1, 2, 'a', 0}) -- TRUE (even though it contains a null)
--- string({1, -2, 'a'})   -- FALSE (contains a negative integer)
--- string({})            -- TRUE
+-- all_characters(-1)            -- FALSE (not a sequence)
+-- all_characters("abc'6")       -- TRUE (all single characters)
+-- all_characters({1, 2, "abc'6"}) -- FALSE (contains a sequence)
+-- all_characters({1, 2, 9.7})    -- FALSE (contains a non-integer)
+-- all_characters({1, 2, 'a'})    -- TRUE
+-- all_characters({1, 2, 'a', 0}) -- TRUE (even though it contains a null)
+-- all_characters({1, -2, 'a'})   -- FALSE (contains a negative integer)
+-- all_characters({})            -- TRUE
 -- </eucode>
-public type string( object x )
+public type all_characters( object x )
+	if seqops:is_string(x) then
+		return 1
+	end if
 	if not sequence(x) then
 		return 0
 	end if

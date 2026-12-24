@@ -24,6 +24,7 @@
 #include "be_map.h"
 #include "be_runtime.h"
 #include "be_try.h"
+#include "be_unicode.h"
 
 object call_map(object routine, object file, object line)
 /* One entry of the "stack" of an error. Takes over the references. */
@@ -135,6 +136,27 @@ char *describe(object value, char *text, int size)
 			snprintf(text, size, "a sequence of length %lld", (long long)len);
 	}
 	return text;
+}
+
+const char *why_not_string(object value)
+/* which element of a list keeps it from being a string */
+{
+	static char msg[160];
+	char what[60];
+	s1_ptr s;
+	intptr_t i;
+
+	if (!IS_SEQUENCE(value))
+		return "";
+	s = SEQ_PTR_U(value);
+	for (i = 1; i <= s->length && (uintptr_t)s->base[i] <= MAX_CODE_POINT; i++)
+		;
+	if (i > s->length)
+		return "";
+	describe(s->base[i], what, sizeof what);
+	snprintf(msg, sizeof msg, "a string holds only characters, and element %lld is %s",
+		(long long)i, what);
+	return msg;
 }
 
 static object map_field(object map, char *name)
@@ -273,12 +295,18 @@ void WrongType(object_ptr var, int type, char *name)
    type: what follows the catch may count on the type. */
 {
 	object value = *var;
-	char what[100], message[300];
+	char what[100], message[460];
 
 	describe(value, what, sizeof what);
-	snprintf(message, sizeof message, "type_check failure, %s is %s", name, what);
+	{
+		const char *why = type == 't' ? why_not_string(value) : "";
+		snprintf(message, sizeof message, "%s%stype_check failure, %s is %s", why,
+			*why ? "\n" : "", name, what);
+	}
 	if (type == 's')
 		*var = MAKE_SEQ(NewS1(0));
+	else if (type == 't')
+		*var = NewString("");
 	else if (type == 'm') {
 		object pairs = MAKE_SEQ(NewS1(0));
 		*var = MapLiteral(pairs);

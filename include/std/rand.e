@@ -5,6 +5,7 @@
 --
 
 namespace random
+include std/seqops.e
 
 include std/types.e
 
@@ -450,6 +451,7 @@ public function sample(sequence population, integer sample_size, integer samplin
 		end if
 	end while
 
+	lResult = seqops:like(lResult, population)
 	if sampling_method > 0 then
 		return {lResult, population}	
 	else

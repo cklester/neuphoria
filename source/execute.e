@@ -999,6 +999,10 @@ procedure RTFatalType(integer x, object plain = NOVALUE)
 		msg = sprintf("the type map here is the one from %s. For a built-in map, write neu:map\n",
 			{name_ext(known_files[SymTab[Code[x-1]][S_FILE_NO]])}) & msg
 	end if
+	if x > 1 and Code[x-1] = STRING_CHECK and not_character(val[a]) then
+		msg = sprintf("a string holds only characters, and element %d is %s\n",
+			{not_character(val[a]), describe(val[a][not_character(val[a])])}) & msg
+	end if
 	if can_catch() then
 		msg = search:match_replace("\n", msg, " ") & describe(val[a])
 		if not equal(plain, NOVALUE) then
@@ -1009,7 +1013,7 @@ procedure RTFatalType(integer x, object plain = NOVALUE)
 	v = sprint(val[a])
 	if length(v) > 70 - length(vname) then
 		v = v[1..70 - length(vname)]
-		while length(v) and not find(v[$], ",}")  do
+		while length(v) and not find(v[$], ",}") and not seqops:is_string(val[a]) do
 			v = v[1..$-1]
 		end while
 		v = v & " ..."
@@ -1900,6 +1904,37 @@ procedure opMAP_NEXT()
 		val[Code[pc+2]] = found[3]
 		pc += 6
 	end if
+end procedure
+
+procedure opIS_A_STRING()
+	a = Code[pc+1]
+	target = Code[pc+2]
+	val[target] = seqops:is_string(val[a])
+	kill_temp( a )
+	pc += 3
+end procedure
+
+function not_character(object x)
+-- the first element of x that keeps it from being a string, or 0
+	if sequence(x) then
+		for i = 1 to length(x) do
+			if not integer(x[i]) or x[i] < 0 or x[i] > #10FFFF then
+				return i
+			end if
+		end for
+	end if
+	return 0
+end function
+
+procedure opSTRING_CHECK()
+	a = Code[pc+1]
+	if sequence(val[a]) then
+		val[a] = seqops:to_string(val[a])
+	end if
+	if not seqops:is_string(val[a]) then
+		RTFatalType(pc+1, "")
+	end if
+	pc += 2
 end procedure
 
 procedure opMAP_CHECK()
@@ -3422,9 +3457,18 @@ procedure opCONCAT_N()
 	n = Code[pc+1] -- number of items
 	-- operands are in reverse order
 	x = val[Code[pc+2]] -- last one
+	integer strings = seqops:is_string(x), lists = sequence(x) and not strings
 	for i = pc+3 to pc+n+1 do
+		if seqops:is_string(val[Code[i]]) then
+			strings = 1
+		elsif sequence(val[Code[i]]) then
+			lists = 1
+		end if
 		x = val[Code[i]] & x
 	end for
+	if strings and not lists then
+		x = seqops:to_string(x) -- two characters next to each other made a list
+	end if
 	target = Code[pc+n+2]
 	val[target] = x
 	pc += n+3
@@ -4908,6 +4952,9 @@ procedure run_code()
 			case MAP_CHECK then
 				opMAP_CHECK()
 
+			case STRING_CHECK then
+				opSTRING_CHECK()
+
 			case MAP_GET then
 				opMAP_GET()
 
@@ -4934,6 +4981,9 @@ procedure run_code()
 
 			case IS_A_MAP then
 				opIS_A_MAP()
+
+			case IS_A_STRING then
+				opIS_A_STRING()
 
 			case SIN then
 				opSIN()
@@ -5093,6 +5143,13 @@ procedure InitBackEnd()
 	val = val & repeat(0, length(SymTab)-length(val))
 	for i = len + 1 to length(SymTab) do
 		val[i] = SymTab[i][S_OBJ] -- might be NOVALUE
+		if is_text_sym(i) then
+			val[i] = seqops:to_string(val[i])
+		elsif seqops:is_string(val[i]) then
+			-- a literal such as x"4142" is a list, though the scanner made it of text
+			val[i] &= 0.5
+			val[i] = remove(val[i], length(val[i]))
+		end if
 		if not repl then -- the next line may use a constant
 			SymTab[i][S_OBJ] = 0
 		end if

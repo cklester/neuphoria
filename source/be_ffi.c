@@ -276,7 +276,7 @@ static void list_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 	for (i = 0; i < n; i++) p[i] = (type)(value); \
 	return; }
 
-	if (IS_PACKED_S1(s)) {
+	if (IS_PACKED_S1(s) && !IS_TEXT_S1(s)) {
 		const double *d = PACKED_DATA(s);
 		switch (t) {
 			case C_DOUBLE:

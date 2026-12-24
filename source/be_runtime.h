@@ -271,5 +271,7 @@ object neu_invoke_routine(uintptr_t routine, int nargs, object *args, int want_r
 object neu_ffi_sizeof(uintptr_t t);
 #endif
 
+object quoted_text(object a);
+
 #endif /* BE_RUNTIME_H */
 

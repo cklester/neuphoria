@@ -175,3 +175,37 @@ Records keep their elements as they are. An old database has bytes where accente
 use ##utf8_decode## on it once, and store the result. Keys of text that is not English
 must be converted too, for otherwise they are not found.
 
+== Coming from Euphoria 4: Strings
+
+:<<LEVELTOC level=2 depth=4>>
+
+Text is now a [[:string|the string type]], a sequence that is known to hold only characters. It equals the
+list of the same numbers, so most programs run as before. **Nothing tells you about these
+differences**, because none of them is an error.
+
+=== Text Is Shown in Quotes
+
+<eucode>
+? "Hi"          -- "Hi"        It was {72,105}
+? {72, 105}     -- {72,105}
+s = sprint("Hi")   -- s has the quotes in it: 4 characters
+</eucode>
+
+[[:value]] and [[:get]] read both forms.
+
+=== string(x) Is True Only for Real Text
+
+##string()## in std/types.e was true for every list of characters. The built-in one is false for
+##{72, 105}##. Use ##all_characters(x)## for the old test. A type named ##string## that a program
+defines itself is used in place of the built-in one.
+
+=== Text That Starts as a List
+
+<eucode>
+sequence line = {}
+line &= 'a'                       -- {97}, shown as a number
+sequence line = ""                -- start with this
+string spaces = repeat(' ', 10)   -- or use a string variable
+</eucode>
+
+The same goes for text read from an EDS database, and for bytes from memory.

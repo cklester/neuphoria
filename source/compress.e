@@ -14,6 +14,7 @@ include std/machine.e
 
 -- tags for various values:
 export constant
+		 TXT  = 246,   -- text: a sequence of characters follows
 		 I2B  = 247,   -- 2-byte signed integer follows
 		 I3B  = 248,   -- 3-byte signed integer follows
 		 I4B  = 249,   -- 4-byte signed integer follows
@@ -27,7 +28,7 @@ export constant
 -- ranges for various sizes:
 export constant
 		 MIN1B = -2,  -- minimum integer value stored in one byte
-		 MAX1B = 244, -- maximum integer value (if no cache)
+		 MAX1B = 243, -- maximum integer value
 		 MIN2B = -power(2, 15),
 		 MAX2B =  power(2, 15)-1,
 		 MIN3B = -power(2, 23),

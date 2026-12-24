@@ -151,8 +151,8 @@ eight-byte floating-point format happens automatically.
 
 ==== Character Strings and Individual Characters
 
-A **character string** is just a ##sequence## of characters.  It may be
-entered in a number of ways ...
+A **character string** is a ##sequence## of characters. Neuphoria knows that it is one: see
+[[:the string type]]. It may be entered in a number of ways ...
 
 * Using double-quotes e.g.
 
@@ -325,15 +325,15 @@ equivalent to the sequence:
 which contains the number of each character: its Unicode code point, which is the ASCII code
 for these. A text can have characters of any language, such as ##"é中"##, which is
 ##{233, 20013}##: see [[:Text in Any Language]]. The Euphoria compiler will
-immediately convert "ABCDEFG" to the above sequence of numbers.  In a sense,
-there are no "strings" in Euphoria, only sequences of numbers.  A quoted string
-is really just a convenient notation that saves you from having to type in all
-the numbers.
+treat "ABCDEFG" and the above sequence of numbers as equal, and everything that works on a
+sequence works on both. They differ in one way: ##[[:string]](x)## is true for the text in quotes, and
+false for the list of numbers. Printing uses this to show text as text.
 @[emptyseq|]
-It follows that "" is equivalent to {}. Both represent
+It follows that "" is equal to {}. Both represent
 the sequence of zero length, also known as the **empty sequence**. As
 a matter of programming style, it is natural to use "" to suggest a zero length
-sequence of characters, and {} to suggest some other kind of sequence.
+sequence of characters, and {} to suggest some other kind of sequence. Text that is built up one
+character at a time should start with "", because then it is a string.
 An **individual character** is an **atom**. It must be entered using single
 quotes. There is a difference between an individual character (which is an
 atom), and a character string of length 1 (which is a sequence). e.g.
@@ -1578,9 +1578,10 @@ global integer x, y, z
 procedure fred(sequence q, sequence r)
 </eucode>
 
-The types: **object**, **sequence**, **atom** and **integer** are
+The types: **object**, **sequence**, **string**, **map**, **atom** and **integer** are
 **predefined**.  Variables of type **object** may take on //any// value.  Those
-declared with type **sequence** must always be sequences.  Those declared with
+declared with type **sequence** must always be sequences, and those declared with type
+**string** must always be text. Those declared with
 type **atom** must always be atoms.
 
 Variables declared with type **integer** must be atoms with
@@ -1664,7 +1665,7 @@ in an expression. The type just serves as an error check to prevent any
 "corruption" of the variable.    User-defined types can catch unexpected
 logical errors in your program.  They are not designed to catch or correct user
 input errors. In particular, they cannot adjust a wrong value to some other,
-presumably legal, one.
+presumably legal, one. The one exception is ##string##, which makes a list of characters a string.
 
 @[type_check|]
 Type checking can be turned off or on between subroutines using the with
@@ -1694,7 +1695,7 @@ which will allow it to take on //any// value. Routines can be written to
 work with very specific types, or very general types.
 
 For many programs, there is little advantage in defining new types, and you may
-wish to stick with the four [[:predefined types]].
+wish to stick with the [[:predefined types]].
 Unlike other languages, Euphoria's type mechanism is optional.  You don't need
 it to create a program.
 
@@ -1799,6 +1800,66 @@ elements of a sequence can have any type.
 will soon notice that they can get most usual pointer operations done using
 sequence indexes. The loss in efficiency is usually hard to notice, and the gain
 in code safety and bug prevention far outweighs it.
+
+@[the string type|]
+==== string
+
+A ##string## is a ##sequence## that holds only characters. Everything that works on a sequence
+works on it. A character is an integer from 0 to ##0x10FFFF##.
+
+<eucode>
+string name = "Ann"
+name[1] = 'E'        -- "Enn"
+name &= "a"          -- "Enna"
+name[1] = 3.5        -- error: a string holds only characters
+name = 5             -- error
+</eucode>
+
+Text in quotes is a string. ##string(x)## tells whether ##x## is one:
+
+<eucode>
+? string("Hi")       -- 1
+? string({72, 105})  -- 0: a list of two numbers
+? equal("Hi", {72, 105})  -- 1: they are equal all the same
+</eucode>
+
+What is made from strings is a string too, as long as it can only be text:
+
+|= what you do                                             |= what you get |
+| a slice, ##head##, ##tail##, ##remove##, ##reverse##      | a string |
+| string ##&## string, or string ##&## one character        | a string |
+| string ##&## a list, such as ##"abc" & {1, 2}##           | a list |
+| arithmetic, such as ##"abc" + 1##                         | a list |
+| storing a character in it                                 | a string |
+| storing anything else in it, in a ##sequence## variable   | a list |
+| storing anything else in it, in a ##string## variable     | an error |
+
+A list of characters that is put into a ##string## variable, or given to a ##string##
+parameter, becomes a string. A list with anything else in it is an error:
+
+<eucode>
+string s = {72, 105}   -- "Hi"
+s = {72, 3.5}          -- error: element 2 is 3.5
+</eucode>
+
+A ##string## is always checked, also under ##without type_check##.
+
+A string takes one byte for each character when all of its characters are below 256, two when
+they are below 65,536, and four otherwise. A list takes eight bytes for each element.
+
+**Text that starts as a list stays a list.** Start with ##""## and not with ##{}##, or use a
+##string## variable:
+
+<eucode>
+sequence line = {}
+line &= 'a'            -- {97}
+sequence text = ""
+text &= 'a'            -- "a"
+sequence spaces = repeat(' ', 10)   -- a list of ten numbers
+string blanks = repeat(' ', 10)     -- a string
+</eucode>
+
+Bytes, such as ##x"48 69"## and what ##peek## gives, are lists.
 
 ==== object
 

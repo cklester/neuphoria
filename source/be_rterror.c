@@ -1580,6 +1580,18 @@ void explain_map_type(object value, symtab_ptr type)
 	type_error_msg = msg;
 }
 
+void explain_string(object value)
+/* Say which element of a list keeps it from being a string. */
+{
+	static char msg[200];
+	const char *why = why_not_string(value);
+
+	if (*why == 0)
+		return;
+	snprintf(msg, sizeof msg, "\n%s\ntype_check failure, ", why);
+	type_error_msg = msg;
+}
+
 static void catch_type_error(symtab_ptr var, intptr_t op)
 /* Raise the error for a variable that has a value of the wrong type. The value
    it had before is gone, so it gets a plain one of its type: what follows the
@@ -1601,6 +1613,8 @@ static void catch_type_error(symtab_ptr var, intptr_t op)
 		plain = ATOM_0;
 	else if (op == (intptr_t)opcode(SEQUENCE_CHECK))
 		plain = MAKE_SEQ(NewS1(0));
+	else if (op == (intptr_t)opcode(STRING_CHECK))
+		plain = NewString("");
 	else if (op == (intptr_t)opcode(MAP_CHECK)) {
 		object pairs = MAKE_SEQ(NewS1(0));
 		plain = MapLiteral(pairs);

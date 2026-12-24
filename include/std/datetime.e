@@ -5,6 +5,8 @@
 
 namespace datetime
 
+include std/seqops.e
+
 integer yydiff = 80
 
 include std/dll.e
@@ -78,7 +80,7 @@ constant
 -- Helpers ------------------------------------------------------------------
 
 function tolower(object x)
-	return x + (x >= 'A' and x <= 'Z') * ('a' - 'A')
+	return seqops:like(x + (x >= 'A' and x <= 'Z') * ('a' - 'A'), x)
 end function
 
 -- Date Handling ------------------------------------------------------------

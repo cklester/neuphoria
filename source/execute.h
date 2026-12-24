@@ -235,12 +235,22 @@ struct replace_block {
    sequences itself. */
 #define IS_PACKED_S1(s)  __builtin_expect(((uintptr_t)(s)->cleanup) & 1, 0)
 #define PACKED_LEN(s)    ((intptr_t)(((uintptr_t)(s)->cleanup >> 2) & (uintptr_t)PACKED_LEN_MAX))
-#define PACKED_LEN_MAX   (((uint64_t)1 << 34) - 1)  /* longer ones are not packed */
+#define PACKED_LEN_MAX   (((uint64_t)1 << 32) - 1)  /* longer ones are not packed */
 #define PACKED_READS(s)  ((intptr_t)((uint64_t)(uintptr_t)(s)->cleanup >> 36))
 #define PACKED_ONE_READ  ((uint64_t)1 << 36)
 #define PACKED_ALL_DBL(s) (((uintptr_t)(s)->cleanup) & 2)
 #define PACKED_MARK(n, all_dbl) ((cleanup_ptr)(((uintptr_t)(n) << 2) | ((all_dbl) ? 2 : 0) | 1))
 #define PACKED_DATA(s)   ((double *)((s)->base + 2))   /* element 1 at [0] */
+/* Compact text (see be_text.c) is packed too: two bits above the length say how
+   wide its characters are, and are 0 for doubles. */
+#define PACKED_KIND(s)   (((uint64_t)(uintptr_t)(s)->cleanup >> 34) & 3)
+#define IS_TEXT_S1(s)    (IS_PACKED_S1(s) && PACKED_KIND(s) != 0)
+#define TEXT_WIDTH(s)    (1 << (PACKED_KIND(s) - 1))
+#define TEXT_MARK(n, w)  ((cleanup_ptr)(((uintptr_t)(n) << 2) | ((uint64_t)((w) == 4 ? 3 : (w)) << 34) | 1))
+/* In cleanup of a sequence that is not packed: it was text, and its elements are
+   in memory of their own */
+#define TEXT_WIDENED     4
+#define IS_WIDENED(s)    (((uintptr_t)(s)->cleanup & 5) == TEXT_WIDENED)
 /* An element of a sequence must be the size of a double to be packed */
 #if !defined(EUDOUBLE_IS_LONG) && INTPTR_MAX != INT32_MAX
 #	define CAN_PACK 1
@@ -248,11 +258,12 @@ struct replace_block {
 #	define CAN_PACK 0
 #endif
 void unpack_seq(s1_ptr s);
+s1_ptr plain_seq(s1_ptr s);
 static inline s1_ptr SEQ_PTR_U(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
 	if (IS_SEQUENCE(ob) && __builtin_expect(IS_PACKED_S1(s), 0))
-		unpack_seq(s);
+		s = plain_seq(s);
 	return s;
 }
 

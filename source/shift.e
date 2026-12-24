@@ -178,6 +178,8 @@ procedure init_op_info()
 	op_info[MAP_LITERAL         ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[IS_A_MAP            ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[MAP_CHECK           ] = { FIXED_SIZE, 2, {}, {}, {} }
+	op_info[IS_A_STRING         ] = { FIXED_SIZE, 3, {}, {2}, {} }
+	op_info[STRING_CHECK        ] = { FIXED_SIZE, 2, {}, {}, {} }
 	op_info[MAP_GET             ] = { FIXED_SIZE, 5, {}, {4}, {} }
 	op_info[MAP_HAS             ] = { FIXED_SIZE, 4, {}, {3}, {} }
 	op_info[MAP_NEXT            ] = { FIXED_SIZE, 6, {5}, {}, {} }

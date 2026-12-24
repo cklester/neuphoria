@@ -2708,11 +2708,13 @@ object internal_general_call_back(
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
 /* general call-back routine: 0 to 9 args */
 {
-	int num_args, packing = pack_results;
+	extern int text_results;
+	int num_args, packing = pack_results, texts = text_results;
 	intptr_t (*addr)();
 
 // translator call-back
 #ifndef ERUNTIME
+	text_results = 0;
 	pack_results = 0;  /* the front end's code may not know about packed sequences */
 #endif
 	ENTER_C_LEVEL();
@@ -2825,6 +2827,7 @@ object internal_general_call_back(
 	call_back_arg7->obj = call_back_arg8->obj = call_back_arg9->obj = NOVALUE;
 
 	pack_results = packing;
+	text_results = texts;
 	return call_back_result->obj;
 	// Don't do get_pos_int() for crash handler
 // 	return (uintptr_t)get_pos_int("internal-call-back", call_back_result->obj);

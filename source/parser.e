@@ -1597,6 +1597,16 @@ procedure TypeCheck(symtab_index var)
 		return
 	end if
 
+	if which_type = string_type or (SymTab[which_type][S_NEXT] and
+	SymTab[SymTab[which_type][S_NEXT]][S_VTYPE] = string_type) then
+		-- with or without type checks: this makes a list of characters a string
+		op_info1 = var
+		emit_op(STRING_CHECK)
+		if which_type = string_type then
+			return
+		end if
+	end if
+
 	if TRANSLATE then
 		if OpTypeCheck then
 			switch which_type do
@@ -1862,7 +1872,8 @@ procedure Assignment(token left_var)
 			end if
 		end if
 
-		if OpTypeCheck and (left_sym < 0 or SymTab[left_sym][S_VTYPE] != sequence_type) then
+		if left_sym < 0 or SymTab[left_sym][S_VTYPE] = string_type
+		or (OpTypeCheck and SymTab[left_sym][S_VTYPE] != sequence_type) then
 			TypeCheck(left_sym)
 		end if
 	end if
@@ -3674,7 +3685,7 @@ export function CompileType(symtab_index type_ptr)
 	elsif type_ptr = atom_type then
 		return TYPE_ATOM
 
-	elsif type_ptr = sequence_type then
+	elsif type_ptr = sequence_type or type_ptr = string_type then
 		return TYPE_SEQUENCE
 
 	elsif type_ptr = object_type or type_ptr = map_type then
@@ -3687,7 +3698,7 @@ export function CompileType(symtab_index type_ptr)
 			return TYPE_ATOM
 		elsif t = atom_type then
 			return TYPE_ATOM
-		elsif t = sequence_type then
+		elsif t = sequence_type or t = string_type then
 			return TYPE_SEQUENCE
 		else
 			return TYPE_OBJECT
@@ -3711,6 +3722,9 @@ procedure Assign_Constant( symtab_index sym )
 	object val = SymTab[valsym][S_OBJ]
 
 	SymTab[sym][S_OBJ] = val
+	if is_text_sym(valsym) then
+		mark_text(sym)
+	end if
 	SymTab[sym][S_INITLEVEL] = 0
 
 	if TRANSLATE then

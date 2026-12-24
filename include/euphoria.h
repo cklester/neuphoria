@@ -290,19 +290,24 @@ typedef struct s1 *s1_ptr;
    LIST_PTR() does too, for reading or writing one element. */
 #define IS_PACKED_S1(s)  __builtin_expect(((uintptr_t)(s)->cleanup) & 1, 0)
 #define PACKED_LEN(s)    ((intptr_t)(((uintptr_t)(s)->cleanup >> 2) & (uintptr_t)PACKED_LEN_MAX))
-#define PACKED_LEN_MAX   (((uint64_t)1 << 34) - 1)
+#define PACKED_LEN_MAX   (((uint64_t)1 << 32) - 1)
 #define PACKED_ALL_DBL(s) (((uintptr_t)(s)->cleanup) & 2)
 #define PACKED_DATA(s)   ((double *)((s)->base + 2))
 /* Whether a double can be stored in s, packed, as it is */
-#define TAKES_DBL(s)     (IS_PACKED_S1(s) && PACKED_ALL_DBL(s) && (s)->ref == 1)
+#define TAKES_DBL(s)     (IS_PACKED_S1(s) && ((uint64_t)(uintptr_t)(s)->cleanup >> 34 & 3) == 0 && PACKED_ALL_DBL(s) && (s)->ref == 1)
 void eu_can_use_packed(void);
 void unpack_seq(s1_ptr);
+s1_ptr plain_seq(s1_ptr s);
 void unpack_to_index(s1_ptr);
+object eu_letter(s1_ptr, intptr_t);
+int is_a_string(object);
+int make_string(object_ptr);
+s1_ptr SequenceCopy(s1_ptr);
 static inline s1_ptr SEQ_PTR_U(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
 	if (IS_SEQUENCE(ob) && IS_PACKED_S1(s))
-		unpack_seq(s);
+		s = plain_seq(s);
 	return s;
 }
 static inline intptr_t SEQ_LEN(object ob)
@@ -339,10 +344,60 @@ static inline object ELEMENT(s1_ptr s, intptr_t i, d_ptr box)
 			box->cleanup = 0;
 			return MAKE_DBL(box);
 		}
+		if (((uint64_t)(uintptr_t)s->cleanup >> 34 & 3) != 0)
+			return eu_letter(s, i);
 		unpack_to_index(s);
 	}
 	return s->base[i];
 }
+
+/* Element i of s, which has one: a letter of a text, or as it is in an ordinary
+   sequence. Anything else that is packed has no length either. */
+static inline object OTHER_ELEMENT(s1_ptr s, intptr_t i)
+{
+	if (IS_PACKED_S1(s)) {
+		uint64_t kind = (uint64_t)(uintptr_t)s->cleanup >> 34 & 3;
+		if (kind == 1)
+			return ((unsigned char *)((object_ptr)(s + 1) + 2))[i - 1];
+		if (kind != 0)
+			return eu_letter(s, i);
+		unpack_to_index(s);
+	}
+	return s->base[i];
+}
+#define PLAIN_PLACE(s, i) __builtin_expect((uintptr_t)(i) - 1 < (uintptr_t)(s)->length, 1)
+static inline object READ_AT(s1_ptr s, intptr_t i)
+{
+	return PLAIN_PLACE(s, i) ? s->base[i] : OTHER_ELEMENT(s, i);
+}
+/* Whether v was put into the text in *var. If it is a text that v cannot be put
+   into, it is a list after this. */
+int eu_put_letter(object_ptr var, object subscript, object v);
+static inline int PUT_LETTER(object_ptr var, object subscript, object v)
+{
+	return !PLAIN_PLACE(SEQ_PTR(*var), subscript) && IS_PACKED_S1(SEQ_PTR(*var))
+		&& eu_put_letter(var, subscript, v);
+}
+/* The sequence in *var, as an ordinary one, whose elements are about to change */
+static inline s1_ptr LIST_TO_CHANGE(object_ptr var)
+{
+	s1_ptr s = SEQ_PTR(*var);
+	if (IS_PACKED_S1(s)) {
+		s = SequenceCopy(s);
+		*var = MAKE_SEQ(s);
+	}
+	return s;
+}
+/* A text as it is, or an ordinary sequence */
+static inline s1_ptr TEXT_OR_LIST(object ob)
+{
+	s1_ptr s = SEQ_PTR(ob);
+	if (IS_PACKED_S1(s) && ((uint64_t)(uintptr_t)s->cleanup >> 34 & 3) == 0)
+		unpack_seq(s);
+	return s;
+}
+object EmptyLike(object);
+object as_text(object);
 
 #define RefDS(a) ++(SEQ_PTR(a)->ref)    
 #define RefDSn(a,n) (SEQ_PTR(a)->ref += n)    
@@ -475,7 +530,6 @@ object neu_sqlite(object);
 object neu_unicode(object);
 object Repeat(object, object);
 void RepeatElem(object*, object, int);
-object SequenceCopy(s1_ptr);
 object CopyObject(object);
 void cleanup_object(object);
 
@@ -647,6 +701,24 @@ void ThrowAt(object value, int line);
 	|| (IS_PACKED_S1(SEQ_PTR(s)) && (uintptr_t)(i) - 1 < (uintptr_t)PACKED_LEN(SEQ_PTR(s))))
 void CheckReading(object s, object i);
 void CheckWriting(object s, object i);
+/* ob[i] for an integer i, with an error if there is no such element. An element of an
+   ordinary sequence, by far the most usual, takes a single test. */
+static inline object READ_OTHER(object ob, object i)
+{
+	if (!(IS_SEQUENCE(ob) && IN_RANGE(ob, i)))
+		CheckReading(ob, i);
+	return OTHER_ELEMENT(SEQ_PTR(ob), i);
+}
+#define READ_SEQ(ob, i) (PLAIN_PLACE(SEQ_PTR(ob), i) ? SEQ_PTR(ob)->base[i] : READ_OTHER(ob, i))
+#define READ_ANY(ob, i) (IS_SEQUENCE(ob) && PLAIN_PLACE(SEQ_PTR(ob), i) ? SEQ_PTR(ob)->base[i] : READ_OTHER(ob, i))
+/* As PUT_LETTER(), also with an error if there is no such element. *var is a sequence. */
+static inline int PUT_OTHER(object_ptr var, object i, object v)
+{
+	if (!IN_RANGE(*var, i))
+		CheckWriting(*var, i);
+	return PUT_LETTER(var, i, v);
+}
+#define PUT_CHECKED(var, i, v) (!PLAIN_PLACE(SEQ_PTR(*(var)), i) && PUT_OTHER(var, i, v))
 /* a variable that holds its double directly, before it has a value: a NaN that
    no calculation gives */
 #define NOT_SET __builtin_nan("0x5e7")

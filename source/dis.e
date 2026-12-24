@@ -761,6 +761,14 @@ procedure opMAP_CHECK()
 	check()
 end procedure
 
+procedure opIS_A_STRING()
+    is_an()
+end procedure
+
+procedure opSTRING_CHECK()
+	check()
+end procedure
+
 procedure opMAP_GET()
 	trinary()
 end procedure

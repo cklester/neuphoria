@@ -220,3 +220,5 @@
 #define L_TRY_BEGIN     TRY_BEGIN
 #define L_TRY_END       TRY_END
 #define L_TRY_CATCH     TRY_CATCH
+#define L_IS_A_STRING   IS_A_STRING
+#define L_STRING_CHECK  STRING_CHECK

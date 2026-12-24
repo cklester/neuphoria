@@ -120,7 +120,7 @@ test_equal( "from no pairs", {=>}, data:from_pairs( {} ) )
 
 -- Maps in the rest of the standard library
 object nested = { 1 => { 2, "ab" }, "key" => { 0.1 => -5 }, "none" => {=>} }
-test_equal( "sprint", "{1=>{2,{97,98}},{107}=>{0.1=>-5},{110}=>{=>}}",
+test_equal( "sprint", "{1=>{2,\"ab\"},\"k\"=>{0.1=>-5},\"n\"=>{=>}}",
 	sprint( { 1 => { 2, "ab" }, "k" => { 0.1 => -5 }, "n" => {=>} } ) )
 test_equal( "pretty_sprint", "{\n  1 => {\n    2,\n    \"ab\"\n  },\n  \"key\" => {0.1 => -5},\n  \"none\" => {=>}\n}",
 	pretty_sprint( nested, { 2 } ) )

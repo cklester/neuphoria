@@ -653,6 +653,8 @@ int NumberOpen()
 	return op;
 }
 
+#include "be_text.h"
+
 /* packed sequences, handled as they are (defined further on) */
 static int packed_append(object_ptr target, object a, object v);
 static int packed_concat(object_ptr target, object a, object b);
@@ -669,10 +671,12 @@ void Prepend(object_ptr target, object s1, object a)
 
 	if (IS_MAP(s1))
 		RTFatal("a map cannot be appended to, as if it were a sequence");
+	if (is_text(s1) && text_prepend(target, s1, a))
+		return;
 	t = (s1_ptr)*target;
 	s1p = SEQ_PTR_U(s1);
 	len = s1p->length;
-	if ((s1_ptr)s1 == t && s1p->ref == 1) {
+	if ((s1_ptr)s1 == t && s1p->ref == 1 && !IS_WIDENED(s1p)) {
 		/* we can to prepend in-place */
 		/* Check for room at beginning */
 		if (s1p->base >= (object_ptr)(s1p+1)) {
@@ -720,14 +724,23 @@ void Append(object_ptr target, object s1, object a)
 		RTFatal("a map cannot be appended to, as if it were a sequence");
 	s1p = SEQ_PTR(s1);
 	if (IS_PACKED_S1(s1p)) {
+		/* the usual case for a text: a character of one byte, and there is room */
+		if (PACKED_KIND(s1p) == 1 && (uintptr_t)a < 0x100 && s1 == *target && s1p->ref == 1
+			&& s1p->postfill > 0 && TEXT_LIST(s1p) == NULL
+			&& (uint64_t)PACKED_LEN(s1p) < PACKED_LEN_MAX) {
+			TEXT_DATA(s1p)[PACKED_LEN(s1p)] = (unsigned char)a;
+			s1p->postfill--;
+			s1p->cleanup = (cleanup_ptr)((uintptr_t)s1p->cleanup + 4); /* length + 1 */
+			return;
+		}
 		if (packed_append(target, s1, a))
 			return;
-		unpack_seq(s1p);
+		s1p = SEQ_PTR_U(s1);
 	}
 	t = (s1_ptr)*target;
 	len = s1p->length;
 
-	if ((s1_ptr)s1 == t && s1p->ref == 1) {
+	if ((s1_ptr)s1 == t && s1p->ref == 1 && !(s1p->postfill == 0 && IS_WIDENED(s1p))) {
 		/* we can append in-place */
 		if (s1p->postfill == 0) {
 			/* make some more postfill space */
@@ -825,12 +838,13 @@ s1_ptr Add_internal_space(object a,int at,int len)
 	object_ptr p,q;
 	s1_ptr seq = SEQ_PTR_U(a);
 	int nseq = seq->length;
-	if (seq->ref == 1 ){
+	if (seq->ref == 1 && !(len >= seq->postfill && IS_WIDENED(seq))) {
 		if( len >= seq->postfill ){
 			int base_offset;
 			new_len = EXTRA_EXPAND(nseq + len);
 			base_offset = (object_ptr)seq->base - (object_ptr)seq;
-			new_seq = (s1_ptr)ERealloc((char *)seq, (new_len + 1)*sizeof(s1_ptr) + sizeof( struct s1 ));
+			/* a slice may have left unused places before element 1, so count from the base */
+			new_seq = (s1_ptr)ERealloc((char *)seq, (base_offset + new_len + 1) * sizeof(object));
 			new_seq->base = (object_ptr)(new_seq) + base_offset;
 			seq = new_seq;
 			seq->postfill = new_len - (len + nseq) - 1;
@@ -875,7 +889,7 @@ s1_ptr Add_internal_space(object a,int at,int len)
 		}
 		i++;
 	}
-	DeRefDS( MAKE_SEQ( seq ) );
+	DeRefDS( a );
 	return new_seq;
 }
 
@@ -900,6 +914,12 @@ void Head(s1_ptr s1, int reqlen, object_ptr target)
 	int i;
 	object_ptr op, se;
 
+	if (IS_TEXT_S1(s1)) {
+		object part = text_part(s1, 0, reqlen - 1);
+		DeRef(*target);
+		*target = part;
+		return;
+	}
 	if (s1->ref == 1 && *target == MAKE_SEQ(s1)) {
 		// Target is same as source and source only has one reference,
 		// so just use the existing allocation rather than create a new sequence.
@@ -938,6 +958,13 @@ void Tail(s1_ptr s1, int start, object_ptr target)
 
 	int newlen;
 	object_ptr ss, op, se;
+
+	if (IS_TEXT_S1(s1)) {
+		object part = text_part(s1, start - 1, PACKED_LEN(s1) - start + 1);
+		DeRef(*target);
+		*target = part;
+		return;
+	}
 
 	newlen = s1->length - start + 1;
 	if (s1->ref == 1 && MAKE_SEQ(s1) == *target) {
@@ -985,6 +1012,12 @@ object Remove_elements(int start, int stop, int in_place )
 	int n = stop-start+1;
 	s1_ptr s1 = *assign_slice_seq;
 
+	if (IS_TEXT_S1(s1)) {
+		object rest = text_without(s1, start - 1, stop);
+		if (in_place)
+			DeRefSP(s1);
+		return rest;
+	}
 	if (in_place) {
 		int i;
 		object_ptr p = s1->base + start;
@@ -1157,6 +1190,14 @@ void Concat_N(object_ptr target, object_ptr  source, int n)
 	int i, size;
 	object_ptr p, q;
 
+	if (text_results) {
+		object items[n];
+		for (i = 0; i < n; i++)
+			items[i] = source[n - 1 - i];
+		if (text_concat_n(target, items, n, 0, 0))
+			return;
+	}
+
 	/* Compute the total size of all the operands */
 	size = 0;
 	for (i = 1; i <= n; i++) {
@@ -1209,6 +1250,14 @@ void Concat_Ni(object_ptr target, object_ptr *source, int n)
 	object s_obj, temp;
 	int i, size;
 	object_ptr p, q;
+
+	if (text_results) {
+		object items[n];
+		for (i = 0; i < n; i++)
+			items[i] = *source[n - 1 - i];
+		if (text_concat_n(target, items, n, 0, 0))
+			return;
+	}
 
 	/* Compute the total size of all the operands */
 	size = 0;
@@ -1449,11 +1498,27 @@ static inline object packed_box(double d, int all_dbl)
 	return NewDouble((eudouble)d);
 }
 
+/* For SEQ_PTR_U(): s, which is packed, for code that knows only ordinary sequences. A
+   list of numbers is unpacked where it lies. A text stays one: the result is then a
+   list of its characters, to be read only. */
+s1_ptr plain_seq(s1_ptr s)
+{
+	if (IS_TEXT_S1(s))
+		return text_as_list(s);
+	unpack_seq(s);
+	return s;
+}
+
 void unpack_seq(s1_ptr s)
 {
 	intptr_t i, n = PACKED_LEN(s);
 	int all_dbl = PACKED_ALL_DBL(s) != 0;
 	object_ptr p = s->base;
+
+	if (IS_TEXT_S1(s)) {
+		text_to_list(s);
+		return;
+	}
 
 	/* element i moves down from base[i + 1] to base[i] */
 	for (i = 1; i <= n; i++) {
@@ -1473,6 +1538,7 @@ void eu_can_use_packed(void)
 {
 #ifdef ERUNTIME
 	pack_results = CAN_PACK;
+	text_init();
 #ifdef NEU_PACK_TEST
 	if (getenv("NEU_PACK_TEST") != NULL) {
 		pack_test = atoi(getenv("NEU_PACK_TEST"));
@@ -1553,8 +1619,8 @@ void cleanup_object( object x ){
 
 	/* every kind of object has cleanup at the same offset */
 	cp = SEQ_PTR(x)->cleanup;
-	if ((uintptr_t)cp & 1)
-		return;   /* a packed sequence: nothing to run */
+	if ((uintptr_t)cp & 5)
+		return;   /* a packed sequence, or one that was: nothing to run */
 	while( cp ){
 		next = cp->next;
 #ifndef ERUNTIME
@@ -1659,9 +1725,13 @@ void de_reference(s1_ptr a)
 				if (t == NOVALUE) {
 					// end of sequence: back up a level
 					
-					p = (object_ptr)a->cleanup;
+					p = (object_ptr)((uintptr_t)a->cleanup & ~(uintptr_t)7);
 					temp = (intptr_t) &(a->ref);
 					t = *(object_ptr)temp;
+					if (IS_WIDENED(a))
+						EFree((char *)TEXT_BUFFER(a));
+					else if (IS_TEXT_S1(a) || ((uintptr_t)a->cleanup & 7) == 2)
+						drop_list(a);
 					EFree((char *)a);
 					a = (s1_ptr)t;
 					if ((((intptr_t) a) & ((intptr_t) 0xffffffff)) == 0)
@@ -1696,7 +1766,9 @@ void de_reference(s1_ptr a)
 						*(intptr_t*)temp =  (intptr_t) a;
 						
 						temp  = (intptr_t) &((s1_ptr)t)->cleanup;
-						*(intptr_t*) temp = (intptr_t) p;
+						/* what is to be freed with it stays known beside the pointer: 2 is for text */
+						*(intptr_t*) temp = (intptr_t) p | (IS_WIDENED((s1_ptr)t) ? TEXT_WIDENED
+							: IS_TEXT_S1((s1_ptr)t) ? 2 : 0);
 						a = (s1_ptr)t;
 						p = a->base;
 					}
@@ -1776,6 +1848,10 @@ void de_reference_i(s1_ptr a)
 		if (a->ref < 0)
 			RTInternal("sequence reference count less than 0");
 #endif
+		if (IS_WIDENED(a))
+			EFree((char *)TEXT_BUFFER(a));
+		else if (IS_TEXT_S1(a))
+			drop_list(a);
 		EFree((char *)a);
 	}
 }
@@ -2572,6 +2648,12 @@ int packed_read(s1_ptr s, object subscript, object_ptr target)
 
 	if (i < 0)
 		return 0;
+	if (IS_TEXT_S1(s)) {
+		if (!text_read(s, i, target))
+			return 0;
+		DeRef(old);
+		return 1;
+	}
 	if (PACKED_READS(s) >= PACKED_LEN(s) - 1) {
 		if (MADE_BY(s).s == s)
 			READ_BY_ELEMENT(MADE_BY(s).statement) = MADE_BY(s).statement;
@@ -2599,6 +2681,8 @@ int packed_store(s1_ptr s, object subscript, object v)
 	intptr_t i = packed_place(s, subscript);
 	double d;
 
+	if (IS_TEXT_S1(s))
+		return i >= 0 && text_store(s, i, v);
 	if (i < 0 || !packable(v, PACKED_ALL_DBL(s) != 0, &d))
 		return 0;
 	PACKED_DATA(s)[i] = d;
@@ -2613,6 +2697,11 @@ s1_ptr CopyToChange(s1_ptr a)
 
 	if (!IS_PACKED_S1(a))
 		return SequenceCopy(a);
+	if (IS_TEXT_S1(a)) {
+		c = text_copy(a);
+		DeRefSP(a);
+		return c;
+	}
 	n = PACKED_LEN(a);
 	c = new_packed(n, 0, PACKED_ALL_DBL(a) != 0);
 	memcpy(PACKED_DATA(c), PACKED_DATA(a), n * sizeof(double));
@@ -2736,6 +2825,10 @@ static object packed_op(int fn, object a, object b, object old)
 		default:
 			return NOVALUE;
 	}
+	if (is_text(a))
+		a = MAKE_SEQ(text_as_list(SEQ_PTR(a)));
+	if (is_text(b))
+		b = MAKE_SEQ(text_as_list(SEQ_PTR(b)));
 	n = SEQ_LEN(IS_SEQUENCE(a) ? a : b);
 	if (!EITHER_PACKED(a, b)) {
 		if (compares || !may_pack(n))
@@ -2894,6 +2987,8 @@ static int packed_append(object_ptr target, object a, object v)
 	intptr_t n = PACKED_LEN(SEQ_PTR(a));
 	double d;
 
+	if (IS_TEXT_S1(SEQ_PTR(a)))
+		return text_append(target, a, v);
 	if ((uint64_t)n >= PACKED_LEN_MAX || !packable(v, PACKED_ALL_DBL(SEQ_PTR(a)) != 0, &d))
 		return 0;
 	PACKED_DATA(packed_grow(target, a, 1))[n] = d;
@@ -2909,6 +3004,8 @@ static int packed_concat(object_ptr target, object a, object b)
 	intptr_t i, na, nb;
 	double *p, d;
 
+	if (IS_TEXT_S1(s) || IS_TEXT_S1(t))
+		return text_concat(target, a, b);
 	/* with nothing to add, the other one is the result */
 	if ((!packed_a && s->length == 0) || (!packed_b && t->length == 0)) {
 		object r = packed_a ? a : b;
@@ -2985,6 +3082,8 @@ object unary_op_in(int fn, object a)
 		if (IS_MAP(a))
 			MapInExpression();
 		/* a must be a SEQUENCE */
+		if (is_text(a))
+			a = MAKE_SEQ(text_as_list(SEQ_PTR(a)));
 		if ((pack_results || IS_PACKED_S1(SEQ_PTR(a))) && (x = packed_unary(fn, a)) != NOVALUE)
 			return x;
 		a = (object)SEQ_PTR_U(a);
@@ -4227,6 +4326,13 @@ object compare(object a, object b)
 		/* a must be a SEQUENCE */
 		if (!IS_SEQUENCE(b))
 			return IS_MAP(b) ? -1 : 1;
+		if (is_text(a)) {
+			if (is_text(b))
+				return text_compare(SEQ_PTR(a), SEQ_PTR(b));
+			return text_compare_list(SEQ_PTR(a), SEQ_PTR_U(b));
+		}
+		if (is_text(b))
+			return -text_compare_list(SEQ_PTR(b), SEQ_PTR_U(a));
 		if (IS_PACKED_S1(SEQ_PTR(a)) && IS_PACKED_S1(SEQ_PTR(b)))
 			return packed_compare(SEQ_PTR(a), SEQ_PTR(b));
 		a = (object)SEQ_PTR_U(a);
@@ -4271,6 +4377,8 @@ object find(object a, s1_ptr b)
 
 	if (!IS_SEQUENCE(b))
 		RTFatal("second argument of find() must be a sequence");
+	if (is_text((object)b))
+		return text_find(SEQ_PTR(b), 0, a) + 1;
 
 	b = SEQ_PTR_U(b);
 	bp = b->base;
@@ -4326,7 +4434,7 @@ object find(object a, s1_ptr b)
 
 		int a_len;
 
-		a_len = SEQ_PTR_U(a)->length;
+		a_len = SEQ_LEN(a);
 		while (TRUE) {
 			bv = *(++bp);
 			if (bv == NOVALUE) {
@@ -4334,7 +4442,7 @@ object find(object a, s1_ptr b)
 			}
 
 			if (!IS_ATOM(bv)) {
-				if (a_len == SEQ_PTR_U(bv)->length) {
+				if (a_len == SEQ_LEN(bv)) {
 					/* a is SEQUENCE => not INT-INT case */
 					if (equal_objects(a, bv))
 						return bp - (object_ptr)b->base;
@@ -4361,6 +4469,8 @@ object e_match(s1_ptr a, s1_ptr b)
 		RTFatal("first argument of match() must be a sequence");
 	if (!IS_SEQUENCE(b))
 		RTFatal("second argument of match() must be a sequence");
+	if (is_text((object)a) && is_text((object)b))
+		return text_match(SEQ_PTR(a), SEQ_PTR(b), 0) + 1;
 	a = SEQ_PTR_U(a);
 	b = SEQ_PTR_U(b);
 	lengtha = a->length;
@@ -4481,10 +4591,16 @@ void RHS_Slice( object a, object start, object end)
 	olda = SEQ_PTR(a);
 	if (IS_SEQUENCE(a) && IS_PACKED_S1(olda)) {
 		if (startval >= 1 && length >= 0 && endval <= PACKED_LEN(olda)) {
+			if (IS_TEXT_S1(olda)) {
+				object part = text_part(olda, startval - 1, length);
+				DeRef(*rhs_slice_target);
+				*rhs_slice_target = part;
+				return;
+			}
 			packed_part(rhs_slice_target, olda, startval - 1, length, 0);
 			return;
 		}
-		unpack_seq(olda);
+		olda = plain_seq(olda);
 	}
 
 	if (CHECK_SLICES)
@@ -4577,6 +4693,17 @@ void AssignSlice(object start, object end, object val)
 	if (CHECK_SLICES)
 		CheckSlice((object)*seq_ptr, startval, endval, length);
 
+	if (is_text((object)*seq_ptr)) {
+		object list;
+		if (length >= 0 && text_assign_slice((object_ptr)seq_ptr, startval - 1, length, val))
+			return;
+		if (IS_SEQUENCE(val) && SEQ_LEN(val) != length)
+			RTFatal("lengths do not match on assignment to slice (%d != %d)",
+					length, (int)SEQ_LEN(val));
+		list = MAKE_SEQ(list_copy((object)*seq_ptr));
+		DeRef((object)*seq_ptr);
+		*seq_ptr = (s1_ptr)list;
+	}
 	sp = SEQ_PTR_U(*seq_ptr);
 	if (!UNIQUE(sp)) {
 		sp = (s1_ptr)SequenceCopy(sp);
@@ -4641,6 +4768,26 @@ static char *encode(char *s, object pobj, size_t slen)
 	intptr_t left = 1;
 	char *end = s + slen - 1;
 
+	if (is_text(pobj)) {
+		s1_ptr t = SEQ_PTR(pobj);
+		intptr_t i, n = PACKED_LEN(t);
+		for (i = 0; i < n && s < end; i++) {
+			uint32_t c = text_at(t, i);
+			unsigned char bytes[4];
+			int count;
+			if (c < 0x80) {
+				*s++ = (char)c;
+				continue;
+			}
+			count = neu_write_utf8(c, bytes);
+			if (s + count > end)
+				break;
+			memcpy(s, bytes, count);
+			s += count;
+		}
+		*s = '\0';
+		return s;
+	}
 	if (!IS_ATOM(pobj)) {
 		elem = SEQ_PTR_U(pobj)->base + 1;
 		left = SEQ_PTR_U(pobj)->length;
@@ -4677,7 +4824,14 @@ char *NewCText(object x, size_t *length)
 	size_t size = 5;
 	char *s;
 
-	if (!IS_ATOM(x)) {
+	if (is_text(x)) {
+		s1_ptr a = SEQ_PTR(x);
+		intptr_t i, n = PACKED_LEN(a);
+		size = n + 1;
+		for (i = 0; i < n; i++)
+			size += text_at(a, i) >= 0x80 ? 3 : 0;
+	}
+	else if (!IS_ATOM(x)) {
 		s1_ptr a = SEQ_PTR_U(x);
 		intptr_t i;
 		size = a->length + 1;
@@ -5267,43 +5421,81 @@ static void indent()
 
 static void rPrint(object a);
 
-static int is_text(object a)
+static int write_letter(uint32_t letter, int all, char *c)
+/* A character as it is in a quoted string, with an escape if it is a control character
+   or, if all, not ASCII. Gives how many columns it takes. */
 {
-	object_ptr p;
-	if (!IS_SEQUENCE(a) || SEQ_PTR_U(a)->length == 0)
-		return FALSE;
-	for (p = SEQ_PTR_U(a)->base + 1; *p != NOVALUE; p++) {
-		if (!IS_ATOM_INT(*p) || *p < ' ' || *p > MAX_CODE_POINT)
-			return FALSE;
-		if (*p > '~' && !neu_is_kind((uint32_t)*p, KIND_SHOWN))
-			return FALSE;
+	static const char plain[] = "\n\r\t\"\\", code[] = "nrt\"\\";
+	const char *p = letter != 0 && letter < 0x80 ? strchr(plain, (int)letter) : NULL;
+	int n;
+
+	if (p != NULL) {
+		c[0] = '\\';
+		c[1] = code[p - plain];
+		c[2] = 0;
+		return 2;
 	}
-	return TRUE;
+	if (letter >= ' ' && letter <= '~') {
+		c[0] = (char)letter;
+		c[1] = 0;
+		return 1;
+	}
+	if (!all && letter > '~' && neu_is_kind(letter, KIND_SHOWN)) {
+		n = neu_write_utf8(letter, (unsigned char *)c);
+		c[n] = 0;
+		return neu_char_width(letter);
+	}
+	if (letter < 0x100)
+		return snprintf(c, 12, "\\x%02X", (unsigned)letter);
+	if (letter < 0x10000)
+		return snprintf(c, 12, "\\u%04X", (unsigned)letter);
+	return snprintf(c, 12, "\\U%08X", (unsigned)letter);
 }
 
-static void print_in_map(object a)
-/* print a key or a value of a map; if it can be a string, print it as one */
+object quoted_text(object a)
+/* a string as it is written in a program, for sprint() */
 {
-	if (!is_text(a))
-		rPrint(a);
-	else {
-		object_ptr p;
-		char c[6];
-		screen_output(print_file, "\"");
-		for (p = SEQ_PTR_U(a)->base + 1; *p != NOVALUE; p++) {
-			int n = 0;
-			if (*p == '"' || *p == '\\')
-				c[n++] = '\\';
-			c[n + neu_write_utf8((uint32_t)*p, (unsigned char *)c + n)] = '\0';
+	intptr_t i, n = PACKED_LEN(SEQ_PTR(a)), used = 1;
+	char *buffer = EMalloc(n * 11 + 3);
+	object result;
+
+	buffer[0] = '"';
+	for (i = 0; i < n; i++) {
+		write_letter(text_at(SEQ_PTR(a), i), FALSE, buffer + used);
+		used += strlen(buffer + used);
+	}
+	buffer[used++] = '"';
+	buffer[used] = 0;
+	result = NewString(buffer);
+	EFree(buffer);
+	return result;
+}
+
+static void print_text(object a)
+/* print a string as it is written in a program */
+{
+	intptr_t i, n = PACKED_LEN(SEQ_PTR(a));
+	/* print() to a file is read back by get(), in text mode or not */
+	int all = print_file != NULL && print_file != stdout && print_file != stderr && !print_pretty;
+	int cut = print_lines != MAX_LONG;
+	char c[12];
+
+	cut_line(n < 10 ? (int)n + 2 : 12);
+	if (print_chars == -1)
+		return;
+	screen_output(print_file, "\"");
+	print_chars += 2;
+	for (i = 0; i < n; i++) {
+		uint32_t letter = text_at(SEQ_PTR(a), i);
+		if (cut) {
 			cut_line(3);
 			if (print_chars == -1)
 				return;
-			screen_output(print_file, c);
-			print_chars += n + neu_char_width((uint32_t)*p);
 		}
-		screen_output(print_file, "\"");
-		print_chars += 2;
+		print_chars += write_letter(letter, all, c);
+		screen_output(print_file, c);
 	}
+	screen_output(print_file, "\"");
 }
 
 static void print_map(map_ptr m)
@@ -5320,7 +5512,7 @@ static void print_map(map_ptr m)
 		/* put each entry on a line of its own if any holds a structure */
 		while ((row = neu_map_next(m, &pos)) != NULL) {
 			object v = row->value;
-			if (IS_MAP(v) || (IS_SEQUENCE(v) && SEQ_PTR_U(v)->length > 0 && !is_text(v))) {
+			if (IS_MAP(v) || (IS_SEQUENCE(v) && SEQ_LEN(v) > 0 && !is_text(v))) {
 				multi_line = TRUE;
 				break;
 			}
@@ -5341,12 +5533,12 @@ static void print_map(map_ptr m)
 		first = FALSE;
 		if (multi_line)
 			indent();
-		print_in_map(row->key);
+		rPrint(row->key);
 		if (print_chars == -1)
 			return;
 		screen_output(print_file, "=>");
 		print_chars += 2;
-		print_in_map(row->value);
+		rPrint(row->value);
 		if (print_chars == -1)
 			return;
 	}
@@ -5400,6 +5592,9 @@ static void rPrint(object a)
 	else if (IS_MAP(a)) {
 		print_map(MAP_PTR(a));
 	}
+	else if (is_text(a)) {
+		print_text(a);
+	}
 	else {
 		/* a is a SEQUENCE */
 		a = (object)SEQ_PTR_U(a);
@@ -5414,7 +5609,7 @@ static void rPrint(object a)
 			length = ((s1_ptr)a)->length;
 			while (length > 0) {
 				elem++;
-				if (IS_MAP(*elem) || (IS_SEQUENCE(*elem) && SEQ_PTR_U(*elem)->length > 0)) {
+				if (IS_MAP(*elem) || (IS_SEQUENCE(*elem) && SEQ_LEN(*elem) > 0)) {
 					multi_line = TRUE;
 					break;
 				}
@@ -5511,6 +5706,19 @@ void EPuts(object file_no, object obj)
 	struct file_info *file = file_for(file_no, EF_WRITE);
 	IFILE f = file->fptr;
 
+	if (is_text(obj) && file->text) {
+		size_t length;
+		char *s = NewCText(obj, &length);
+		if (f == stdout || f == stderr || f == NULL)
+			screen_output(f, s);
+		else {
+			if (current_screen != MAIN_SCREEN && might_go_screen(file_no))
+				MainScreen();
+			iwrite(s, length, 1, f);
+		}
+		EFree(s);
+		return;
+	}
 	if (IS_SEQUENCE(obj)) {
 		elem = SEQ_PTR_U(obj)->base + 1;
 		left = SEQ_PTR_U(obj)->length;
@@ -7528,8 +7736,10 @@ object find_from(object a, object bobj, object c)
 	if (!IS_SEQUENCE(bobj))
 		RTFatal("second argument of find/find_from() must be a sequence");
 
-	b = SEQ_PTR_U(bobj);
-	length = b->length;
+	b = SEQ_PTR(bobj);
+	if (!IS_TEXT_S1(b))
+		b = SEQ_PTR_U(bobj);
+	length = SEQ_LEN(bobj);
 
 	// same rules as the lower limit on a slice
 	if (IS_ATOM_INT(c)) {
@@ -7547,6 +7757,8 @@ object find_from(object a, object bobj, object c)
 		RTFatal("third argument of find/find_from() is out of bounds (%ld)", c);
 	}
 
+	if (is_text(bobj))
+		return text_find(b, c - 1, a) + 1;
 	bp = b->base;
 	bp += c - 1;
 	if (IS_ATOM_INT(a)) {
@@ -7601,7 +7813,7 @@ object find_from(object a, object bobj, object c)
 		int a_len;
 
 		length -= c - 1;
-		a_len = SEQ_PTR_U(a)->length;
+		a_len = SEQ_LEN(a);
 		while (TRUE) {
 			bv = *(++bp);
 			if (bv == NOVALUE) {
@@ -7609,7 +7821,7 @@ object find_from(object a, object bobj, object c)
 			}
 
 			if (!IS_ATOM(bv)) {
-				if (a_len == SEQ_PTR_U(bv)->length) {
+				if (a_len == SEQ_LEN(bv)) {
 					/* a is SEQUENCE => not INT-INT case */
 					if (equal_objects(a, bv))
 						return bp - (object_ptr)b->base;
@@ -7638,10 +7850,11 @@ object e_match_from(object aobj, object bobj, object c)
 	if (!IS_SEQUENCE(bobj))
 		RTFatal("second argument of match/match_from() must be a sequence");
 
-	a = SEQ_PTR_U(aobj);
-	b = SEQ_PTR_U(bobj);
+	int texts = is_text(aobj) && is_text(bobj);
+	a = texts ? SEQ_PTR(aobj) : SEQ_PTR_U(aobj);
+	b = texts ? SEQ_PTR(bobj) : SEQ_PTR_U(bobj);
 
-	lengtha = a->length;
+	lengtha = SEQ_LEN(aobj);
 	if (lengtha == 0)
 		RTFatal("first argument of match/match_from() must be a non-empty sequence");
 
@@ -7655,7 +7868,7 @@ object e_match_from(object aobj, object bobj, object c)
 	else
 		RTFatal("third argument of match/match_from() must be an atom");
 
-	lengthb = b->length;
+	lengthb = SEQ_LEN(bobj);
 
 	// we allow c to be $+1, just as we allow the lower limit
 	// of a slice to be $+1, i.e. the empty sequence
@@ -7663,6 +7876,8 @@ object e_match_from(object aobj, object bobj, object c)
 		RTFatal("third argument of match/match_from() is out of bounds (%ld)", c);
 	}
 
+	if (texts)
+		return text_match(a, b, c - 1) + 1;
 	b1 = b->base;
 	bp = b1 + c - 1;
 	a1 = a->base;
@@ -7714,10 +7929,15 @@ void InsertAt( object_ptr target, object a, object b, intptr_t pos )
 {
 	object old = *target;
 
+	if (is_text( a )) {
+		intptr_t at = pos <= 0 ? 0 : pos > SEQ_LEN( a ) ? SEQ_LEN( a ) : pos - 1;
+		if (IS_ATOM_INT( b ) && text_splice( target, a, at, at, b ))
+			return;
+	}
 	Ref( b );
 	if (pos <= 0)
 		Prepend( target, a, b );
-	else if (pos > SEQ_PTR_U( a )->length)
+	else if (pos > SEQ_LEN( a ))
 		Append( target, a, b );
 	else if (old == a && SEQ_PTR( a )->ref == 1)
 		*target = Insert( a, b, pos );
@@ -7740,8 +7960,10 @@ void Splice( object_ptr target, object a, object b, intptr_t pos )
 		InsertAt( target, a, b, pos );
 	else if (pos <= 0)
 		Concat( target, b, a );
-	else if (pos > SEQ_PTR_U( a )->length)
+	else if (pos > SEQ_LEN( a ))
 		Concat( target, a, b );
+	else if (is_text( a ) && text_splice( target, a, pos - 1, pos - 1, b ))
+		return;
 	else {
 		RefDS( b ); // it may be a or the target
 		in_place = old == a && SEQ_PTR( a )->ref == 1;
@@ -7776,7 +7998,7 @@ void Replace( replace_ptr rb )
 	copy_to   = *rb->copy_to;
 	copy_from = *rb->copy_from;
 
-	seqlen = SEQ_PTR_U( copy_to )->length;
+	seqlen = SEQ_LEN( copy_to );
 
 	if (end_pos < 0 && start_pos <= seqlen) {  // return (replacement & target)
 		join_objects( rb->target, copy_from, copy_to );
@@ -7808,6 +8030,8 @@ void Replace( replace_ptr rb )
 				*rb->target = copy_from;
 				DeRef(target);
 			}
+			else if (is_text( copy_to ) && text_splice( rb->target, copy_to, 0, seqlen, copy_from ))
+				;
 			else{
 				s1 = NewS1( 1 );
 				s1->base[1] = copy_from;
@@ -7827,6 +8051,9 @@ void Replace( replace_ptr rb )
 		return;
 	}
 
+	if (is_text( copy_to ) && text_splice( rb->target, copy_to, start_pos - 1, end_pos, copy_from ))
+		return;
+
 	// actual inner replacing
 	Ref( copy_from ); // it may be the target, or part of it
 	if (IS_SEQUENCE( copy_from )) {
@@ -7841,7 +8068,7 @@ void Replace( replace_ptr rb )
 	replaced = end_pos - start_pos + 1;
 	for (i = 0; i < replace_len; i++)
 		Ref( from[i] );
-	if (target == copy_to && SEQ_PTR( target )->ref == 1) {
+	if (target == copy_to && SEQ_PTR( target )->ref == 1 && !is_text( target )) {
 		// in place
 		s1 = SEQ_PTR_U( target );
 		for (i = start_pos; i <= end_pos; i++) {

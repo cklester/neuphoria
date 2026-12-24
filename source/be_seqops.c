@@ -23,6 +23,7 @@
 #include "be_runtime.h"
 #include "be_seqops.h"
 #include "be_unicode.h"
+#include "be_text.h"
 
 /***********/
 /* Sorting */
@@ -66,6 +67,22 @@ static int rank_string(object x, uint64_t *rank)
 
 	if (!IS_SEQUENCE(x))
 		return 0;
+	if (is_text(x)) {
+		intptr_t n;
+		s = SEQ_PTR(x);
+		n = PACKED_LEN(s);
+		for (i = 0; i < 8; i++) {
+			r <<= 8;
+			if (i < n) {
+				uint32_t c = text_at(s, i);
+				if (c >= 255)
+					return 0;
+				r |= c + 1;
+			}
+		}
+		*rank = r;
+		return 1;
+	}
 	s = SEQ_PTR_U(x);
 	for (i = 1; i <= 8; i++) {
 		r <<= 8;
@@ -159,6 +176,35 @@ static object sort_sequence(s1_ptr s, int up)
 /* Case */
 /********/
 
+static object text_case(s1_ptr s, uint32_t (*changed)(uint32_t))
+{
+	intptr_t n = PACKED_LEN(s), i;
+	const unsigned char *d = TEXT_DATA(s);
+	int width = TEXT_WIDTH(s);
+	uint32_t *a;
+	object result;
+
+	if (width == 1) {
+		unsigned char all = 0, first = changed == neu_simple_upper ? 'a' : 'A', *q;
+		s1_ptr r;
+		for (i = 0; i < n; i++)
+			all |= d[i];
+		if (all < 0x80) {
+			r = new_text(n, 0, 1);
+			q = TEXT_DATA(r);
+			for (i = 0; i < n; i++)
+				q[i] = d[i] ^ ((unsigned char)(d[i] - first) < 26 ? 32 : 0);
+			return MAKE_SEQ(r);
+		}
+	}
+	a = (uint32_t *)EMalloc((n + 1) * sizeof(uint32_t));
+	for (i = 0; i < n; i++)
+		a[i] = changed(text_get(d, width, i));
+	result = text_from_numbers(a, n);
+	EFree((char *)a);
+	return result;
+}
+
 /* x, or anything within it, with each letter changed to its other form where that
    is one character too */
 static object change_case(object x, uint32_t (*changed)(uint32_t))
@@ -184,6 +230,8 @@ static object change_case(object x, uint32_t (*changed)(uint32_t))
 	if (!IS_SEQUENCE(x))
 		RTFatal("a map cannot be changed to upper or lower case");
 
+	if (is_text(x))
+		return text_case(SEQ_PTR(x), changed);
 	s = SEQ_PTR_U(x);
 	n = s->length;
 	p = s->base + 1;
@@ -206,6 +254,18 @@ static int all_of_kind(object x, int kind, s1_ptr ascii)
 	object_ptr elem = &x;
 	intptr_t left = 1;
 
+	if (is_text(x)) {
+		s1_ptr s = SEQ_PTR(x);
+		intptr_t i;
+		if (PACKED_LEN(s) == 0)
+			return 0;
+		for (i = 0; i < PACKED_LEN(s); i++) {
+			uint32_t c = text_at(s, i);
+			if (c < 0x80 ? ascii->base[c + 1] == ATOM_0 : !neu_is_kind(c, kind))
+				return 0;
+		}
+		return 1;
+	}
 	if (IS_SEQUENCE(x)) {
 		elem = SEQ_PTR_U(x)->base + 1;
 		left = SEQ_PTR_U(x)->length;
@@ -246,13 +306,28 @@ static object to_bytes(object x)
 /* the text in some bytes of UTF-8 */
 static object to_text(object x)
 {
-	s1_ptr s = SEQ_PTR_U(x);
+	s1_ptr s;
 	char *buffer;
 	object result;
-	intptr_t n = s->length;
+	intptr_t n = SEQ_LEN(x), i;
 
-	if (neu_all_below(s, 0x80))
-		return neu_same_sequence(s);
+	if (is_text(x) && TEXT_WIDTH(SEQ_PTR(x)) == 1) {
+		s = SEQ_PTR(x);
+		if (neu_ascii_length(TEXT_DATA(s), n) == (size_t)n)
+			return neu_same_sequence(s);
+		return neu_utf8_to_sequence(TEXT_DATA(s), n, KEEP_BAD);
+	}
+	s = SEQ_PTR_U(x);
+
+	if (neu_all_below(s, 0x80)) {
+		s1_ptr t;
+		if (!text_results)
+			return neu_same_sequence(s);
+		t = new_text(n, 0, 1);
+		for (i = 0; i < n; i++)
+			TEXT_DATA(t)[i] = (unsigned char)s->base[i + 1];
+		return MAKE_SEQ(t);
+	}
 	buffer = EMalloc(n + 1);
 	MakeCBytes(buffer, x, n + 1);
 	result = neu_utf8_to_sequence((unsigned char *)buffer, n, KEEP_BAD);
@@ -290,7 +365,10 @@ static object join(s1_ptr items, object delimiter)
 	intptr_t n = items->length, size, i;
 	object_ptr out;
 	s1_ptr result;
+	object text = ATOM_0;
 
+	if (text_concat_n(&text, items->base + 1, n, delimiter, 1))
+		return text;
 	size = n > 0 ? (n - 1) * size_in(delimiter) : 0;
 	for (i = 1; i <= n; i++)
 		size += size_in(items->base[i]);
@@ -405,10 +483,8 @@ struct parts {
 	object few[FEW_PARTS];
 };
 
-static inline void add_part(struct parts *all, object_ptr from, intptr_t n)
+static inline void add_object(struct parts *all, object part)
 {
-	if (n == 0 && all->no_empty)
-		return;
 	if (all->count == all->room) {
 		size_t size = (size_t)all->room * sizeof(object);
 		if (all->part == all->few) {
@@ -419,7 +495,69 @@ static inline void add_part(struct parts *all, object_ptr from, intptr_t n)
 			all->part = (object *)ERealloc((char *)all->part, 2 * size);
 		all->room *= 2;
 	}
-	all->part[all->count++] = copy_of(from, n);
+	all->part[all->count++] = part;
+}
+
+static inline void add_part(struct parts *all, object_ptr from, intptr_t n)
+{
+	if (n > 0 || !all->no_empty)
+		add_object(all, copy_of(from, n));
+}
+
+static object finish_parts(struct parts *all)
+{
+	object result = MAKE_SEQ(NewS1(all->count));
+	memcpy(SEQ_PTR(result)->base + 1, all->part, (size_t)all->count * sizeof(object));
+	if (all->part != all->few)
+		EFree((char *)all->part);
+	return result;
+}
+
+/* split() of a text */
+static object split_text(s1_ptr s, const struct set *set, object_ptr delimiter, intptr_t count,
+	object limit, int no_empty)
+{
+	struct parts all;
+	intptr_t p = 0, start = 0, end = PACKED_LEN(s), i;
+	const unsigned char *d = TEXT_DATA(s);
+	int width = TEXT_WIDTH(s);
+
+	all.part = all.few;
+	all.count = 0;
+	all.room = FEW_PARTS;
+	all.no_empty = no_empty;
+	while (end - p >= count) {
+		if (set != NULL) {
+			if (width == 1 && !set->others)
+				while (p < end && !(set->small[d[p] >> 6] >> (d[p] & 63) & 1))
+					p++;
+			else
+				while (p < end && !in_set(set, (object)text_get(d, width, p)))
+					p++;
+			if (p == end)
+				break;
+		}
+		else {
+			p = text_find(s, p, delimiter[0]);
+			if (p < 0 || end - p < count)
+				break;
+			for (i = 1; i < count && same((object)text_get(d, width, p + i), delimiter[i]); i++)
+				;
+			if (i < count) {
+				p++;
+				continue;
+			}
+		}
+		if (p > start || !no_empty)
+			add_object(&all, text_part(s, start, p - start));
+		p += count;
+		start = p;
+		if (--limit == 0)
+			break;
+	}
+	if (end > start || !no_empty)
+		add_object(&all, text_part(s, start, end - start));
+	return finish_parts(&all);
 }
 
 /* Split s at each delimiter, which is one element of the set if there is a set,
@@ -430,7 +568,7 @@ static object split(s1_ptr s, const struct set *set, object_ptr delimiter, intpt
 {
 	struct parts all;
 	object_ptr p = s->base + 1, end = p + s->length, start = p;
-	object first = delimiter != NULL ? delimiter[0] : 0, result;
+	object first = delimiter != NULL ? delimiter[0] : 0;
 
 	all.part = all.few;
 	all.count = 0;
@@ -465,11 +603,15 @@ static object split(s1_ptr s, const struct set *set, object_ptr delimiter, intpt
 	}
 	add_part(&all, start, end - start);
 
-	result = MAKE_SEQ(NewS1(all.count));
-	memcpy(SEQ_PTR_U(result)->base + 1, all.part, (size_t)all.count * sizeof(object));
-	if (all.part != all.few)
-		EFree((char *)all.part);
-	return result;
+	return finish_parts(&all);
+}
+
+static object split_any_kind(object x, const struct set *set, object_ptr delimiter, intptr_t count,
+	object limit, int no_empty)
+{
+	if (is_text(x) && count > 0)
+		return split_text(SEQ_PTR(x), set, delimiter, count, limit, no_empty);
+	return split(SEQ_PTR_U(x), set, delimiter, count, limit, no_empty);
 }
 
 /************/
@@ -481,19 +623,22 @@ enum { AT_HEAD = 1, AT_TAIL = 2 };
 /* s without what is in unwanted at its ends; or where what is left of it is */
 static object trim(object s, object unwanted, object ends, int where)
 {
-	object_ptr p = SEQ_PTR_U(s)->base;
-	intptr_t length = SEQ_PTR_U(s)->length, first = 1, last = length;
+	s1_ptr text = is_text(s) ? SEQ_PTR(s) : NULL;
+	object_ptr p = text ? NULL : SEQ_PTR_U(s)->base;
+	intptr_t length = SEQ_LEN(s), first = 1, last = length;
 	struct set set;
+
+#define AT(i) (text ? (object)text_at(text, (i) - 1) : p[i])
 
 	if (IS_SEQUENCE(unwanted))
 		make_set(&set, SEQ_PTR_U(unwanted)->base + 1, SEQ_PTR_U(unwanted)->length);
 	else
 		make_set(&set, &unwanted, 1);
 	if (ends & AT_HEAD)
-		while (first <= length && in_set(&set, p[first]))
+		while (first <= length && in_set(&set, AT(first)))
 			first++;
 	if (ends & AT_TAIL)
-		while (last >= first && in_set(&set, p[last]))
+		while (last >= first && in_set(&set, AT(last)))
 			last--;
 
 	if (where) {
@@ -506,6 +651,8 @@ static object trim(object s, object unwanted, object ends, int where)
 		RefDS(s);
 		return s;
 	}
+	if (text)
+		return text_part(text, first - 1, last - first + 1);
 	return copy_of(p + first, last - first + 1);
 }
 
@@ -522,38 +669,40 @@ static object trim(object s, object unwanted, object ends, int where)
 
 /* The number in a text, if there is nothing but a sign, digits and a decimal mark
    in it; else NOVALUE. The arithmetic is that of to_number() in std/convert.e. */
-static object plain_number(s1_ptr s, object mark)
-{
-	object_ptr p = s->base + 1, end = p + s->length;
-	int64_t whole = 0, part = 0, size = 1;
-	int digits = 0, minus = 0;
-	eudouble d;
-
-	if (p < end && (*p == '-' || *p == '+'))
-		minus = *p++ == '-';
-	for ( ; p < end && (uintptr_t)(*p - '0') < 10; p++) {
-		if (++digits > MAX_DIGITS)
-			return NOVALUE;
-		whole = whole * 10 + (*p - '0');
-	}
-	if (p < end && *p == mark) {
-		for (p++; p < end && (uintptr_t)(*p - '0') < 10; p++) {
-			if (++digits > MAX_DIGITS)
-				return NOVALUE;
-			part = part * 10 + (*p - '0');
-			size *= 10;
-		}
-	}
-	if (p < end || digits == 0)
-		return NOVALUE;
-
-	if (part == 0 && whole <= MAXINT)
-		return (object)(minus ? -whole : whole);
-	d = (eudouble)whole;
-	if (part != 0)
-		d += (eudouble)part / (eudouble)size;
-	return NewDouble(minus ? -d : d);
+#define PLAIN_NUMBER_IN(NAME, ELEMENT) \
+static object NAME(const ELEMENT *p, intptr_t n, object mark) \
+{ \
+	const ELEMENT *end = p + n; \
+	int64_t whole = 0, part = 0, size = 1; \
+	int digits = 0, minus = 0; \
+	eudouble d; \
+	if (p < end && (*p == '-' || *p == '+')) \
+		minus = *p++ == '-'; \
+	for ( ; p < end && (uintptr_t)((object)*p - '0') < 10; p++) { \
+		if (++digits > MAX_DIGITS) \
+			return NOVALUE; \
+		whole = whole * 10 + (*p - '0'); \
+	} \
+	if (p < end && (object)*p == mark) { \
+		for (p++; p < end && (uintptr_t)((object)*p - '0') < 10; p++) { \
+			if (++digits > MAX_DIGITS) \
+				return NOVALUE; \
+			part = part * 10 + (*p - '0'); \
+			size *= 10; \
+		} \
+	} \
+	if (p < end || digits == 0) \
+		return NOVALUE; \
+	if (part == 0 && whole <= MAXINT) \
+		return (object)(minus ? -whole : whole); \
+	d = (eudouble)whole; \
+	if (part != 0) \
+		d += (eudouble)part / (eudouble)size; \
+	return NewDouble(minus ? -d : d); \
 }
+
+PLAIN_NUMBER_IN(plain_number, object)
+PLAIN_NUMBER_IN(plain_number_in_text, unsigned char)
 
 /***********/
 /* Reading */
@@ -593,7 +742,7 @@ static object read_rest(object file_no)
 
 /* std/seqops.e has checked the arguments. */
 enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST, SPLIT, SPLIT_ANY, TRIM, PLAIN_NUMBER,
-	TO_BYTES, TO_TEXT, ALL_OF_KIND };
+	TO_BYTES, TO_TEXT, ALL_OF_KIND, IS_STRING, TO_STRING, QUOTED };
 
 object neu_seqops(object x)
 {
@@ -603,7 +752,8 @@ object neu_seqops(object x)
 
 	switch (arg[0]) {
 		case SORT:
-			return sort_sequence(SEQ_PTR_U(arg[1]), arg[2] >= 0);
+			result = sort_sequence(SEQ_PTR_U(arg[1]), arg[2] >= 0);
+			return is_text(arg[1]) ? as_text(result) : result;
 		case UPPER:
 			return change_case(arg[1], neu_simple_upper);
 		case LOWER:
@@ -614,25 +764,36 @@ object neu_seqops(object x)
 			return to_text(arg[1]);
 		case ALL_OF_KIND:
 			return all_of_kind(arg[1], (int)arg[2], SEQ_PTR_U(arg[3]));
+		case IS_STRING:
+			return is_text(arg[1]);
+		case QUOTED:
+			return quoted_text(arg[1]);
+		case TO_STRING:
+			/* x itself if it cannot be one */
+			Ref(arg[1]);
+			return as_text(arg[1]);
 		case JOIN:
 			return join(SEQ_PTR_U(arg[1]), arg[2]);
 		case READ_REST:
 			return read_rest(arg[1]);
 		case SPLIT:
 			if (IS_SEQUENCE(arg[2]))
-				return split(SEQ_PTR_U(arg[1]), NULL, SEQ_PTR_U(arg[2])->base + 1,
+				return split_any_kind(arg[1], NULL, SEQ_PTR_U(arg[2])->base + 1,
 					SEQ_PTR_U(arg[2])->length, arg[3], arg[4] != 0);
-			return split(SEQ_PTR_U(arg[1]), NULL, &arg[2], 1, arg[3], arg[4] != 0);
+			return split_any_kind(arg[1], NULL, &arg[2], 1, arg[3], arg[4] != 0);
 		case SPLIT_ANY:
 			if (IS_SEQUENCE(arg[2]))
 				make_set(&set, SEQ_PTR_U(arg[2])->base + 1, SEQ_PTR_U(arg[2])->length);
 			else
 				make_set(&set, &arg[2], 1);
-			return split(SEQ_PTR_U(arg[1]), &set, NULL, 1, arg[3], arg[4] != 0);
+			return split_any_kind(arg[1], &set, NULL, 1, arg[3], arg[4] != 0);
 		case TRIM:
 			return trim(arg[1], arg[2], arg[3], arg[4] != 0);
 		case PLAIN_NUMBER:
-			result = plain_number(SEQ_PTR_U(arg[1]), arg[2]);
+			if (is_text(arg[1]) && TEXT_WIDTH(SEQ_PTR(arg[1])) == 1)
+				result = plain_number_in_text(TEXT_DATA(SEQ_PTR(arg[1])), PACKED_LEN(SEQ_PTR(arg[1])), arg[2]);
+			else
+				result = plain_number(SEQ_PTR_U(arg[1])->base + 1, SEQ_LEN(arg[1]), arg[2]);
 			return result == NOVALUE ? MAKE_SEQ(NewS1(0)) : result;
 		default:
 			RTFatal("machine_func: there is no such sequence operation");
