@@ -1940,10 +1940,6 @@ function dis_crash( object c )
 end function
 crash_routine(routine_id("dis_crash"))
 
-export function extract_options(sequence s)
-	return s
-end function
-
 integer generate_html = 0
 function set_html( object o )
 	generate_html = 1
@@ -1966,7 +1962,6 @@ sequence opts = {
 		{ "f", "file", "include this file", {HAS_PARAMETER}, routine_id("document_file") },
 		{ "g", "graphs", "suppress call graphs", {NO_PARAMETER}, routine_id("suppress_callgraphs") },
 		{ "t", 0, "translator mode", {NO_PARAMETER}, -1 },
-		{ "b", 0, "binder mode", {NO_PARAMETER}, -1 },
 		{ 0, "file-list", "outputs the list of files in the disassembled code at the top of the .dis file",
 			{NO_PARAMETER}, routine_id("enable_file_list") }
 		}

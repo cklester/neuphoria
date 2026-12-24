@@ -127,7 +127,6 @@ procedure CreateTopLevel()
 	SymTab[TopLevelSub][S_CODE] = {}
 	SymTab[TopLevelSub][S_LINETAB] = {}
 	SymTab[TopLevelSub][S_FIRSTLINE] = 1
-	SymTab[TopLevelSub][S_REFLIST] = {}
 	SymTab[TopLevelSub][S_NREFS] = 1
 	SymTab[TopLevelSub][S_RESIDENT_TASK] = 1
 	SymTab[TopLevelSub][S_SAVED_PRIVATES] = {}
@@ -3340,9 +3339,6 @@ function hidden_var( sequence name )
 	end if
 	SymTab[sym][S_USAGE] = U_USED
 	Block_var( sym )
-	if BIND then
-		add_ref( {VARIABLE, sym} )
-	end if
 	return sym
 end function
 
@@ -3362,9 +3358,6 @@ procedure Map_loop( token key_var )
 	end if
 	if equal( SymTab[key_var[T_SYM]][S_NAME], SymTab[value_var[T_SYM]][S_NAME] ) then
 		CompileErr( ATTEMPT_TO_REDEFINE_1, {SymTab[value_var[T_SYM]][S_NAME]} )
-	end if
-	if BIND then
-		add_ref( value_var )
 	end if
 
 	-- "in" is not a reserved word: programs may use it as a name
@@ -3461,9 +3454,6 @@ procedure For_statement()
 		CompileErr(A_LOOP_VARIABLE_NAME_IS_EXPECTED_HERE)
 	end if
 
-	if BIND then
-		add_ref(loop_var)
-	end if
 
 	tok = next_token()
 	if tok[T_ID] = MAP_ARROW then
@@ -4136,9 +4126,6 @@ procedure Try_statement()
 	if not find( tok[T_ID], ADDR_TOKS ) then
 		CompileErr( "a name for the error is expected after catch" )
 	end if
-	if BIND then
-		add_ref( tok )
-	end if
 	integer last_block = length( SymTab )
 	Start_block( TRY_CATCH )
 	error_sym = new_loop_var( tok[T_SYM] )
@@ -4492,7 +4479,6 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 	SymTab[p][S_CODE] = 0
 	SymTab[p][S_LINETAB] = 0
 	SymTab[p][S_EFFECT] = E_PURE
-	SymTab[p][S_REFLIST] = {}
 	SymTab[p][S_FIRSTLINE] = gline_number
 	SymTab[p][S_TEMPS] = 0
 	SymTab[p][S_RESIDENT_TASK] = 0
@@ -4789,7 +4775,7 @@ procedure SetWith(integer on_off)
 		OpTypeCheck = on_off
 
 	elsif equal(option, "profile") then
-		if not TRANSLATE and not BIND then
+		if not TRANSLATE then
 			OpProfileStatement = on_off
 			if OpProfileStatement then
 				if AnyTimeProfile then
@@ -4802,7 +4788,7 @@ procedure SetWith(integer on_off)
 		end if
 
 	elsif equal(option, "profile_time") then
-		if not TRANSLATE and not BIND then
+		if not TRANSLATE then
 			if not IWINDOWS then
 				if on_off then
 					not_supported_compile("profile_time")
@@ -4837,9 +4823,7 @@ procedure SetWith(integer on_off)
 		end if
 
 	elsif equal(option, "trace") then
-		if not BIND then
-			OpTrace = on_off
-		end if
+		OpTrace = on_off
 
 	elsif equal(option, "warning") then
 		integer good_sofar = line_number

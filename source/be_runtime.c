@@ -6361,7 +6361,6 @@ object EGetEnv(object name)
 
 #ifndef ERUNTIME
 
-#ifndef BACKEND
 static int total_samples = 0;
 static int sample_overflow = FALSE;
 int bad_samples;
@@ -6463,7 +6462,6 @@ void ProfileCommand()
 	screen_output(f, "\n");
 	iclose(f);
 }
-#endif // not BACKEND
 
 #endif // ERUNTIME
 
@@ -6937,11 +6935,7 @@ object Command_Line()
 	s1_ptr result;
 
 #ifndef ERUNTIME
-#ifdef BACKEND
-	if (Executing && il_file) {
-#else
 	if (Executing) {
-#endif
 		SEQ_PTR(fe.argv)->ref++;
 		return fe.argv;
 	}
@@ -7037,10 +7031,8 @@ void Cleanup(int status)
 			}
 		}
 	}
-#ifndef BACKEND
 	if (AnyStatementProfile || AnyTimeProfile)
 		ProfileCommand();
-#endif // BACKEND
 #endif // ERUNTIME
 
 #ifdef __unix

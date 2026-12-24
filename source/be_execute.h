@@ -28,7 +28,6 @@ extern struct sline *slist;
 extern struct IL fe;
 
 extern int gline_number;  /* last global line number in program */
-extern int il_file;       /* we are processing a separate .il file */
 
 /* Euphoria program counter needed for traceback */
 extern intptr_t *tpc;

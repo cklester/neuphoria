@@ -341,6 +341,24 @@ YYJSON_FLAGS = -DYYJSON_READER_DEPTH_LIMIT=$(JSON_MAX_DEPTH) \
 	-DYYJSON_DISABLE_UTILS=1 -DYYJSON_DISABLE_NON_STANDARD=1 -I$(YYJSON_DIR)/src
 YYJSON_OBJECTS = $(BUILDDIR)/$(OBJDIR)/yyjson/yyjson.o
 
+# SQLite (be_sqlite.c), vendored in third_party/sqlite and built here. It is in
+# neu and in the runtime library, but not in neuc. A translated program gets it
+# from the library only if it uses std/sqlite.e: see be_sqlite.c.
+# third_party/sqlite/neuphoria/README.md explains the settings.
+SQLITE_DIR = $(TRUNKDIR)/source/third_party/sqlite
+SQLITE_FLAGS = -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION \
+	-DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_SHARED_CACHE \
+	-DSQLITE_DQS=0 -DSQLITE_DEFAULT_FOREIGN_KEYS=1 \
+	-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_LIKE_DOESNT_MATCH_BLOBS \
+	-DSQLITE_DEFAULT_WAL_SYNCHRONOUS=1 \
+	-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_MATH_FUNCTIONS
+SQLITE_OBJECTS = $(BUILDDIR)/$(OBJDIR)/back/be_sqlite.o \
+	$(BUILDDIR)/$(OBJDIR)/sqlite/sqlite3.o
+ifeq "$(OBJDIR)" "intobj"
+  NEU_SQLITE_OBJECTS = $(SQLITE_OBJECTS)
+  NEU_SQLITE_FLAG = -DEUSQLITE
+endif
+
 WARNINGFLGS =
 ifeq "$(MANAGED_MEM)" "1"
     FE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) -Wno-unused-variable -Wno-unused-but-set-variable -c -fsigned-char $(EOSTYPE) $(EOSMING) -ffast-math $(FP_FLAGS)                $(EOSFLAGS) $(LTO_FLAGS) $(DEBUG_FLAGS) -I$(CYPTRUNKDIR)/source -I$(CYPTRUNKDIR) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(MEM_FLAGS) $(OPT)
@@ -351,7 +369,7 @@ endif
 # where the linker happens to put them changes with every edit anywhere, and
 # single benchmarks get 10 to 40% slower or faster for no other reason.
 BE_ALIGN = -falign-functions=64
-BE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(OPT) $(LTO_FLAGS) -c -Wall $(EOSTYPE) $(EBSDFLAG) $(RUNTIME_FLAGS) $(EOSFLAGS) -fsigned-char -ffast-math $(FP_FLAGS) $(DEBUG_FLAGS) $(MEM_FLAGS) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(FPIC) $(BE_ALIGN) -I$(TRUNKDIR)/source $(FFI_FLAGS)
+BE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(OPT) $(LTO_FLAGS) -c -Wall $(EOSTYPE) $(EBSDFLAG) $(RUNTIME_FLAGS) $(EOSFLAGS) -fsigned-char -ffast-math $(FP_FLAGS) $(DEBUG_FLAGS) $(MEM_FLAGS) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(FPIC) $(BE_ALIGN) -I$(TRUNKDIR)/source $(FFI_FLAGS) $(NEU_SQLITE_FLAG)
 
 # Disable Position Independent Executable (PIE)
 ifneq (,$(shell $(CC) -v 2>&1 | grep default-pie))
@@ -433,10 +451,13 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_try.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_unicode.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_utf8.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_socket.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_w.o \
 	$(LIBFFI_OBJECTS) \
 	$(YYJSON_OBJECTS) \
+	$(NEU_SQLITE_OBJECTS) \
 	$(PREFIXED_PCRE_OBJECTS)
 
 EU_LIB_OBJECTS = \
@@ -459,11 +480,14 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_debug.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_unicode.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_utf8.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_execute.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_rterror.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_main.o \
 	$(LIBFFI_OBJECTS) \
 	$(YYJSON_OBJECTS) \
+	$(SQLITE_OBJECTS) \
 	$(PREFIXED_PCRE_OBJECTS)
 
 # The bare include directory in this checkout as we want the make file to see it.  Forward slashes, no 'C:'.
@@ -1152,7 +1176,7 @@ $(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/neuphoria/%.S | $(BUILDDIR)/$(O
 $(BUILDDIR)/$(OBJDIR)/libffi/ :
 	mkdir -p $@
 
-$(BUILDDIR)/$(OBJDIR)/back/be_json.o : $(TRUNKDIR)/source/be_json.c $(YYJSON_DIR)/src/yyjson.h $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+$(BUILDDIR)/$(OBJDIR)/back/be_json.o : $(TRUNKDIR)/source/be_json.c $(TRUNKDIR)/source/be_value.h $(YYJSON_DIR)/src/yyjson.h $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) $(BE_FLAGS) $(EBSDFLAG) $(YYJSON_FLAGS) -DJSON_MAX_DEPTH=$(JSON_MAX_DEPTH) $(TRUNKDIR)/source/be_json.c -o$(BUILDDIR)/$(OBJDIR)/back/be_json.o
 
 # yyjson itself (see third_party/yyjson/neuphoria)
@@ -1160,6 +1184,16 @@ $(BUILDDIR)/$(OBJDIR)/yyjson/yyjson.o : $(YYJSON_DIR)/src/yyjson.c $(YYJSON_DIR)
 	$(CC) -c $(MSIZE) $(FPIC) -O2 $(YYJSON_FLAGS) $< -o $@
 
 $(BUILDDIR)/$(OBJDIR)/yyjson/ :
+	mkdir -p $@
+
+$(BUILDDIR)/$(OBJDIR)/back/be_sqlite.o : $(TRUNKDIR)/source/be_sqlite.c $(TRUNKDIR)/source/be_value.h $(TRUNKDIR)/source/be_map.h $(SQLITE_DIR)/src/sqlite3.h $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I$(SQLITE_DIR)/src $(TRUNKDIR)/source/be_sqlite.c -o$(BUILDDIR)/$(OBJDIR)/back/be_sqlite.o
+
+# SQLite itself (see third_party/sqlite/neuphoria)
+$(BUILDDIR)/$(OBJDIR)/sqlite/sqlite3.o : $(SQLITE_DIR)/src/sqlite3.c $(SQLITE_DIR)/src/sqlite3.h | $(BUILDDIR)/$(OBJDIR)/sqlite/
+	$(CC) -c $(MSIZE) $(FPIC) -O2 -g0 $(SQLITE_FLAGS) $< -o $@
+
+$(BUILDDIR)/$(OBJDIR)/sqlite/ :
 	mkdir -p $@
 
 $(BUILDDIR)/$(OBJDIR)/back/be_inline.o : $(TRUNKDIR)/source/be_inline.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
@@ -1214,10 +1248,16 @@ $(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_pcre.h $(TRUNKDIR)/s
 $(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_socket.h
 $(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_syncolor.h $(TRUNKDIR)/source/be_debug.h
 $(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_map.h
-$(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h
+$(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/intobj/back/be_seqops.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/intobj/back/be_seqops.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/intobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_seqops.h
+$(BUILDDIR)/intobj/back/be_unicode.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/intobj/back/be_unicode.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/intobj/back/be_unicode.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_unicode_data.h
+$(BUILDDIR)/intobj/back/be_utf8.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/intobj/back/be_utf8.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/intobj/back/be_utf8.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/intobj/back/be_map.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/intobj/back/be_map.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/intobj/back/be_map.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h
@@ -1303,10 +1343,16 @@ $(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR
 $(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_syncolor.h
 $(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_debug.h
 $(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_map.h
-$(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h
+$(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/transobj/back/be_seqops.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/transobj/back/be_seqops.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/transobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_seqops.h
+$(BUILDDIR)/transobj/back/be_unicode.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/transobj/back/be_unicode.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/transobj/back/be_unicode.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_unicode_data.h
+$(BUILDDIR)/transobj/back/be_utf8.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/transobj/back/be_utf8.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/transobj/back/be_utf8.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/transobj/back/be_map.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/transobj/back/be_map.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/transobj/back/be_map.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h
@@ -1393,10 +1439,16 @@ $(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_pcre.h $(TRUNKDIR)/s
 $(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_socket.h
 $(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_syncolor.h $(TRUNKDIR)/source/be_debug.h
 $(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_map.h
-$(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h
+$(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/libobj/back/be_seqops.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_seqops.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/libobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_seqops.h
+$(BUILDDIR)/libobj/back/be_unicode.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/libobj/back/be_unicode.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/libobj/back/be_unicode.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h $(TRUNKDIR)/source/be_unicode_data.h
+$(BUILDDIR)/libobj/back/be_utf8.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
+$(BUILDDIR)/libobj/back/be_utf8.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
+$(BUILDDIR)/libobj/back/be_utf8.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/libobj/back/be_map.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_map.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/libobj/back/be_map.o: $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h

@@ -1381,12 +1381,6 @@ export procedure emit_op(integer op)
 		else
 			emit_addr(CurrentSub)
 			emit_addr(length(SymTab))
-
-			if BIND then
-				-- note reference to this routine
-				MarkTargets(source, S_NREFS)
-			end if
-
 		end if
 		emit_addr(source)
 		emit_addr(current_file_no)  -- necessary at top level
@@ -1903,21 +1897,10 @@ export procedure emit_op(integer op)
 
 	-- 0 inputs, 1 output
 	case PLATFORM then
-		if BIND and shroud_only then
-			-- must check with backend/backendw/neub.exe for platform
-			c = NewTempSym()
-			TempInteger(c)
-			Push(c)
-			emit_opcode(op)
-			emit_addr(c)
-			assignable = TRUE
-
-		else
-			-- front end knows platform
-			n = host_platform()
-			Push(NewIntSym(n))
-			assignable = FALSE
-		end if
+		-- front end knows platform
+		n = host_platform()
+		Push(NewIntSym(n))
+		assignable = FALSE
 
 	-- 1 input, 0 outputs
 	case PROFILE, TASK_SUSPEND then

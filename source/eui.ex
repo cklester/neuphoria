@@ -30,9 +30,5 @@ include intinit.e
 -- INTERPRETER C-backend interface:
 include backend.e
 
-global procedure OutputIL()
-    -- dummy routine
-end procedure
-
 -- main program:
 include main.e

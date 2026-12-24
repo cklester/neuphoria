@@ -21,15 +21,13 @@ public include msgtext.e
 
 export constant
 	INTERPRET = mode:get_interpret(),
-	TRANSLATE = mode:get_translate(),
-	BIND      = mode:get_bind()
+	TRANSLATE = mode:get_translate()
 
 export constant
 	EXTRA_CHECK = mode:get_extra_check()
 
 export constant EGPM = 0     -- GPM mouse support on Linux
 
-export integer con -- Windows console option for BIND
 export integer type_i -- for type checking where in the array a failure occured
 
 export sequence version_name
@@ -66,14 +64,14 @@ export enum
 
 -- extra fields for vars (and routines) only but not temps
 export constant
-	S_NEXT_IN_BLOCK = 6 - get_backend(), --  Linked list of vars in a block
-	S_FILE_NO = 7 - get_backend(), -- file number where symbol is defined
-	S_NAME = 8 - get_backend(),    -- name string
+	S_NEXT_IN_BLOCK = 6, --  Linked list of vars in a block
+	S_FILE_NO = 7, -- file number where symbol is defined
+	S_NAME = 8,    -- name string
 	S_SAMEHASH = 9,                -- index of next symbol with same hash value
-	S_TOKEN = 10 - get_backend()*2, -- token number to return to parser
+	S_TOKEN = 10, -- token number to return to parser
 	S_HASHVAL = 11,                -- hash value
 	S_NREFS = 12,                  -- number of references to this symbol
-	S_CODE = 13 - get_backend()*4  -- IL code for proc/func/type
+	S_CODE = 13  -- IL code for proc/func/type
 
 -- canned tokens for defaulted routine parameters
 -- for vars only (although S_VTYPE is used for any kind of variable):
@@ -83,27 +81,27 @@ export constant
 	S_VTYPE = 15,     -- variable type or NULL
 	S_VARNUM = 16,    -- local variable number
 	
-	S_BLOCK = 17 - get_backend() * 7 -- Either the containing scope for a var or the main scope for a routine
+	S_BLOCK = 17 -- Either the containing scope for a var or the main scope for a routine
 
 -- for blocks only:
 export constant
-	S_FIRST_LINE = 18 - get_backend() * 7,  -- first line of the block
-	S_LAST_LINE  = 19 - get_backend() * 7   -- last line of the block
+	S_FIRST_LINE = 18,  -- first line of the block
+	S_LAST_LINE  = 19   -- last line of the block
 
 -- for routines only:
 export constant
-	S_LINETAB = 18 - get_backend()*7,      -- Line table for traceback
-	S_FIRSTLINE = 19 - get_backend()*5,    -- global line number of start of routine
-	S_TEMPS = 20 - get_backend()*8,        -- pointer to linked list of temps, or 0
+	S_LINETAB = 18,      -- Line table for traceback
+	S_FIRSTLINE = 19,    -- global line number of start of routine
+	S_TEMPS = 20,        -- pointer to linked list of temps, or 0
 	S_OPCODE = 21,                         -- opcode to emit (predefined subprograms)
-	S_NUM_ARGS = 22 - get_backend()*9,     -- number of arguments
+	S_NUM_ARGS = 22,     -- number of arguments
 	S_EFFECT = 23,                         -- side effects
-	S_REFLIST = 24,                        -- list of referenced symbols (for BIND)
+	                                       -- 24 is not used
 	S_RESIDENT_TASK = 25,                  -- the task that's currently using this routine
 	                                       -- (at run-time) or 0 if none
 	S_SAVED_PRIVATES = 26,                 -- private data of any suspended tasks
 	                                       -- executing this routine
-	S_STACK_SPACE = 27 - get_backend()*12, -- amount of stack space needed by this routine
+	S_STACK_SPACE = 27, -- amount of stack space needed by this routine
 	                                       -- (for private data)
 	S_DEF_ARGS = 28,                       -- {index of first defaulted arg in a routine, last
 	                                       -- nondef, list of middle defaulted params}
@@ -429,7 +427,6 @@ end type
 ---------------- Global Variables ----------------------
 
 export sequence file_name_entered = ""  -- interactively entered file name
-export integer shroud_only = FALSE      -- making an unbound .il file
 export integer current_file_no = 1      -- current file number
 export integer line_number              -- source line number within current file (16 bits)
 export integer fwd_line_number = 1      -- remember the line number for forward references

@@ -57,11 +57,6 @@ include platform.e
 include buildsys.e
 include msgtext.e
 
-function extract_options(sequence s)
-	return s
-end function
-set_extract_options( routine_id("extract_options") )
-
 sequence trans_opt_def = {
 	{ "debug",            0, GetMsgText(ENABLE_DEBUG_MODE_FOR_GENERATED_CODE,0), { } },
 	{ "plat",             0, GetMsgText(SET_THE_PLATFORM_FOR_THE_TRANSLATED_CODE,0), { HAS_PARAMETER, "platform" } },

@@ -4754,13 +4754,4 @@ procedure BackEnd(atom ignore)
 end procedure
 set_backend( routine_id("BackEnd") )
 
--- dummy routines, not used
-export procedure OutputIL()
-end procedure
-
---**
--- dummy routine, not used by interpreter
-export function extract_options(sequence s)
-	return s
-end function
 

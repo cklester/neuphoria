@@ -122,7 +122,9 @@ constant M_COMPLETE = 0,    -- determine Complete Edition
 		-- M_SLEEP        = 64,
 		-- M_BACKEND      = 65,
 		M_CRASH        = 67,
-		M_PCRE_COMPILE = 68
+		M_PCRE_COMPILE = 68,
+		M_SQLITE = 120,
+		M_UNICODE = 122
 		--, M_WARNING_FILE = 72
 		-- M_GET_RAND     = 98
 
@@ -6759,7 +6761,17 @@ procedure opMACHINE_FUNC()
 		cleanup_seen = TRUE
 	end if
 	CSaveStr("_0", Code[pc+3], Code[pc+1], Code[pc+2], 0)
-	c_stmt("@ = machine(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
+	if equal(ObjValue(Code[pc+1]), M_SQLITE) then
+		-- machine() does not know this one. The direct call is what makes the
+		-- linker take SQLite out of eu.a, for programs that use it only.
+		c_stmt("@ = neu_sqlite(@);\n", {Code[pc+3], Code[pc+2]})
+	elsif equal(ObjValue(Code[pc+1]), M_UNICODE) then
+		-- called by name, so that only a program that uses the Unicode tables
+		-- is linked with them (see be_unicode.c)
+		c_stmt("@ = neu_unicode(@);\n", {Code[pc+3], Code[pc+2]})
+	else
+		c_stmt("@ = machine(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
+	end if
 	CDeRefStr("_0")
 	target = machine_func_type(Code[pc+1])
 	SetBBType(Code[pc+3], target[1], target[2],
@@ -8946,10 +8958,5 @@ procedure BackEnd(atom ignore)
 	write_buildfile()
 end procedure
 mode:set_backend( routine_id("BackEnd") )
-
-procedure OutputIL()
--- not used
-end procedure
-set_output_il( routine_id("OutputIL" ))
 
 

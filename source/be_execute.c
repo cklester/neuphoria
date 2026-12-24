@@ -276,7 +276,6 @@ static void trace_command(object x)
 	else
 		RTFatal("argument to trace() must be an atom", i);
 
-#ifndef BACKEND
 		if (i == 0) {
 			TraceOn = FALSE;
 			file_trace = FALSE;
@@ -302,7 +301,6 @@ static void trace_command(object x)
 		}
 		else
 			RTFatal("argument to trace() must be 0, 1, 2 or 3");
-#endif
 }
 
 static void profile_command(object x)
@@ -1054,7 +1052,6 @@ void code_set_pointers(intptr_t **code)
 			case ERASE_PRIVATE_NAMES:
 			case ERASE_SYMBOL:
 			case ABORT:
-			case PLATFORM:
 			case TASK_SELF:
 			case TASK_SUSPEND:
 			case TASK_LIST:
@@ -1715,7 +1712,6 @@ int AnyTimeProfile;
 int AnyStatementProfile;
 int sample_size;
 int gline_number;  /* last global line number in program */
-int il_file;       /* we are processing a separate .il file */
 
 void fe_set_pointers()
 {
@@ -1737,12 +1733,11 @@ void fe_set_pointers()
 	}
 #endif
 	gline_number = fe.misc[4];
-	il_file      = fe.misc[5];
 
-	warning_count = fe.misc[6];
-	file_name = (char **)&fe.misc[7];
-	file_name_entered = (char *)fe.misc[8+fe.misc[7]];
-	warning_list = (char **)&fe.misc[9+fe.misc[7]];
+	warning_count = fe.misc[5];
+	file_name = (char **)&fe.misc[6];
+	file_name_entered = (char *)fe.misc[7+fe.misc[6]];
+	warning_list = (char **)&fe.misc[8+fe.misc[6]];
 
 	// string containing all literals and constants in compressed form:
 	EFree(fe.lit);
@@ -2117,9 +2112,7 @@ void do_exec(intptr_t *start_pc)
 	char *poke_addr;
 	void (*sub_addr)();
 	int nvars;
-#ifndef BACKEND
 	int *iptr;
-#endif
 	object file_no;
 
 	int end_pos;
@@ -2191,7 +2184,7 @@ void do_exec(intptr_t *start_pc)
 /* 150 (previous) */
   &&L_ASSIGN_OP_SUBS, &&L_ASSIGN_OP_SLICE, &&L_PROFILE, &&L_XOR, &&L_EQUAL,
   &&L_SYSTEM_EXEC,
-  &&L_PLATFORM /* PLATFORM not always emitted*/,
+  NULL, /* L_PLATFORM not emitted */
   NULL /* END_PARAM_CHECK not emitted */,
   &&L_CONCAT_N,
   NULL, /* L_NOPWHILE not emitted */
@@ -5376,34 +5369,6 @@ void do_exec(intptr_t *start_pc)
 				thread();
 				BREAK;
 
-			case L_PLATFORM: // only shrouded code needs this (for portability)
-			deprintf("case L_PLATFORM:");
-				DeRef(*(object_ptr)pc[1]);
-				top = 1;  // Unknown platform
-#ifdef __unix
-				top = 3;  // (UNIX, called Linux for backwards compatibility)
-#endif
-#ifdef __FreeBSD__
-				top = 8; // FreeBSD
-#endif
-#ifdef __APPLE__
-				top = 4;  // OSX
-#endif
-#ifdef __OpenBSD__
-				top = 6; // OpenBSD
-#endif
-#ifdef __NetBSD__
-				top = 7; // NetBSD
-#endif
-#ifdef _WIN32
-				top = 2;  // WIN32
-#endif
-
-				*(object_ptr)pc[1] = top;
-				pc += 2;
-				thread();
-				BREAK;
-
 			case L_GET_KEY: /* read an immediate key (if any) from the keyboard
 							 or return -1 */
 			deprintf("case L_GET_KEY:");
@@ -5653,18 +5618,15 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_STARTLINE:");
 				top = pc[1];
 				a = slist[top].options;
-#ifndef BACKEND
 				if (a & OP_PROFILE_STATEMENT) {
 					if (ProfileOn) {
 						iptr = (int *)slist[top].src;
 						(*iptr)++;
 					}
 				}
-#endif
 				pc += 2;
 				tpc = pc;
 
-#ifndef BACKEND
 				if (a & OP_TRACE) {
 					start_line = top;
 					if (file_trace) {
@@ -5709,7 +5671,6 @@ void do_exec(intptr_t *start_pc)
 						DebugScreen();
 					}
 				}
-#endif
 
 				thread();
 				BREAK;
@@ -5734,35 +5695,29 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_DISPLAY_VAR:");
 				if (TraceOn) {
 					tpc = pc;
-#ifndef BACKEND
 					ShowDebug();
 					DisplayVar((symtab_ptr)pc[1], FALSE);
-#endif
 				}
 				pc += 2;
 				BREAK;
 
 			case L_ERASE_PRIVATE_NAMES: /* blank private vars on debug screen */
 			deprintf("case L_ERASE_PRIVATE_NAMES:");
-#ifndef BACKEND
 				if (TraceOn) {
 					tpc = pc;
 					ShowDebug();
 					ErasePrivates((symtab_ptr)pc[1]);
 				}
-#endif
 				pc += 2;
 				BREAK;
 
 			case L_ERASE_SYMBOL:
 			deprintf("case L_ERASE_SYMBOL:");
-#ifndef BACKEND
 				if (TraceOn) {
 					tpc = pc;
 					ShowDebug();
 					EraseSymbol((symtab_ptr)pc[1]);
 				}
-#endif
 				pc += 2;
 				BREAK;
 
@@ -5770,10 +5725,8 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_UPDATE_GLOBALS:");
 				if (TraceOn) {
 					tpc = pc;
-#ifndef BACKEND
 					ShowDebug();
 					UpdateGlobals();
-#endif
 				}
 				pc++;
 				BREAK;

@@ -248,7 +248,7 @@ export function name_ext(sequence s)
 	return s
 end function
 
-constant SEARCH_LIMIT = 20 + 500 * (TRANSLATE or BIND)
+constant SEARCH_LIMIT = 20 + 500 * TRANSLATE
 
 export function NewStringSym(sequence s)
 -- create a new temp that holds a string
@@ -461,7 +461,6 @@ export procedure InitSymTab()
 			SymTab[st_index][S_NUM_ARGS] = keylist[k][K_NUM_ARGS]
 			SymTab[st_index][S_OPCODE] = keylist[k][K_OPCODE]
 			SymTab[st_index][S_EFFECT] = keylist[k][K_EFFECT]
-			SymTab[st_index][S_REFLIST] = {}
 			if length(keylist[k]) > K_EFFECT then
 			    SymTab[st_index][S_CODE] = keylist[k][K_CODE]
 			    SymTab[st_index][S_DEF_ARGS] = keylist[k][K_DEF_ARGS]
@@ -534,19 +533,6 @@ export procedure InitSymTab()
 	end for
 end procedure
 
-export procedure add_ref(token tok)
--- BIND only: add a reference to a symbol from the current routine
-	symtab_index s
-
-	s = tok[T_SYM]
-	if s != CurrentSub and -- ignore self-ref's
-		  not find(s,  SymTab[CurrentSub][S_REFLIST]) then
-		-- new reference
-		SymTab[s][S_NREFS] += 1
-		SymTab[CurrentSub][S_REFLIST] &= s
-	end if
-end procedure
-
 integer just_mark_everything_from = 0
 
 -- Files that call routine_id() with a name that is only known at run time.
@@ -612,8 +598,6 @@ procedure mark_rechecks( integer file_no = current_file_no )
 			integer marked = 0
 			if TRANSLATE then
 				marked = MarkTargets( recheck_targets[i], S_RI_TARGET )
-			elsif BIND then
-				marked = MarkTargets( recheck_targets[i], S_NREFS )
 			end if
 			if not marked then
 				remaining &= file_no
@@ -627,8 +611,6 @@ export procedure mark_final_targets()
 	if just_mark_everything_from then
 		if TRANSLATE then
 			mark_all( S_RI_TARGET )
-		elsif BIND then
-			mark_all( S_NREFS )
 		end if
 	elsif map:size( recheck_routines ) then
 		sequence recheck_files = map:keys( recheck_routines )
@@ -698,11 +680,7 @@ export function MarkTargets(symtab_index s, integer attribute)
 		h = buckets[hashfn(sname)]
 		while h do
 			if equal(sname, SymTab[h][S_NAME]) then
-				if attribute = S_NREFS then
-					if BIND then
-						add_ref({PROC, h})
-					end if
-				elsif is_routine( h ) and is_visible( h, current_file_no ) then
+				if is_routine( h ) and is_visible( h, current_file_no ) then
 					SymTab[h][attribute] += 1
 					if current_file_no = SymTab[h][S_FILE_NO] then
 						found = 1
@@ -844,9 +822,6 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
 					if scanning_file = SymTab[st_ptr][S_FILE_NO] then
 						-- found global in current file
 
-						if BIND then
-							add_ref(tok)
-						end if
 
 						return tok
 					end if
@@ -868,9 +843,6 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
 
 					if scanning_file = SymTab[st_ptr][S_FILE_NO] then
 						-- found export in current file
-						if BIND then
-							add_ref(tok)
-						end if
 
 						return tok
 					end if
@@ -920,18 +892,12 @@ end ifdef
 					if scanning_file = SymTab[st_ptr][S_FILE_NO] then
 						-- found local in current file
 
-						if BIND then
-							add_ref(tok)
-						end if
 
 						return tok
 					end if
 					break
 				case else
 
-					if BIND then
-						add_ref(tok)
-					end if
 
 					return tok -- keyword, private
 
@@ -944,9 +910,6 @@ end ifdef
 				if not file_no then
 					-- internal eu namespace was used
 					if scope = SC_PREDEF then
-						if BIND then
-							add_ref( tok )
-						end if
 						return tok
 					end if
 				else
@@ -983,9 +946,6 @@ end ifdef
 					if good then
 				
 						if file_no = tok_file then
-							if BIND then
-								add_ref(tok)
-							end if
 							return tok
 						end if
 	
@@ -1006,9 +966,6 @@ end ifdef
 		st_ptr = dup_overrides[1]
 		tok = {SymTab[st_ptr][S_TOKEN], st_ptr}
 
-        if BIND then
-            add_ref(tok)
-        end if
 
         return tok
 
@@ -1035,9 +992,6 @@ end ifdef
 
 		tok = {SymTab[st_builtin][S_TOKEN], st_builtin}
 
-		if BIND then
-			add_ref(tok)
-		end if
 
 		return tok
 	end if
@@ -1087,9 +1041,6 @@ end ifdef
 	if length(dup_globals) = 1 then
 		-- matched exactly one global
 
-		if BIND then
-			add_ref(gtok)
-		end if
 		if not in_include_path[1] and
 				not find( {scanning_file,SymTab[gtok[T_SYM]][S_FILE_NO]}, include_warnings )
 		then
@@ -1120,9 +1071,6 @@ end ifdef
 	if length(dup_globals) = 0 then
 		if st_map and not map_included then
 			tok = {TYPE, st_map}
-			if BIND then
-				add_ref(tok)
-			end if
 			return tok
 		end if
 

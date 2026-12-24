@@ -199,8 +199,7 @@ end ifdef
 ../include/std/localeconv.e
 ../include/std/regex.e
 ../include/std/text.e
-#../include/std/unicode.e
-#../include/std/ucstypes.e
+../include/std/unicode.e
 ../include/std/wildcard.e
 ../include/std/base64.e
 
@@ -216,6 +215,7 @@ end ifdef
 ../include/std/flags.e
 ../include/std/hash.e
 ../include/std/json.e
+../include/std/sqlite.e
 ../include/std/data.e
 ../include/std/map.e
 ../include/std/stack.e

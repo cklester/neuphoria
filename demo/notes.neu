@@ -1,0 +1,83 @@
+-- Notes that stay: a small program that keeps its data in an SQLite database.
+--
+--   neu notes.neu add "Buy milk" shopping      add a note, with a tag if you like
+--   neu notes.neu                              list the notes
+--   neu notes.neu find milk                    list the notes with a word in them
+--   neu notes.neu done 1                       delete note 1
+--   neu notes.neu tags                         count the notes of each tag
+--
+-- The notes are in notes.db, in the current folder. Any program that knows
+-- SQLite can open that file too.
+
+include std/sqlite.e
+
+-- sqlite_must() stops the program with a message if something went wrong
+atom db = sqlite_must(sqlite_open("notes.db"))
+sqlite_must(sqlite_exec(db, """
+	create table if not exists note (
+		id   integer primary key,
+		body text not null,
+		tag  text,
+		made text default (datetime('now', 'localtime'))
+	)
+"""))
+
+-- a tag is SQL_NULL if the note has none
+procedure show(sequence notes)
+	for i = 1 to length(notes) do
+		map note = notes[i]
+		printf(1, "%3d  %s  %s", {note["id"], note["made"], note["body"]})
+		if not equal(note["tag"], SQL_NULL) then
+			printf(1, "  [%s]", {note["tag"]})
+		end if
+		puts(1, '\n')
+	end for
+	if length(notes) = 0 then
+		puts(1, "No notes.\n")
+	end if
+end procedure
+
+sequence args = command_line()
+args = args[3..$]
+sequence command = "list"
+if length(args) then
+	command = args[1]
+	args = args[2..$]
+end if
+
+if equal(command, "add") and length(args) then
+	object tag = SQL_NULL
+	if length(args) > 1 then
+		tag = args[2]
+	end if
+	-- the values go in separately, so a quote in a note does no harm
+	sqlite_must(sqlite_exec(db, "insert into note (body, tag) values (:body, :tag)",
+		{"body" => args[1], "tag" => tag}))
+	printf(1, "This is note %d.\n", sqlite_last_id(db))
+
+elsif equal(command, "list") then
+	show(sqlite_must(sqlite_query(db, "select * from note order by id", {}, SQL_MAPS)))
+
+elsif equal(command, "find") and length(args) then
+	show(sqlite_must(sqlite_query(db,
+		"select * from note where instr(lower(body), lower(?)) order by id", {args[1]}, SQL_MAPS)))
+
+elsif equal(command, "done") and length(args) then
+	if sqlite_must(sqlite_exec(db, "delete from note where id = cast(? as integer)", {args[1]})) then
+		puts(1, "Done.\n")
+	else
+		puts(1, "There is no such note.\n")
+	end if
+
+elsif equal(command, "tags") then
+	sequence rows = sqlite_must(sqlite_query(db,
+		"select coalesce(tag, '(none)'), count(*) from note group by tag order by 2 desc, 1"))
+	for i = 1 to length(rows) do
+		printf(1, "%-15s %d\n", rows[i])
+	end for
+
+else
+	puts(1, "Use: notes.neu [list | add TEXT [TAG] | find WORD | done NUMBER | tags]\n")
+end if
+
+sqlite_close(db)

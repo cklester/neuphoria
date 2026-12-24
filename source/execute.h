@@ -606,6 +606,11 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_OBJECT_AT          117
 #define M_SOCK_BLOCKING      118
 #define M_SOCK_POLL          119
+/* be_sqlite.c; neuc knows it too: see opMACHINE_FUNC() in compile.e */
+#define M_SQLITE             120
+/* std/unicode.e: be_utf8.c and be_unicode.c (120 is for std/sqlite.e) */
+#define M_UTF                121
+#define M_UNICODE            122
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,
