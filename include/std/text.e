@@ -1584,7 +1584,7 @@ public function format(sequence format_pattern, object arg_list = {})
 	    				currargv =""
 	    			end if
 				else
-					if string(arg_list[argn]) then
+					if types:string(arg_list[argn]) then
 						if length(idname) > 0 then
 							argtext = arg_list[argn][length(idname) + 1 .. $]
 						else
@@ -1743,7 +1743,7 @@ public function format(sequence format_pattern, object arg_list = {})
 								end if
 							end if
 
-							if string(tempv) then
+							if types:string(tempv) then
 								argtext = tempv
 							elsif integer(tempv) then
 								if istext then

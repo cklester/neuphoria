@@ -798,7 +798,7 @@ public function get_text(integer MsgNum, sequence LocalQuals = {}, sequence DBBa
 	db_res = -1
 	lMsgText = 0
 	-- First, scan through the specialized local dbs
-	if string(LocalQuals) and length(LocalQuals) > 0 then
+	if types:string(LocalQuals) and length(LocalQuals) > 0 then
 		LocalQuals = {LocalQuals}
 	end if
 	for i = 1 to length(LocalQuals) do

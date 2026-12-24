@@ -1604,7 +1604,7 @@ public function db_create_table(sequence name, integer init_records = DEF_INIT_R
 	sequence remaining
 	integer init_index
 
-	if not cstring(name) then
+	if not types:cstring(name) then
 		return DB_BAD_NAME
 	end if
 	
