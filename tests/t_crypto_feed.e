@@ -12,6 +12,7 @@ include std/pipeio.e as pipe
 include std/rand.e
 include std/search.e
 include std/sequence.e
+include std/text.e
 include std/unittest.e
 include curl_server.e
 include ../demo/raylib/crypto_feed.neu
@@ -190,6 +191,9 @@ function reaches(integer state, integer connected = 0)
 		end if
 		wait_for(after(0.01))
 	end while
+	-- say why, for a failure that comes only now and then
+	puts(1, "the feed is not in state " & sprint(state) & " with " & sprint(connected) &
+		" connections, but: " & sprint(feed_status()) & ", " & sprint(feed_connections()) & "\n")
 	return 0
 end function
 
