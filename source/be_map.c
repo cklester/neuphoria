@@ -203,6 +203,13 @@ static uint64_t hash_text(s1_ptr s)
 			h = mix8(h, w);
 		}
 	}
+	if (width == 1) {
+		for ( ; n - i >= 2; i += 2)
+			h = mix((uint64_t)d[i] ^ K0 ^ h, (uint64_t)d[i + 1] ^ K1);
+		if (i < n)
+			h = mix((uint64_t)d[i] ^ K0 ^ h, K1);
+		return mix(h ^ K1, K2);
+	}
 	for ( ; n - i >= 2; i += 2)
 		h = mix(text_get(d, width, i) ^ K0 ^ h, text_get(d, width, i + 1) ^ K1);
 	if (i < n)

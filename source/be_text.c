@@ -48,10 +48,50 @@ void text_init(void)
 		atexit(show_counts);
 }
 
+/* Every text has this many bytes after its last character and any room. So a few
+   bytes, of a word perhaps, can be copied or compared as 16, without a branch for
+   each length: processors guess those wrong when lengths vary. */
+#define TEXT_PAD 16
+
+/* n bytes from one text to another, which is being filled from left to right */
+static inline void copy_bytes(unsigned char *to, const unsigned char *from, size_t n)
+{
+	if (n > TEXT_PAD)
+		memcpy(to, from, n);
+	else {
+		uint64_t w[2];
+		memcpy(w, from, TEXT_PAD);
+		memcpy(to, w, TEXT_PAD);
+	}
+}
+
+typedef uint8_t bytes8 __attribute__((vector_size(8), aligned(1), may_alias));
+typedef uint16_t shorts8 __attribute__((vector_size(16), aligned(1), may_alias));
+
+/* n characters, from one text to another that is being filled from left to right and
+   has characters at least as wide */
+static inline void copy_chars(unsigned char *to, int to_width, intptr_t at, const unsigned char *from,
+	int width, intptr_t start, intptr_t n)
+{
+	intptr_t i;
+
+	from += start * width;
+	to += at * to_width;
+	if (to_width == width)
+		copy_bytes(to, from, n * width);
+	else if (to_width == 2)
+		/* 8 at a time: what goes past the end is less than TEXT_PAD */
+		for (i = 0; i < n; i += 8)
+			*(shorts8 *)(to + 2 * i) = __builtin_convertvector(*(const bytes8 *)(from + i), shorts8);
+	else
+		for (i = 0; i < n; i++)
+			((uint32_t *)to)[i] = text_get(from, width, i);
+}
+
 /* n characters for the caller to fill in, with room for more after them */
 s1_ptr new_text(intptr_t n, intptr_t room, int width)
 {
-	s1_ptr s = (s1_ptr)EMalloc(sizeof(struct s1) + 2 * sizeof(object) + (n + room) * width);
+	s1_ptr s = (s1_ptr)EMalloc(sizeof(struct s1) + 2 * sizeof(object) + (n + room) * width + TEXT_PAD);
 
 	s->ref = 1;
 	s->base = (object_ptr)(s + 1) - 1;
@@ -140,17 +180,6 @@ void text_widen(s1_ptr s)
 	texts_widened++;
 }
 
-static void copy_chars(unsigned char *to, int to_width, intptr_t at, const unsigned char *from,
-	int width, intptr_t start, intptr_t n)
-{
-	intptr_t i;
-
-	if (to_width == width)
-		memcpy(to + at * width, from + start * width, n * width);
-	else
-		for (i = 0; i < n; i++)
-			text_put(to, to_width, at + i, text_get(from, width, start + i));
-}
 
 object text_part(s1_ptr s, intptr_t start, intptr_t n)
 {
@@ -160,7 +189,7 @@ object text_part(s1_ptr s, intptr_t start, intptr_t n)
 	if (n == 0)
 		return MAKE_SEQ(NewS1(0));
 	r = new_text(n, 0, width);
-	memcpy(TEXT_DATA(r), TEXT_DATA(s) + start * width, n * width);
+	copy_bytes(TEXT_DATA(r), TEXT_DATA(s) + start * width, n * width);
 	return MAKE_SEQ(r);
 }
 
@@ -171,9 +200,13 @@ s1_ptr text_copy(s1_ptr s)
 
 /* Character i, from 0, or 0 if text is better widened: one that has been read
    more often than it has characters. */
+/* A long text is widened once a small part of it has been read this way: that costs
+   less than reading the rest would. A word is only when it is read again. */
 int text_read(s1_ptr s, intptr_t i, object_ptr target)
 {
-	if (PACKED_READS(s) > PACKED_LEN(s))
+	intptr_t n = PACKED_LEN(s), reads = PACKED_READS(s);
+
+	if (reads > n || reads > (n >> 4) + 8)
 		return 0;
 	s->cleanup = (cleanup_ptr)((uintptr_t)s->cleanup + (uintptr_t)PACKED_ONE_READ);
 	*target = (object)text_at(s, i);
@@ -208,7 +241,7 @@ static s1_ptr text_grow(object_ptr target, object a, intptr_t more, int width)
 	}
 	else if (s->postfill < more) {
 		s = (s1_ptr)ERealloc((char *)s,
-			sizeof(struct s1) + 2 * sizeof(object) + (n + room) * width);
+			sizeof(struct s1) + 2 * sizeof(object) + (n + room) * width + TEXT_PAD);
 		s->base = (object_ptr)(s + 1) - 1;
 		s->postfill = room;
 		*target = MAKE_SEQ(s);
@@ -333,6 +366,33 @@ int text_concat(object_ptr target, object a, object b)
 	return 1;
 }
 
+/* the items, and between them the delimiter, which has that many characters: all of
+   them are texts or characters */
+static inline __attribute__((always_inline)) void put_all(unsigned char *d, int width, const object *items,
+	intptr_t n, object delimiter, intptr_t between)
+{
+	intptr_t i, at = 0;
+
+	for (i = 0; i < n; i++) {
+		object x = items[i];
+		if (between > 0 && i > 0) {
+			if (IS_ATOM_INT(delimiter))
+				text_put(d, width, at, (uint32_t)delimiter);
+			else
+				copy_chars(d, width, at, TEXT_DATA(SEQ_PTR(delimiter)), TEXT_WIDTH(SEQ_PTR(delimiter)), 0, between);
+			at += between;
+		}
+		if (IS_ATOM_INT(x))
+			text_put(d, width, at++, (uint32_t)x);
+		else {
+			s1_ptr s = SEQ_PTR(x);
+			intptr_t len = PACKED_LEN(s);
+			copy_chars(d, width, at, TEXT_DATA(s), TEXT_WIDTH(s), 0, len);
+			at += len;
+		}
+	}
+}
+
 /* All the items after each other, with the delimiter between them if joining. 0 if
    that is not text. */
 int text_concat_n(object_ptr target, const object *items, intptr_t n, object delimiter, int joining)
@@ -343,6 +403,51 @@ int text_concat_n(object_ptr target, const object *items, intptr_t n, object del
 
 	if (!text_results)
 		return 0;
+	if (!joining || is_text(delimiter) || (uintptr_t)delimiter <= MAX_CODE_POINT) {
+		/* nearly always there are only texts and characters */
+		uint32_t all = 0, kinds = 0;
+		for (i = 0; i < n; i++) {
+			object x = items[i];
+			if (IS_ATOM_INT(x) && (uintptr_t)x <= MAX_CODE_POINT) {
+				size++;
+				all |= (uint32_t)x;
+			}
+			else if (is_text(x)) {
+				size += PACKED_LEN(SEQ_PTR(x));
+				kinds |= 1u << PACKED_KIND(SEQ_PTR(x));
+			}
+			else
+				break;
+		}
+		if (i == n && kinds) {
+			if (joining && IS_ATOM_INT(delimiter)) {
+				between = 1;
+				all |= (uint32_t)delimiter;
+			}
+			else if (joining) {
+				between = PACKED_LEN(SEQ_PTR(delimiter));
+				kinds |= 1u << PACKED_KIND(SEQ_PTR(delimiter));
+			}
+			size += between * (n - 1);
+			if ((uint64_t)size > PACKED_LEN_MAX)
+				return 0;
+			width = width_for(all);
+			if (kinds & 8)
+				width = 4;
+			else if ((kinds & 4) && width < 2)
+				width = 2;
+			s = new_text(size, 0, width);
+			if (width == 1)
+				put_all(TEXT_DATA(s), 1, items, n, delimiter, between);
+			else if (width == 2)
+				put_all(TEXT_DATA(s), 2, items, n, delimiter, between);
+			else
+				put_all(TEXT_DATA(s), 4, items, n, delimiter, between);
+			ASSIGN_SEQ(target, s);
+			return 1;
+		}
+		size = 0;
+	}
 	for (i = 0; i < n; i++)
 		if (!fits(items[i], &size, &width, &texts))
 			return 0;
@@ -375,26 +480,28 @@ static inline int block_differs(const unsigned char *a, const unsigned char *b)
 	return (w[0] | w[1] | w[2] | w[3]) != 0;
 }
 
+/* whether the n bytes of two texts are the same */
 static inline int same_bytes(const unsigned char *a, const unsigned char *b, size_t n)
 {
 	size_t i;
 
+	if (n <= TEXT_PAD) {
+		uint64_t v[2], w[2], low = n >= 8 ? ~UINT64_C(0) : (UINT64_C(1) << (n * 8)) - 1;
+		uint64_t high = n >= 16 ? ~UINT64_C(0) : n <= 8 ? 0 : (UINT64_C(1) << ((n - 8) * 8)) - 1;
+		memcpy(v, a, TEXT_PAD);
+		memcpy(w, b, TEXT_PAD);
+		return (((v[0] ^ w[0]) & low) | ((v[1] ^ w[1]) & high)) == 0;
+	}
 	if (n >= 32) {
 		for (i = 0; i + 32 <= n; i += 32)
 			if (block_differs(a + i, b + i))
 				return 0;
 		return i == n || !block_differs(a + n - 32, b + n - 32);
 	}
-	if (n >= 8) {
-		for (i = 0; i + 8 < n; i += 8)
-			if (*(const word *)(a + i) != *(const word *)(b + i))
-				return 0;
-		return *(const word *)(a + n - 8) == *(const word *)(b + n - 8);
-	}
-	for (i = 0; i < n; i++)
-		if (a[i] != b[i])
+	for (i = 0; i + 8 < n; i += 8)
+		if (*(const word *)(a + i) != *(const word *)(b + i))
 			return 0;
-	return 1;
+	return *(const word *)(a + n - 8) == *(const word *)(b + n - 8);
 }
 
 int text_equal(s1_ptr a, s1_ptr b)

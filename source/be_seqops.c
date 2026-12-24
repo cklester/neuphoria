@@ -667,38 +667,40 @@ static object trim(object s, object unwanted, object ends, int where)
 
 /* The number in a text, if there is nothing but a sign, digits and a decimal mark
    in it; else NOVALUE. The arithmetic is that of to_number() in std/convert.e. */
-static object plain_number(s1_ptr s, object mark)
-{
-	object_ptr p = s->base + 1, end = p + s->length;
-	int64_t whole = 0, part = 0, size = 1;
-	int digits = 0, minus = 0;
-	eudouble d;
-
-	if (p < end && (*p == '-' || *p == '+'))
-		minus = *p++ == '-';
-	for ( ; p < end && (uintptr_t)(*p - '0') < 10; p++) {
-		if (++digits > MAX_DIGITS)
-			return NOVALUE;
-		whole = whole * 10 + (*p - '0');
-	}
-	if (p < end && *p == mark) {
-		for (p++; p < end && (uintptr_t)(*p - '0') < 10; p++) {
-			if (++digits > MAX_DIGITS)
-				return NOVALUE;
-			part = part * 10 + (*p - '0');
-			size *= 10;
-		}
-	}
-	if (p < end || digits == 0)
-		return NOVALUE;
-
-	if (part == 0 && whole <= MAXINT)
-		return (object)(minus ? -whole : whole);
-	d = (eudouble)whole;
-	if (part != 0)
-		d += (eudouble)part / (eudouble)size;
-	return NewDouble(minus ? -d : d);
+#define PLAIN_NUMBER_IN(NAME, ELEMENT) \
+static object NAME(const ELEMENT *p, intptr_t n, object mark) \
+{ \
+	const ELEMENT *end = p + n; \
+	int64_t whole = 0, part = 0, size = 1; \
+	int digits = 0, minus = 0; \
+	eudouble d; \
+	if (p < end && (*p == '-' || *p == '+')) \
+		minus = *p++ == '-'; \
+	for ( ; p < end && (uintptr_t)((object)*p - '0') < 10; p++) { \
+		if (++digits > MAX_DIGITS) \
+			return NOVALUE; \
+		whole = whole * 10 + (*p - '0'); \
+	} \
+	if (p < end && (object)*p == mark) { \
+		for (p++; p < end && (uintptr_t)((object)*p - '0') < 10; p++) { \
+			if (++digits > MAX_DIGITS) \
+				return NOVALUE; \
+			part = part * 10 + (*p - '0'); \
+			size *= 10; \
+		} \
+	} \
+	if (p < end || digits == 0) \
+		return NOVALUE; \
+	if (part == 0 && whole <= MAXINT) \
+		return (object)(minus ? -whole : whole); \
+	d = (eudouble)whole; \
+	if (part != 0) \
+		d += (eudouble)part / (eudouble)size; \
+	return NewDouble(minus ? -d : d); \
 }
+
+PLAIN_NUMBER_IN(plain_number, object)
+PLAIN_NUMBER_IN(plain_number_in_text, unsigned char)
 
 /***********/
 /* Reading */
@@ -777,20 +779,10 @@ object neu_seqops(object x)
 		case TRIM:
 			return trim(arg[1], arg[2], arg[3], arg[4] != 0);
 		case PLAIN_NUMBER:
-			if (is_text(arg[1]) && PACKED_LEN(SEQ_PTR(arg[1])) <= 40) {
-				/* a short text need not be widened for this */
-				s1_ptr s = SEQ_PTR(arg[1]);
-				object digits[41];
-				struct s1 ordinary = {0};
-				intptr_t i;
-				ordinary.length = PACKED_LEN(s);
-				for (i = 0; i < ordinary.length; i++)
-					digits[i] = (object)text_at(s, i);
-				ordinary.base = digits - 1;
-				result = plain_number(&ordinary, arg[2]);
-			}
+			if (is_text(arg[1]) && TEXT_WIDTH(SEQ_PTR(arg[1])) == 1)
+				result = plain_number_in_text(TEXT_DATA(SEQ_PTR(arg[1])), PACKED_LEN(SEQ_PTR(arg[1])), arg[2]);
 			else
-				result = plain_number(SEQ_PTR_U(arg[1]), arg[2]);
+				result = plain_number(SEQ_PTR_U(arg[1])->base + 1, SEQ_LEN(arg[1]), arg[2]);
 			return result == NOVALUE ? MAKE_SEQ(NewS1(0)) : result;
 		default:
 			RTFatal("machine_func: there is no such sequence operation");
