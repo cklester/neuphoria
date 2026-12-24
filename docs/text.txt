@@ -169,6 +169,17 @@ std/console.e, such as ##KC_LEFT##, ##KC_F1## and ##KC_LEFT + KM_CONTROL##, in p
   ##KC_PRIOR##, ##KC_NEXT##, ##KC_BACK## and ##KC_RETURN## are called ##KC_PAGE_UP##, ##KC_PAGE_DOWN##,
   ##KC_BACKSPACE## and ##KC_ENTER##.
 
+=== Text Split with a Regular Expression
+
+##split## and ##split_limit## in std/regex.e give every piece. Before, they dropped a last piece
+that was empty or had one character, without an error:
+
+<eucode>
+regex:split(comma, "a,b,")    -- {"a", "b", ""}   It was {"a", "b"}.
+regex:split(comma, "a,b,c")   -- {"a", "b", "c"}  It was {"a", "b"}.
+regex:split(comma, "")        -- {""}             It was {}.
+</eucode>
+
 === EDS Databases
 
 Records keep their elements as they are. An old database has bytes where accented text was:

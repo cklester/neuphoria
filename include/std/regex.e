@@ -1181,6 +1181,10 @@ end function
 --   A **sequence** of string values split at the delimiter and if no delimiters were matched
 -- this **sequence** will be a one member sequence equal to ##{text}##.
 --
+-- Comments:
+-- A delimiter at the start or the end of ##text## gives an empty string there:
+-- ##",a,"## split at the commas is ##{"", "a", ""}##.
+--
 -- Example 1:
 -- <eucode>
 -- include std/regex.e as re
@@ -1224,11 +1228,7 @@ public function split_limit(regex re, string text, integer limit=0, integer from
 		end if
 	end for
 	
-	if last <= length(text) then
-		result &= { text[last..$] }
-	end if
-	
-	return result
+	return append(result, text[last..$])
 end function
 
 --****
