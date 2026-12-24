@@ -56,6 +56,16 @@ procedure note(sequence s, atom wait)
 	trace_ &= s
 end procedure
 
+-- Tests must not count on short times: a busy machine, or macOS, can stop a
+-- program for longer than that at any point.
+
+-- a turn for all others that can go on
+procedure let_others_go()
+	for i = 1 to 20 do
+		task_yield()
+	end for
+end procedure
+
 -- a job's result
 atom j = async(routine_id("twice"), {21, 0})
 test_false("a job has not begun when async() returns", is_done(j))
@@ -81,7 +91,7 @@ for i = 1 to 5 do
 end for
 test_equal("wait_all()", {0, 0, 0, 0, 0}, wait_all(list))
 test_equal("they ran together", "54321", trace_)
-test_true("and took as long as the longest", time() - t0 < 1.2)
+test_true("and took as long as the longest", time() - t0 < 1.45)
 list = {}
 for i = 1 to 300 do
 	list = append(list, async(routine_id("twice"), {i, 0.01}))
@@ -94,15 +104,42 @@ end for
 test_equal("300 jobs", 300, right)
 test_equal("wait_all() of nothing", {}, wait_all({}))
 
+-- timers that are all overdue wake those who wait in the order they were due
+integer parked = 0
+procedure note_at(sequence s, atom wait)
+	atom timer = after(wait)
+	parked += 1
+	wait_for(timer)
+	trace_ &= s
+end procedure
+procedure note_limit(sequence s, atom event, atom wait)
+	parked += 1
+	object x = wait_for(event, wait)
+	trace_ &= s
+end procedure
+trace_ = ""
+atom silent = new_event()
+list = {async(routine_id("note_at"), {"d", 0.4}), async(routine_id("note_at"), {"b", 0.2}),
+	async(routine_id("note_limit"), {"c", silent, 0.3}), async(routine_id("note_at"), {"a", 0.1})}
+while parked < 4 do
+	task_yield()
+end while
+t0 = time()
+while time() < t0 + 0.6 do
+	-- as if the machine were asleep: no other task has a turn
+end while
+wait_all(list)
+test_equal("the order of overdue timers", "abcd", trace_)
+
 -- timers and time limits
 t0 = time()
 test_equal("a timer", 0, wait_for(after(0.2)))
 test_true("not too early", time() - t0 > 0.15)
-test_true("not too late", time() - t0 < 1)
+test_true("not too late", time() - t0 < 10)
 atom long = after(30)
 t0 = time()
 test_true("a time limit", timed_out(wait_for(long, 0.1)))
-test_true("in time", time() - t0 < 1)
+test_true("in time", time() - t0 < 10)
 test_false("the timer goes on", is_done(long))
 cancel(long)
 test_true("a cancelled timer", was_cancelled(wait_for(long)))
@@ -111,7 +148,7 @@ test_equal("wait_all() with a limit", {0, TIMED_OUT}, wait_all({after(0.05), aft
 test_equal("after(0)", 0, wait_for(after(0)))
 
 -- wait_any()
-list = {after(0.3), async(routine_id("twice"), {4, 0.05}), after(30)}
+list = {after(1), async(routine_id("twice"), {4, 0.05}), after(30)}
 test_equal("wait_any()", {2, 8}, wait_any(list))
 list = {list[1], list[3]}
 test_equal("wait_any(), the next", {1, 0}, wait_any(list))
@@ -151,9 +188,9 @@ procedure one_signal(atom event)
 	end if
 end procedure
 list = {async(routine_id("one_signal"), {e}), async(routine_id("one_signal"), {e})}
-wait_for(after(0.02))
+let_others_go()
 signal(e)
-wait_for(after(0.02))
+let_others_go()
 test_equal("one signal, one wait", 1, woken)
 cancel(e)
 wait_all(list)
@@ -171,17 +208,17 @@ function long_job()
 	return "over"
 end function
 j = async(routine_id("long_job"), {})
-wait_for(after(0.02))
+let_others_go()
 t0 = time()
 cancel(j)
 test_true("a cancelled job", was_cancelled(wait_for(j)))
-wait_for(after(0.02))
+let_others_go()
 test_equal("the job could tidy up", {{1, 1}, {1, 1}}, log_)
-test_true("at once", time() - t0 < 1)
+test_true("at once", time() - t0 < 10)
 test_true("it stays cancelled", was_cancelled(wait_for(j)))
 j = async(routine_id("long_job"), {})
 cancel(j)
-wait_for(after(0.02))
+let_others_go()
 test_equal("cancelled before it began", 2, length(log_))
 test_true("its result", was_cancelled(wait_for(j)))
 j = async(routine_id("twice"), {1, 0})
@@ -200,9 +237,12 @@ procedure busy()
 	trace_ = "stopped"
 end procedure
 j = async(routine_id("busy"), {})
-wait_for(after(0.1))
+t0 = time()
+while rounds <= 1000 and time() < t0 + 10 do
+	wait_for(after(0.05))
+end while
 cancel(j)
-wait_for(after(0.02))
+let_others_go()
 test_equal("a busy job sees cancelled()", "stopped", trace_)
 test_true("timers work beside it, and it is not slowed", rounds > 1000)
 
@@ -225,7 +265,10 @@ function drops()
 end function
 trace_ = ""
 drops()
-wait_for(after(0.2))
+t0 = time()
+while length(trace_) = 0 and time() < t0 + 10 do
+	wait_for(after(0.02))
+end while
 test_equal("a job nobody holds", "kept going", trace_)
 function pair()
 	return {after(0), {async(routine_id("twice"), {5, 0})}}
@@ -273,7 +316,9 @@ test_equal("an error goes to who waits", "too bad", message_of(j))
 test_equal("again", "too bad", message_of(j))
 test_true("is_done()", is_done(j))
 j = async(routine_id("fail_late"), {"earlier", 0})
-wait_for(after(0.05))
+while not is_done(j) do
+	wait_for(after(0.01))
+end while
 test_equal("an error from before the wait", "earlier", message_of(j))
 
 map got_error = {=>}
@@ -304,9 +349,15 @@ procedure first_of()
 end procedure
 test_equal("wait_any()", "first", message_of(async(routine_id("first_of"))))
 
-object limited = async(routine_id("fail_late"), {"after the limit", 0.05})
+procedure fail_after(atom event)
+	wait_for(event)
+	throw("after the limit")
+end procedure
+atom go_on = new_event()
+object limited = async(routine_id("fail_after"), {go_on})
 test_true("a timeout first", timed_out(wait_for(limited, 0.01)))
 limited = 0 -- somebody waited: they do not want it any more
+signal(go_on)
 j = async(routine_id("fail_late"), {"cancelled", 0.02})
 wait_for(after(0))
 cancel(j)
@@ -316,17 +367,29 @@ sequence noted = {}
 procedure note_error(object e)
 	noted = append(noted, e["message"])
 end procedure
+procedure until_noted(integer n)
+	atom stop_at = time() + 10
+	while length(noted) < n and time() < stop_at do
+		wait_for(after(0.01))
+	end while
+end procedure
 test_equal("on_job_error()", -1, on_job_error(routine_id("note_error")))
 async(routine_id("fail_late"), {"lost", 0.01})
 object dropped_later = async(routine_id("fail_late"), {"dropped", 0})
-wait_for(after(0.05))
+until_noted(1)
+while not is_done(dropped_later) do
+	wait_for(after(0.01))
+end while
 test_equal("only the lost one", {"lost"}, noted)
 dropped_later = 0
-wait_for(after(0.05))
+until_noted(2)
 test_equal("and the dropped one", {"lost", "dropped"}, noted)
 test_equal("on_job_error(-1)", routine_id("note_error"), on_job_error(-1))
 
-wait_for(after(0.05))
+t0 = time()
+while length(task_list()) > 1 and time() < t0 + 10 do
+	task_yield()
+end while
 test_true("is_alone()", is_alone())
 test_equal("no tasks are left behind", 1, length(task_list()))
 

@@ -44,11 +44,9 @@ include std/machine.e as dep
 include std/dll.e -- for sizeof in 4.0
 without inline
 -- Note: In several places we omit checking for bad arguments to
--- built-in routines. Those errors will be caught by the underlying
--- interpreter or Euphoria run-time system, and an error will be raised
--- against execute.e. To correct this would require a lot of
--- extra code, and would slow things down. It is left as an exercise
--- for the reader. :-)
+-- built-in routines. Those errors are found by the underlying interpreter or
+-- Euphoria run-time system, and do_exec() passes them on as errors of the
+-- user's program. With -D DEBUG they are raised against execute.e.
 
 -- we handle these operations specially because they refer to routine ids
 -- in the user program, not the interpreter itself. We can't just let
@@ -5053,7 +5051,10 @@ procedure do_exec()
 				-- an error that is found by what runs this file
 				leave_for_catch(error_map(problem["message"], problem["message"]))
 			else
-				throw(problem)
+				ifdef DEBUG then
+					throw(problem) -- shows where in this file it was found
+				end ifdef
+				RTFatal(problem["message"])
 			end if
 		end try
 	end while
