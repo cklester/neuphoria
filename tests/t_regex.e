@@ -219,6 +219,13 @@ test_equal("split() a last piece of one character", { "a", "b", "c" }, regex:spl
 test_equal("split() one character, no delimiter", { "a" }, regex:split(dash, "a"))
 test_equal("split() a last piece of two characters", { "a", "bc" }, regex:split(dash, "a-bc"))
 test_equal("split() a delimiter first", { "", "a" }, regex:split(dash, "-a"))
+test_equal("split() a delimiter last", { "a", "" }, regex:split(dash, "a-"))
+test_equal("split() only a delimiter", { "", "" }, regex:split(dash, "-"))
+test_equal("split() two delimiters last", { "a", "", "" }, regex:split(dash, "a--"))
+test_equal("split() an empty text", { "" }, regex:split(dash, ""))
+test_equal("split() between the characters", { "", "a", "b" }, regex:split(regex:new("x*"), "ab"))
+test_equal("split_limit() a delimiter last", { "a", "" }, regex:split_limit(dash, "a-", 1))
+test_equal("split_limit() before a delimiter that is last", { "a", "b-" }, regex:split_limit(dash, "a-b-", 1))
 test_equal("split_limit() a last piece of one character", { "a", "b" }, regex:split_limit(dash, "a-b", 1))
 
 re = regex:new("(x)")

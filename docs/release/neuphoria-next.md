@@ -28,3 +28,5 @@ Writing a value above 255 to a file in binary mode now stops the program with an
 **Windows 10 version 1903 or later** is needed.
 
 `uname()` gives the real version of Windows: `"Windows10"` or `"Windows11"`, with its build number. It used to say `"Windows8"` on both.
+
+`split` and `split_limit` in `std/regex.e` give every piece. They dropped a last piece that was empty or had one character: `"a,b,"` split at the commas is now `{"a", "b", ""}`, and an empty text gives `{""}`.
