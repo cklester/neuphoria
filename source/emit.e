@@ -480,6 +480,7 @@ op_result[IS_AN_OBJECT] = T_INTEGER
 op_result[IS_AN_ATOM] = T_INTEGER
 op_result[IS_A_SEQUENCE] = T_INTEGER
 op_result[IS_A_MAP] = T_INTEGER
+op_result[IS_A_STRING] = T_INTEGER
 op_result[MAP_HAS] = T_INTEGER
 op_result[COMPARE] = T_INTEGER
 op_result[EQUAL] = T_INTEGER
@@ -913,7 +914,7 @@ export procedure emit_op(integer op)
 			-- we can't know what it is, so emit the check
 			op = RHS_SUBS_CHECK
 		elsif SymTab[c][S_MODE] = M_NORMAL then
-			if SymTab[c][S_VTYPE] != sequence_type and
+			if not find(SymTab[c][S_VTYPE], {sequence_type, string_type}) and
 			SymTab[SymTab[SymTab[c][S_VTYPE]][S_NEXT]][S_VTYPE] !=
 			sequence_type then
 				op = RHS_SUBS_CHECK
@@ -1027,7 +1028,7 @@ export procedure emit_op(integer op)
 	    paths = Include_paths()
 	    emit(length(paths))
 	    for i=length(paths) to 1 by -1 do
-	        c = NewStringSym(paths[i])
+	        c = NewStringSym(paths[i], 1)
 	        emit_addr(c)
 	    end for
 	    b = NewTempSym()
@@ -1155,6 +1156,23 @@ export procedure emit_op(integer op)
 			clear_temp( Code[$-1] )
 		end if
 
+	case STRING_CHECK then
+		assignable = FALSE
+		c = 0
+		if previous_op = ASSIGN then
+			c = Code[$-1]
+		end if
+		if c > 0 and (is_text_sym(c)
+		or (length(SymTab[c]) >= S_VTYPE and SymTab[c][S_MODE] = M_NORMAL and SymTab[c][S_VTYPE] = string_type)) then
+			-- the value is a string already
+			last_op = last_op_backup
+			last_pc = last_pc_backup
+		else
+			emit_opcode(op)
+			emit_addr(op_info1)
+			clear_temp( Code[$-1] )
+		end if
+
 	case ATOM_CHECK then
 		assignable = FALSE
 		if previous_op = ASSIGN then
@@ -1243,7 +1261,7 @@ export procedure emit_op(integer op)
 			if (previous_op != LHS_SUBS) and
 				c > 0 and
 				(SymTab[c][S_MODE] != M_NORMAL or
-				(SymTab[c][S_VTYPE] != sequence_type and
+				(not find(SymTab[c][S_VTYPE], {sequence_type, string_type}) and
 				(SymTab[c][S_VTYPE] > 0 and
 				SymTab[SymTab[SymTab[c][S_VTYPE]][S_NEXT]][S_VTYPE] !=
 				sequence_type ))) then
@@ -1364,7 +1382,7 @@ export procedure emit_op(integer op)
 	case LENGTH, GETC, SQRT, SIN, COS, TAN, ARCTAN, LOG, GETS, GETENV then
 		cont11ii(op, FALSE)
 
-	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_A_MAP, IS_AN_OBJECT, MAP_LITERAL then
+	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_A_MAP, IS_A_STRING, IS_AN_OBJECT, MAP_LITERAL then
 		cont11ii(op, FALSE)
 -- 		clear_temp( Code[$-1] )
 

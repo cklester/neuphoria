@@ -319,7 +319,7 @@ static object to_text(object x)
 
 	if (neu_all_below(s, 0x80)) {
 		s1_ptr t;
-		if (!text_results || n == 0)
+		if (!text_results)
 			return neu_same_sequence(s);
 		t = new_text(n, 0, 1);
 		for (i = 0; i < n; i++)
@@ -732,7 +732,7 @@ static object read_rest(object file_no)
 		result = neu_utf8_to_sequence((unsigned char *)buffer + start, used - start, KEEP_BAD);
 	}
 	else
-		result = text_results && used > 0 ? text_from_bytes((unsigned char *)buffer, used) : NewSequence(buffer, used);
+		result = NewSequence(buffer, used);
 	file->fresh = 0;
 	EFree(buffer);
 	return result;
@@ -740,7 +740,7 @@ static object read_rest(object file_no)
 
 /* std/seqops.e has checked the arguments. */
 enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST, SPLIT, SPLIT_ANY, TRIM, PLAIN_NUMBER,
-	TO_BYTES, TO_TEXT, ALL_OF_KIND };
+	TO_BYTES, TO_TEXT, ALL_OF_KIND, IS_STRING, TO_STRING, QUOTED };
 
 object neu_seqops(object x)
 {
@@ -750,7 +750,8 @@ object neu_seqops(object x)
 
 	switch (arg[0]) {
 		case SORT:
-			return sort_sequence(SEQ_PTR_U(arg[1]), arg[2] >= 0);
+			result = sort_sequence(SEQ_PTR_U(arg[1]), arg[2] >= 0);
+			return is_text(arg[1]) ? as_text(result) : result;
 		case UPPER:
 			return change_case(arg[1], neu_simple_upper);
 		case LOWER:
@@ -761,6 +762,14 @@ object neu_seqops(object x)
 			return to_text(arg[1]);
 		case ALL_OF_KIND:
 			return all_of_kind(arg[1], (int)arg[2], SEQ_PTR_U(arg[3]));
+		case IS_STRING:
+			return is_text(arg[1]);
+		case QUOTED:
+			return quoted_text(arg[1]);
+		case TO_STRING:
+			/* x itself if it cannot be one */
+			Ref(arg[1]);
+			return as_text(arg[1]);
 		case JOIN:
 			return join(SEQ_PTR_U(arg[1]), arg[2]);
 		case READ_REST:

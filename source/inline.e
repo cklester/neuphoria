@@ -508,6 +508,14 @@ export procedure check_inline( symtab_index sub )
 				replace_code( "", pc, pc + 1 )
 				continue
 			
+			case STRING_CHECK then
+				-- it can turn a list into a string, which must not happen to the
+				-- caller's variable
+				if check_for_param( pc + 1 ) then
+					
+				end if
+				goto "inline op"
+				
 			case SWITCH_RT then
 				sequence values = SymTab[inline_code[pc+2]][S_OBJ]
 				for i = 1 to length( values ) do

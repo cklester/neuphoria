@@ -258,11 +258,12 @@ struct replace_block {
 #	define CAN_PACK 0
 #endif
 void unpack_seq(s1_ptr s);
+s1_ptr plain_seq(s1_ptr s);
 static inline s1_ptr SEQ_PTR_U(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
 	if (IS_SEQUENCE(ob) && __builtin_expect(IS_PACKED_S1(s), 0))
-		unpack_seq(s);
+		s = plain_seq(s);
 	return s;
 }
 

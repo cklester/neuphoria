@@ -228,5 +228,7 @@ static char *opnames[] = {
 	"THROW",
 	"TRY_BEGIN",
 	"TRY_END",
-	"TRY_CATCH"
+	"TRY_CATCH",
+	"IS_A_STRING",
+	"STRING_CHECK"
 };

@@ -12,13 +12,15 @@
 #include "be_alloc.h"
 #include "be_runtime.h"
 
+#include "be_text.h"
+
 unsigned char *string_ptr;
 
 // Compressed format of Euphoria objects
 //
 // First byte:
-//          0..246  // immediate small integer, -9 to 237
-					// since small negative integers -9..-1 might be common
+//          0..245  // immediate small integer, -2 to 243
+#define TXT  246   // text: a sequence of characters follows
 #define I2B  247   // 2-byte signed integer follows
 #define I3B  248   // 3-byte signed integer follows
 #define I4B  249   // 4-byte signed integer follows
@@ -50,11 +52,14 @@ object decompress(uintptr_t c)
 	
 	if (c == 0) {
 		c = *string_ptr++;
-		if (c < I2B) {
+		if (c < TXT) {
 			return c + MIN1B;
 		}
 	}
 	
+	if (c == TXT)
+		return as_text(decompress(0));
+
 	if (c == I2B) {
 		i = (*string_ptr++);
 		i = i + 256 * (*string_ptr++);
@@ -121,7 +126,7 @@ object decompress(uintptr_t c)
 		for (i = 1; i <= len; i++) {
 			// inline small integer for greater speed on strings
 			c = *string_ptr++;
-			if (c < I2B) {
+			if (c < TXT) {
 				*obj_ptr = c + MIN1B;
 			}
 			else {

@@ -982,7 +982,7 @@ object CopyObject(object x)
 {
 	map_ptr c;
 	if (!IS_MAP(x))
-		return MAKE_SEQ(SequenceCopy(SEQ_PTR_U(x)));
+		return MAKE_SEQ(SequenceCopy(is_text(x) ? SEQ_PTR(x) : SEQ_PTR_U(x)));
 	c = copy_map(MAP_PTR(x));
 	DeRefDS(x);
 	return MAKE_MAP(c);

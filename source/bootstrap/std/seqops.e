@@ -211,3 +211,16 @@ export function all_matches_of(object re, sequence text, integer options, intege
 		end if
 	end while
 end function
+
+-- there are no strings in 4.1.0: a string is what string() is true of
+export function is_string(object x)
+	return 0
+end function
+
+export function to_string(object x)
+	return x
+end function
+
+export function quoted(object s)
+	return s
+end function

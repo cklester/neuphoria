@@ -832,7 +832,7 @@ static intptr_t recover_rhs_subscript(object subscript, s1_ptr s)
 	if (IS_PACKED_S1(s)) {
 		if (packed_read(s, subscript, element))
 			return SLOT_FROM(element, s);
-		unpack_seq(s);
+		s = plain_seq(s);
 		if (IS_ATOM_INT(subscript) && (uintptr_t)(subscript - 1) < (uintptr_t)s->length)
 			return subscript;
 	}
@@ -897,6 +897,15 @@ static int recover_lhs_subscript(object subscript, s1_ptr s)
 	intptr_t subscripti;
 
 	if (IS_PACKED_S1(s)) {
+		if (IS_TEXT_S1(s)) {
+			/* it stays a text if the subscript is wrong */
+			subscripti = IS_ATOM_INT(subscript) ? subscript
+				: IS_ATOM_DBL(subscript) ? (intptr_t)(DBL_PTR(subscript)->dbl) : 1;
+			if ((uintptr_t)(subscripti - 1) >= (uintptr_t)PACKED_LEN(s))
+				BadSubscript(subscript, PACKED_LEN(s));
+			if (!IS_ATOM(subscript))
+				SubsNotAtom();
+		}
 		unpack_seq(s);
 		if (IS_ATOM_INT(subscript) && (uintptr_t)(subscript - 1) < (uintptr_t)s->length)
 			return subscript;
@@ -1044,6 +1053,7 @@ void code_set_pointers(intptr_t **code)
 			case ATOM_CHECK:
 			case SEQUENCE_CHECK:
 			case MAP_CHECK:
+			case STRING_CHECK:
 			case DATE:
 			case TIME:
 			case SPACE_USED:
@@ -1098,6 +1108,7 @@ void code_set_pointers(intptr_t **code)
 			case IS_AN_ATOM:
 			case IS_A_SEQUENCE:
 			case IS_A_MAP:
+			case IS_A_STRING:
 			case MAP_LITERAL:
 			case UMINUS:
 			case GETS:
@@ -1471,7 +1482,7 @@ void symtab_set_pointers()
 			if (s->obj) {
 				// namespaces, some constants and literal values only
 				string_ptr = (unsigned char *)s->obj;
-				s->obj = text_literal(decompress(0));
+				s->obj = decompress(0);
 			}
 			else {
 				// Set constants to NOVALUE because there may be
@@ -2236,7 +2247,9 @@ void do_exec(intptr_t *start_pc)
   &&L_SIZEOF, &&L_STARTLINE_BREAK, &&L_MAP_LITERAL, &&L_IS_A_MAP, &&L_MAP_CHECK,
 /* 221 (previous) */
   &&L_MAP_GET, &&L_MAP_HAS, &&L_MAP_NEXT, &&L_THROW, &&L_TRY_BEGIN, &&L_TRY_END,
-  &&L_TRY_CATCH
+  &&L_TRY_CATCH,
+/* 228 (previous) */
+  &&L_IS_A_STRING, &&L_STRING_CHECK
   };
 #endif
 	if (start_pc == NULL) {
@@ -2843,6 +2856,13 @@ void do_exec(intptr_t *start_pc)
 					obj_ptr = MapElement(*obj_ptr, a);
 					goto ls_done;
 				}
+				if (is_text(top)) {
+					/* a character has no elements of its own */
+					tpc = pc;
+					if (!IS_LETTER_OF(a, SEQ_PTR(top)))
+						recover_lhs_subscript(a, SEQ_PTR(top));
+					goto asubsfail;
+				}
 				top = (object)SEQ_PTR_U(top);
 				if (!UNIQUE(top)) {
 					tpc = pc;
@@ -3116,6 +3136,29 @@ void do_exec(intptr_t *start_pc)
 				DeRefx(*(object_ptr)pc[2]);
 				*(object_ptr)pc[2] = top;
 				inc3pc();
+				BREAK;
+
+			case L_IS_A_STRING:
+			deprintf("case L_IS_A_STRING:");
+				top = is_text(*(object_ptr)pc[1]);
+				if( ((symtab_ptr)pc[1])->mode == M_TEMP ){
+					DeRef( ((symtab_ptr)pc[1])->obj );
+					((symtab_ptr)pc[1])->obj = NOVALUE;
+				}
+				DeRefx(*(object_ptr)pc[2]);
+				*(object_ptr)pc[2] = top;
+				inc3pc();
+				BREAK;
+
+			case L_STRING_CHECK: /* it also makes a list of characters a string */
+			deprintf("case L_STRING_CHECK:");
+				pc += 2;
+				if (is_text(*(object_ptr)pc[-1]) || make_string((object_ptr)pc[-1])) {
+					thread();
+					BREAK;
+				}
+				explain_string(*(object_ptr)pc[-1]);
+				RTFatalType(pc-1);
 				BREAK;
 
 			case L_MAP_CHECK:
@@ -4588,7 +4631,7 @@ void do_exec(intptr_t *start_pc)
 					DBL_PTR(a)->cleanup = (cleanup_ptr) obj_ptr;
 				}
 				else{ // sequence or map
-					if( (!UNIQUE(SEQ_PTR_U(a)) && !SEQ_PTR_U(a)->cleanup) || (IS_SEQUENCE(a) && IS_WIDENED(SEQ_PTR(a))) ||
+					if( is_text(a) || (!UNIQUE(SEQ_PTR_U(a)) && !SEQ_PTR_U(a)->cleanup) || (IS_SEQUENCE(a) && IS_WIDENED(SEQ_PTR(a))) ||
 					(((symtab_ptr)pc[1])->mode == M_CONSTANT && ((symtab_ptr)pc[1])->name == 0) ){
 						a = CopyObject(a);
 						b = 0;
@@ -4712,7 +4755,7 @@ void do_exec(intptr_t *start_pc)
 				// remove all or start
 				if (nvars < 2 ) {
 					if (end_pos >= seqlen) {   // return ""
-						*obj_ptr = MAKE_SEQ(NewS1(0));
+						*obj_ptr = is_text(a) ? text_part(SEQ_PTR(a), 0, 0) : MAKE_SEQ(NewS1(0));
 						DeRef(top);
 					}
 				   	else
@@ -4779,8 +4822,9 @@ void do_exec(intptr_t *start_pc)
 				// get first elements
 				if (nvars == 0) {
 					// Nothing to get so return an empty sequence.
+					top = is_text(a) ? text_part(SEQ_PTR(a), 0, 0) : MAKE_SEQ(NewS1(0));
 					DeRef(*obj_ptr);
-					*obj_ptr = MAKE_SEQ(NewS1(0));
+					*obj_ptr = top;
 				}
 				else if (nvars >= seqlen) {
 					// Caller wants it all. So pass another reference to source.
@@ -4814,8 +4858,9 @@ void do_exec(intptr_t *start_pc)
 				obj_ptr = (object_ptr)pc[3]; // target
 				// get last elements
 				if (nvars == 0) {
+					top = is_text(a) ? text_part(SEQ_PTR(a), 0, 0) : MAKE_SEQ(NewS1(0));
 					DeRef(*obj_ptr);
-					*obj_ptr = MAKE_SEQ(NewS1(0));
+					*obj_ptr = top;
 				}
 				else if (nvars >= seqlen) {
 					DeRef(*obj_ptr);

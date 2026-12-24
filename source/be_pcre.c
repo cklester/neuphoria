@@ -25,6 +25,7 @@
 #include "be_runtime.h"
 #include "global.h"
 #include "be_pcre.h"
+#include "be_text.h"
 #include "be_machine.h"
 #include "be_rterror.h"
 #include "be_unicode.h"
@@ -127,8 +128,7 @@ object compile_pcre(object x, object flags) {
 		rcp->re = 0;
 		DBL_PTR(x)->cleanup = (cleanup_ptr) rcp;
 	} else {
-		RefDS( x );  // Sequence Copy will de-ref, which we don't want here
-		regex = SequenceCopy( SEQ_PTR_U( x ) );
+		regex = list_copy( x );
 		
 		rcp = (pcre_cleanup_ptr)EMalloc(sizeof(struct pcre_cleanup));
 		rcp->cleanup.next = 0;

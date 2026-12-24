@@ -9,8 +9,12 @@ extern intptr_t texts_made, texts_widened;
 
 /* An array of characters that are 1, 2 or 4 bytes wide */
 #define TEXT_DATA(s)   ((unsigned char *)((object_ptr)((s) + 1) + 2))
-/* Where the ordinary elements are, once it has been widened */
+/* Where the ordinary elements are, once it has become a list */
 #define TEXT_BUFFER(s) (*(object_ptr *)((object_ptr)((s) + 1) + 1))
+/* The same place in a text: a list of the same characters, for code that knows only
+   ordinary sequences, or NULL. The text has two references to it, so that nothing
+   changes it where it lies. */
+#define TEXT_LIST(s)   (*(s1_ptr *)((object_ptr)((s) + 1) + 1))
 
 static inline uint32_t text_get(const unsigned char *d, int width, intptr_t i)
 {
@@ -42,8 +46,16 @@ void text_init(void);
 s1_ptr new_text(intptr_t n, intptr_t room, int width);
 object text_from_bytes(const unsigned char *p, intptr_t n);
 object text_from_numbers(const uint32_t *a, intptr_t n);
-object text_literal(object x);
-void text_widen(s1_ptr s);
+void text_to_list(s1_ptr s);
+s1_ptr text_as_list(s1_ptr s);
+s1_ptr list_copy(object x);
+void drop_list(s1_ptr s);
+object as_text(object x);
+int is_a_string(object x);
+int make_string(object_ptr var);
+int all_characters(object x);
+int text_splice(object_ptr target, object a, intptr_t start, intptr_t stop, object b);
+int text_assign_slice(object_ptr place, intptr_t start, intptr_t n, object v);
 s1_ptr text_copy(s1_ptr s);
 object text_without(s1_ptr s, intptr_t start, intptr_t stop);
 int text_read(s1_ptr s, intptr_t i, object_ptr target);

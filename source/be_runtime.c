@@ -726,7 +726,7 @@ void Append(object_ptr target, object s1, object a)
 	if (IS_PACKED_S1(s1p)) {
 		if (packed_append(target, s1, a))
 			return;
-		unpack_seq(s1p);
+		s1p = SEQ_PTR_U(s1);
 	}
 	t = (s1_ptr)*target;
 	len = s1p->length;
@@ -879,7 +879,7 @@ s1_ptr Add_internal_space(object a,int at,int len)
 		}
 		i++;
 	}
-	DeRefDS( MAKE_SEQ( seq ) );
+	DeRefDS( a );
 	return new_seq;
 }
 
@@ -1482,6 +1482,17 @@ static inline object packed_box(double d, int all_dbl)
 	return NewDouble((eudouble)d);
 }
 
+/* For SEQ_PTR_U(): s, which is packed, for code that knows only ordinary sequences. A
+   list of numbers is unpacked where it lies. A text stays one: the result is then a
+   list of its characters, to be read only. */
+s1_ptr plain_seq(s1_ptr s)
+{
+	if (IS_TEXT_S1(s))
+		return text_as_list(s);
+	unpack_seq(s);
+	return s;
+}
+
 void unpack_seq(s1_ptr s)
 {
 	intptr_t i, n = PACKED_LEN(s);
@@ -1489,7 +1500,7 @@ void unpack_seq(s1_ptr s)
 	object_ptr p = s->base;
 
 	if (IS_TEXT_S1(s)) {
-		text_widen(s);
+		text_to_list(s);
 		return;
 	}
 
@@ -1702,6 +1713,8 @@ void de_reference(s1_ptr a)
 					t = *(object_ptr)temp;
 					if (IS_WIDENED(a))
 						EFree((char *)TEXT_BUFFER(a));
+					else if (IS_TEXT_S1(a) || ((uintptr_t)a->cleanup & 7) == 2)
+						drop_list(a);
 					EFree((char *)a);
 					a = (s1_ptr)t;
 					if ((((intptr_t) a) & ((intptr_t) 0xffffffff)) == 0)
@@ -1736,8 +1749,9 @@ void de_reference(s1_ptr a)
 						*(intptr_t*)temp =  (intptr_t) a;
 						
 						temp  = (intptr_t) &((s1_ptr)t)->cleanup;
-						/* TEXT_WIDENED stays set beside the pointer */
-						*(intptr_t*) temp = (intptr_t) p | (IS_WIDENED((s1_ptr)t) ? TEXT_WIDENED : 0);
+						/* what is to be freed with it stays known beside the pointer: 2 is for text */
+						*(intptr_t*) temp = (intptr_t) p | (IS_WIDENED((s1_ptr)t) ? TEXT_WIDENED
+							: IS_TEXT_S1((s1_ptr)t) ? 2 : 0);
 						a = (s1_ptr)t;
 						p = a->base;
 					}
@@ -1819,6 +1833,8 @@ void de_reference_i(s1_ptr a)
 #endif
 		if (IS_WIDENED(a))
 			EFree((char *)TEXT_BUFFER(a));
+		else if (IS_TEXT_S1(a))
+			drop_list(a);
 		EFree((char *)a);
 	}
 }
@@ -2793,9 +2809,9 @@ static object packed_op(int fn, object a, object b, object old)
 			return NOVALUE;
 	}
 	if (is_text(a))
-		unpack_seq(SEQ_PTR(a));
+		a = MAKE_SEQ(text_as_list(SEQ_PTR(a)));
 	if (is_text(b))
-		unpack_seq(SEQ_PTR(b));
+		b = MAKE_SEQ(text_as_list(SEQ_PTR(b)));
 	n = SEQ_LEN(IS_SEQUENCE(a) ? a : b);
 	if (!EITHER_PACKED(a, b)) {
 		if (compares || !may_pack(n))
@@ -3050,7 +3066,7 @@ object unary_op_in(int fn, object a)
 			MapInExpression();
 		/* a must be a SEQUENCE */
 		if (is_text(a))
-			unpack_seq(SEQ_PTR(a));
+			a = MAKE_SEQ(text_as_list(SEQ_PTR(a)));
 		if ((pack_results || IS_PACKED_S1(SEQ_PTR(a))) && (x = packed_unary(fn, a)) != NOVALUE)
 			return x;
 		a = (object)SEQ_PTR_U(a);
@@ -4567,7 +4583,7 @@ void RHS_Slice( object a, object start, object end)
 			packed_part(rhs_slice_target, olda, startval - 1, length, 0);
 			return;
 		}
-		unpack_seq(olda);
+		olda = plain_seq(olda);
 	}
 
 	if (CHECK_SLICES)
@@ -4660,6 +4676,17 @@ void AssignSlice(object start, object end, object val)
 	if (CHECK_SLICES)
 		CheckSlice((object)*seq_ptr, startval, endval, length);
 
+	if (is_text((object)*seq_ptr)) {
+		object list;
+		if (length >= 0 && text_assign_slice((object_ptr)seq_ptr, startval - 1, length, val))
+			return;
+		if (IS_SEQUENCE(val) && SEQ_LEN(val) != length)
+			RTFatal("lengths do not match on assignment to slice (%d != %d)",
+					length, (int)SEQ_LEN(val));
+		list = MAKE_SEQ(list_copy((object)*seq_ptr));
+		DeRef((object)*seq_ptr);
+		*seq_ptr = (s1_ptr)list;
+	}
 	sp = SEQ_PTR_U(*seq_ptr);
 	if (!UNIQUE(sp)) {
 		sp = (s1_ptr)SequenceCopy(sp);
@@ -5377,43 +5404,81 @@ static void indent()
 
 static void rPrint(object a);
 
-static int is_readable(object a)
+static int write_letter(uint32_t letter, int all, char *c)
+/* A character as it is in a quoted string, with an escape if it is a control character
+   or, if all, not ASCII. Gives how many columns it takes. */
 {
-	object_ptr p;
-	if (!IS_SEQUENCE(a) || SEQ_PTR_U(a)->length == 0)
-		return FALSE;
-	for (p = SEQ_PTR_U(a)->base + 1; *p != NOVALUE; p++) {
-		if (!IS_ATOM_INT(*p) || *p < ' ' || *p > MAX_CODE_POINT)
-			return FALSE;
-		if (*p > '~' && !neu_is_kind((uint32_t)*p, KIND_SHOWN))
-			return FALSE;
+	static const char plain[] = "\n\r\t\"\\", code[] = "nrt\"\\";
+	const char *p = letter != 0 && letter < 0x80 ? strchr(plain, (int)letter) : NULL;
+	int n;
+
+	if (p != NULL) {
+		c[0] = '\\';
+		c[1] = code[p - plain];
+		c[2] = 0;
+		return 2;
 	}
-	return TRUE;
+	if (letter >= ' ' && letter <= '~') {
+		c[0] = (char)letter;
+		c[1] = 0;
+		return 1;
+	}
+	if (!all && letter > '~' && neu_is_kind(letter, KIND_SHOWN)) {
+		n = neu_write_utf8(letter, (unsigned char *)c);
+		c[n] = 0;
+		return neu_char_width(letter);
+	}
+	if (letter < 0x100)
+		return snprintf(c, 12, "\\x%02X", (unsigned)letter);
+	if (letter < 0x10000)
+		return snprintf(c, 12, "\\u%04X", (unsigned)letter);
+	return snprintf(c, 12, "\\U%08X", (unsigned)letter);
 }
 
-static void print_in_map(object a)
-/* print a key or a value of a map; if it can be a string, print it as one */
+object quoted_text(object a)
+/* a string as it is written in a program, for sprint() */
 {
-	if (!is_readable(a))
-		rPrint(a);
-	else {
-		object_ptr p;
-		char c[6];
-		screen_output(print_file, "\"");
-		for (p = SEQ_PTR_U(a)->base + 1; *p != NOVALUE; p++) {
-			int n = 0;
-			if (*p == '"' || *p == '\\')
-				c[n++] = '\\';
-			c[n + neu_write_utf8((uint32_t)*p, (unsigned char *)c + n)] = '\0';
+	intptr_t i, n = PACKED_LEN(SEQ_PTR(a)), used = 1;
+	char *buffer = EMalloc(n * 11 + 3);
+	object result;
+
+	buffer[0] = '"';
+	for (i = 0; i < n; i++) {
+		write_letter(text_at(SEQ_PTR(a), i), FALSE, buffer + used);
+		used += strlen(buffer + used);
+	}
+	buffer[used++] = '"';
+	buffer[used] = 0;
+	result = NewString(buffer);
+	EFree(buffer);
+	return result;
+}
+
+static void print_text(object a)
+/* print a string as it is written in a program */
+{
+	intptr_t i, n = PACKED_LEN(SEQ_PTR(a));
+	/* print() to a file is read back by get(), in text mode or not */
+	int all = print_file != NULL && print_file != stdout && print_file != stderr && !print_pretty;
+	int cut = print_lines != MAX_LONG;
+	char c[12];
+
+	cut_line(n < 10 ? (int)n + 2 : 12);
+	if (print_chars == -1)
+		return;
+	screen_output(print_file, "\"");
+	print_chars += 2;
+	for (i = 0; i < n; i++) {
+		uint32_t letter = text_at(SEQ_PTR(a), i);
+		if (cut) {
 			cut_line(3);
 			if (print_chars == -1)
 				return;
-			screen_output(print_file, c);
-			print_chars += n + neu_char_width((uint32_t)*p);
 		}
-		screen_output(print_file, "\"");
-		print_chars += 2;
+		print_chars += write_letter(letter, all, c);
+		screen_output(print_file, c);
 	}
+	screen_output(print_file, "\"");
 }
 
 static void print_map(map_ptr m)
@@ -5430,7 +5495,7 @@ static void print_map(map_ptr m)
 		/* put each entry on a line of its own if any holds a structure */
 		while ((row = neu_map_next(m, &pos)) != NULL) {
 			object v = row->value;
-			if (IS_MAP(v) || (IS_SEQUENCE(v) && SEQ_PTR_U(v)->length > 0 && !is_readable(v))) {
+			if (IS_MAP(v) || (IS_SEQUENCE(v) && SEQ_LEN(v) > 0 && !is_text(v))) {
 				multi_line = TRUE;
 				break;
 			}
@@ -5451,12 +5516,12 @@ static void print_map(map_ptr m)
 		first = FALSE;
 		if (multi_line)
 			indent();
-		print_in_map(row->key);
+		rPrint(row->key);
 		if (print_chars == -1)
 			return;
 		screen_output(print_file, "=>");
 		print_chars += 2;
-		print_in_map(row->value);
+		rPrint(row->value);
 		if (print_chars == -1)
 			return;
 	}
@@ -5510,6 +5575,9 @@ static void rPrint(object a)
 	else if (IS_MAP(a)) {
 		print_map(MAP_PTR(a));
 	}
+	else if (is_text(a)) {
+		print_text(a);
+	}
 	else {
 		/* a is a SEQUENCE */
 		a = (object)SEQ_PTR_U(a);
@@ -5524,7 +5592,7 @@ static void rPrint(object a)
 			length = ((s1_ptr)a)->length;
 			while (length > 0) {
 				elem++;
-				if (IS_MAP(*elem) || (IS_SEQUENCE(*elem) && SEQ_PTR_U(*elem)->length > 0)) {
+				if (IS_MAP(*elem) || (IS_SEQUENCE(*elem) && SEQ_LEN(*elem) > 0)) {
 					multi_line = TRUE;
 					break;
 				}
@@ -7844,6 +7912,11 @@ void InsertAt( object_ptr target, object a, object b, intptr_t pos )
 {
 	object old = *target;
 
+	if (is_text( a )) {
+		intptr_t at = pos <= 0 ? 0 : pos > SEQ_LEN( a ) ? SEQ_LEN( a ) : pos - 1;
+		if (IS_ATOM_INT( b ) && text_splice( target, a, at, at, b ))
+			return;
+	}
 	Ref( b );
 	if (pos <= 0)
 		Prepend( target, a, b );
@@ -7872,6 +7945,8 @@ void Splice( object_ptr target, object a, object b, intptr_t pos )
 		Concat( target, b, a );
 	else if (pos > SEQ_LEN( a ))
 		Concat( target, a, b );
+	else if (is_text( a ) && text_splice( target, a, pos - 1, pos - 1, b ))
+		return;
 	else {
 		RefDS( b ); // it may be a or the target
 		in_place = old == a && SEQ_PTR( a )->ref == 1;
@@ -7906,7 +7981,7 @@ void Replace( replace_ptr rb )
 	copy_to   = *rb->copy_to;
 	copy_from = *rb->copy_from;
 
-	seqlen = SEQ_PTR_U( copy_to )->length;
+	seqlen = SEQ_LEN( copy_to );
 
 	if (end_pos < 0 && start_pos <= seqlen) {  // return (replacement & target)
 		join_objects( rb->target, copy_from, copy_to );
@@ -7938,6 +8013,8 @@ void Replace( replace_ptr rb )
 				*rb->target = copy_from;
 				DeRef(target);
 			}
+			else if (is_text( copy_to ) && text_splice( rb->target, copy_to, 0, seqlen, copy_from ))
+				;
 			else{
 				s1 = NewS1( 1 );
 				s1->base[1] = copy_from;
@@ -7957,6 +8034,9 @@ void Replace( replace_ptr rb )
 		return;
 	}
 
+	if (is_text( copy_to ) && text_splice( rb->target, copy_to, start_pos - 1, end_pos, copy_from ))
+		return;
+
 	// actual inner replacing
 	Ref( copy_from ); // it may be the target, or part of it
 	if (IS_SEQUENCE( copy_from )) {
@@ -7971,7 +8051,7 @@ void Replace( replace_ptr rb )
 	replaced = end_pos - start_pos + 1;
 	for (i = 0; i < replace_len; i++)
 		Ref( from[i] );
-	if (target == copy_to && SEQ_PTR( target )->ref == 1) {
+	if (target == copy_to && SEQ_PTR( target )->ref == 1 && !is_text( target )) {
 		// in place
 		s1 = SEQ_PTR_U( target );
 		for (i = start_pos; i <= end_pos; i++) {

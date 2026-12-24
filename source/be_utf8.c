@@ -252,7 +252,7 @@ object neu_utf8_to_sequence(const unsigned char *p, size_t n, int bad)
 
 	ascii = neu_ascii_length(p, n);
 	if (ascii == n)
-		return text_results && n > 0 ? text_from_bytes(p, n) : NewSequence((char *)p, n);
+		return text_results ? text_from_bytes(p, n) : NewSequence((char *)p, n);
 	count = ascii;
 	for (i = ascii; i < n; ) {
 		length = neu_read_utf8(p + i, n - i, &c);

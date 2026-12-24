@@ -297,12 +297,16 @@ typedef struct s1 *s1_ptr;
 #define TAKES_DBL(s)     (IS_PACKED_S1(s) && ((uint64_t)(uintptr_t)(s)->cleanup >> 34 & 3) == 0 && PACKED_ALL_DBL(s) && (s)->ref == 1)
 void eu_can_use_packed(void);
 void unpack_seq(s1_ptr);
+s1_ptr plain_seq(s1_ptr s);
 void unpack_to_index(s1_ptr);
+object eu_letter(s1_ptr, intptr_t);
+int is_a_string(object);
+int make_string(object_ptr);
 static inline s1_ptr SEQ_PTR_U(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
 	if (IS_SEQUENCE(ob) && IS_PACKED_S1(s))
-		unpack_seq(s);
+		s = plain_seq(s);
 	return s;
 }
 static inline intptr_t SEQ_LEN(object ob)
@@ -339,6 +343,8 @@ static inline object ELEMENT(s1_ptr s, intptr_t i, d_ptr box)
 			box->cleanup = 0;
 			return MAKE_DBL(box);
 		}
+		if (((uint64_t)(uintptr_t)s->cleanup >> 34 & 3) != 0)
+			return eu_letter(s, i);
 		unpack_to_index(s);
 	}
 	return s->base[i];

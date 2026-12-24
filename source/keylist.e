@@ -178,6 +178,7 @@ export sequence keylist = {
 	{"peek_longs",       SC_PREDEF, FUNC, PEEK_LONGS,       1, E_PURE},
 	{"peek_longu",       SC_PREDEF, FUNC, PEEK_LONGU,       1, E_PURE},
 	{"map",              SC_PREDEF, TYPE, IS_A_MAP,         1, E_PURE},
+	{"string",           SC_PREDEF, TYPE, IS_A_STRING,      1, E_PURE},
 	$
 
 }

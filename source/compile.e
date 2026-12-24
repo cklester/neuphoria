@@ -4249,6 +4249,34 @@ procedure opIS_A_MAP()
 	pc += 3
 end procedure
 
+procedure opIS_A_STRING()
+	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
+	if TypeIsIn(Code[pc+1], TYPES_IAD) then
+		c_stmt("@ = 0;\n", Code[pc+2])
+	else
+		c_stmt("@ = is_a_string(@);\n", {Code[pc+2], Code[pc+1]})
+	end if
+	CDeRefStr("_0")
+	target = {0, 1}
+	SetBBType(Code[pc+2], TYPE_INTEGER, target, TYPE_OBJECT, 0)
+	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
+	pc += 3
+end procedure
+
+procedure opSTRING_CHECK()
+-- makes a list of characters a string, with or without run_time_checks
+	symtab_index sym = Code[pc+1]
+	if not IsUnboxed( sym ) then
+		if run_time_checks and SymTab[sym][S_MODE] = M_NORMAL then
+			c_stmt( "if (!make_string(&@1)) {\nWrongType(&@1, 't', \"" & plain_name( sym ) & "\");\n}\n",
+				sym, sym )
+		else
+			c_stmt( "make_string(&@);\n", sym, sym )
+		end if
+	end if
+	pc += 2
+end procedure
+
 procedure opMAP_LITERAL()
 -- a map from the sequence {key, value, key, value, ...}
 	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
@@ -7478,6 +7506,12 @@ export procedure init_opcodes()
 
 			case "IS_A_MAP" then
 				operation[i] = routine_id("opIS_A_MAP")
+
+			case "IS_A_STRING" then
+				operation[i] = routine_id("opIS_A_STRING")
+
+			case "STRING_CHECK" then
+				operation[i] = routine_id("opSTRING_CHECK")
 
 			case "SPACE_USED" then
 				operation[i] = routine_id("opSPACE_USED")

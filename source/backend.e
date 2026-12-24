@@ -136,6 +136,9 @@ procedure BackEnd(integer ignore)
 			(length(eentry) >= S_TOKEN and eu:compare( eentry[S_OBJ], NOVALUE )) then
 				-- compress constants and literal values in memory
 				poke_pointer(addr, length(lit_string))  -- record the current offset
+				if is_text_sym(i) then
+					lit_string &= TXT
+				end if
 				lit_string &= compress(eentry[S_OBJ])
 				
 			end if

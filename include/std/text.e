@@ -107,6 +107,8 @@ public function sprint(object x)
 		end for
 		s[$] = '}'
 		return s
+	elsif seqops:is_string(x) then
+		return seqops:quoted(x)
 	else
 		s = "{"
 		for i = 1 to length(x) do

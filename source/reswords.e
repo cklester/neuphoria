@@ -238,7 +238,9 @@ export constant
 	TRY_BEGIN           = 226,  -- errors from here on go to the catch part
 	TRY_END             = 227,
 	TRY_CATCH           = 228,  -- the top of the catch part: the error goes in its variable
-	MAX_OPCODE          = 228
+	IS_A_STRING         = 229,
+	STRING_CHECK        = 230,  -- also makes a list of characters a string
+	MAX_OPCODE          = 230
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),

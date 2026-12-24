@@ -854,6 +854,8 @@ s1_ptr NewS1(intptr_t size)
 	return(s1);
 }
 
+#include "be_text.h"
+
 object NewSequence(char *data, int len)
 /* create a new sequence that may contain binary data */
 {
@@ -906,6 +908,11 @@ s1_ptr SequenceCopy(register s1_ptr a)
 	register object temp_ap;
 
 	/* a is a SEQ_PTR */
+	if (IS_TEXT_S1(a)) {
+		c = list_copy(MAKE_SEQ(a));
+		DeRefSP(a);
+		return c;
+	}
 	if (IS_PACKED_S1(a))
 		unpack_seq(a);
 	length = a->length;

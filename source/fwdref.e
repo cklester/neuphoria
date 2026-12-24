@@ -618,6 +618,13 @@ procedure patch_forward_type_check( token tok, integer ref )
 	-- clear out the old stuff
 	replace_code( {}, pc, pc + 2, fr[FR_SUBPROG])
 	
+	if which_type = string_type or (SymTab[which_type][S_NEXT] and
+	SymTab[SymTab[which_type][S_NEXT]][S_VTYPE] = string_type) then
+		-- with or without type checks: this makes a list of characters a string
+		insert_code( { STRING_CHECK, var }, pc, fr[FR_SUBPROG] )
+		pc += 2
+	end if
+	
 	if TRANSLATE then
 		if with_type_check then
 			if which_type != object_type then

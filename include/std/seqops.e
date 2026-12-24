@@ -22,7 +22,10 @@ constant
 	PLAIN_NUMBER = 9,
 	TO_BYTES = 10,
 	TO_TEXT = 11,
-	ALL_OF_KIND = 12
+	ALL_OF_KIND = 12,
+	IS_STRING = 13,
+	TO_STRING = 14,
+	QUOTED = 15
 
 -- the elements of s in the order of compare(), or the reverse if order < 0
 export function sort_elements(sequence s, integer order)
@@ -112,4 +115,19 @@ constant M_PCRE_EXEC = 70
 export function all_matches_of(object re, sequence text, integer options, integer from,
 		integer groups)
 	return machine_func(M_PCRE_EXEC, {re, text, length(text), options, from, groups, 1})
+end function
+
+-- whether x is a string; this is for code that 4.1.0 must be able to run, too
+export function is_string(object x)
+	return machine_func(M_SEQOPS, {IS_STRING, x})
+end function
+
+-- x as a string if it is a list of characters, else x itself
+export function to_string(object x)
+	return machine_func(M_SEQOPS, {TO_STRING, x})
+end function
+
+-- the string s in quotes, as it is written in a program
+export function quoted(object s)
+	return machine_func(M_SEQOPS, {QUOTED, s})
 end function

@@ -239,7 +239,9 @@
 #define TRY_BEGIN           226
 #define TRY_END             227
 #define TRY_CATCH           228
-#define MAX_OPCODE          228
+#define IS_A_STRING         229
+#define STRING_CHECK        230
+#define MAX_OPCODE          230
 
 /* remember to update reswords.e, opnames.e,
    opnames.h, optable[], localjumptab[]

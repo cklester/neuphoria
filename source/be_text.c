@@ -96,7 +96,7 @@ s1_ptr new_text(intptr_t n, intptr_t room, int width)
 	s->ref = 1;
 	s->base = (object_ptr)(s + 1) - 1;
 	s->base[1] = NOVALUE;
-	TEXT_BUFFER(s) = NULL;
+	TEXT_LIST(s) = NULL;
 	s->length = 0;
 	s->postfill = room;
 	s->cleanup = TEXT_MARK(n, width);
@@ -118,8 +118,6 @@ object text_from_numbers(const uint32_t *a, intptr_t n)
 	int width;
 	s1_ptr s;
 
-	if (n == 0)
-		return MAKE_SEQ(NewS1(0));
 	for (i = 0; i < n; i++)
 		all |= a[i];
 	width = width_for(all);
@@ -129,39 +127,9 @@ object text_from_numbers(const uint32_t *a, intptr_t n)
 	return MAKE_SEQ(s);
 }
 
-/* A constant from the program as text, if it looks like that. The compiler does
-   not tell "abc" from {'a','b','c'} yet. */
-object text_literal(object x)
-{
-	s1_ptr s, t;
-	intptr_t i, n;
-	uint32_t all = 0;
-	int width;
-
-	if (!text_results || !IS_SEQUENCE(x))
-		return x;
-	s = SEQ_PTR(x);
-	n = s->length;
-	if (n == 0 || s->ref != 1)
-		return x;
-	for (i = 1; i <= n; i++) {
-		uintptr_t c = (uintptr_t)s->base[i];
-		if (c > MAX_CODE_POINT || (c < 32 && (c < 9 || c > 13)))
-			return x;
-		all |= (uint32_t)c;
-	}
-	width = width_for(all);
-	t = new_text(n, 0, width);
-	for (i = 0; i < n; i++)
-		text_put(TEXT_DATA(t), width, i, (uint32_t)s->base[i + 1]);
-	EFree((char *)s);
-	return MAKE_SEQ(t);
-}
-
-void text_widen(s1_ptr s)
+static void put_elements(object_ptr p, s1_ptr s)
 {
 	intptr_t i, n = PACKED_LEN(s);
-	object_ptr p = (object_ptr)EMalloc((n + 1) * sizeof(object));
 	const unsigned char *d = TEXT_DATA(s);
 	int width = TEXT_WIDTH(s);
 
@@ -172,6 +140,17 @@ void text_widen(s1_ptr s)
 		for (i = 0; i < n; i++)
 			p[i] = text_get(d, width, i);
 	p[n] = NOVALUE;
+}
+
+/* Makes the text s an ordinary list where it lies, for something that is no character
+   to be put in it. It has one reference. */
+void text_to_list(s1_ptr s)
+{
+	intptr_t n = PACKED_LEN(s);
+	object_ptr p = (object_ptr)EMalloc((n + 1) * sizeof(object));
+
+	put_elements(p, s);
+	drop_list(s);
 	TEXT_BUFFER(s) = p;
 	s->base = p - 1;
 	s->length = n;
@@ -180,14 +159,94 @@ void text_widen(s1_ptr s)
 	texts_widened++;
 }
 
+/* the characters of the text s as an ordinary sequence, to be read only: s itself stays
+   as it is */
+s1_ptr text_as_list(s1_ptr s)
+{
+	s1_ptr list = TEXT_LIST(s);
+
+	if (list == NULL) {
+		list = NewS1(PACKED_LEN(s));
+		put_elements(list->base + 1, s);
+		list->ref = 2;
+		TEXT_LIST(s) = list;
+		texts_widened++;
+	}
+	return list;
+}
+
+/* lets go of that sequence: s is about to change, or to be freed */
+void drop_list(s1_ptr s)
+{
+	s1_ptr list = TEXT_LIST(s);
+
+	if (list != NULL) {
+		TEXT_LIST(s) = NULL;
+		if ((list->ref -= 2) == 0)
+			EFree((char *)list);
+	}
+}
+
+/* a new ordinary sequence of what is in the sequence x */
+s1_ptr list_copy(object x)
+{
+	s1_ptr c, s = SEQ_PTR(x);
+
+	if (IS_TEXT_S1(s)) {
+		c = NewS1(PACKED_LEN(s));
+		put_elements(c->base + 1, s);
+		return c;
+	}
+	RefDS(x);
+	return SequenceCopy(SEQ_PTR_U(x));
+}
+
+/* whether x is a sequence in which every element is a character */
+int all_characters(object x)
+{
+	s1_ptr s;
+	intptr_t i;
+	uintptr_t wrong = 0;
+
+	if (!IS_SEQUENCE(x))
+		return 0;
+	if (is_text(x))
+		return 1;
+	s = SEQ_PTR_U(x);
+	for (i = 1; i <= s->length; i++)
+		wrong |= (uintptr_t)s->base[i] > MAX_CODE_POINT;
+	return !wrong;
+}
+
+/* The list x as text, if every element is a character; else x. The result takes over
+   the reference to x. */
+object as_text(object x)
+{
+	s1_ptr s, t;
+	intptr_t i, n;
+	uint32_t all = 0;
+	int width;
+
+	if (!text_results || is_text(x) || !all_characters(x))
+		return x;
+	s = SEQ_PTR(x);
+	n = s->length;
+	for (i = 1; i <= n; i++)
+		all |= (uint32_t)s->base[i];
+	width = width_for(all);
+	t = new_text(n, 0, width);
+	for (i = 0; i < n; i++)
+		text_put(TEXT_DATA(t), width, i, (uint32_t)s->base[i + 1]);
+	DeRefDS(x);
+	return MAKE_SEQ(t);
+}
+
 
 object text_part(s1_ptr s, intptr_t start, intptr_t n)
 {
 	int width = TEXT_WIDTH(s);
 	s1_ptr r;
 
-	if (n == 0)
-		return MAKE_SEQ(NewS1(0));
 	r = new_text(n, 0, width);
 	copy_bytes(TEXT_DATA(r), TEXT_DATA(s) + start * width, n * width);
 	return MAKE_SEQ(r);
@@ -219,6 +278,7 @@ int text_store(s1_ptr s, intptr_t i, object v)
 
 	if ((uintptr_t)v > MAX_CODE_POINT || width_for((uint32_t)v) > width)
 		return 0;
+	drop_list(s);
 	text_put(TEXT_DATA(s), width, i, (uint32_t)v);
 	return 1;
 }
@@ -239,7 +299,9 @@ static s1_ptr text_grow(object_ptr target, object a, intptr_t more, int width)
 		ASSIGN_SEQ(target, r);
 		s = r;
 	}
-	else if (s->postfill < more) {
+	else
+		drop_list(s);
+	if (s->postfill < more) {
 		s = (s1_ptr)ERealloc((char *)s,
 			sizeof(struct s1) + 2 * sizeof(object) + (n + room) * width + TEXT_PAD);
 		s->base = (object_ptr)(s + 1) - 1;
@@ -281,14 +343,11 @@ int text_prepend(object_ptr target, object a, object v)
 	return 1;
 }
 
-/* Whether x can be part of text: text, a character, or a list of characters. Adds
-   its size to *n. */
-static int fits(object x, intptr_t *n, int *width, int *texts)
+/* Whether x can be part of text: text, a character, or an empty list. Adds its size
+   to *n. */
+static inline int fits(object x, intptr_t *n, int *width, int *texts)
 {
-	s1_ptr s;
-	intptr_t i;
-	uint32_t all = 0;
-	int w;
+	int w = 1;
 
 	if (IS_ATOM_INT(x)) {
 		if ((uintptr_t)x > MAX_CODE_POINT)
@@ -296,26 +355,13 @@ static int fits(object x, intptr_t *n, int *width, int *texts)
 		w = width_for((uint32_t)x);
 		++*n;
 	}
-	else if (!IS_SEQUENCE(x))
-		return 0;
-	else {
-		s = SEQ_PTR(x);
-		if (IS_TEXT_S1(s)) {
-			w = TEXT_WIDTH(s);
-			*texts = 1;
-		}
-		else if (IS_PACKED_S1(s))
-			return 0;
-		else {
-			for (i = 1; i <= s->length; i++) {
-				if ((uintptr_t)s->base[i] > MAX_CODE_POINT)
-					return 0;
-				all |= (uint32_t)s->base[i];
-			}
-			w = width_for(all);
-		}
-		*n += SEQ_LEN(x);
+	else if (is_text(x)) {
+		w = TEXT_WIDTH(SEQ_PTR(x));
+		*texts = 1;
+		*n += PACKED_LEN(SEQ_PTR(x));
 	}
+	else if (!IS_SEQUENCE(x) || SEQ_LEN(x) != 0)
+		return 0;
 	if (w > *width)
 		*width = w;
 	return 1;
@@ -323,20 +369,16 @@ static int fits(object x, intptr_t *n, int *width, int *texts)
 
 static intptr_t put_in(unsigned char *d, int width, intptr_t at, object x)
 {
-	s1_ptr s;
-	intptr_t i, n;
+	intptr_t n;
 
 	if (IS_ATOM_INT(x)) {
 		text_put(d, width, at, (uint32_t)x);
 		return at + 1;
 	}
-	s = SEQ_PTR(x);
-	n = SEQ_LEN(x);
-	if (IS_TEXT_S1(s))
-		copy_chars(d, width, at, TEXT_DATA(s), TEXT_WIDTH(s), 0, n);
-	else
-		for (i = 0; i < n; i++)
-			text_put(d, width, at + i, (uint32_t)s->base[i + 1]);
+	if (!is_text(x))
+		return at;    /* an empty list */
+	n = PACKED_LEN(SEQ_PTR(x));
+	copy_chars(d, width, at, TEXT_DATA(SEQ_PTR(x)), TEXT_WIDTH(SEQ_PTR(x)), 0, n);
 	return at + n;
 }
 
@@ -349,15 +391,14 @@ int text_concat(object_ptr target, object a, object b)
 
 	na = SEQ_LEN(a);
 	if (na == 0 || SEQ_LEN(b) == 0) {
-		object r = na == 0 ? b : a;
+		/* nothing to add to the other one; of two that are empty, the text */
+		object r = na == 0 && !(is_text(a) && SEQ_LEN(b) == 0) ? b : a;
 		RefDS(r);
 		DeRef(*target);
 		*target = r;
 		return 1;
 	}
-	if (!is_text(a))
-		return text_concat_n(target, (object[]){a, b}, 2, 0, 0);
-	if (!fits(b, &n, &width, &texts) || (uint64_t)(na + n) > PACKED_LEN_MAX)
+	if (!is_text(a) || !fits(b, &n, &width, &texts) || (uint64_t)(na + n) > PACKED_LEN_MAX)
 		return 0;
 	RefDS(b);   /* it may be *target, or a */
 	s = text_grow(target, a, n, width);
@@ -455,7 +496,7 @@ int text_concat_n(object_ptr target, const object *items, intptr_t n, object del
 		return 0;
 	if (joining && n > 0)
 		size += between * (n - 1);
-	if (!texts || size == 0 || (uint64_t)size > PACKED_LEN_MAX)
+	if ((!texts && !(joining && n == 0 && is_text(delimiter))) || (uint64_t)size > PACKED_LEN_MAX)
 		return 0;
 	s = new_text(size, 0, width);
 	for (i = 0; i < n; i++) {
@@ -615,10 +656,79 @@ object text_without(s1_ptr s, intptr_t start, intptr_t stop)
 	int width = TEXT_WIDTH(s);
 	s1_ptr r;
 
-	if (n == 0)
-		return MAKE_SEQ(NewS1(0));
 	r = new_text(n, 0, width);
 	copy_chars(TEXT_DATA(r), width, 0, TEXT_DATA(s), width, 0, start);
 	copy_chars(TEXT_DATA(r), width, start, TEXT_DATA(s), width, stop, n - start);
 	return MAKE_SEQ(r);
+}
+
+/* *target = the text a with its characters from start to before stop replaced by b; 0
+   if that is not text */
+int text_splice(object_ptr target, object a, intptr_t start, intptr_t stop, object b)
+{
+	s1_ptr s = SEQ_PTR(a), r;
+	intptr_t n = PACKED_LEN(s), more = 0;
+	int width = TEXT_WIDTH(s), old = width, texts = 0;
+
+	if (!fits(b, &more, &width, &texts) || (uint64_t)(n + more) > PACKED_LEN_MAX)
+		return 0;
+	r = new_text(n - (stop - start) + more, 0, width);
+	copy_chars(TEXT_DATA(r), width, 0, TEXT_DATA(s), old, 0, start);
+	put_in(TEXT_DATA(r), width, start, b);
+	copy_chars(TEXT_DATA(r), width, start + more, TEXT_DATA(s), old, stop, n - stop);
+	ASSIGN_SEQ(target, r);
+	return 1;
+}
+
+/* place[start + 1 .. start + n] = v, for text at place; 0 if that is not text, or if v
+   is of another length */
+int text_assign_slice(object_ptr place, intptr_t start, intptr_t n, object v)
+{
+	s1_ptr s = SEQ_PTR(*place), r;
+	intptr_t i, more = 0;
+	int width = TEXT_WIDTH(s), old = width, texts = 0;
+
+	if (!fits(v, &more, &width, &texts) || (!IS_ATOM_INT(v) && more != n))
+		return 0;
+	if (s->ref != 1 || width != old || is_text(v)) {
+		/* a new one: v may be the text itself */
+		r = new_text(PACKED_LEN(s), 0, width);
+		copy_chars(TEXT_DATA(r), width, 0, TEXT_DATA(s), old, 0, start);
+		if (is_text(v))
+			put_in(TEXT_DATA(r), width, start, v);
+		copy_chars(TEXT_DATA(r), width, start + n, TEXT_DATA(s), old, start + n,
+			PACKED_LEN(s) - start - n);
+		ASSIGN_SEQ(place, r);
+		s = r;
+	}
+	else
+		drop_list(s);
+	if (IS_ATOM_INT(v))
+		for (i = 0; i < n; i++)
+			text_put(TEXT_DATA(s), width, start + i, (uint32_t)v);
+	return 1;
+}
+
+/* for translated programs */
+object eu_letter(s1_ptr s, intptr_t i)
+{
+	return (object)text_at(s, i - 1);
+}
+
+/* whether x is a string */
+int is_a_string(object x)
+{
+	return is_text(x);
+}
+
+/* For a variable of the type string: makes a list of characters in it a string. 0 if
+   what is in it cannot be one. */
+int make_string(object_ptr var)
+{
+	if (is_text(*var))
+		return 1;
+	if (!all_characters(*var))
+		return 0;
+	*var = as_text(*var);
+	return 1;
 }

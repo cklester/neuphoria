@@ -30,6 +30,7 @@ export symtab_index atom_type         -- s.t. index of atom type
 export symtab_index sequence_type     -- s.t. index of sequence type
 export symtab_index integer_type      -- s.t. index of integer type
 export symtab_index map_type          -- s.t. index of map type
+export symtab_index string_type = 0   -- s.t. index of string type
 
 ifdef EUDIS then
 export sequence bucket_hits = repeat( 0, NBUCKETS ) -- count how many times we look at each bucket
@@ -250,8 +251,26 @@ end function
 
 constant SEARCH_LIMIT = 20 + 500 * TRANSLATE
 
-export function NewStringSym(sequence s)
--- create a new temp that holds a string
+-- For each symbol of a constant: 1 if its value is text, written as "abc", and not a list
+-- of characters such as {'a','b','c'}. The two are equal, but only text is a string.
+sequence text_marks = {}
+
+export procedure mark_text(symtab_index sym)
+	if sym > length(text_marks) then
+		text_marks &= repeat(0, sym + 1000 - length(text_marks))
+	end if
+	text_marks[sym] = 1
+end procedure
+
+export function is_text_sym(symtab_index sym)
+	if sym <= length(text_marks) then
+		return text_marks[sym]
+	end if
+	return 0
+end function
+
+export function NewStringSym(sequence s, integer text = 0)
+-- create a new temp that holds a sequence, which is a string if text is 1
 	symtab_index p, tp, prev
 	integer search_count
 
@@ -264,7 +283,7 @@ export function NewStringSym(sequence s)
 		if search_count > SEARCH_LIMIT then  -- avoid n-squared algorithm
 			exit
 		end if
-		if equal(s, SymTab[tp][S_OBJ]) then
+		if equal(s, SymTab[tp][S_OBJ]) and is_text_sym(tp) = text then
 			-- move it to first on list
 			if tp != literal_init then
 				SymTab[prev][S_NEXT] = SymTab[tp][S_NEXT]
@@ -279,6 +298,9 @@ export function NewStringSym(sequence s)
 
 	p = tmp_alloc()
 	SymTab[p][S_OBJ] = s
+	if text then
+		mark_text(p)
+	end if
 
 	if TRANSLATE then
 		SymTab[p][S_MODE] = M_TEMP    -- override CONSTANT for compile
@@ -482,6 +504,8 @@ export procedure InitSymTab()
 				sequence_type = st_index
 			elsif equal(kname, "map") then
 				map_type = st_index
+			elsif equal(kname, "string") then
+				string_type = st_index
 			end if
 		end if
 		if buckets[hashval] = 0 then
@@ -515,7 +539,7 @@ export procedure InitSymTab()
 							sj[ij][T_SYM] = st_index
 							break
 						case STRING then -- same
-	                    	st_index = NewStringSym(sj[ij][T_SYM])
+	                    	st_index = NewStringSym(sj[ij][T_SYM], length(sj[ij][T_SYM]) > 0)
 							SymTab[st_index][S_SCOPE] = IN_USE -- TempKeep()
 							sj[ij][T_SYM] = st_index
 							break
@@ -784,14 +808,14 @@ export function keyfind(sequence word, integer file_no, integer scanning_file = 
   	        st_ptr = SymTab[st_ptr][S_SAMEHASH]
 	   end while
 	   st_ptr = buckets[hashval]   
-	   if st_builtin = map_type and map_type != 0 then
-			-- Programs have long had things of their own named map, such as the type
-			-- in std/map.e. Those are what the name means wherever they are visible;
+	   if st_builtin != 0 and (st_builtin = map_type or st_builtin = string_type) then
+			-- Programs have long had things of their own named map or string, such as
+			-- the type in std/map.e. Those are what the name means wherever they are visible;
 			-- the built-in type comes last. (neu:map is always the built-in one.)
-			st_builtin = 0
 			if namespace_ok != 1 then
-				st_map = map_type
+				st_map = st_builtin
 			end if
+			st_builtin = 0
 	   end if
     end if
 	
