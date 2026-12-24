@@ -18,35 +18,6 @@ include common.e
 include platform.e
 include cominit.e
 
-atom oem2char, convert_buffer
-integer convert_length
-export atom u32,fc_table,char_upper
-constant C_POINTER = #02000004
-
-ifdef WINDOWS then
-	u32=machine_func(50,"user32.dll")
-	oem2char=machine_func(51,{u32,"OemToCharA",{C_POINTER,C_POINTER},C_POINTER})
-	char_upper=machine_func(51,{u32,"CharUpperA",{C_POINTER},C_POINTER})
-	convert_length=64
-	convert_buffer=allocate(convert_length)
-
-end ifdef
-
-function convert_from_OEM(sequence s)
-	integer ls,rc
-	
-	ls=length(s)
-	if ls>convert_length then
-		free(convert_buffer)
-		convert_length=and_bits(ls+15,-16)+1
-		convert_buffer=allocate(convert_length)
-	end if
-	poke(convert_buffer,s)
-	poke(convert_buffer+ls,0)
-	rc=c_func(oem2char,{convert_buffer,convert_buffer}) -- always nonzero
-	return peek({convert_buffer,ls}) 
-end function
-
 constant include_subfolder = SLASH & "include"
 
 integer num_var
@@ -56,7 +27,6 @@ sequence
 	cache_substrings = {},
 	cache_starts = {},
 	cache_ends = {},
-	cache_converted = {},
 	cache_complete = {},
 	cache_delims = {}
 
@@ -87,9 +57,6 @@ function check_cache(sequence env,sequence inc_path)
 		cache_substrings = append(cache_substrings,{})
 		cache_starts = append(cache_starts,{})
 		cache_ends = append(cache_ends,{})
-		ifdef WINDOWS then
-			cache_converted = append(cache_converted,{})
-		end ifdef
 		num_var = length(cache_vars)
 		cache_complete &= 0
 		cache_delims &= 0
@@ -114,9 +81,6 @@ function check_cache(sequence env,sequence inc_path)
 						cache_substrings[num_var] = cache_substrings[num_var][1..pos]
 						cache_starts[num_var] = cache_starts[num_var][1..pos]
 						cache_ends[num_var] = cache_ends[num_var][1..pos]
-						ifdef WINDOWS then
-							cache_converted[num_var] = cache_converted[num_var][1..pos]
-						end ifdef
 						delim = cache_ends[num_var][$]+1
 						while delim <= length(inc_path) and delim != PATH_SEPARATOR do
 							delim+=1
@@ -537,20 +501,6 @@ export function ScanPath(sequence file_name,sequence env,integer flag)
 			if try != -1 then
 				return {file_path,try}
 			end if
-			ifdef WINDOWS then 
-				if sequence(cache_converted[num_var][i]) then
-					-- perhaps this path entry, which had never been checked valid, is so 
-					-- after conversion
-					full_path = cache_converted[num_var][i]
-					file_path = full_path & file_name
-					try = open_locked(file_path)
-					if try != -1 then
-						cache_converted[num_var][i] = 0
-						cache_substrings[num_var][i] = full_path
-						return {file_path,try}
-					end if
-				end if
-			end ifdef
 		end for
 		if cache_complete[num_var] then -- nothing to scan
 			return -1
@@ -579,29 +529,9 @@ export function ScanPath(sequence file_name,sequence env,integer flag)
 				cache_ends[num_var] &= end_path
 				file_path = full_path & file_name  
 				try = open_locked(file_path)
-				if try != -1 then -- valid path, no point trying to convert
-					ifdef WINDOWS then
-						cache_converted[num_var] &= 0
-					end ifdef
+				if try != -1 then -- valid path
 					return {file_path,try}
 				end if
-				ifdef WINDOWS then
-					if find(1, full_path>=128) then
-						-- accented characters, try converting them
-						full_path = convert_from_OEM(full_path)
-						file_path = full_path & file_name
-						try = open_locked(file_path)
-						if try != -1 then -- that was it; record translation as the valid path
-							cache_converted[num_var] &= 0
-							cache_substrings[num_var] = append(cache_substrings[num_var],full_path)
-							return {file_path,try}
-						else -- we know we know nothing so far about this path entry
-							cache_converted[num_var] = append(cache_converted[num_var],full_path)
-						end if
-					else -- nothing to convert anyway
-						cache_converted[num_var] &= 0
-					end if
-				end ifdef
 				start_path = 0
 			end if
 		elsif not start_path and (inc_path[p] != ' ' and inc_path[p] != '\t') then
@@ -615,7 +545,7 @@ end function
 
 sequence include_Paths = {}
 
-export function Include_paths(integer add_converted)
+export function Include_paths()
 	integer status,pos
 	object inc_path
 	sequence full_path
@@ -641,7 +571,6 @@ export function Include_paths(integer add_converted)
 	end if
 
 	if status then
-		-- some paths are not converted, how to check them?
 		if cache_complete[num_var] then
 			goto "cache done"
 		end if
@@ -665,16 +594,6 @@ export function Include_paths(integer add_converted)
 				cache_substrings[num_var] = append(cache_substrings[num_var],full_path)
 				cache_starts[num_var] &= start_path
 				cache_ends[num_var] &= end_path
-				ifdef WINDOWS then
-					if find(1, full_path>=128) then
-						-- accented characters, try converting them. There is no guarantee that
-						-- the conversion is valid
-						cache_converted[num_var] = append(cache_converted[num_var], 
-														convert_from_OEM(full_path))
-					else -- nothing to convert anyway
-						cache_converted[num_var] &= 0
-					end if
-				end ifdef
 				start_path = 0
 			end if
 		elsif not start_path and (inc_path[p] != ' ' and inc_path[p] != '\t') then
@@ -686,15 +605,6 @@ label "cache done"
 	include_Paths &= cache_substrings[num_var]
 	cache_complete[num_var] = 1
 
-	ifdef WINDOWS then
-		if add_converted then
-	    	for i=1 to length(cache_converted[num_var]) do
-	        	if sequence(cache_converted[num_var][i]) then
-		        	include_Paths = append(include_Paths, cache_converted[num_var][i])
-		        end if
-			end for
-		end if
-	end ifdef
 	return include_Paths
 end function
 

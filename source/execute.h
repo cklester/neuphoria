@@ -367,7 +367,10 @@ struct char_cell {
 #include <limits.h>
 #endif
 
-#ifdef PATH_MAX
+#ifdef _WIN32
+   /* the 260 characters of a path can be three times as many bytes of UTF-8 */
+#  define MAX_FILE_NAME (3 * 260)
+#elif defined(PATH_MAX)
 #  define MAX_FILE_NAME PATH_MAX
 #else
 #  define MAX_FILE_NAME 255

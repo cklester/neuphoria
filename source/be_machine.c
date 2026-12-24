@@ -939,6 +939,26 @@ static object Seek(object x)
 
 
 #ifdef _WIN32
+/* Dir() uses the wide functions. The others cannot give a name of more than 259
+   bytes, which is only 86 Chinese characters in UTF-8. */
+static object name_from_wide(const wchar_t *name)
+{
+	char bytes[4 * MAX_PATH]; /* 3 for each, 4 for two that are one character */
+
+	if (WideCharToMultiByte(CP_ACP, 0, name, -1, bytes, sizeof(bytes), NULL, NULL) == 0)
+		bytes[0] = '\0';
+	return NewString(bytes);
+}
+
+static HANDLE find_first(const char *path, WIN32_FIND_DATAW *info)
+{
+	wchar_t wide[MAX_FILE_NAME + 1];
+
+	if (MultiByteToWideChar(CP_ACP, 0, path, -1, wide, MAX_FILE_NAME + 1) == 0)
+		return INVALID_HANDLE_VALUE;
+	return FindFirstFileW(wide, info);
+}
+
 	// 1 of 2: Windows
 static object Dir(object x)
 /* x is the name of a directory or file */
@@ -949,7 +969,7 @@ static object Dir(object x)
 	char attrs[16];
 	char *next_attr;
 	char *fp_buf;
-	WIN32_FIND_DATA file_info;
+	WIN32_FIND_DATAW file_info;
 	HANDLE next_file;
 	SYSTEMTIME file_time;
 	SYSTEMTIME local_time;
@@ -1059,7 +1079,7 @@ typedef struct _SYSTEMTIME {
 	}
 
 	fp_buf = NULL;
-	next_file = FindFirstFile( path, &file_info);
+	next_file = find_first( path, &file_info);
 	if ( (next_file == INVALID_HANDLE_VALUE) ||
 		((file_info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
 			(has_wildcards == 0)) )
@@ -1070,7 +1090,7 @@ typedef struct _SYSTEMTIME {
 		FindClose(next_file);
 		append_string(path, "\\*", MAX_FILE_NAME);
 		has_wildcards = 1;
-		next_file = FindFirstFile( path, &file_info);
+		next_file = find_first( path, &file_info);
 		if (next_file == INVALID_HANDLE_VALUE)
 		{
 			return ATOM_M1; /* couldn't open directory (or file) */
@@ -1087,7 +1107,7 @@ typedef struct _SYSTEMTIME {
 		/* create a length-11 sequence */
 		row = NewS1(11);
 		obj_ptr = row->base;
-		obj_ptr[1] = NewString(file_info.cFileName);
+		obj_ptr[1] = name_from_wide(file_info.cFileName);
 
 		next_attr = &attrs[0];
 
@@ -1155,9 +1175,9 @@ typedef struct _SYSTEMTIME {
 		obj_ptr[9] = local_time.wSecond;
 		obj_ptr[10]= local_time.wMilliseconds;
 
- 		if (file_info.cAlternateFileName[0] != '\0')
+ 		if (file_info.cAlternateFileName[0] != 0)
  		{
-			obj_ptr[11]= NewString(file_info.cAlternateFileName);
+			obj_ptr[11]= name_from_wide(file_info.cAlternateFileName);
  		}
  		else
  		{
@@ -1167,7 +1187,7 @@ typedef struct _SYSTEMTIME {
 		/* append row to overall result (ref count 1)*/
 		Append((object_ptr)&result, (object)result, MAKE_SEQ(row));
 
-		findres = FindNextFile( next_file, &file_info);
+		findres = FindNextFileW( next_file, &file_info);
 	}
 	FindClose(next_file);
 

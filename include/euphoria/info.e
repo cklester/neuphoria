@@ -392,18 +392,12 @@ end function
 -- Returns the list of include paths, in the order in which they are searched
 --
 -- Parameters:
---    # ##convert## : an integer, nonzero to include converted path entries
---    that were not validated yet.
+--    # ##convert## : an integer, which has no effect. It is there for older programs.
 --
 -- Returns:
 --	A **sequence**, of strings, each holding a fully qualified include path.
 --
 -- Comments:
---
--- ##convert## is checked only under //Windows//. If a path has accented characters in it, then
--- it may or may not be valid to convert those to the OEM code page. Setting ##convert## to a nonzero value
--- will force conversion for path entries that have accents and which have not been checked to be valid yet.
--- The extra entries, if any, are returned at the end of the returned sequence.
 --
 -- The paths are ordered in the order they are searched:
 -- # current directory

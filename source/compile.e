@@ -8703,6 +8703,7 @@ procedure BackEnd(atom ignore)
 			c_stmt0("int argc;\n")
 			c_stmt0("char **argv;\n\n")
 			c_stmt0("SetUnhandledExceptionFilter(Win_Machine_Handler);\n")
+			c_stmt0("neu_manifest();\n") -- see be_manifest.c
 			c_stmt0("default_heap = GetProcessHeap();\n")
 			c_stmt0("argc = 1;\n")
 			c_stmt0("Argc = 1;\n")

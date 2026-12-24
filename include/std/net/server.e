@@ -80,12 +80,10 @@ include std/async.e
 include std/base64.e as base64
 include std/data.e as data
 include std/datetime.e as dt
-include std/dll.e
 include std/error.e
 include std/filesys.e as fs
 include std/io.e as io
 include std/json.e
-include std/machine.e
 include std/socket.e as sock
 
 constant
@@ -1621,61 +1619,6 @@ constant DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$",
 	"com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
 	"lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"}
 
--- The web has file names in UTF-8, but on Windows open() and dir() take them in
--- the system's code page.
-ifdef WINDOWS then
-	constant
-		KERNEL32 = open_dll("kernel32.dll"),
-		TO_WIDE = define_c_func(KERNEL32, "MultiByteToWideChar",
-			{C_UINT, C_DWORD, C_POINTER, C_INT, C_POINTER, C_INT}, C_INT),
-		FROM_WIDE = define_c_func(KERNEL32, "WideCharToMultiByte",
-			{C_UINT, C_DWORD, C_POINTER, C_INT, C_POINTER, C_INT, C_POINTER, C_POINTER}, C_INT),
-		CODE_PAGE = c_func(define_c_func(KERNEL32, "GetACP", {}, C_UINT), {}),
-		UTF8 = 65001,
-		NO_BEST_FIT = #400 -- it would make a slash of some other characters
-
-	function convert(sequence s, integer have, integer want)
-		integer ascii = 1, n = length(s)
-		for i = 1 to n do
-			if s[i] >= #80 then
-				ascii = 0
-				exit
-			end if
-		end for
-		if ascii or have = want then
-			return s
-		end if
-		atom bytes = allocate_string(s), wide = allocate(2 * n + 2), room = allocate(4 * n + 4)
-		integer flags = 0
-		if want != UTF8 then
-			flags = NO_BEST_FIT
-		end if
-		n = c_func(TO_WIDE, {have, 0, bytes, n, wide, n})
-		n = c_func(FROM_WIDE, {want, flags, wide, n, room, 4 * length(s), NULL, NULL})
-		s = peek({room, n})
-		free(bytes)
-		free(wide)
-		free(room)
-		return s
-	end function
-
-	function disk_name(sequence s)
-		return convert(s, UTF8, CODE_PAGE)
-	end function
-
-	function web_name(sequence s)
-		return convert(s, CODE_PAGE, UTF8)
-	end function
-elsedef
-	function disk_name(sequence s)
-		return s
-	end function
-
-	function web_name(sequence s)
-		return s
-	end function
-end ifdef
-
 -- can this part of an address be a file or folder that may be seen?
 function safe_name(sequence name)
 	if length(name) = 0 or name[1] = '.' then
@@ -1723,7 +1666,6 @@ function folder_page(sequence folder, sequence path)
 				sequence name = entries[i][1]
 				integer is_folder = find('d', entries[i][2]) != 0
 				if is_folder = (pass = 1) and safe_name(name) then
-					name = web_name(name)
 					sequence slash = "", size = ""
 					if is_folder then
 						slash = "/"
@@ -1752,7 +1694,6 @@ function from_folders(neu:map request, sequence segments)
 				rest = rest[1 .. $ - 1]
 			end if
 			for i = 1 to length(rest) do
-				rest[i] = disk_name(rest[i])
 				if not safe_name(rest[i]) then
 					ok = 0
 					exit

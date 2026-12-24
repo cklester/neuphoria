@@ -442,6 +442,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_inline.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_json.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_machine.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_manifest.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_map.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_seqops.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_coverage.o \
@@ -476,6 +477,7 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_try.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_unwind.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_manifest.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_task.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_debug.o \

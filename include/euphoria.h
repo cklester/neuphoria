@@ -411,6 +411,7 @@ object Dremainder();
 void Cleanup();
 void init_literal();
 char **make_arg_cv();
+void neu_manifest();
 object NewDouble(eudouble);
 /* for atoms that are kept out of memory: see source/unbox.e */
 eudouble UnboxError();
