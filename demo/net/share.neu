@@ -4,9 +4,12 @@
 include std/filesys.e
 include std/io.e
 include std/net/dns.e
+include std/net/common.e
 include std/net/server.e
 include std/os.e
 include std/search.e
+include std/sequence.e
+include std/sort.e
 
 -- the text of a file that lies next to the program, or in the current folder
 public function file_beside(sequence name)
@@ -35,29 +38,69 @@ public function start_page_server(integer port, integer shared)
 	return used
 end function
 
--- this computer's addresses in the network, as far as it knows them
+-- How likely it is that others in a home network can reach an address: 1 is best.
+-- A computer can have several, such as those of a VPN or of Docker.
+function rank(sequence address)
+	if begins("192.168.", address) then
+		return 1
+	elsif begins("10.", address) then
+		return 2
+	elsif begins("172.", address) then
+		return 3
+	end if
+	return 4
+end function
+
+-- what a command shows, for the systems that are not Windows
+function words_of(sequence command)
+	sequence name = temp_file()
+	system(command & " > '" & name & "' 2> /dev/null", 2)
+	object text = read_file(name)
+	integer ignored = delete_file(name)
+	if atom(text) then
+		return {}
+	end if
+	return split_any(text, " \n", , 1)
+end function
+
+-- those of a list that can be used from another computer, the likeliest first
+public function useful_addresses(sequence list)
+	sequence ranked = {}
+	for i = 1 to length(list) do
+		-- 169.254 is what a computer takes when it gets no address
+		if is_inetaddr(list[i]) and not begins("127.", list[i]) and not begins("169.254.", list[i])
+				and not begins("0.", list[i]) then
+			ranked = append(ranked, {rank(list[i]), i, list[i]})
+		end if
+	end for
+	ranked = sort(ranked)
+	sequence found = {}
+	for i = 1 to length(ranked) do
+		if not find(ranked[i][3], found) then
+			found = append(found, ranked[i][3])
+		end if
+	end for
+	return found
+end function
+
+-- this computer's addresses in the network, as far as it knows them. The first is
+-- the likeliest to work.
 public function addresses()
-	object name = getenv("COMPUTERNAME")
-	if atom(name) then
-		name = read_file("/etc/hostname")
-		if atom(name) then
-			return {}
-		end if
-		integer k = find('\n', name)
-		if k then
-			name = name[1 .. k - 1]
-		end if
-	end if
-	object found = host_by_name(name)
 	sequence list = {}
-	if sequence(found) and length(found) >= 3 then
-		for i = 1 to length(found[3]) do
-			if not begins("127.", found[3][i]) then
-				list = append(list, found[3][i])
+	ifdef WINDOWS then
+		object name = getenv("COMPUTERNAME")
+		if sequence(name) then
+			object found = host_by_name(name)
+			if sequence(found) and length(found) >= 3 then
+				list = found[3]
 			end if
-		end for
-	end if
-	return list
+		end if
+	elsifdef OSX then
+		list = words_of("(ipconfig getifaddr en0; ipconfig getifaddr en1)")
+	elsedef
+		list = words_of("hostname -I")
+	end ifdef
+	return useful_addresses(list)
 end function
 
 public procedure open_browser(sequence address)

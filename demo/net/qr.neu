@@ -1,0 +1,268 @@
+-- qr.neu: makes QR codes, such as one that opens a page on a phone. It is not a
+-- demo itself: ../raylib/board.neu uses it.
+--
+-- qr_code("http://192.168.1.5:8090") gives rows of 1 (dark) and 0 (light). Draw
+-- them as squares, dark on light, with a light edge four squares wide.
+--
+-- A QR code has a size, called its version, and room to repair damage. This one
+-- knows the versions 1 to 5 with the least repair (level L). That is enough for
+-- 106 characters, and keeps the code short: larger ones are cut in blocks.
+
+include std/math.e
+
+constant
+	DATA_BYTES = {19, 34, 55, 80, 108}, -- for the versions 1 to 5
+	REPAIR_BYTES = {7, 10, 15, 20, 26},
+	LEVEL_L = 0b01
+
+public constant QR_MOST = DATA_BYTES[$] - 2
+
+-- The repair bytes -----------------------------------------------------------------
+
+-- Bytes are numbers of a field with 256 of them. To multiply, add their logarithms.
+sequence powers = repeat(0, 510), logs = repeat(0, 255)
+procedure make_field()
+	integer x = 1
+	for i = 1 to 255 do
+		powers[i] = x
+		powers[i + 255] = x
+		logs[x] = i - 1
+		x *= 2
+		if x > 255 then
+			x = xor_bits(x, 0x11D)
+		end if
+	end for
+end procedure
+make_field()
+
+function times(integer a, integer b)
+	if a = 0 or b = 0 then
+		return 0
+	end if
+	return powers[logs[a] + logs[b] + 1]
+end function
+
+-- what remains of the data after division by (x - 1)(x - 2)(x - 4)...
+public function qr_repair(sequence data, integer count)
+	sequence divisor = {1}
+	for i = 1 to count do
+		sequence longer = divisor & 0
+		for k = 1 to length(divisor) do
+			longer[k + 1] = xor_bits(longer[k + 1], times(divisor[k], powers[i]))
+		end for
+		divisor = longer
+	end for
+	sequence rest = repeat(0, count)
+	for i = 1 to length(data) do
+		integer factor = xor_bits(data[i], rest[1])
+		rest = rest[2 .. $] & 0
+		for k = 1 to count do
+			rest[k] = xor_bits(rest[k], times(divisor[k + 1], factor))
+		end for
+	end for
+	return rest
+end function
+
+-- The squares ------------------------------------------------------------------------
+
+constant FREE = -1
+
+function has_bit(integer number, integer bit) -- the lowest is bit 0
+	return and_bits(floor(number / power(2, bit)), 1)
+end function
+
+-- the parts that are the same in every code of this size
+function fixed_squares(integer version)
+	integer n = 17 + 4 * version
+	sequence m = repeat(repeat(FREE, n), n)
+	-- three large eyes, with a light edge
+	sequence eyes = {{4, 4}, {4, n - 3}, {n - 3, 4}}
+	for e = 1 to 3 do
+		for r = -4 to 4 do
+			for c = -4 to 4 do
+				integer row = eyes[e][1] + r, col = eyes[e][2] + c
+				if row >= 1 and row <= n and col >= 1 and col <= n then
+					integer ring = max({abs(r), abs(c)})
+					m[row][col] = ring != 2 and ring != 4
+				end if
+			end for
+		end for
+	end for
+	-- a small one
+	if version > 1 then
+		for r = -2 to 2 do
+			for c = -2 to 2 do
+				m[n - 6 + r][n - 6 + c] = max({abs(r), abs(c)}) != 1
+			end for
+		end for
+	end if
+	-- two dotted lines
+	for i = 9 to n - 8 do
+		m[7][i] = remainder(i, 2)
+		m[i][7] = remainder(i, 2)
+	end for
+	return m
+end function
+
+-- the level and the mask, twice
+public function qr_format(integer mask)
+	integer number = LEVEL_L * 8 + mask, rest = number * 1024
+	for bit = 14 to 10 by -1 do
+		if has_bit(rest, bit) then
+			rest = xor_bits(rest, 0x537 * power(2, bit - 10))
+		end if
+	end for
+	return xor_bits(number * 1024 + rest, 0x5412)
+end function
+
+function with_format(sequence m, integer mask)
+	integer n = length(m), format = qr_format(mask)
+	for i = 0 to 14 do
+		integer bit = has_bit(format, i)
+		if i < 6 then
+			m[i + 1][9] = bit
+		elsif i < 8 then
+			m[i + 2][9] = bit
+		elsif i = 8 then
+			m[9][8] = bit
+		else
+			m[9][15 - i] = bit
+		end if
+		if i < 8 then
+			m[9][n - i] = bit
+		else
+			m[n - 14 + i][9] = bit
+		end if
+	end for
+	m[n - 7][9] = 1
+	return m
+end function
+
+-- a mask turns squares over, so that there are no large plain areas
+function turned(integer mask, integer r, integer c)
+	switch mask do
+		case 0 then return remainder(r + c, 2) = 0
+		case 1 then return remainder(r, 2) = 0
+		case 2 then return remainder(c, 3) = 0
+		case 3 then return remainder(r + c, 3) = 0
+		case 4 then return remainder(floor(r / 2) + floor(c / 3), 2) = 0
+		case 5 then return remainder(r * c, 2) + remainder(r * c, 3) = 0
+		case 6 then return remainder(remainder(r * c, 2) + remainder(r * c, 3), 2) = 0
+		case else return remainder(remainder(r + c, 2) + remainder(r * c, 3), 2) = 0
+	end switch
+end function
+
+-- the data goes up and down in strips two squares wide, from the right
+function with_data(sequence m, sequence bytes, integer mask)
+	integer n = length(m), at = 0, up = 1, right = n
+	while right > 1 do
+		if right = 7 then
+			right = 6 -- the dotted line
+		end if
+		for i = 1 to n do
+			integer row = i
+			if up then
+				row = n + 1 - i
+			end if
+			for col = right to right - 1 by -1 do
+				if m[row][col] = FREE then
+					integer bit = 0, k = floor(at / 8) + 1
+					if k <= length(bytes) then
+						bit = has_bit(bytes[k], 7 - remainder(at, 8))
+					end if
+					at += 1
+					m[row][col] = bit != turned(mask, row - 1, col - 1)
+				end if
+			end for
+		end for
+		up = not up
+		right -= 2
+	end while
+	return m
+end function
+
+constant LIKE_AN_EYE = {{1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0}, {0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1}}
+
+-- how hard a code is to read, by the rules of the standard
+function trouble(sequence m)
+	integer n = length(m), points = 0, dark = 0
+	sequence across = repeat(repeat(0, n), n)
+	for r = 1 to n do
+		for c = 1 to n do
+			across[c][r] = m[r][c]
+		end for
+	end for
+	sequence lines = m & across
+	for i = 1 to length(lines) do
+		sequence line = lines[i]
+		integer run = 1
+		for c = 2 to n + 1 do
+			if c <= n and line[c] = line[c - 1] then
+				run += 1
+			else
+				if run >= 5 then
+					points += run - 2
+				end if
+				run = 1
+			end if
+		end for
+		for c = 1 to n - 10 do
+			if find(line[c .. c + 10], LIKE_AN_EYE) then
+				points += 40
+			end if
+		end for
+	end for
+	for r = 1 to n do
+		dark += sum(m[r])
+		if r < n then
+			for c = 1 to n - 1 do
+				if m[r][c] = m[r][c + 1] and m[r][c] = m[r + 1][c] and m[r][c] = m[r + 1][c + 1] then
+					points += 3
+				end if
+			end for
+		end if
+	end for
+	return points + 10 * floor(abs(dark * 20 - n * n * 10) / (n * n))
+end function
+
+-- The result is {} if the text is too long.
+public function qr_code(sequence text)
+	integer version = 0
+	for v = 1 to length(DATA_BYTES) do
+		if length(text) + 2 <= DATA_BYTES[v] then
+			version = v
+			exit
+		end if
+	end for
+	if version = 0 then
+		return {}
+	end if
+	-- "bytes follow" is 4 bits, their number 8, and the end 4
+	sequence halves = {4, floor(length(text) / 16), remainder(length(text), 16)}
+	for i = 1 to length(text) do
+		halves &= {floor(text[i] / 16), remainder(text[i], 16)}
+	end for
+	halves &= 0
+	sequence data = {}
+	for i = 1 to length(halves) by 2 do
+		data &= halves[i] * 16 + halves[i + 1]
+	end for
+	integer filler = 0xEC
+	while length(data) < DATA_BYTES[version] do
+		data &= filler
+		filler = xor_bits(filler, 0xFD) -- 0xEC and 0x11 in turn
+	end while
+	data &= qr_repair(data, REPAIR_BYTES[version])
+
+	sequence fixed = fixed_squares(version), best = {}
+	atom least = 1e9
+	for mask = 0 to 7 do
+		sequence m = with_data(with_format(fixed, mask), data, mask)
+		atom points = trouble(m)
+		if points < least then
+			least = points
+			best = m
+		end if
+	end for
+	return best
+end function
