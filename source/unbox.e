@@ -63,6 +63,9 @@ map:map atom_temps = map:new()
 -- is read that way. Only what no instruction stores or passes on is one.
 map:map borrowers = map:new()
 
+-- The unboxed values that boxed_op() gives memory for a while, by key_of()
+map:map boxed_at_times = map:new()
+
 -- where in the current routine's code the fast instructions are
 map:map fast_ops = map:new()
 
@@ -112,6 +115,14 @@ end function
 -- is taken out: see boxed_op() in compile.e.)
 export function IsBorrower(symtab_index s)
 	return map:has(borrowers, key_of(s))
+end function
+
+--**
+-- Is s never more than two C variables, with no memory of its own? Then an error
+-- that leaves the routine has nothing to let go of.
+export function OwnsNothing(symtab_index s)
+	return IsUnboxed(s) and not IsKeeper(s) and not IsLoose(s)
+		and not map:has(boxed_at_times, key_of(s))
 end function
 
 export function IsFastOp(integer pc)
@@ -209,6 +220,7 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 	map:clear(atom_temps)
 	map:clear(fast_ops)
 	map:clear(borrowers)
+	map:clear(boxed_at_times)
 	sequence code = SymTab[sub][S_CODE]
 	integer n = length(code)
 
@@ -497,6 +509,23 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 	for i = 1 to length(all) do
 		if map:has(unboxed, all[i]) and map:has(keeper_keys, key_of(all[i])) then
 			map:put(keepers, all[i], 1)
+		end if
+	end for
+
+	-- Which does boxed_op() have to box? (See stores_direct() in compile.e for the
+	-- third operand of a store.)
+	for i = 1 to length(starts) do
+		pc = starts[i]
+		sequence places = Operands(pc, code)
+		if length(places) and not map:has(fast_ops, pc) then
+			for j = 1 to length(places[1]) do
+				if j != 3 or not find(code[pc], ELEMENT_STORES) or code[pc+3] = code[pc+2] then
+					map:put(boxed_at_times, key_of(code[pc + places[1][j]]), 1)
+				end if
+			end for
+			if places[2] then
+				map:put(boxed_at_times, key_of(code[pc + places[2]]), 1)
+			end if
 		end if
 	end for
 
