@@ -427,7 +427,7 @@ test_equal("too much in chunks", "413", refused("POST /show" & LAST & "Transfer-
 test_equal("too much, and sent all the same", "413",
 	refused("POST /show" & LAST & "Content-Length: 300000\r\n\r\n" & repeat('x', 300000)))
 test_equal("headers without end", "431", refused("GET / HTTP/1.1\r\nHost: x\r\nA: " & repeat('a', 70000)))
--- at the same time, since the server waits for until its time is up
+-- at the same time, since the server waits for each until its time is up
 replies = wait_all({
 	async(routine_id("refused"), {"GET / HT"}),
 	async(routine_id("refused"), {"POST /show" & LAST & "Content-Length: 5\r\n\r\nab"}),
