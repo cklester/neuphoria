@@ -1,0 +1,195 @@
+-- music_world.neu: the parts of music.neu that need no window: a tune made with
+-- sums, and the sums that find the notes in a sound again. tests/t_music.e checks
+-- them.
+
+include std/data.e
+include std/math.e
+
+public constant RATE = 22050    -- samples a second, of the tune
+
+-- The tune --------------------------------------------------------------------------
+
+constant BEAT = floor(RATE * 0.27)  -- samples in half a beat
+constant TAU = 2 * PI
+
+-- the sound of a note, from -1 to 1: the note itself and quieter ones above it
+function voice(atom pitch, integer long, sequence parts, atom fade)
+	atom step = TAU * 440 * power(2, (pitch - 69) / 12) / RATE
+	sequence sound = repeat(0, long)
+	for i = 1 to long do
+		atom at = step * i, x = 0
+		for k = 1 to length(parts) do
+			x += parts[k] * sin(at * k)
+		end for
+		-- it begins softly, or there would be a click, and then fades
+		atom loud = 1 - (i - 1) / long
+		if i < 80 then
+			loud *= i / 80
+		end if
+		sound[i] = x * power(loud, fade)
+	end for
+	return sound
+end function
+
+function thump() -- a drum: a tone that falls quickly
+	sequence sound = repeat(0, floor(RATE * 0.16))
+	atom at = 0
+	for i = 1 to length(sound) do
+		atom left = 1 - i / length(sound)
+		at += TAU * (45 + 110 * left * left * left) / RATE
+		sound[i] = sin(at) * left
+	end for
+	return sound
+end function
+
+function hiss()
+	sequence sound = repeat(0, floor(RATE * 0.05))
+	for i = 1 to length(sound) do
+		atom left = 1 - i / length(sound)
+		sound[i] = (rand(2001) - 1001) / 1000 * left * left
+	end for
+	return sound
+end function
+
+-- Four chords go round: the notes of each, as piano keys (60 is the middle C).
+constant CHORDS = {{57, 60, 64, 69}, {53, 57, 60, 65}, {48, 55, 60, 64}, {55, 59, 62, 67}}
+-- the melody, one key for each half beat; 0 is a rest
+constant MELODY = {
+	{76, 0, 74, 72, 0, 72, 74, 0}, {72, 0, 69, 0, 69, 72, 74, 0},
+	{76, 0, 79, 0, 76, 74, 72, 0}, {74, 0, 71, 0, 67, 0, 71, 0},
+	{76, 0, 74, 72, 0, 72, 74, 76}, {77, 0, 76, 74, 72, 0, 69, 0},
+	{67, 0, 72, 0, 76, 0, 79, 76}, {74, 0, 0, 71, 74, 0, 0, 0}}
+
+public constant TUNE_LENGTH = BEAT * 64
+
+sequence tune
+
+-- what goes past the end goes on at the beginning, so that the tune can go round
+procedure add(sequence sound, integer start)
+	integer room = TUNE_LENGTH - start
+	if length(sound) > room then
+		tune[1 .. length(sound) - room] += sound[room + 1 .. $]
+		sound = sound[1 .. room]
+	end if
+	tune[start + 1 .. start + length(sound)] += sound
+end procedure
+
+-- the whole tune, as numbers from -1 to 1
+public function make_tune()
+	tune = repeat(0, TUNE_LENGTH)
+	-- every note is worked out once, and then added wherever it is played
+	map known = {=>}
+	sequence drum = thump() * 0.5, brush = hiss() * 0.12
+	for bar = 0 to 7 do
+		sequence chord = CHORDS[remainder(bar, 4) + 1], melody = MELODY[bar + 1]
+		for half = 0 to 7 do
+			integer start = (bar * 8 + half) * BEAT
+			sequence plays = {}
+			-- broken chords, a bass on the beat, and the melody above
+			plays = append(plays, {'c', chord[remainder(half * 3, 4) + 1] + 12})
+			if remainder(half, 2) = 0 then
+				plays = append(plays, {'b', chord[1] - 12})
+			end if
+			if melody[half + 1] then
+				plays = append(plays, {'m', melody[half + 1]})
+			end if
+			for i = 1 to length(plays) do
+				sequence key = plays[i], sound
+				if has(known, key) then
+					sound = known[key]
+				else
+					switch key[1] do
+						case 'c' then sound = voice(key[2], BEAT, {0.10, 0.04, 0.02}, 2)
+						case 'b' then sound = voice(key[2], BEAT * 2, {0.22, 0.10, 0.04}, 1.2)
+						case else sound = voice(key[2], BEAT * 2, {0.20, 0.02, 0.07, 0.01, 0.03}, 1.5)
+					end switch
+					known[key] = sound
+				end if
+				add(sound, start)
+			end for
+			if remainder(half, 4) = 0 then
+				add(drum, start)
+			end if
+			add(brush, start)
+		end for
+	end for
+	return tune
+end function
+
+-- What is in a sound -------------------------------------------------------------------
+
+public constant PART = 2048     -- how many samples to look at, about a tenth of a second
+
+-- the sines and cosines, a window that fades the ends out, and the order in which
+-- the fast Fourier transform wants the samples
+sequence cosines = repeat(0, PART / 2), sines = cosines, window = repeat(0, PART), order = window
+for i = 1 to PART / 2 do
+	cosines[i] = cos(TAU * (i - 1) / PART)
+	sines[i] = -sin(TAU * (i - 1) / PART)
+end for
+integer half_of = 1
+order[1] = 1
+while half_of < PART do
+	-- the second half of the order is the first, one step later
+	for i = 1 to half_of do
+		order[half_of + i] = order[i] + PART / (2 * half_of)
+	end for
+	half_of *= 2
+end while
+for i = 1 to PART do
+	window[i] = 0.5 - 0.5 * cos(TAU * (i - 1) / PART)
+end for
+
+-- How strong each of PART / 2 tones is. Tone number k has (k - 1) * rate / PART waves a
+-- second. A sound that is one tone, as loud as can be, gives 1 there.
+public function strengths(sequence samples)
+	sequence re = samples * window, im = repeat(0, PART)
+	sequence sorted_ = repeat(0, PART)
+	for i = 1 to PART do
+		sorted_[i] = re[order[i]]
+	end for
+	re = sorted_
+	integer size = 1
+	while size < PART do
+		integer skip = PART / (2 * size)
+		for k = 0 to size - 1 do
+			atom c = cosines[k * skip + 1], s = sines[k * skip + 1]
+			for a = k + 1 to PART by 2 * size do
+				integer b = a + size
+				atom x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c
+				re[b] = re[a] - x
+				im[b] = im[a] - y
+				re[a] += x
+				im[a] += y
+			end for
+		end for
+		size *= 2
+	end while
+	re = re[1 .. PART / 2]
+	im = im[1 .. PART / 2]
+	return sqrt(re * re + im * im) * (4 / PART)
+end function
+
+-- Put the tones together in bands, as an ear does: each band is as much higher than
+-- the one before it. The result goes from 0, silent, to 1.
+public constant LOWEST = 45, HIGHEST = 9000
+public function to_bands(sequence tones, integer count, atom rate)
+	sequence bands = repeat(0, count)
+	atom width = rate / PART, ratio = power(HIGHEST / LOWEST, 1 / count), low = LOWEST
+	for i = 1 to count do
+		atom high = low * ratio
+		integer from = floor(low / width + 0.5) + 1, last = floor(high / width + 0.5)
+		atom most = 0
+		for k = from to max({from, last}) do
+			if k <= length(tones) and tones[k] > most then
+				most = tones[k]
+			end if
+		end for
+		-- 60 decibels from the top to the bottom, and high tones are quieter by nature
+		if most > 0 then
+			bands[i] = max({0, min({1, 1.05 + (20 * log10(most) + 9 * i / count) / 60})})
+		end if
+		low = high
+	end for
+	return bands
+end function

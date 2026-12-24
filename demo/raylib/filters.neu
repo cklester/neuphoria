@@ -1,0 +1,313 @@
+-- filters.neu: filters for pictures: blur, edges, cartoon, text art and more. Drop a
+-- photo on the window to use that. Drag the line to compare before and after.
+--
+--   neu filters.neu [picture | frames]
+--
+-- Left and Right (or the buttons) choose a filter, Up and Down how strong it is. S saves
+-- the result: filtered.png, or filtered.txt for the text art. The filters are in
+-- filters_world.neu, and work on whole sequences. The picture it begins with is made by
+-- the ray tracer in raytrace_world.neu. It needs raygui.
+--
+-- With a number of frames, it saves filters.png after that many and stops.
+
+include std/convert.e
+include std/filesys.e
+include std/machine.e
+include std/math.e
+include raylib/raylib.e
+include raylib/raygui.e
+include filters_world.neu
+include raytrace_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+sequence wanted = ""
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+	if shot_at = 0 then
+		wanted = cmd[3]
+	end if
+end if
+
+constant W = 1000, H = 640, TOP = 60, SIDE = 210
+constant ROOM_W = W - SIDE - 40, ROOM_H = H - TOP - 50 -- the most a picture can take
+InitWindow(W, H, "Neuphoria: image filters")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+GuiSetStyle(DEFAULT, TEXT_SIZE, 20)
+
+constant BACK = {24, 26, 32, 255}, SOFT = {150, 156, 175, 255}
+
+-- The filters: a name, the routine, and how strong it is at first (0: always the same)
+enum F_NAME, F_ROUTINE, F_STRENGTH
+sequence filters = {
+	{"Blur", routine_id("blur"), 4},
+	{"Sharpen", routine_id("sharpen"), 4},
+	{"Edges", routine_id("edges"), 4},
+	{"Pencil", routine_id("pencil"), 4},
+	{"Cartoon", routine_id("cartoon"), 4},
+	{"Text art", -1, 9},
+	{"Mosaic", routine_id("mosaic"), 4},
+	{"Emboss", routine_id("emboss"), 4},
+	{"Old photo", routine_id("old_photo"), 8},
+	{"Grey", routine_id("grey"), 0}}
+constant TEXT_ART = 6
+
+-- The pictures -----------------------------------------------------------------------------
+
+sequence before = {}                       -- the picture, as filters_world.neu has them
+sequence before_tex = {}, after_tex = {}   -- and before and after, for the screen
+sequence art = {}                          -- the lines of the text art
+integer chosen = 5
+atom took = 0
+sequence note = ""
+
+function to_texture(sequence picture)
+	integer w = picture[WIDTH], h = picture[HEIGHT]
+	atom pixels = allocate(w * h * 4, 1)
+	poke4(pixels, floor(picture[REDS]) + floor(picture[GREENS]) * #100 +
+		floor(picture[BLUES]) * #10000 + #FF000000)
+	sequence texture = LoadTextureFromImage({pixels, w, h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8})
+	return texture
+end function
+
+procedure draw_art(sequence small, integer wide, integer high)
+	sequence font = GetFontDefault(), target = LoadRenderTexture(before[WIDTH], before[HEIGHT])
+	art = letters(small)
+	BeginTextureMode(target)
+	ClearBackground({14, 15, 20, 255})
+	for row = 1 to length(art) do
+		sequence line = art[row]
+		integer at = (row - 1) * small[WIDTH]
+		for i = 1 to length(line) do
+			if line[i] != ' ' then
+				-- the colour of the block, but as bright as it can be: the letter is
+				-- what makes it dark
+				sequence colour = {small[REDS][at + i], small[GREENS][at + i], small[BLUES][at + i]} + 8
+				colour = floor(colour * 250 / max(colour)) & 255
+				DrawTextCodepoint(font, line[i], {(i - 1) * wide, (row - 1) * high}, high, colour)
+			end if
+		end for
+	end for
+	EndTextureMode()
+	-- a RenderTexture is upside down: make an ordinary picture of it
+	sequence image = LoadImageFromTexture(target[2])
+	atom at_image = allocate(sizeof(Image), 1)
+	poke_c(at_image, Image, image)
+	ImageFlipVertical(at_image)
+	image = peek_c(at_image, Image)
+	after_tex = LoadTextureFromImage(image)
+	UnloadImage(image)
+	UnloadRenderTexture(target)
+end procedure
+
+procedure use_filter()
+	if length(after_tex) then
+		UnloadTexture(after_tex)
+	end if
+	sequence filter = filters[chosen]
+	atom start = GetTime()
+	art = {}
+	if chosen = TEXT_ART then
+		integer high = 28 - filter[F_STRENGTH] * 2, wide = floor(high * 0.6)
+		draw_art(blocks(before, wide, high), wide, high)
+	else
+		after_tex = to_texture(call_func(filter[F_ROUTINE], {before, filter[F_STRENGTH]}))
+	end if
+	took = GetTime() - start
+	note = ""
+end procedure
+
+procedure set_picture(sequence picture)
+	before = picture
+	if length(before_tex) then
+		UnloadTexture(before_tex)
+	end if
+	before_tex = to_texture(before)
+	use_filter()
+end procedure
+
+function load_picture(sequence path)
+	sequence image = LoadImage(path)
+	if not IsImageValid(image) then
+		note = "This is not a picture that can be read: " & filename(path)
+		return 0
+	end if
+	-- make it fit
+	atom at_image = allocate(sizeof(Image), 1), scale = min({ROOM_W / image[2], ROOM_H / image[3]})
+	poke_c(at_image, Image, image)
+	if scale < 1 then
+		ImageResize(at_image, max({1, floor(image[2] * scale)}), max({1, floor(image[3] * scale)}))
+	end if
+	ImageFormat(at_image, PIXELFORMAT_UNCOMPRESSED_R8G8B8)
+	image = peek_c(at_image, Image)
+	integer w = image[2], h = image[3], count = w * h
+	sequence bytes = peek({image[1], count * 3}), picture = {w, h, repeat(0, count), 0, 0}
+	picture[GREENS] = picture[REDS]
+	picture[BLUES] = picture[REDS]
+	UnloadImage(image)
+	for c = REDS to BLUES do
+		sequence colour = picture[c]
+		integer from = c - REDS + 1
+		for i = 1 to count do
+			colour[i] = bytes[from]
+			from += 3
+		end for
+		picture[c] = colour
+	end for
+	set_picture(picture)
+	return 1
+end function
+
+-- The first picture: balls on a chequered floor. It takes a second or two, and shows how
+-- far it is.
+procedure make_picture()
+	integer w = 720, h = 480
+	sequence reds = {}, greens = {}, blues = {}, middle = {0, 0.8, 0.4}
+	set_balls(SCENE)
+	look(middle + {sin(0.42) * cos(0.22), sin(0.22), -cos(0.42) * cos(0.22)} * 7.8, middle, w, h)
+	for y = 0 to h - 1 do
+		if WindowShouldClose() then
+			CloseWindow()
+			abort(0)
+		end if
+		if remainder(y, 16) = 0 then
+			BeginDrawing()
+			ClearBackground(BACK)
+			DrawText("Drawing a picture to begin with...", 20, 20, 20, RAYWHITE)
+			DrawRectangle(20, TOP, floor(w * y / h), 6, {90, 160, 240, 255})
+			EndDrawing()
+		end if
+		sequence line = row(y)
+		reds &= and_bits(line, 255)
+		greens &= and_bits(floor(line / #100), 255)
+		blues &= and_bits(floor(line / #10000), 255)
+	end for
+	set_picture({w, h, reds, greens, blues})
+end procedure
+
+procedure save()
+	if chosen = TEXT_ART then
+		integer file = open("filtered.txt", "w")
+		if file = -1 then
+			note = "Could not write filtered.txt here"
+			return
+		end if
+		for i = 1 to length(art) do
+			puts(file, art[i] & "\n")
+		end for
+		close(file)
+		note = "Saved as filtered.txt"
+	else
+		sequence image = LoadImageFromTexture(after_tex)
+		if ExportImage(image, "filtered.png") then
+			note = "Saved as filtered.png"
+		else
+			note = "Could not write filtered.png here"
+		end if
+		UnloadImage(image)
+	end if
+end procedure
+
+procedure choose(integer number)
+	chosen = remainder(number - 1 + length(filters), length(filters)) + 1
+	use_filter()
+end procedure
+
+procedure stronger(integer more)
+	integer strength = filters[chosen][F_STRENGTH]
+	if strength and strength + more >= 1 and strength + more <= 9 then
+		filters[chosen][F_STRENGTH] += more
+		use_filter()
+	end if
+end procedure
+
+if length(wanted) = 0 or not load_picture(wanted) then
+	sequence problem = note
+	make_picture()
+	note = problem
+end if
+
+atom divide = 0.35       -- where the line is, from 0 to 1
+integer frames = 0, dragging = 0
+while not WindowShouldClose() do
+	frames += 1
+	if shot_at and remainder(frames, 12) = 0 and frames < shot_at - 20 then
+		choose(chosen + 1)
+	end if
+	if IsFileDropped() then
+		sequence dropped = LoadDroppedFiles()
+		sequence path = peek_string(peek_pointer(dropped[2]))
+		UnloadDroppedFiles(dropped)
+		integer ignored = load_picture(path)
+	end if
+	if IsKeyPressed(KEY_RIGHT) then
+		choose(chosen + 1)
+	elsif IsKeyPressed(KEY_LEFT) then
+		choose(chosen - 1)
+	elsif IsKeyPressed(KEY_UP) then
+		stronger(1)
+	elsif IsKeyPressed(KEY_DOWN) then
+		stronger(-1)
+	elsif IsKeyPressed(KEY_S) then
+		save()
+	end if
+
+	integer w = before[WIDTH], h = before[HEIGHT]
+	integer left = 20 + floor((ROOM_W - w) / 2), top = TOP + floor((ROOM_H - h) / 2)
+	sequence mouse = GetMousePosition()
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+		dragging = CheckCollisionPointRec(mouse, {left - 12, top, w + 24, h})
+	elsif not IsMouseButtonDown(MOUSE_BUTTON_LEFT) then
+		dragging = 0
+	end if
+	if dragging then
+		divide = max({0, min({1, (mouse[1] - left) / w})})
+	end if
+	integer cut = floor(w * divide)
+
+	BeginDrawing()
+	ClearBackground(BACK)
+	DrawTexture(after_tex, left, top, WHITE)
+	DrawTextureRec(before_tex, {0, 0, cut, h}, {left, top}, WHITE)
+	DrawRectangle(left + cut - 1, top, 3, h, RAYWHITE)
+	DrawCircle(left + cut, top + floor(h / 2), 9, RAYWHITE)
+	DrawText(sprintf("%s, in %.3f seconds", {filters[chosen][F_NAME], took}), 20, 20, 20, RAYWHITE)
+	sequence under = "Drop a photo here     Drag the line     S: save"
+	if length(note) then
+		under = note
+	end if
+	DrawText(under, 20, H - 32, 20, SOFT)
+	integer x = W - SIDE, y = TOP
+	for i = 1 to length(filters) do
+		if i = chosen then
+			DrawRectangle(x - 5, y - 5, SIDE - 20 + 10, 44, {90, 160, 240, 255})
+		end if
+		if GuiButton({x, y, SIDE - 20, 34}, filters[i][F_NAME]) and i != chosen then
+			choose(i)
+		end if
+		y += 44
+	end for
+	if filters[chosen][F_STRENGTH] then
+		if GuiButton({x, y + 12, 44, 34}, "-") then
+			stronger(-1)
+		end if
+		if GuiButton({x + SIDE - 64, y + 12, 44, 34}, "+") then
+			stronger(1)
+		end if
+		under = sprintf("Level %d", filters[chosen][F_STRENGTH])
+		DrawText(under, x + floor((SIDE - 20 - MeasureText(under, 20)) / 2), y + 19, 20, RAYWHITE)
+	end if
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("filters.png")
+		exit
+	end if
+end while
+UnloadTexture(before_tex)
+UnloadTexture(after_tex)
+CloseWindow()

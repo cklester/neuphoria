@@ -29,6 +29,10 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `mandelbrot.neu` | explore the Mandelbrot set by clicking, far deeper than `fractal.neu`: the sums are Neuphoria's, with 16 digits, where the graphics card has 7. They are in `mandelbrot_world.neu` |
 | `sudoku.neu` | watch a Sudoku being solved guess by guess, or solve it at full speed: some of the hardest take about a hundredth of a second. Enter your own, too. The solver is in `sudoku_world.neu`. It needs raygui |
 | `maze.neu` | a maze is dug, then searched like water flowing through it, and the shortest way lights up. Click for the way to another place. The digging and the search are in `maze_world.neu` |
+| `music.neu` | hear and see a tune that the program makes itself: every tone as a bar or in a ring, and the wave. Drop an MP3, OGG or WAV file on it to see that. The tune and the fast Fourier transform are in `music_world.neu` |
+| `filters.neu` | blur, edges, pencil, cartoon, text art and more, on a picture or on a photo that you drop on it. Drag the line to compare before and after. The filters are in `filters_world.neu`. It needs raygui |
+| `plants.neu` | trees, ferns and flowers grow and sway in the wind, through the seasons. Click to plant one. How they grow is in `plants_world.neu` |
+| `flight.neu` | a flight over mountains and lakes that never end: the land is made ahead of you. It flies by itself until you steer. The land is made in `flight_world.neu` |
 
 ## Speed
 

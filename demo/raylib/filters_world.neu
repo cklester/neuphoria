@@ -1,0 +1,229 @@
+-- filters_world.neu: the filters of filters.neu, with no window, so that
+-- tests/t_filters.e can check them.
+--
+-- A picture is {width, height, reds, greens, blues}: each colour is one sequence of
+-- numbers from 0 to 255, row after row. Most filters then need no loop at all: a sum
+-- on a whole sequence works on every point of the picture.
+
+include std/math.e
+
+public enum WIDTH, HEIGHT, REDS, GREENS, BLUES
+
+function limit(sequence colour) -- keep a colour from 0 to 255
+	for i = 1 to length(colour) do
+		if colour[i] < 0 then
+			colour[i] = 0
+		elsif colour[i] > 255 then
+			colour[i] = 255
+		end if
+	end for
+	return colour
+end function
+
+-- how bright each point is: the eye sees green best, and blue least
+public function brightness(sequence picture)
+	return picture[REDS] * 0.299 + picture[GREENS] * 0.587 + picture[BLUES] * 0.114
+end function
+
+function in_grey(sequence picture, sequence grey)
+	return {picture[WIDTH], picture[HEIGHT], grey, grey, grey}
+end function
+
+-- The average of the points up to `far` away, along rows (step 1, lines of w points) or
+-- along columns (step w). The sum moves along the line: one point comes in and one goes
+-- out, so a big blur takes no longer than a small one.
+function smear(sequence colour, integer lines, integer next_line, integer count, integer step, integer far)
+	sequence result = colour
+	integer size = 2 * far + 1
+	for l = 0 to lines - 1 do
+		integer first = l * next_line + 1, last = first + (count - 1) * step
+		-- the points at the edge count again for those outside
+		atom total = colour[first] * (far + 1)
+		integer ahead = first
+		for i = 1 to far do
+			if ahead < last then
+				ahead += step
+			end if
+			total += colour[ahead]
+		end for
+		integer behind = first, wait = far
+		for at = first to last by step do
+			result[at] = total / size
+			if ahead < last then
+				ahead += step
+			end if
+			total += colour[ahead] - colour[behind]
+			if wait then
+				wait -= 1
+			else
+				behind += step
+			end if
+		end for
+	end for
+	return result
+end function
+
+function blur_one(sequence colour, integer w, integer h, integer far)
+	-- twice: one average leaves squares, two look like a lens out of focus
+	for again = 1 to 2 do
+		colour = smear(colour, h, w, w, 1, far)
+		colour = smear(colour, w, 1, h, w, far)
+	end for
+	return colour
+end function
+
+public function blur(sequence picture, integer far)
+	for c = REDS to BLUES do
+		picture[c] = blur_one(picture[c], picture[WIDTH], picture[HEIGHT], far)
+	end for
+	return picture
+end function
+
+public function grey(sequence picture, integer strength = 1)
+	return in_grey(picture, brightness(picture))
+end function
+
+-- what differs from a blurred copy is detail: add it again
+public function sharpen(sequence picture, integer strength)
+	sequence soft = blur(picture, 1)
+	for c = REDS to BLUES do
+		picture[c] = limit(picture[c] + (picture[c] - soft[c]) * strength * 0.5)
+	end for
+	return picture
+end function
+
+-- the picture moved by whole points; those that come in repeat the edge
+function moved(sequence colour, integer w, integer h, integer dx, integer dy)
+	if dy = 1 then
+		colour = colour[1 .. w] & colour[1 .. $ - w]
+	elsif dy = -1 then
+		colour = colour[w + 1 .. $] & colour[$ - w + 1 .. $]
+	end if
+	if dx = 1 then
+		sequence result = colour[1 .. 1] & colour[1 .. $ - 1]
+		for at = 1 to w * h by w do
+			result[at] = colour[at]
+		end for
+		return result
+	elsif dx = -1 then
+		sequence result = colour[2 .. $] & colour[$ .. $]
+		for at = w to w * h by w do
+			result[at] = colour[at]
+		end for
+		return result
+	end if
+	return colour
+end function
+
+-- how quickly the brightness changes from point to point, sideways and downwards (Sobel)
+public function steepness(sequence picture)
+	integer w = picture[WIDTH], h = picture[HEIGHT]
+	sequence light = brightness(picture)
+	sequence down = moved(light, w, h, 0, 1) + 2 * light + moved(light, w, h, 0, -1)
+	sequence side = moved(light, w, h, 1, 0) + 2 * light + moved(light, w, h, -1, 0)
+	sequence dx = moved(down, w, h, -1, 0) - moved(down, w, h, 1, 0)
+	sequence dy = moved(side, w, h, 0, -1) - moved(side, w, h, 0, 1)
+	return sqrt(dx * dx + dy * dy)
+end function
+
+public function edges(sequence picture, integer strength)
+	return in_grey(picture, limit(steepness(picture) * strength * 0.25))
+end function
+
+public function pencil(sequence picture, integer strength)
+	return in_grey(picture, limit(255 - steepness(picture) * strength * 0.3))
+end function
+
+-- light from the top left, on a picture made of clay
+public function emboss(sequence picture, integer strength)
+	integer w = picture[WIDTH], h = picture[HEIGHT]
+	sequence light = brightness(picture)
+	return in_grey(picture, limit(128 + (moved(light, w, h, -1, -1) - moved(light, w, h, 1, 1)) * strength * 0.4))
+end function
+
+-- few steps from dark to light, stronger colours, and dark lines around things
+public function cartoon(sequence picture, integer strength)
+	picture = blur(picture, 1)
+	sequence light = brightness(picture), step = floor(light / 48) * 48 + 30
+	sequence line = 1 - limit(steepness(picture) * strength * 0.6 - 40) / 255
+	for c = REDS to BLUES do
+		-- the difference from grey is the colour: it stays the same on every step
+		picture[c] = limit((step + (picture[c] - light) * 1.4) * line)
+	end for
+	return picture
+end function
+
+public function old_photo(sequence picture, integer strength)
+	sequence light = brightness(picture)
+	atom s = strength / 10
+	picture[REDS] = limit(picture[REDS] * (1 - s) + (light * 0.95 + 28) * s)
+	picture[GREENS] = limit(picture[GREENS] * (1 - s) + (light * 0.85 + 16) * s)
+	picture[BLUES] = limit(picture[BLUES] * (1 - s) + light * 0.68 * s)
+	return picture
+end function
+
+-- The average colour of each block of points, as {columns, rows, reds, greens, blues}
+public function blocks(sequence picture, integer wide, integer high)
+	integer w = picture[WIDTH], h = picture[HEIGHT]
+	integer columns = ceil(w / wide), rows = ceil(h / high)
+	sequence result = {columns, rows, 0, 0, 0}
+	for c = REDS to BLUES do
+		sequence colour = picture[c], small = repeat(0, columns * rows)
+		for row = 0 to rows - 1 do
+			integer top = row * high, bottom = min({h, top + high}) - 1
+			for column = 0 to columns - 1 do
+				integer left = column * wide + 1, last = min({w, column * wide + wide})
+				atom total = 0
+				for y = top to bottom do
+					for at = y * w + left to y * w + last do
+						total += colour[at]
+					end for
+				end for
+				small[row * columns + column + 1] = total / ((bottom - top + 1) * (last - left + 1))
+			end for
+		end for
+		result[c] = small
+	end for
+	return result
+end function
+
+public function mosaic(sequence picture, integer strength)
+	integer w = picture[WIDTH], h = picture[HEIGHT], size = strength * 3 + 1
+	sequence small = blocks(picture, size, size)
+	for c = REDS to BLUES do
+		sequence colour = {}, few = small[c]
+		for y = 0 to h - 1 do
+			sequence line = repeat(0, w)
+			integer start = floor(y / size) * small[WIDTH] + 1
+			if remainder(y, size) = 0 then
+				for x = 0 to w - 1 do
+					line[x + 1] = few[start + floor(x / size)]
+				end for
+			else
+				line = colour[$ - w + 1 .. $]
+			end if
+			colour &= line
+		end for
+		picture[c] = colour
+	end for
+	return picture
+end function
+
+-- Text art: a letter for each block, chosen by how bright the block is. The letters go
+-- from empty to full.
+public constant LETTERS = " .:-=+*#%@"
+public function letters(sequence small)
+	sequence light = brightness(small), lines = {}
+	-- use all the letters, also for a dull picture
+	atom low = min(light), high = max({max(light), low + 1})
+	light = floor((light - low) / (high - low) * (length(LETTERS) - 0.01)) + 1
+	integer columns = small[WIDTH]
+	for row = 1 to small[HEIGHT] do
+		sequence line = light[(row - 1) * columns + 1 .. row * columns]
+		for i = 1 to columns do
+			line[i] = LETTERS[line[i]]
+		end for
+		lines = append(lines, line)
+	end for
+	return lines
+end function
