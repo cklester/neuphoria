@@ -788,5 +788,16 @@ test_equal( "splice after the end, atom", { { 1, 1.5 }, { 2, 2.5 }, 7.5 }, splic
 test_equal( "splice before the start, atom", { 7.5, { 1, 1.5 }, { 2, 2.5 } }, splice( own, 7.5, 0 ) )
 test_equal( "insert before the start, atom", { 7.5, { 1, 1.5 }, { 2, 2.5 } }, insert( own, 7.5, 0 ) )
 
+-- the translator thought that the length of the sequence stayed the same
+function length_after_replace(sequence s)
+	for i = length(s) to 1 by -1 do
+		if s[i] > 5 then
+			s = replace(s, {7, 8}, i)
+		end if
+	end for
+	return length(s)
+end function
+test_equal( "length after replace in a loop", 3, length_after_replace({1, 9}) )
+
 test_report()
 

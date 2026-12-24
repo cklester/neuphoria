@@ -5916,8 +5916,8 @@ procedure opREPLACE()
 		c_stmt(  "replace_params.target    = &@;\n", Code[pc+5] )
 		c_stmt0( "Replace( &replace_params );\n")
 
-		target[MIN] = SeqLen(Code[pc+1])
-		SetBBType(Code[pc+5], TYPE_SEQUENCE, {-1,-1}, or_type( SeqElem(Code[pc+1]), SeqElem(Code[pc+2])),
+		-- not {-1,-1}: that says that the length stays the same
+		SetBBType(Code[pc+5], TYPE_SEQUENCE, novalue, or_type( SeqElem(Code[pc+1]), SeqElem(Code[pc+2])),
 			HasDelete( Code[pc+1] ) or HasDelete( Code[pc+2] ) )
 
 	c_stmt0("}\n")
