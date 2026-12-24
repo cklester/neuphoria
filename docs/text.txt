@@ -148,11 +148,6 @@ come, once a whole line or message is there: a character can arrive in two piece
 ##length(text)## is the number of characters. For the size in a file, in memory or in a
 ##Content-Length## header, use ##length(utf8_encode(text))##.
 
-=== Lists of Numbers in JSON
-
-[[:json_from_data]] takes a sequence of whole numbers from 0 to 1_114_111 for a text. Before, the
-limit was 255. Use ##json_array(list)## for a list of numbers.
-
 === Numbers of Keys
 
 [[:get_key]] and [[:wait_key]] give the same numbers on every system. Use the names in
@@ -220,3 +215,18 @@ string spaces = repeat(' ', 10)   -- or use a string variable
 </eucode>
 
 The same goes for text read from an EDS database, and for bytes from memory.
+
+=== Lists of Numbers in JSON
+
+[[:json_from_data]] and [[:json_reply]] write a [[:string]] as a JSON string and every other sequence
+as an array. Before, a list of small whole numbers was taken for a text:
+
+<eucode>
+json_text(json_from_data({72, 105}))   -- [72,105]   It was "Hi"
+json_text(json_from_data("Hi"))        -- "Hi"
+json_text(json_from_data({}))          -- []         It was ""
+</eucode>
+
+##json_array(list)## is no longer needed for a list of numbers, but still works. Text that starts as a
+list, as in the section before this one, is now written as numbers. So are bytes, such as the ##"body"##
+of a request or the ##"data"## of an uploaded file: use [[:utf8_decode]] first.

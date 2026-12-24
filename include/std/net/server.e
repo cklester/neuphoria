@@ -1207,8 +1207,8 @@ function parse_head(sequence head)
 				return 400
 			end if
 		end for
-		sequence name = lowercase(line[1 .. k - 1]), value = trimmed(line[k + 1 .. $])
-		value = seqops:bytes_to_text(value)
+		sequence name = seqops:bytes_to_text(lowercase(line[1 .. k - 1])),
+			value = seqops:bytes_to_text(trimmed(line[k + 1 .. $]))
 		if data:has(headers, name) then
 			if find(name, {"host", "content-length", "transfer-encoding"}) then
 				return 400
@@ -1274,9 +1274,9 @@ function parse_head(sequence head)
 
 	sequence fields = fields_of(query)
 	return {
-		"method" => first[1],
+		"method" => seqops:bytes_to_text(first[1]),
 		"path" => url_decode(path, 0),
-		"target" => target,
+		"target" => seqops:bytes_to_text(target),
 		"raw_path" => path,
 		"params" => {=>},
 		"query" => fields_map(fields),
