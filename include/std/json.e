@@ -51,6 +51,7 @@
 namespace json
 
 include std/error.e
+include std/types.e
 
 constant
 	M_JSON_PARSE = 112,
@@ -577,11 +578,9 @@ public function json_from_data(object x)
 	elsif length(x) = 3 and equal(x[1], JSON_OBJECT) and sequence(x[2]) and sequence(x[3]) then
 		return {JSON_OBJECT, x[2], items_from_data(x[3])}
 	end if
-	for i = 1 to length(x) do
-		if not integer(x[i]) or x[i] < 0 or x[i] > #10FFFF then
-			return {JSON_ARRAY, items_from_data(x)}
-		end if
-	end for
+	if not types:string(x) then
+		return {JSON_ARRAY, items_from_data(x)}
+	end if
 	return x
 end function
 

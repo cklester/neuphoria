@@ -463,21 +463,6 @@ function is_bytes(object s)
 	return 1
 end function
 
-function is_text(object s)
-	if atom(s) then
-		return 0
-	end if
-	for i = 1 to length(s) do
-		if not integer(s[i]) then
-			return 0
-		end if
-		if s[i] < 0 or s[i] > #10FFFF then
-			return 0
-		end if
-	end for
-	return 1
-end function
-
 -- whether a Content-Type is that of text in UTF-8
 function is_text_type(object kind)
 	if atom(kind) then
@@ -534,7 +519,7 @@ end function
 -- text for a URL or a header: a line break in it would start a header of its
 -- own, and a zero byte would end the C string
 function is_line(object s)
-	if not is_text(s) then
+	if not types:string(s) then
 		return 0
 	end if
 	for i = 1 to length(s) do
@@ -906,7 +891,7 @@ function request(sequence method, sequence url, sequence headers, sequence body,
 	end if
 	object kind = find_header(headers, "content-type")
 	if atom(kind) or is_text_type(kind) then
-		if not is_text(body) then
+		if not types:string(body) then
 			curl_slist_free_all(list)
 			return {WEB_ERR_BAD_ARGUMENT, "the body is not a sequence of characters"}
 		end if
@@ -1077,7 +1062,7 @@ public function http_post(sequence url, sequence data, sequence headers = {}, at
 		for i = 1 to length(data) do
 			integer ok = 0
 			if sequence(data[i]) and length(data[i]) = 2 then
-				if is_text(data[i][1]) and is_text(data[i][2]) then
+				if types:string(data[i][1]) and types:string(data[i][2]) then
 					ok = 1
 				end if
 			end if
@@ -1611,7 +1596,7 @@ public function ws_send(integer ws, sequence data, integer kind = WS_TEXT, atom 
 	integer flags
 	if kind = WS_TEXT then
 		flags = CURLWS_TEXT
-		if not is_text(data) then
+		if not types:string(data) then
 			return {WEB_ERR_BAD_ARGUMENT, "the message is not a sequence of characters"}
 		end if
 		data = seqops:text_to_bytes(data)

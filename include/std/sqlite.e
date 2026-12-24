@@ -340,9 +340,9 @@ end function
 --
 -- Example 1:
 -- <eucode>
--- sqlite_exec(db, "insert into picture values (?, ?)", {"cat.png", sqlite_blob(read_file("cat.png"))})
+-- sqlite_exec(db, "insert into picture values (?, ?)", {"cat.png", sqlite_blob(read_file("cat.png", BINARY_MODE))})
 -- object cat = sqlite_value(db, "select data from picture where name = ?", {"cat.png"})
--- write_file("copy.png", cat[2])
+-- write_file("copy.png", cat[2], BINARY_MODE)
 -- </eucode>
 
 public function sqlite_blob(sequence bytes)
