@@ -3654,6 +3654,13 @@ procedure opPEEK4S()
 	pc += 3
 end procedure
 
+procedure opPEEK_POINTER()
+	a = Code[pc+1]
+	target = Code[pc+2]
+	val[target] = peek_pointer(val[a])
+	pc += 3
+end procedure
+
 procedure opPEEK8U()
 	a = Code[pc+1]
 	target = Code[pc+2]
@@ -3706,6 +3713,13 @@ procedure opPOKE4()
 	a = Code[pc+1]
 	b = Code[pc+2]
 	poke4(val[a], val[b])
+	pc += 3
+end procedure
+
+procedure opPOKE_POINTER()
+	a = Code[pc+1]
+	b = Code[pc+2]
+	poke_pointer(val[a], val[b])
 	pc += 3
 end procedure
 
@@ -4845,18 +4859,10 @@ procedure run_code()
 				opPOKE8()
 			
 			case POKE_POINTER then
-				ifdef BITS32 then
-				    opPOKE4()
-				elsedef
-				    opPOKE8()
-				end ifdef
+				opPOKE_POINTER()
 			
 			case PEEK_POINTER then
-				ifdef BITS32 then
-				    opPEEK4U()
-				elsedef
-				    opPEEK8U()
-				end ifdef
+				opPEEK_POINTER()
 				
 			case POSITION then
 				opPOSITION()

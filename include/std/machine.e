@@ -193,7 +193,12 @@ export constant
     end ifdef
     
     ifdef LINUX or FREEBSD or OSX then
-		export constant MAP_FAILED = power(256,ADDRESS_LENGTH)-1
+		-- (void *)-1: a 64-bit pointer is signed
+		ifdef BITS64 then
+			export constant MAP_FAILED = -1
+		elsedef
+			export constant MAP_FAILED = power(2, 32) - 1
+		end ifdef
     end ifdef
 
     ifdef OSX and ARM64 then
@@ -1360,23 +1365,23 @@ end function
 -- <built-in> function peek_pointer(object addr_n_length)
 
 -- Description:
--- fetches an //unsigned// pointer size integer, or some //unsigned// pointer size integers,
--- from an address in memory.
+-- fetches a pointer, or some pointers, from an address in memory.
 --
 -- Parameters:
 --              # ##addr_n_length## : an object, either of
---              ** an atom ##addr## ~-- to fetch one double word at ##addr##, or
+--              ** an atom ##addr## ~-- to fetch one pointer at ##addr##, or
 --              ** a pair {##addr,len}## ~-- to fetch ##len## pointers at ##addr##
 --
 -- Returns:
 -- An **object**, either an atom if the input was a single address, or a
--- sequence of atoms if a sequence was passed. In both cases, atoms returned
--- are based on the native size of a pointer.  On 32-bit
--- architectures, the number will be in the range 0..power(2,32).
--- On 64-bit architectures, the number will be in the range of
--- 0..power(2,64).
+-- sequence of atoms if a sequence was passed. On 64-bit architectures a
+-- pointer is a signed integer: negative if its highest bit is set. On 32-bit
+-- architectures it is in the range 0..power(2,32)-1.
 --
 -- Errors:
+-- On 64-bit architectures it is an error if the memory holds something that is no
+-- pointer and does not fit an integer. Use [[:peek8s]] or [[:peek8u]] for other numbers.
+--
 --      Peeking in memory you do not own may be blocked by the OS, and cause
 -- a machine exception. If you use the define safe these routines will catch these problems with a Euphoria error.
 --
@@ -1384,9 +1389,11 @@ end function
 --
 -- Comments:
 --
--- Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
+-- On 32-bit architectures an address can be larger than the largest
 -- value of type integer (31-bits). Variables that hold an address should
--- therefore be declared as atoms.
+-- be declared as atoms in programs that also run there.
+--
+-- See [[:Pointers and Handles]].
 --
 -- It is faster to read several pointers at once using the second form
 -- of ##peek_pointer## than it is to read one integer at a time in a loop. The
@@ -1717,10 +1724,6 @@ end function
 --
 -- Comments:
 --
--- There is no point in having ##poke_pointers## or ##poke_pointersu##. For example, both
--- +power(2,31) and -power(2,31) are stored as ###F0000000## on a 32-bit
--- architecture. It is up to whoever reads the value to figure it out.
---
 -- On all  32-bit operating systems, the ##poke_pointer##
 -- uses 4-byte integers.  On 64-bit architectures using operating systems,
 -- ##poke_pointer## uses 8-byte integers.
@@ -1728,11 +1731,11 @@ end function
 -- It is faster to write several pointers at once by poking a sequence
 -- of values, than it is to write one double words at a time in a loop.
 --
--- The 4-byte (or 8-byte) values to be stored can be negative or positive. You can read
--- them back with either ##peek_pointer## or any other peek function of the correctsize. However, the results
--- are unpredictable if you want to store values with a fractional part or a
--- magnitude greater than the size of a native ##pointer##, even though Euphoria represents them
--- all as atoms.
+-- You can read the pointers back with [[:peek_pointer]].
+--
+-- On 64-bit architectures a number that is too large for an integer is an error,
+-- because it has been rounded and is not the pointer any more. See
+-- [[:Pointers and Handles]].
 --
 -- Example 1:
 -- <eucode>

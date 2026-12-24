@@ -48,7 +48,9 @@ public constant
 	C_LONG    = #01000008,
 	--** unsigned long 32-bits except on 64-bit //Unix//, where it is 64-bits
 	C_ULONG   = #02000008,
-	--** any valid pointer
+	--** a pointer, an address or a handle. On a 64-bit system it is a signed
+	-- number, so a handle that is all ones, such as INVALID_HANDLE_VALUE of
+	-- //Windows//, is -1. It always is an integer, never rounded.
 	C_POINTER = #03000001,
 	--** longlong 64-bits
 	C_LONGLONG  = #03000002,
@@ -71,11 +73,18 @@ public constant
 elsedef
 public constant
 	C_LONG_PTR = C_LONGLONG,
-	-- C_POINTER is an unsigned 64-bit integer here; unlike C_ULONGLONG, every
-	-- interpreter accepts it, the bootstrap that builds Neuphoria included
+	C_SSIZE_T = C_LONGLONG
+ifdef EU4_1 then
+-- Euphoria 4.1 builds Neuphoria with this file. It has no C_ULONGLONG, but its
+-- C_POINTER is unsigned.
+public constant
 	C_SIZE_T  = C_POINTER,
-	C_SSIZE_T = C_LONGLONG,
 	C_UINTPTR = C_POINTER
+elsedef
+public constant
+	C_SIZE_T  = C_ULONGLONG,
+	C_UINTPTR = C_ULONGLONG
+end ifdef
 end ifdef
 public constant
 	--** intptr_t: a signed integer the size of a pointer

@@ -232,8 +232,11 @@ static void value_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 			else
 				*(uint64_t *)dst = (uint64_t)int_value(x);
 			return;
-		case C_LONGLONG: case C_ULONGLONG: case C_POINTER:
+		case C_LONGLONG: case C_ULONGLONG:
 			*(uint64_t *)dst = (uint64_t)int_value(x);
+			return;
+		case C_POINTER:
+			*(uintptr_t *)dst = pointer_value("C_POINTER", x);
 			return;
 		case C_FLOAT:
 			*(float *)dst = (float)dbl_value(x);
@@ -251,7 +254,7 @@ static void value_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 				*(char **)dst = s;
 			}
 			else
-				*(uint64_t *)dst = (uint64_t)int_value(x);
+				*(uintptr_t *)dst = pointer_value("C_STRING", x);
 			return;
 	}
 	if (is_struct_type(t)) {
@@ -297,8 +300,10 @@ static void list_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 		case C_CHAR: case C_UCHAR:   TO_C(uint8_t, int_value(e[i]))
 		case C_SHORT: case C_USHORT: TO_C(uint16_t, int_value(e[i]))
 		case C_INT: case C_UINT:     TO_C(uint32_t, int_value(e[i]))
-		case C_LONGLONG: case C_ULONGLONG: case C_POINTER:
+		case C_LONGLONG: case C_ULONGLONG:
 			TO_C(uint64_t, int_value(e[i]))
+		case C_POINTER:
+			TO_C(uintptr_t, pointer_value("C_POINTER", e[i]))
 	}
 #undef TO_C
 	size = ffi_type_of(t)->size;
@@ -401,7 +406,7 @@ static object value_from_c(uintptr_t t, const void *src)
 			return uint64_object(*(const uint64_t *)src);
 		case C_LONGLONG:  return int64_object(*(const int64_t *)src);
 		case C_ULONGLONG: return uint64_object(*(const uint64_t *)src);
-		case C_POINTER:   return uint64_object(*(const uint64_t *)src);
+		case C_POINTER:   return make_pointer(*(const uintptr_t *)src);
 		case C_FLOAT:     return NewDouble((eudouble)*(const float *)src);
 		case C_DOUBLE:    return NewDouble((eudouble)*(const double *)src);
 		case C_STRING: {
@@ -766,7 +771,7 @@ object neu_ffi_peek(object x)
 	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 2)
 		RTFatal("peek_c: expected {address, type}");
 	p = SEQ_PTR_U(x);
-	addr = get_pos_int("peek_c", p->base[1]);
+	addr = pointer_value("peek_c", p->base[1]);
 	t = memory_type(p->base[2], &count, "peek_c");
 	if (count == -1)
 		RTFatal("peek_c: a list is {type, count}");
@@ -785,7 +790,7 @@ void neu_ffi_poke(object x)
 	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 3)
 		RTFatal("poke_c: expected {address, type, value}");
 	p = SEQ_PTR_U(x);
-	addr = get_pos_int("poke_c", p->base[1]);
+	addr = pointer_value("poke_c", p->base[1]);
 	t = memory_type(p->base[2], &count, "poke_c");
 	if (count != -2) {
 		if (!IS_SEQUENCE(p->base[3]))
@@ -806,7 +811,7 @@ void neu_ffi_poke(object x)
 typedef struct {
 	neu_sig *sig;
 	uintptr_t routine;   /* symtab_ptr, or routine id in translated code */
-	int legacy;          /* call_back(id): pointer-size args, get_pos_int result */
+	int legacy;          /* call_back(id): pointer-size args and result */
 	int is_proc;
 	void *code;          /* the address C calls */
 } neu_callback;
@@ -866,6 +871,8 @@ static void callback_handler(ffi_cif *cif, void *ret, void **cargs, void *user)
 
 	args = sig->nargs <= 16 ? stackargs : (object *)EMalloc(sig->nargs * sizeof(object));
 	for (i = 0; i < sig->nargs; i++) {
+		/* not make_pointer(): an argument smaller than a pointer leaves
+		   junk in the high bits, which must not be an error */
 		if (cb->legacy)
 			args[i] = int64_object(*(int64_t *)cargs[i]);
 		else
@@ -881,7 +888,7 @@ static void callback_handler(ffi_cif *cif, void *ret, void **cargs, void *user)
 
 	if (sig->rtype != 0) {
 		if (cb->legacy)
-			*(ffi_arg *)ret = (ffi_arg)get_pos_int("call-back", result);
+			*(ffi_arg *)ret = (ffi_arg)pointer_value("call-back", result);
 		else
 			result_to_c(sig->rtype, result, ret);
 	}
@@ -947,7 +954,7 @@ object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 		if (k == num_args) {
 			if (legacy)
 				DeRefDS(arg_types);
-			return MAKE_UINT((uintptr_t)callbacks[i]->code);
+			return make_pointer((uintptr_t)callbacks[i]->code);
 		}
 	}
 
@@ -978,7 +985,7 @@ object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 											  callbacks_size * sizeof(neu_callback *));
 	}
 	callbacks[callbacks_used++] = cb;
-	return MAKE_UINT((uintptr_t)code);
+	return make_pointer((uintptr_t)code);
 }
 
 #ifdef ERUNTIME

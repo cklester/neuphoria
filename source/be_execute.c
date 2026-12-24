@@ -341,7 +341,7 @@ static object do_peek2(object a, int b )
 		peek2_addr = (uint16_t *)a;
 	}
 	else if (IS_ATOM(a)) {
-		peek2_addr = (uint16_t *)(uintptr_t)(DBL_PTR(a)->dbl);
+		peek2_addr = (uint16_t *)pointer_value("peek2", a);
 	}
 	else {
 		/* a sequence: {addr, nbytes} */
@@ -350,7 +350,7 @@ static object do_peek2(object a, int b )
 		if (i != 2) {
 			RTFatal("argument to peek() must be an atom or a 2-element sequence");
 		}
-		peek2_addr = (uint16_t *)get_pos_int("peek2s/peek2u", *(s1->base+1));
+		peek2_addr = (uint16_t *)pointer_value("peek2s/peek2u", *(s1->base+1));
 		i = get_pos_int("peek2s/peek2u", *(s1->base+2));/* length*/
 		if (i < 0)
 			RTFatal("number of bytes to peek is less than 0");
@@ -402,7 +402,7 @@ int i;
 		peek8_addr = (uint64_t *)a;
 	}
 	else if (IS_ATOM(a)) {
-		peek8_addr = (uint64_t *)(uintptr_t)(DBL_PTR(a)->dbl);
+		peek8_addr = (uint64_t *)pointer_value("peek8", a);
 	}
 	else {
 		/* a sequence: {addr, nbytes} */
@@ -411,7 +411,7 @@ int i;
 		if (i != 2) {
 			RTFatal("argument to peek() must be an atom or a 2-element sequence");
 		}
-		peek8_addr = (uint64_t *)get_pos_int("peek8s/peek8u", *(s1->base+1));
+		peek8_addr = (uint64_t *)pointer_value("peek8s/peek8u", *(s1->base+1));
 		i = get_pos_int("peek8s/peek8u", *(s1->base+2));/* length*/
 		if (i < 0)
 			RTFatal("number of bytes to peek is less than 0");
@@ -472,6 +472,29 @@ int i;
 }
 
 
+static object do_peek_pointer(object a)
+{
+	uintptr_t *addr;
+	s1_ptr s1;
+	intptr_t i, n;
+
+	if (IS_ATOM(a))
+		return make_pointer(*(uintptr_t *)pointer_value("peek_pointer", a));
+
+	/* a sequence: {addr, count} */
+	s1 = SEQ_PTR_U(a);
+	if (s1->length != 2)
+		RTFatal("argument to peek_pointer() must be an atom or a 2-element sequence");
+	addr = (uintptr_t *)pointer_value("peek_pointer", s1->base[1]);
+	n = get_pos_int("peek_pointer", s1->base[2]);
+	if (n < 0)
+		RTFatal("number of pointers to peek is less than 0");
+	s1 = NewS1(n);
+	for (i = 1; i <= n; i++)
+		s1->base[i] = make_pointer(*addr++);
+	return MAKE_SEQ(s1);
+}
+
 static object do_peek4(object a, int b )
 // peek4u, peek4s
 // moved it here because it was causing bad code generation for WIN32
@@ -487,12 +510,7 @@ static object do_peek4(object a, int b )
 		peek4_addr = (uint32_t *)a;
 	}
 	else if (IS_ATOM(a)) {
-#if defined(EARM) || defined(EARM64)
-		double d = DBL_PTR(a)->dbl;
-		peek4_addr = (uint32_t*)(uintptr_t)d;
-#else
-		peek4_addr = (uint32_t *)(uintptr_t)(DBL_PTR(a)->dbl);
-#endif
+		peek4_addr = (uint32_t *)pointer_value("peek4", a);
 	}
 	else {
 		/* a sequence: {addr, nbytes} */
@@ -501,7 +519,7 @@ static object do_peek4(object a, int b )
 		if (i != 2) {
 			RTFatal("argument to peek() must be an atom or a 2-element sequence");
 		}
-		peek4_addr = (uint32_t *)get_pos_int("peek4s/peek4u", *(s1->base+1));
+		peek4_addr = (uint32_t *)pointer_value("peek4s/peek4u", *(s1->base+1));
 		i = get_pos_int("peek4s/peek4u", *(s1->base+2));/* length*/
 		if (i < 0)
 			RTFatal("number of bytes to peek is less than 0");
@@ -566,7 +584,7 @@ static void do_poke2(object a, object top)
 		poke2_addr = (uint16_t *)INT_VAL(a);
 	}
 	else if (IS_ATOM(a)) {
-		poke2_addr = (uint16_t *)(uintptr_t)(DBL_PTR(a)->dbl);
+		poke2_addr = (uint16_t *)pointer_value("poke2", a);
 	}
 	else {
 		RTFatal("first argument to poke2 must be an atom");
@@ -633,7 +651,7 @@ static void do_poke8(object a, object top)
 		poke8_addr = (uint64_t *)INT_VAL(a);
 	}
 	else if (IS_ATOM(a)) {
-		poke8_addr = (uint64_t *)(uintptr_t)(DBL_PTR(a)->dbl);
+		poke8_addr = (uint64_t *)pointer_value("poke8", a);
 	}
 	else {
 		RTFatal("first argument to poke8 must be an atom");
@@ -681,6 +699,25 @@ static void do_poke8(object a, object top)
 #undef poke_atom
 }
 
+static void do_poke_pointer(object a, object top)
+{
+	uintptr_t *addr;
+	object_ptr elem;
+
+	if (!IS_ATOM(a))
+		RTFatal("first argument to poke_pointer must be an atom");
+	addr = (uintptr_t *)pointer_value("poke_pointer", a);
+	if (IS_ATOM(top)) {
+		*addr = pointer_value("poke_pointer", top);
+		return;
+	}
+	for (elem = SEQ_PTR_U(top)->base + 1; *elem != NOVALUE; elem++) {
+		if (!IS_ATOM(*elem))
+			RTFatal("sequence to be poked must only contain atoms");
+		*addr++ = pointer_value("poke_pointer", *elem);
+	}
+}
+
 static void do_poke4(object a, object top)
 // moved it here because it was causing bad code generation for WIN32
 {
@@ -697,12 +734,7 @@ static void do_poke4(object a, object top)
 		poke4_addr = (uint32_t *)INT_VAL(a);
 	}
 	else if (IS_ATOM(a)) {
-#if defined(EARM) || defined(EARM64)
-		temp_dbl = DBL_PTR(a)->dbl;
-		poke4_addr = (uint32_t *)(uintptr_t)temp_dbl;
-#else
-		poke4_addr = (uint32_t *)(uintptr_t)(DBL_PTR(a)->dbl);
-#endif
+		poke4_addr = (uint32_t *)pointer_value("poke4", a);
 	}
 	else {
 		RTFatal("first argument to poke4 must be an atom");
@@ -5082,9 +5114,16 @@ void do_exec(intptr_t *start_pc)
 				thread();
 				BREAK;
 
-#if INTPTR_MAX == INT64_MAX
 			case L_PEEK_POINTER:
-#endif
+				deprintf("case L_PEEK_POINTER:");
+				tpc = pc;  // in case of machine exception
+				top = do_peek_pointer(*(object_ptr)pc[1]);
+				DeRefx(*(object_ptr)pc[2]);
+				*(object_ptr)pc[2] = top;
+				inc3pc();
+				thread();
+				BREAK;
+
 			case L_PEEK8U:
 				deprintf("case L_PEEK8U:");
 				b = 1;
@@ -5104,9 +5143,6 @@ void do_exec(intptr_t *start_pc)
 				BREAK;
 
 
-#if INTPTR_MAX == INT32_MAX
-			case L_PEEK_POINTER:
-#endif
 			case L_PEEK4U:
 			deprintf("case L_PEEK4U:");
 				b = 1;
@@ -5151,12 +5187,7 @@ void do_exec(intptr_t *start_pc)
 					poke_addr = (char *)INT_VAL(a);
 				}
 				else if (IS_ATOM(a)) {
-#if defined(EARM) || defined(EARM64)
-					double d = DBL_PTR(a)->dbl;
-					poke_addr = (char*) (uintptr_t) d;
-#else
-					poke_addr = (char*) (uintptr_t) DBL_PTR(a)->dbl;
-#endif
+					poke_addr = (char *)pointer_value("peek_string", a);
 				}
 				else { /* sequence */
 						RTFatal(
@@ -5197,7 +5228,7 @@ void do_exec(intptr_t *start_pc)
 					poke_addr = (char *)INT_VAL(a);
 				}
 				else if (IS_ATOM(a)) {
-					poke_addr = (char *)(uintptr_t)(DBL_PTR(a)->dbl);
+					poke_addr = (char *)pointer_value("poke", a);
 				}
 				else {
 					/* a sequence: {addr, nbytes} */
@@ -5207,7 +5238,7 @@ void do_exec(intptr_t *start_pc)
 						RTFatal(
 				  "argument to peek() must be an atom or a 2-element sequence");
 					}
-					poke_addr = (char *)get_pos_int("peek", *(s1->base+1));
+					poke_addr = (char *)pointer_value("peek", *(s1->base+1));
 					i = get_pos_int("peek", *((s1->base)+2)); /* length */
 					if (i < 0)
 						RTFatal("number of bytes to peek is less than 0");
@@ -5237,9 +5268,14 @@ void do_exec(intptr_t *start_pc)
 				inc3pc();
 				thread();
 				BREAK;
-#if INT64_MAX == INTPTR_MAX
 			case L_POKE_POINTER:
-#endif
+				deprintf("case L_POKE_POINTER:");
+				tpc = pc;
+				do_poke_pointer(*(object_ptr)pc[1], *(object_ptr)pc[2]);
+				inc3pc();
+				thread();
+				BREAK;
+
 			case L_POKE8:
 				deprintf("case L_POKE8:");
 				a = *(object_ptr)pc[1];   /* address */
@@ -5250,9 +5286,6 @@ void do_exec(intptr_t *start_pc)
 				thread();
 				BREAK;
 				
-#if INT32_MAX == INTPTR_MAX
-			case L_POKE_POINTER:
-#endif
 			case L_POKE4:
 			deprintf("case L_POKE4:");
 				a = *(object_ptr)pc[1];   /* address */
@@ -5284,7 +5317,7 @@ void do_exec(intptr_t *start_pc)
 					poke_addr = (char *)a;
 				}
 				else if (IS_ATOM(a)) {
-					poke_addr = (char *)(uintptr_t)(DBL_PTR(a)->dbl);
+					poke_addr = (char *)pointer_value("poke", a);
 				}
 				else {
 					tpc = pc;
@@ -5365,12 +5398,7 @@ void do_exec(intptr_t *start_pc)
 					sub_addr = (void(*)())INT_VAL(a);
 				}
 				else if (IS_ATOM(a)) {
-#if defined(EARM) || defined(EARM64)
-					tuint = (uintptr_t)(DBL_PTR(a)->dbl);
-					sub_addr = (void(*)())tuint;
-#else
-					sub_addr = (void(*)())(uintptr_t)(DBL_PTR(a)->dbl);
-#endif
+					sub_addr = (void(*)())pointer_value("call", a);
 				}
 				else {
 					RTFatal("argument to call() must be an atom");

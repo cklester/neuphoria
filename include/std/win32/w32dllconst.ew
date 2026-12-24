@@ -24,7 +24,8 @@ public constant
 	C_HANDLE  = C_POINTER,
 	--** hwnd sizeof pointer
 	C_HWND    = C_POINTER,
-	--** wparam sizeof pointer
+	--** wparam sizeof pointer. //Windows// has an unsigned number here, but many
+	-- messages carry a handle in it, so it is read like one: signed.
 	C_WPARAM  = C_POINTER,
 	--** lparam sizeof pointer
 	C_LPARAM  = C_POINTER,

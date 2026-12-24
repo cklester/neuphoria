@@ -389,14 +389,15 @@ Euphoria routines.
 include dll.e
 
 atom user32
-integer LoadIcon, icon
+integer LoadIcon
+atom icon
 
 user32 = open_dll("user32.dll")
 
 -- The name of the routine in user32.dll is "LoadIconA".
--- It takes a pointer and an 32-bit integers as arguments,
--- and it returns a 32-bit integer.
-LoadIcon = define_c_func(user32, "LoadIconA", {C_POINTER, C_INT}, C_INT)
+-- It takes a handle and a pointer as arguments,
+-- and it returns a handle.
+LoadIcon = define_c_func(user32, "LoadIconA", {C_POINTER, C_POINTER}, C_POINTER)
 
 icon = c_func(LoadIcon, {NULL, IDI_APPLICATION})
 </eucode>
@@ -420,6 +421,39 @@ routines that the ##dll## exports.
 
 To find out which **.**dll file contains a particular //Windows// C function,
 run **Euphoria\demo\dsearch.ex**
+
+==== Pointers and Handles
+
+Use ##C_POINTER## for every address and every handle: ##HWND##, ##HDC##, ##HANDLE## and the
+like. **On a 64-bit system a pointer is a signed integer**, negative if its highest bit is
+set. Processors and //Windows// treat pointers in the same way, so ##INVALID_HANDLE_VALUE##
+is ##-1##, as in C.
+
+<eucode>
+atom pen = c_func(CreatePen, {PS_SOLID, 1, 255})
+if pen = 0 then       -- right
+if pen <= 0 then      -- wrong: a good handle can be negative
+</eucode>
+
+A pointer is never rounded. A number that is too large for an integer is an error if it is
+used as a pointer, for it lost its last digits when it became that large:
+
+<eucode>
+c_proc(CloseHandle, {#FFFFFFFFFFFFFFFF})   -- an error
+c_proc(CloseHandle, {-1})                  -- right
+</eucode>
+
+##C_SIZE_T## and ##C_UINTPTR## are for numbers, not for pointers. They are unsigned, like
+##size_t## and ##uintptr_t## in C.
+
+In Euphoria 4 a pointer was unsigned. Programs that call C on a 64-bit system may need these
+changes:
+
+* Compare a handle with 0 for equality. Do not use ##>## or ##<=##.
+* Write ##-1## for a handle or pointer that is all ones, not ###FFFFFFFFFFFFFFFF##.
+* Use ##C_SIZE_T##, ##C_ULONGLONG## or [[:peek8u]] for a 64-bit number that is not a pointer.
+
+On a 32-bit system a pointer is unsigned, as it was.
 
 ==== Accessing C Variables
 

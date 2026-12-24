@@ -64,7 +64,13 @@ constant ubyte_values = { ' ', 192, 172, ')'}
 
 constant unsigned_types      = {  C_UCHAR,   C_UBYTE,   C_USHORT,   C_UINT,    C_POINTER,   C_ULONGLONG  }
 constant unsigned_type_names = { "C_UCHAR", "C_UBYTE", "C_USHORT", "C_UINT",  "C_POINTER", "C_ULONGLONG" }
-constant minus_1_values      = { #FF,       #FF,       #FF_FF,      MAXUINT32, MAXUPTR,     MAXUINT64 }
+-- a 64-bit pointer is signed: see t_pointers.e
+ifdef BITS64 then
+	constant MINUS_1_POINTER = -1
+elsedef
+	constant MINUS_1_POINTER = MAXUPTR
+end ifdef
+constant minus_1_values      = { #FF,       #FF,       #FF_FF,      MAXUINT32, MINUS_1_POINTER, MAXUINT64 }
 constant unsigned_values     = {ubyte_values, ubyte_values,
 														50_000 & 8_000 & 20_000,
 																	4_000_000_000 & 420_000_000 & 42,
@@ -83,7 +89,7 @@ for i = 1 to length(minus_1_values) do
         exit
     end if
 	r_max_uint_fn = define_c_func( "", call_back( routine_id("minus_1_fn") ), {}, unsigned_types[i] )
-	test_equal( sprintf("return type %s makes unsigned value", 
+	test_equal( sprintf("return type %s gives the value of -1", 
 		{unsigned_type_names[i]}), minus_1_values[i], c_func(r_max_uint_fn, {}) )
 end for
 
