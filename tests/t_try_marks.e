@@ -348,4 +348,58 @@ end procedure
 kept_numbers()
 check( "a number with a delete routine" )
 
+-- Small routines next to each other, with a try and nothing to let go of. The linker
+-- for macOS can make one entry for them all in the table that an error goes by.
+function next_one( integer n )
+	try
+		crash( "%d", n )
+	catch e
+		return e
+	end try
+	return 0
+end function
+
+function next_two( integer n )
+	try
+		crash( "%d", n )
+	catch e
+		return e
+	end try
+	return 0
+end function
+
+function next_three( integer n )
+	try
+		crash( "%d", n )
+	catch e
+		return e
+	end try
+	return 0
+end function
+
+function next_four( integer n )
+	try
+		crash( "%d", n )
+	catch e
+		return e
+	end try
+	return 0
+end function
+
+procedure neighbours()
+	sequence mine = {counted( 1 ), "still here"}
+	sequence names = {"next_one", "next_two", "next_three", "next_four"}
+	for round = 1 to 5 do
+		sequence errors = {next_one( 1 ), next_two( 2 ), next_three( 3 ), next_four( 4 )}
+		for i = 1 to length( errors ) do
+			test_equal( "a neighbour, the routine", names[i], errors[i]["routine"] )
+			test_equal( "a neighbour, the message", sprintf( "%d", i ), errors[i]["message"] )
+		end for
+	end for
+	test_equal( "what the caller has", {{1, 2}, "still here"}, mine )
+	test_equal( "nothing has gone yet", 0, gone )
+end procedure
+neighbours()
+check( "neighbours" )
+
 test_report()
