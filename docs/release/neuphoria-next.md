@@ -1,5 +1,25 @@
 # Next release
 
+## A string type
+
+- **`string name = "Ann"`** holds only text. Anything else put in it is an error, also a single element such as `3.5`.
+- **`string(x)`** tells text from a list of numbers. The two are still equal: `"Hi"` equals `{72,105}`, and everything that works on a sequence works on a string.
+- **`?`, `print` and `sprint` show text as text:** `"Hi"` instead of `{72,105}`.
+- **Text takes far less memory**, a byte for a character instead of eight, and searching, comparing and joining it is much faster.
+
+### What to change in a program
+
+The page "Coming from Euphoria 4: Strings" in the manual has the details. **None of these gives an error:**
+
+- What `? "Hi"`, `print` and `sprint` write has quotes now. `value()` and `get()` read both forms, but Euphoria 4 reads only the simple ones.
+- `string({72,105})` is 0. The type `string` in `std/types.e` accepted every list of characters; that test is now `all_characters(x)`.
+- Text that starts as `{}`, or comes from `repeat(' ', 10)`, is a list of numbers. It works as before, but it is shown as numbers. Start with `""`, or use a `string` variable.
+- Text read from an EDS database is a list of numbers too. Put it in a `string` variable.
+
+A program that has its own type named `string` keeps it. `serialize()` marks strings, so Euphoria 4 cannot read what it writes now; Neuphoria reads old files.
+
+Two old errors are gone: `s = tail(s, n)` with all of `s` freed it too early, and `insert` or `splice` after a slice could write past the end of the sequence.
+
 ## Text in any language
 
 - **A text is a sequence of characters.** `length("中文")` is 2, and `s[i]` is a whole character. Files in text mode, the console, pipes, web pages, JSON, SQLite and C functions are converted from and to UTF-8 for you.
