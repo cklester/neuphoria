@@ -3633,7 +3633,7 @@ end if
 </eucode>
 
 Use ##try## for what you cannot check, or did not expect, in a program that has to go on:
-* around each job, request or message of a program that handles many of them;
+* around each job, request or message of a program that handles many of them (std/net/server.e has one around each of your handlers already);
 * around code that is not yours;
 * when an error has to stop a task that is many calls deep, and only the start of it knows what to do then;
 * with ##finally##, to clean up no matter what happens.
@@ -3673,6 +3673,8 @@ catch problem
     ask_for_another_disk()
 end try
 </eucode>
+
+[[:error_text]] in std/error.e makes a text of the error and its places, to write into a log.
 
 ==== finally
 

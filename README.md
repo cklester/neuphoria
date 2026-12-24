@@ -163,11 +163,13 @@ the known list carried over from Euphoria 4.2.
   program with a `try`.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
   waits for a job, a timer or an event while the rest of the program goes on.
-  `http_get()` holds up only the task that calls it.
+  `http_get()` holds up only the task that calls it. An error in a job goes to whoever
+  waits for it.
 - **`std/net/server.e` is new**, a web server: `route("GET /hello/:name", routine_id("hello"))`
   says which function answers an address, and `serve(8080)` starts it. It has forms,
   file uploads, cookies, JSON and folders of files, and serves many visitors at
-  once. `neu bin/neuserve.ex folder` shows a folder in the browser with nothing to
+  once. An error in one of your functions gives that visitor an error page, and is
+  written down; the server goes on. `neu bin/neuserve.ex folder` shows a folder in the browser with nothing to
   write. `demo/net/web_app.neu` is a small example.
 - **`std/sqlite.e` is new**: [SQLite](https://sqlite.org/) databases, with nothing to
   install. `sqlite_query(db, "select name from friend where age > ?", {30})` returns
