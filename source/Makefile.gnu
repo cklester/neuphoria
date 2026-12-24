@@ -1145,10 +1145,12 @@ $(TRUNKDIR)/tests/lib818.dll : $(BUILDDIR)/test818.o
 
 ifeq "$(EUPHORIA)" "1"
 
+# -no-check: neu and neuc are not linked with eu.a, which has the routines that
+# translated programs use to report errors.
 ifneq "$(OBJDIR)" ""
 $(BUILDDIR)/$(OBJDIR)/%.c : $(EU_MAIN) | $(BUILDDIR)/$(OBJDIR)
-	@echo $(TRANSLATE) -arch $(TARCH_FLAG) -silent -nobuild $(CYPINCDIR) -$(XLTTARGETCC) $(RELEASE_FLAG) $(TARGETPLAT) -c "$(BUILDDIR)/eu.cfg" $(CYPTRUNKDIR)/source/$(EU_TARGET)
-	@(cd $(BUILDDIR)/$(OBJDIR); rm -f *.[co]; $(TRANSLATE) -arch $(TARCH_FLAG) -silent -nobuild $(CYPINCDIR) -$(XLTTARGETCC) $(RELEASE_FLAG) $(TARGETPLAT) -c "$(BUILDDIR)/eu.cfg" $(CYPTRUNKDIR)/source/$(EU_TARGET))
+	@echo $(TRANSLATE) -arch $(TARCH_FLAG) -silent -nobuild -no-check $(CYPINCDIR) -$(XLTTARGETCC) $(RELEASE_FLAG) $(TARGETPLAT) -c "$(BUILDDIR)/eu.cfg" $(CYPTRUNKDIR)/source/$(EU_TARGET)
+	@(cd $(BUILDDIR)/$(OBJDIR); rm -f *.[co]; $(TRANSLATE) -arch $(TARCH_FLAG) -silent -nobuild -no-check $(CYPINCDIR) -$(XLTTARGETCC) $(RELEASE_FLAG) $(TARGETPLAT) -c "$(BUILDDIR)/eu.cfg" $(CYPTRUNKDIR)/source/$(EU_TARGET))
 else
 $(BUILDDIR)/intobj/main-.c : $(EU_MAIN)
 	$(MAKE) $(BUILDDIR)/intobj/main-.c OBJDIR=intobj EBSD=$(EBSD) CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)

@@ -121,23 +121,6 @@ Specifies the flags to pass to the compiler.
 Tells the translator where to find include/euphoria.h, which is the header file required
 when translating code.
 
-==== -check - Find run-time errors
-
-A translated program normally does not look for most of the errors that the interpreter
-finds, such as a subscript that is out of range or a variable without a value. It can crash, or
-go on with wrong values. With ##-check## it finds them and stops with a message:
-
-{{{
-neuc -check myapp.ex
-}}}
-
-This makes a program about 5% slower on average, and up to 20% if it does little else than call
-small routines or take elements from sequences. A program that has a [[:try statement]]
-always gets these checks, because errors that are not found cannot be caught. It is about 10% slower
-than without either, and up to 40% in the worst case that we measured.
-
-Values are not checked against the types that the program defines.
-
 ==== -con - Console based program
 
 To make a //Windows// console program instead of a //Windows// GUI program,
@@ -241,6 +224,26 @@ option, except that it specifies the library to use for PIC code:
 {{{
 neuc -lib-pic euso.a myapp.ex
 }}}
+
+==== -no-check - Do not find run-time errors
+
+A translated program looks for the errors that the interpreter finds, such as a subscript that
+is out of range or a variable without a value, and stops with a message. With ##-no-check## it
+does not look for most of them:
+
+{{{
+neuc -no-check myapp.ex
+}}}
+
+Then the program can crash, or go on with wrong values, when there is such an error. In return it is
+about 5% faster on average, and up to 20% if it does little else than call small routines or take
+elements from sequences.
+
+A program that has a [[:try statement]] always looks for errors, because those that are not found
+cannot be caught. It is about 10% slower than one with neither, and up to 50% in the worst case that we
+measured.
+
+Values are not checked against the types that the program defines, with or without this option.
 
 ==== -makefile / -makefile-partial - Using makefiles
 
@@ -584,15 +587,11 @@ STACK=nnnn##, where nnnn is the number of bytes of stack space.
 
 ==== Note:
 
-Without the ##-check## option, the **Translator** assumes that your program has no
-run-time errors in it that would be caught by the **Interpreter**. It does not check for:
-subscript out of bounds, variable not initialized, assigning the wrong type of
-data to a variable, etc.
+A translated program finds most of the run-time errors that the **Interpreter** finds, unless you use
+the ##-no-check## option. It does not check values against the types that the program defines.
 
-You should **debug** your program with the **Interpreter**, or translate it with ##-check##.
-Otherwise the Translator
-checks for certain run-time errors, but in the interest of speed, most are not
-checked. When translated C code crashes you'll typically get a very cryptic
+You should **debug** your program with the **Interpreter**, which tells more about an error: the line
+and the values of the variables. When translated C code crashes you'll typically get a very cryptic
 machine exception. In most cases, the first thing you should do is run your
 program with the **Interpreter**, using the same inputs, and preferably with
 ##type_check## turned on. If the error only shows up in translated code, you

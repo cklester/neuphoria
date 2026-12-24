@@ -1,0 +1,8 @@
+t_c_finally_uncaught.e:6 in procedure p() 
+subscript value 5 is out of bounds, reading from a sequence of length 2 
+    s = {1,2}
+    i = 5
+
+... called from C:\Users\ckles\AppData\Local\Temp\claude\s\241040998689\scratchpad\pk\tests\t_c_finally_uncaught.e:9 
+
+

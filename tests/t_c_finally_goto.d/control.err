@@ -1,0 +1,6 @@
+t_c_finally_goto.e:11
+goto cannot leave a try statement that has a finally
+<end-of-file>
+^
+
+

@@ -1058,7 +1058,8 @@ static void DumpPrivates(IFILE f, symtab_ptr proc)
 	sym = proc->next; 
 	while (sym != NULL && 
 		   (sym->scope == S_PRIVATE || sym->scope == S_LOOP_VAR || sym->scope == S_UNDEFINED)) {
-		if (sym->scope != S_UNDEFINED ){
+		/* (a space starts the name of a variable that the program does not know about) */
+		if (sym->scope != S_UNDEFINED && sym->name[0] != ' ') {
 			if (sym->obj == NOVALUE) {
 				iprintf(f, "    %s = <no value>\n", sym->name);
 			}
@@ -1083,7 +1084,7 @@ static void DumpGlobals(IFILE f)
 	iprintf(f, "\n\nPublic & Export & Global & Local Variables\n");
 	while (sym != NULL) {
 		if (sym->token == VARIABLE && 
-			sym->mode == M_NORMAL &&
+			sym->mode == M_NORMAL && sym->name[0] != ' ' &&
 			(sym->scope == S_LOCAL || sym->scope == S_GLOBAL ||
 			 sym->scope == S_PUBLIC || sym->scope == S_EXPORT ||
 			 sym->scope == S_GLOOP_VAR)) {

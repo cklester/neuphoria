@@ -3593,30 +3593,52 @@ program can go on instead:
 >>##//statements//##
 >##**catch** //problem//##
 >>##//statements//##
+>##**finally**##
+>>##//statements//##
 >##**end try**##
+
+It has a ##catch##, a ##finally##, or both.
 
 When there is an error in the first set of statements, or in a routine that they
 call, the rest of them are skipped, and the statements after ##catch## run. When there is
 none, the statements after ##catch## are skipped.
 
 <eucode>
-include std/convert.e
-include std/error.e
-
-function read_age(sequence text)
-    object age = to_number(text)
-    if not integer(age) or age < 1 then
-        crash("'%s' is not an age", {text})
-    end if
-    return age
-end function
-
-try
-    ? read_age("forty")
-catch problem
-    puts(1, problem["message"] & "\n")     -- 'forty' is not an age
-end try
+for i = 1 to length(jobs) do
+    try
+        run(jobs[i])
+    catch problem
+        printf(2, "job %d failed: %s\n", {i, problem["message"]})
+    end try
+end for
 </eucode>
+
+A mistake in one job, wherever it is, does not keep the others from running.
+
+==== When to use it
+
+Check first, with an ##if##, for everything that you expect to go wrong. It is
+clearer, and it handles the problem where it happens:
+
+<eucode>
+object age = to_number(text)
+if not integer(age) or age < 1 then
+    puts(1, "Please type a number\n")
+end if
+
+integer fn = open("notes.txt", "r")
+if fn = -1 then
+    puts(1, "Cannot open notes.txt\n")
+end if
+</eucode>
+
+Use ##try## for what you cannot check, or did not expect, in a program that has to go on:
+* around each job, request or message of a program that handles many of them;
+* around code that is not yours;
+* when an error has to stop a task that is many calls deep, and only the start of it knows what to do then;
+* with ##finally##, to clean up no matter what happens.
+
+==== The error
 
 The variable after ##catch## is declared there, and exists until ##end try##. Like the
 variable of a ##for## loop, it cannot be assigned to. It holds a map:
@@ -3652,6 +3674,64 @@ catch problem
 end try
 </eucode>
 
+==== finally
+
+The statements after ##finally## always run, after the others: when all went well, when an error was
+caught, and when an error was not caught, which goes on after them. They also run when
+##return##, ##exit##, ##continue##, ##retry## or ##break## leaves the ##try##. So it is the
+place to close and delete things:
+
+<eucode>
+function first_line(sequence name)
+    integer fn = open(name, "r")
+    if fn = -1 then
+        return -1
+    end if
+    try
+        return parse(gets(fn))     -- parse() may fail
+    finally
+        close(fn)                  -- the file is closed in any case
+    end try
+end function
+</eucode>
+
+* The value of a ##return## is worked out before the ##finally## runs, so that cannot change it.
+* An error in the ##finally## itself takes the place of the one that was on its way.
+* ##return##, ##exit##, ##continue##, ##retry## and ##break## cannot leave a ##finally##, and ##goto## cannot
+leave or enter any part of a ##try## that has one.
+* It does not run when the program ends in the ##try##, by [[:abort]] for example.
+
+==== What is caught
+
+==== finally
+
+The statements after ##finally## always run, after the others: when all went well, when an error was
+caught, and when an error was not caught, which goes on after them. They also run when
+##return##, ##exit##, ##continue##, ##retry## or ##break## leaves the ##try##. So it is the
+place to close and delete things:
+
+<eucode>
+function first_line(sequence name)
+    integer fn = open(name, "r")
+    if fn = -1 then
+        return -1
+    end if
+    try
+        return parse(gets(fn))     -- parse() may fail
+    finally
+        close(fn)                  -- the file is closed in any case
+    end try
+end function
+</eucode>
+
+* The value of a ##return## is worked out before the ##finally## runs, so that cannot change it.
+* An error in the ##finally## itself takes the place of the one that was on its way.
+* ##return##, ##exit##, ##continue##, ##retry## and ##break## cannot leave a ##finally##, and ##goto## cannot
+leave or enter any part of a ##try## that has one.
+* It does not run when the program ends in the ##try##, by [[:abort]] for example.
+
+==== What is caught
+
 What is caught:
 * Errors that Euphoria finds, such as a subscript that is out of range, or a division by 0.
 * [[:crash]] and [[:throw]].
@@ -3676,9 +3756,9 @@ keeps the value that failed the check, so give it another one.
 * ##exit##, ##continue##, ##break##, ##return## and ##goto## can leave a ##try##. ##goto##
 cannot enter one.
 * A ##try## costs next to nothing when there is no error, so it can be used inside a loop.
-* ##try## and ##catch## are not reserved. A program that has variables or routines with those names goes on working.
+* ##try##, ##catch## and ##finally## are not reserved. A program that has variables or routines with those names goes on working.
 * A program made with the translator that has a ##try## finds the same errors as the interpreter
-(see [[:-check - Find run-time errors]]). Some things are different there: "line" is 0, except after
+(see [[:-no-check - Do not find run-time errors]]). Some things are different there: "line" is 0, except after
 ##throw##; "file" is the name without the folder; "stack" may leave out a small routine; and values are not
 checked against the types that the program defines.
 

@@ -265,6 +265,26 @@ enum
 	SWITCH_CURRENT_FILE_NO,
 	$
 
+function is_word( token tok, sequence word )
+-- Is this one of the words of a try statement? They are not reserved: programs
+-- may use them as names. It is a name if what follows makes it one.
+	if not find( tok[T_ID], ADDR_TOKS ) or not equal( SymTab[tok[T_SYM]][S_NAME], word ) then
+		return 0
+	end if
+	token after = next_token()
+	putback( after )
+	return not find( after[T_ID], { EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
+		DIVIDE_EQUALS, CONCAT_EQUALS, LEFT_SQUARE, LEFT_ROUND, COMMA } )
+end function
+
+function ends_part( token tok )
+-- Does the catch or the finally of the try that we are in start here?
+	if at_try() then
+		return is_word( tok, "catch" ) or is_word( tok, "finally" )
+	end if
+	return at_catch() and is_word( tok, "finally" )
+end function
+
 procedure NotReached(integer tok, sequence keyword)
 -- Issue warning about code that can't be executed
 	if not find(tok, {END, ELSE, ELSIF, END_OF_FILE, CASE, IFDEF, ELSIFDEF, ELSEDEF}) then
@@ -274,6 +294,11 @@ procedure NotReached(integer tok, sequence keyword)
 		if equal(keyword, "abort()") and tok = LABEL then
 			-- If a label follows abort() then assume the label could be the target
 			-- of a goto some where.
+			return
+		end if
+		token next = next_token()
+		putback(next)
+		if ends_part(next) then
 			return
 		end if
 		Warning(218, not_reached_warning_flag,
@@ -1940,6 +1965,95 @@ procedure Multi_assign()
 end procedure
 
 
+-- The try statements around the code that is being compiled. A return, exit,
+-- continue, retry or break out of one jumps to code after it, because only there it
+-- is known whether there is a finally to run first.
+enum
+	TRY_LEAVES,   -- {{RETURNF, EXIT and so on, blocks to leave, addresses of the jumps} ...}
+	TRY_OPTIONAL, -- addresses of what becomes a TRY_END if there is a finally
+	TRY_VALUE     -- the hidden variable for what is returned
+sequence try_stack = {}
+
+function Try_to_leave( integer blocks, integer block_type )
+	object part = Next_try( blocks, block_type )
+	if sequence( part ) and part[3] = EXIT_BLOCK then
+		CompileErr( "a finally cannot be left by return, exit, continue, retry or break" )
+	end if
+	return part
+end function
+
+procedure Leave( integer how, integer blocks = -1 )
+-- Emits the end of a return (RETURNF, RETURNP), EXIT, CONTINUE, RETRY or BREAK
+-- statement. blocks is how many loops, or ifs and switches for BREAK, to leave.
+	integer block_type = LOOP_BLOCK
+	if how = BREAK then
+		block_type = CONDITIONAL_BLOCK
+	end if
+	object part = Try_to_leave( blocks, block_type )
+	if sequence( part ) then
+		Leave_to( part[1] )
+		if part[3] = TRY_CATCH then
+			try_stack[$][TRY_OPTIONAL] &= length( Code ) + 1
+			emit_op( NOP1 )
+		end if
+		emit_op( ELSE )
+		integer n = 0
+		sequence leaves = try_stack[$][TRY_LEAVES]
+		for i = 1 to length( leaves ) do
+			if leaves[i][1] = how and leaves[i][2] = part[2] then
+				n = i
+			end if
+		end for
+		if n = 0 then
+			leaves = append( leaves, {how, part[2], {}} )
+			n = length( leaves )
+		end if
+		leaves[n][3] &= length( Code ) + 1
+		try_stack[$][TRY_LEAVES] = leaves
+		emit_forward_addr()
+		return
+	end if
+
+	switch how do
+		case RETURNF, RETURNP then
+			emit_op( how )
+
+		case EXIT then
+			Leave_blocks( blocks, LOOP_BLOCK )
+			emit_op(EXIT)
+			AppendXList(length(Code)+1)
+			exit_delay &= blocks
+			emit_forward_addr()    -- to be back-patched
+
+		case CONTINUE then
+			Leave_blocks( blocks, LOOP_BLOCK )
+			emit_op(ELSE)
+			if continue_addr[$+1-blocks] then -- address is known for while loops
+				emit_addr(continue_addr[$+1-blocks])
+			else  -- for loop increment code/repeat loop end of loop test
+				AppendNList(length(Code)+1)
+				continue_delay &= blocks
+				emit_forward_addr()    -- to be back-patched
+			end if
+
+		case RETRY then
+			Leave_blocks( blocks, LOOP_BLOCK )
+			if loop_stack[$+1-blocks]=FOR then
+				emit_op(RETRY) -- for Translator to emit a label at the right place
+			else
+				emit_op(ELSE)
+			end if
+			emit_addr(retry_addr[$+1-blocks])
+
+		case BREAK then
+			Leave_blocks( blocks, CONDITIONAL_BLOCK )
+			emit_op(ELSE)
+			AppendEList(length(Code)+1)
+			break_delay &= blocks
+			emit_forward_addr()    -- to be back-patched
+	end switch
+end procedure
+
 procedure Return_statement()
 -- Parse a return statement
 	token tok
@@ -1959,15 +2073,21 @@ procedure Return_statement()
 		end if
 	end if
 	if SymTab[CurrentSub][S_TOKEN] != PROC then
-		Expr()
-		last_op = Last_op()
-		last_pc = Last_pc()
 		FuncReturn = TRUE
-		Leave_try_blocks()
-		emit_op(RETURNF)
+		if sequence( Try_to_leave( -1, 0 ) ) then
+			emit_opnd( try_stack[$][TRY_VALUE] )
+			Expr()
+			emit_op( ASSIGN )
+			flush_temps()
+			Leave( RETURNF )
+		else
+			Expr()
+			last_op = Last_op()
+			last_pc = Last_pc()
+			emit_op(RETURNF)
+		end if
 	else
-		Leave_try_blocks()
-		emit_op(RETURNP)
+		Leave( RETURNP )
 	end if
 	tok = next_token()
 	putback(tok)
@@ -2106,11 +2226,7 @@ procedure Exit_statement()
 	end if
 
 	by_ref = exit_level(next_token(),0) -- can't pass tok by reference
-	Leave_blocks( by_ref[1], LOOP_BLOCK )
-	emit_op(EXIT)
-	AppendXList(length(Code)+1)
-	exit_delay &= by_ref[1]
-	emit_forward_addr()    -- to be back-patched
+	Leave( EXIT, by_ref[1] )
 	tok = by_ref[2]
 	putback(tok)
 end procedure
@@ -2126,22 +2242,12 @@ procedure Continue_statement()
 	end if
 
 	by_ref = exit_level(next_token(),0) -- can't pass tok by reference
-	Leave_blocks( by_ref[1], LOOP_BLOCK )
-	emit_op(ELSE)
 	loop_level = by_ref[1]
-
-	-- num_labels+1-n
-	if continue_addr[$+1-loop_level] then -- address is known for while loops
-		if continue_addr[$+1-loop_level] < 0 then
-			-- it's in a switch statement
-			CompileErr(CONTINUE_STATEMENT_MUST_BE_INSIDE_A_LOOP)
-		end if
-		emit_addr(continue_addr[$+1-loop_level])
-	else  -- for loop increment code/repeat loop end of loop test
-		AppendNList(length(Code)+1)
-		continue_delay &= loop_level
-		emit_forward_addr()    -- to be back-patched
+	if continue_addr[$+1-loop_level] < 0 then
+		-- it's in a switch statement
+		CompileErr(CONTINUE_STATEMENT_MUST_BE_INSIDE_A_LOOP)
 	end if
+	Leave( CONTINUE, loop_level )
 
 	tok = by_ref[2]
 	putback(tok)
@@ -2160,18 +2266,11 @@ procedure Retry_statement()
 	end if
 
 	by_ref = exit_level(next_token(),0) -- can't pass tok by reference
-	Leave_blocks( by_ref[1], LOOP_BLOCK )
-	if loop_stack[$+1-by_ref[1]]=FOR then
-		emit_op(RETRY) -- for Translator to emit a label at the right place
-	else
-		if retry_addr[$+1-by_ref[1]] < 0 then
-			-- it's in a switch statement
-			CompileErr(RETRY_STATEMENT_MUST_BE_INSIDE_A_LOOP)
-		end if
-		emit_op(ELSE)
+	if loop_stack[$+1-by_ref[1]] != FOR and retry_addr[$+1-by_ref[1]] < 0 then
+		-- it's in a switch statement
+		CompileErr(RETRY_STATEMENT_MUST_BE_INSIDE_A_LOOP)
 	end if
-
-	emit_addr(retry_addr[$+1-by_ref[1]])
+	Leave( RETRY, by_ref[1] )
 	tok = by_ref[2]
 	putback(tok)
 	NotReached(tok[T_ID], "retry")
@@ -2194,12 +2293,7 @@ procedure Break_statement()
 	end if
 
 	by_ref = exit_level(next_token(),1)
-	Leave_blocks( by_ref[1], CONDITIONAL_BLOCK )
-	emit_op(ELSE)
-	AppendEList(length(Code)+1)
-
-	break_delay &= by_ref[1]
-	emit_forward_addr()    -- to be back-patched
+	Leave( BREAK, by_ref[1] )
 	tok = by_ref[2]
 	putback(tok)
 	NotReached(tok[T_ID], "break")
@@ -3331,6 +3425,9 @@ end function
 function hidden_var( sequence name )
 -- a variable that the program cannot refer to
 	symtab_index sym
+	if not TRANSLATE then
+		name = " " & name -- the space keeps it out of ex.err
+	end if
 	if CurrentSub = TopLevelSub then
 		sym = NewEntry( name, 0, SC_LOCAL, VARIABLE, NBUCKETS + 1, 0, object_type )
 	else
@@ -4078,31 +4175,64 @@ procedure Entry_statement()
 
 end procedure
 
---*
--- Make sure these symbols are marked uninitialized.  An entry or goto
--- may require extra init checks after a variable may have been initialized.
-function is_word( token tok, sequence word )
--- Is this one of the words of a try statement? They are not reserved: programs
--- may use them as names. It is a name if what follows makes it one.
-	if not find( tok[T_ID], ADDR_TOKS ) or not equal( SymTab[tok[T_SYM]][S_NAME], word ) then
-		return 0
+procedure emit_label()
+-- the next instruction is one that others jump to
+	clear_last()
+	if TRANSLATE then
+		emit_op( NOP1 ) -- to get a label here
 	end if
-	token after = next_token()
-	putback( after )
-	return not find( after[T_ID], { EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
-		DIVIDE_EQUALS, CONCAT_EQUALS, LEFT_SQUARE, LEFT_ROUND, COMMA } )
+end procedure
+
+procedure Set_hidden( symtab_index sym, integer value )
+	emit_opnd( sym )
+	emit_opnd( NewIntSym( value ) )
+	emit_op( ASSIGN )
+end procedure
+
+function If_hidden( symtab_index sym, integer value )
+-- if sym = value then; returns the address to patch for the end if
+	emit_opnd( sym )
+	emit_opnd( NewIntSym( value ) )
+	emit_op( EQUALS )
+	emit_op( IF )
+	emit_forward_addr()
+	return length( Code )
 end function
 
+procedure Leave_after_try( sequence leave )
+-- what a return, exit or the like in the try still has to do
+	if leave[1] = RETURNF then
+		if sequence( Try_to_leave( -1, 0 ) ) then
+			emit_opnd( try_stack[$][TRY_VALUE] )
+			emit_opnd( leave[4] )
+			emit_op( ASSIGN )
+		else
+			emit_opnd( leave[4] )
+		end if
+	end if
+	Leave( leave[1], leave[2] )
+end procedure
+
 procedure Try_statement()
--- Parse try ... catch name ... end try, from after the try
+-- Parse try ... catch name ... finally ... end try, from after the try. It has a
+-- catch, a finally, or both.
 	token tok
-	symtab_index first_block, error_sym
-	integer catch_addr, done_addr
+	symtab_index first_block, error_sym = 0
+	sequence blocks, done_addrs = {}
+	integer catch_addr, guard_addr = 0
 
 	uses_try = TRUE
 	run_time_checks = TRUE -- a catch is there for the errors
+	Start_block( EXIT_BLOCK, "try" ) -- for the hidden variables
+	symtab_index return_sym = 0
+	if CurrentSub != TopLevelSub and SymTab[CurrentSub][S_TOKEN] != PROC then
+		return_sym = hidden_var( "try_value" )
+	end if
+	try_stack = append( try_stack, {{}, {}, return_sym} )
+
 	Start_block( TRY_BEGIN )
 	first_block = top_block()
+	blocks = {first_block}
 	emit_op( TRY_BEGIN )
 	catch_addr = length( Code ) + 1
 	emit_forward_addr()
@@ -4110,59 +4240,164 @@ procedure Try_statement()
 
 	Statement_list()
 	tok = next_token()
-	if not is_word( tok, "catch" ) then
-		CompileErr( "a try needs a catch, followed by a name for the error" )
-	end if
-
 	emit_op( TRY_END )
 	End_block( TRY_BEGIN )
 	emit_op( ELSE )
-	done_addr = length( Code ) + 1
+	done_addrs &= length( Code ) + 1
 	emit_forward_addr()
-	clear_last()
-	backpatch( catch_addr, length( Code ) + 1 )
 
-	tok = next_token()
-	if not find( tok[T_ID], ADDR_TOKS ) then
-		CompileErr( "a name for the error is expected after catch" )
-	end if
-	integer last_block = length( SymTab )
-	Start_block( TRY_CATCH )
-	error_sym = new_loop_var( tok[T_SYM] )
-	emit_op( TRY_CATCH )
-	emit_addr( error_sym )
-	Clear_blocks( first_block, last_block )
-	if not TRANSLATE and OpTrace then
-		emit_op( DISPLAY_VAR )
+	if is_word( tok, "catch" ) then
+		clear_last()
+		backpatch( catch_addr, length( Code ) + 1 )
+		catch_addr = 0
+
+		tok = next_token()
+		if not find( tok[T_ID], ADDR_TOKS ) then
+			CompileErr( "a name for the error is expected after catch" )
+		end if
+		integer last_block = length( SymTab )
+		Start_block( TRY_CATCH )
+		blocks &= top_block()
+		error_sym = new_loop_var( tok[T_SYM] )
+		emit_op( TRY_CATCH )
 		emit_addr( error_sym )
+		Clear_blocks( first_block, last_block )
+
+		-- this becomes a TRY_BEGIN if there is a finally
+		guard_addr = length( Code ) + 1
+		emit_op( NOP1 )
+		emit_op( NOP1 )
+		emit_op( NOP1 )
+
+		if not TRANSLATE and OpTrace then
+			emit_op( DISPLAY_VAR )
+			emit_addr( error_sym )
+		end if
+
+		Statement_list()
+		if not TRANSLATE and OpTrace then
+			emit_op( ERASE_SYMBOL )
+			emit_addr( error_sym )
+		end if
+		try_stack[$][TRY_OPTIONAL] &= length( Code ) + 1
+		emit_op( NOP1 )
+		End_block( TRY_CATCH )
+		tok = next_token()
+
+	elsif not is_word( tok, "finally" ) then
+		CompileErr( "a try needs a catch, followed by a name for the error, or a finally" )
 	end if
 
-	Statement_list()
+	sequence leaves = try_stack[$][TRY_LEAVES], optional = try_stack[$][TRY_OPTIONAL]
+	try_stack = try_stack[1..$-1]
+	for i = 1 to length( leaves ) do
+		leaves[i] &= return_sym
+	end for
+
+	if is_word( tok, "finally" ) then
+		symtab_index last_block = length( SymTab )
+		symtab_index how_sym = hidden_var( "try_how" ), thrown_sym = hidden_var( "try_thrown" )
+		sequence finally_addrs = {}
+
+		-- why it runs: 0 after everything went well or was caught, i for leaves[i],
+		-- and -1 for an error that goes on after it
+		emit_label()
+		for i = 1 to length( done_addrs ) do
+			backpatch( done_addrs[i], length( Code ) + 1 )
+		end for
+		done_addrs = {}
+		for i = 0 to length( leaves ) do
+			if i then
+				emit_label()
+				for j = 1 to length( leaves[i][3] ) do
+					backpatch( leaves[i][3][j], length( Code ) + 1 )
+				end for
+			end if
+			Set_hidden( how_sym, i )
+			emit_op( ELSE )
+			finally_addrs &= length( Code ) + 1
+			emit_forward_addr()
+		end for
+
+		clear_last()
+		if catch_addr then
+			backpatch( catch_addr, length( Code ) + 1 )
+		else
+			-- the catch part is a try of its own
+			backpatch( guard_addr, TRY_BEGIN )
+			backpatch( guard_addr + 1, length( Code ) + 1 )
+			backpatch( guard_addr + 2, CurrentSub )
+			for i = 1 to length( optional ) do
+				backpatch( optional[i], TRY_END )
+			end for
+		end if
+		emit_op( TRY_CATCH )
+		emit_addr( thrown_sym )
+		Clear_blocks( first_block, last_block )
+		Set_hidden( how_sym, -1 )
+
+		emit_label()
+		for i = 1 to length( finally_addrs ) do
+			backpatch( finally_addrs[i], length( Code ) + 1 )
+		end for
+		Start_block( EXIT_BLOCK, "finally" )
+		blocks &= top_block()
+		Statement_list()
+		End_block( EXIT_BLOCK )
+		tok = next_token()
+
+		integer next_addr = If_hidden( how_sym, -1 )
+		emit_opnd( thrown_sym )
+		emit_op( THROW )
+		emit_label()
+		backpatch( next_addr, length( Code ) + 1 )
+		for i = 1 to length( leaves ) do
+			next_addr = If_hidden( how_sym, i )
+			Leave_after_try( leaves[i] )
+			emit_label()
+			backpatch( next_addr, length( Code ) + 1 )
+		end for
+		Has_finally( blocks )
+
+	elsif length( leaves ) then
+		emit_op( ELSE )
+		done_addrs &= length( Code ) + 1
+		emit_forward_addr()
+		for i = 1 to length( leaves ) do
+			emit_label()
+			for j = 1 to length( leaves[i][3] ) do
+				backpatch( leaves[i][3][j], length( Code ) + 1 )
+			end for
+			Leave_after_try( leaves[i] )
+		end for
+	end if
+
+	putback( tok )
 	tok_match( END )
 	tok = next_token()
 	if not find( tok[T_ID], ADDR_TOKS ) or not equal( SymTab[tok[T_SYM]][S_NAME], "try" ) then
 		CompileErr( SYNTAX_ERROR__EXPECTED_TO_SEE_POSSIBLY_1_NOT_2, {"end try", LexName( tok[T_ID] )} )
 	end if
 
-	if not TRANSLATE and OpTrace then
-		emit_op( ERASE_SYMBOL )
-		emit_addr( error_sym )
-	end if
-	End_block( TRY_CATCH )
-	clear_last()
-	if TRANSLATE then
-		emit_op( NOP1 ) -- to get a label here
-	end if
-	backpatch( done_addr, length( Code ) + 1 )
+	emit_label()
+	for i = 1 to length( done_addrs ) do
+		backpatch( done_addrs[i], length( Code ) + 1 )
+	end for
+	End_block( EXIT_BLOCK )
 
 	-- from here on it is like any other variable
-	if CurrentSub = TopLevelSub then
-		SymTab[error_sym][S_SCOPE] = SC_LOCAL
-	else
-		SymTab[error_sym][S_SCOPE] = SC_PRIVATE
+	if error_sym then
+		if CurrentSub = TopLevelSub then
+			SymTab[error_sym][S_SCOPE] = SC_LOCAL
+		else
+			SymTab[error_sym][S_SCOPE] = SC_PRIVATE
+		end if
 	end if
 end procedure
 
+--*
+-- Make sure these symbols are marked uninitialized.  An entry or goto
+-- may require extra init checks after a variable may have been initialized.
 procedure force_uninitialize( sequence uninitialized )
 	for i = 1 to length( uninitialized ) do
 		SymTab[uninitialized[i]][S_INITLEVEL] = -1
@@ -4178,7 +4413,7 @@ procedure Statement_list()
 	while TRUE do
 		tok = next_token()
 		id = tok[T_ID]
-		if at_try() and is_word( tok, "catch" ) then
+		if ends_part( tok ) then
 			putback( tok )
 			stmt_nest -= 1
 			InitDelete()

@@ -615,5 +615,5 @@ export type symtab_pointer(integer x)
 end type
 				
 export integer uses_try = FALSE       -- (translator) the program has a try statement
-export integer run_time_checks = FALSE -- (translator) an error for s[i] if there is no such element, and so on
+export integer run_time_checks = TRUE  -- (translator) an error for s[i] if there is no such element, and so on
 export integer trace_lines = 500

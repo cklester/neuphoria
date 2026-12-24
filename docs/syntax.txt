@@ -243,7 +243,7 @@ LOOPSTMT ==:
 @[TRYSTMT]
 
 {{{
- TRYSTMT ==: 'try' [STMTBLK] 'catch' IDENTIFIER [STMTBLK] 'end' 'try'
+ TRYSTMT ==: 'try' [STMTBLK] ['catch' IDENTIFIER [STMTBLK]] ['finally' [STMTBLK]] 'end' 'try'  -- at least one of the two
 }}}
   See Also: [[:try statement]]
 

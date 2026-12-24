@@ -1,0 +1,6 @@
+t_c_finally_return.e:6
+a finally cannot be left by return, exit, continue, retry or break
+		return 2
+		      ^
+
+
