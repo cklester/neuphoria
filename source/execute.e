@@ -988,7 +988,7 @@ procedure RTFatalType(integer x, object plain = NOVALUE)
 	v = sprint(val[a])
 	if length(v) > 70 - length(vname) then
 		v = v[1..70 - length(vname)]
-		while length(v) and not find(v[$], ",}")  do
+		while length(v) and not find(v[$], ",}") and not seqops:is_string(val[a]) do
 			v = v[1..$-1]
 		end while
 		v = v & " ..."

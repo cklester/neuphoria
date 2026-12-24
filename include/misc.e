@@ -43,6 +43,7 @@ global function reverse(sequence s)
     return t
 end function
 
+include std/seqops.e as text_ops
 global function sprint(object x)
 -- Return the string representation of any Euphoria data object. 
 -- This is the same as the output from print(1, x) or '?', but it's
@@ -51,6 +52,8 @@ global function sprint(object x)
 				 
     if atom(x) then
 	return sprintf("%.10g", x)
+    elsif text_ops:is_string(x) then
+	return text_ops:quoted(x)
     else
 	s = "{"
 	for i = 1 to length(x) do
