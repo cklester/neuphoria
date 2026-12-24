@@ -10,6 +10,13 @@ if length(cmd) >= 3 and equal(cmd[3], "--numbers") then
 	abort(0)
 end if
 
+ifdef FEW_ROUNDS then
+	-- eu.ex measures its own coverage. Its command line still has its options, so this
+	-- cannot start itself again: each child would wait for the name of a file.
+	test_report()
+	abort(0)
+end ifdef
+
 sequence start
 ifdef EUC then
 	start = {cmd[1]}
