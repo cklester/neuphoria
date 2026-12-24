@@ -50,7 +50,7 @@ sequence finally_blocks = {} -- the parts of the try statements that have a fina
 sequence try_gotos = {}      -- {from block, to block} of each goto in a program with a try
 
 export symtab_index 
-	current_block = 0, top_level_block = -1
+	current_block = 0
 
 function block_type_name( integer opcode )
 	switch opcode do
@@ -488,3 +488,14 @@ export function Least_block()
 	end while
 	return block_stack[ix][BLOCK_SYM]
 end function
+
+-- For the prompt: see front_end_state() in prompt.e
+ifdef EU_EX then
+	export function block_state()
+		return {block_stack, try_blocks, finally_blocks, try_gotos, current_block}
+	end function
+
+	export procedure set_block_state(sequence state)
+		{block_stack, try_blocks, finally_blocks, try_gotos, current_block} = state
+	end procedure
+end ifdef

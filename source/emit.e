@@ -2007,3 +2007,17 @@ export function has_forward_params(integer sym)
 	return 0
 end function
 
+-- For the prompt: see front_end_state() in prompt.e
+ifdef EU_EX then
+	export function emit_state()
+		return {trace_called, last_routine_id, max_params, last_max_params, current_sequence, lhs_ptr,
+			cg_stack, cgi, assignable, emitted_temps, emitted_temp_referenced, derefs, last_op,
+			last_pc, inlined, inlined_targets}
+	end function
+
+	export procedure set_emit_state(sequence state)
+		{trace_called, last_routine_id, max_params, last_max_params, current_sequence, lhs_ptr,
+			cg_stack, cgi, assignable, emitted_temps, emitted_temp_referenced, derefs, last_op,
+			last_pc, inlined, inlined_targets} = state
+	end procedure
+end ifdef

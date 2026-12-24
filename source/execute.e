@@ -171,13 +171,11 @@ constant ST_ACTIVE = 0,
 constant T_REAL_TIME = 1,
 		 T_TIME_SHARE = 2
 
+constant FIRST_TASK = -- initial "top-level" task, tid=0
+	{-1, 0, T_TIME_SHARE, ST_ACTIVE, 0, 0, 0, 1, 1, 1, 1, 0, {}, 1, {}, {}}
+
 -- task control block for real-time and time-shared task
-sequence tcb = {
-	-- initial "top-level" task, tid=0
-	{
-		-1, 0, T_TIME_SHARE, ST_ACTIVE, 0, 0, 0, 1, 1, 1, 1, 0, {}, 1, {}, {}
-	}
-}
+sequence tcb = {FIRST_TASK}
 
 integer
 	rt_first = 0, -- unsorted list of active rt tasks
@@ -228,6 +226,17 @@ procedure both_printf(sequence format, sequence items)
 	printf(err_file, format, items)
 end procedure
 
+sequence source_lines = {} -- slist, expanded
+integer source_lines_upto = 0
+
+procedure expand_source_lines()
+-- slist itself stays as it is: at a prompt, the scanner adds more to it
+	if source_lines_upto != gline_number then
+		source_lines = s_expand(slist)
+		source_lines_upto = gline_number
+	end if
+end procedure
+
 function find_line(symtab_index sub, integer pc)
 -- return the file name and line that matches pc in sub
 	sequence linetab
@@ -235,6 +244,7 @@ function find_line(symtab_index sub, integer pc)
 
 	linetab = SymTab[sub][S_LINETAB]
 	line = 1
+	expand_source_lines()
 	for i = 1 to length(linetab) do
 		if linetab[i] >= pc or linetab[i] = -2 then
 			line = i-1
@@ -245,7 +255,7 @@ function find_line(symtab_index sub, integer pc)
 		end if
 	end for
 	gline = SymTab[sub][S_FIRSTLINE] + line - 1
-	return {known_files[slist[gline][LOCAL_FILE_NO]], slist[gline][LINE]}
+	return {known_files[source_lines[gline][LOCAL_FILE_NO]], source_lines[gline][LINE]}
 end function
 
 procedure show_var(symtab_index x)
@@ -551,10 +561,6 @@ procedure trace_back(sequence msg)
 	sequence routine_name, title
 	boolean show_message
 
-	if atom(slist[$]) then
-		slist = s_expand(slist)
-	end if
-
 	-- display call stack for each task,
 	-- current task first
 	show_message = TRUE
@@ -836,9 +842,6 @@ function call_stack_maps()
 	integer at = pc, top = length(call_stack)
 	symtab_index sub
 
-	if atom(slist[$]) then
-		slist = s_expand(slist)
-	end if
 	while top > 0 and length(calls) < MOST_CALLS do
 		sub = call_stack[top]
 		if sub = call_back_routine then
@@ -954,9 +957,31 @@ function describe(object value)
 	return sprintf("a sequence of length %d", length(value))
 end function
 
+boolean going_to_prompt = FALSE
+
+procedure stop_after_error(sequence msg)
+-- nothing catches the error: the program ends. At a prompt, only what was typed
+-- last ends.
+	tries = {}
+	if repl then
+		sequence file_name = err_file_name
+		err_file_name = ""
+		open_err_file()
+		screen_err_out = TRUE
+		trace_back(msg)
+		err_file_name = file_name
+		going_to_prompt = TRUE
+		throw("on the way to the prompt")
+	end if
+	open_err_file()
+	trace_back(msg)
+	call_crash_routines()
+	quit_after_error()
+end procedure
+
 procedure RTFatalType(integer x, object plain = NOVALUE)
--- handle a run-time type-check error. If there is a catch, the variable gets the
--- plain value: what follows the catch may count on its type
+-- handle a run-time type-check error. If the program goes on, at a catch or a
+-- prompt, the variable gets the plain value: what follows may count on its type
 	sequence msg, v
 	sequence vname
 
@@ -989,11 +1014,10 @@ procedure RTFatalType(integer x, object plain = NOVALUE)
 		end while
 		v = v & " ..."
 	end if
-	tries = {}
-	open_err_file()
-	trace_back(msg & v)
-	call_crash_routines()
-	quit_after_error()
+	if repl and not equal(plain, NOVALUE) then
+		val[a] = plain
+	end if
+	stop_after_error(msg & v)
 end procedure
 
 procedure RTFatal(sequence msg, integer skip_routines = 0)
@@ -1001,11 +1025,7 @@ procedure RTFatal(sequence msg, integer skip_routines = 0)
 	if can_catch() then
 		go_to_catch(error_map(msg, msg, skip_routines))
 	end if
-	tries = {}
-	open_err_file()
-	trace_back(msg)
-	call_crash_routines()
-	quit_after_error()
+	stop_after_error(msg)
 end procedure
 
 function is_text(object x)
@@ -1588,13 +1608,11 @@ procedure opSTARTLINE()
 
 		a = Code[pc+1]
 
-		if atom(slist[$]) then
-			slist = s_expand(slist)
-		end if
-		line = fetch_line(slist[a][SRC])
+		expand_source_lines()
+		line = fetch_line(source_lines[a][SRC])
 		line = sprintf("%s:%d\t%s",
-					   {seqops:text_to_bytes(name_ext(known_files[slist[a][LOCAL_FILE_NO]])),
-						slist[a][LINE],
+					   {seqops:text_to_bytes(name_ext(known_files[source_lines[a][LOCAL_FILE_NO]])),
+						source_lines[a][LINE],
 						line})
 		trace_line += 1
 		if trace_line >= trace_lines then
@@ -5045,7 +5063,9 @@ procedure do_exec()
 			finished = TRUE
 		catch problem
 			exec_level = level
-			if going_to_catch then
+			if going_to_prompt then
+				throw(problem)
+			elsif going_to_catch then
 				going_to_catch = FALSE
 			elsif can_catch() then
 				-- an error that is found by what runs this file
@@ -5073,7 +5093,9 @@ procedure InitBackEnd()
 	val = val & repeat(0, length(SymTab)-length(val))
 	for i = len + 1 to length(SymTab) do
 		val[i] = SymTab[i][S_OBJ] -- might be NOVALUE
-		SymTab[i][S_OBJ] = 0
+		if not repl then -- the next line may use a constant
+			SymTab[i][S_OBJ] = 0
+		end if
 	end for
 end procedure
 
@@ -5096,12 +5118,73 @@ export procedure Execute(symtab_index proc, integer start_index)
 	end if
 	Code = SymTab[proc][S_CODE]
 	do_exec()
-	if repl then
-		reset_repl_line_read()
-	end if
 end procedure
 
 Execute_id = routine_id("Execute")
+
+procedure forget_privates(symtab_index sub)
+	symtab_index v = SymTab[sub][S_NEXT]
+	while v != 0
+	and (SymTab[v][S_SCOPE] <= SC_PRIVATE
+		or SymTab[v][S_SCOPE] = SC_LOOP_VAR
+		or SymTab[v][S_SCOPE] = SC_UNDEFINED) do
+		val[v] = NOVALUE
+		v = SymTab[v][S_NEXT]
+	end while
+	SymTab[sub][S_RESIDENT_TASK] = 0
+	SymTab[sub][S_SAVED_PRIVATES] = {}
+end procedure
+
+procedure stop_running()
+-- After an error at a prompt: leaves all routines, and ends all tasks but the
+-- first. The variables outside of routines keep their values.
+	call_stack = {TopLevelSub}
+	Code = {}
+	pc = 1
+	tries = {}
+	exec_level = 0
+	caught_error = 0
+	going_to_catch = FALSE
+	going_to_prompt = FALSE
+	result = 0
+	result_val = NOVALUE
+	keep_running = TRUE
+	clock_stopped = FALSE
+	current_task = 1
+	tcb = {FIRST_TASK}
+	rt_first = 0
+	ts_first = 1
+	symtab_index v = SymTab[TopLevelSub][S_TEMPS]
+	while v != 0 do
+		val[v] = NOVALUE
+		v = SymTab[v][S_NEXT]
+	end while
+	v = SymTab[TopLevelSub][S_NEXT]
+	while v != 0 do
+		if find(SymTab[v][S_TOKEN], RTN_TOKS) and sequence(SymTab[v][S_CODE]) then
+			forget_privates(v)
+		end if
+		v = SymTab[v][S_NEXT]
+	end while
+end procedure
+
+export procedure ExecuteTyped()
+-- Runs what was typed at the prompt, and comes back after an error too.
+	pc = 1
+	try
+		Execute(TopLevelSub, 1)
+	catch problem
+		if not going_to_prompt then
+			puts(2, problem["message"] & '\n')
+		end if
+		stop_running()
+	end try
+	-- the parser goes on with these
+	Code = {}
+	LineTable = {}
+	SymTab[TopLevelSub][S_CODE] = {}
+	SymTab[TopLevelSub][S_LINETAB] = {}
+end procedure
 
 --**
 -- The Interpreter back end

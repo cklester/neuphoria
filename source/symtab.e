@@ -310,15 +310,9 @@ export function NewIntSym(atom int_val)
 
 	x = find(int_val, lastintval)
 	if x then
-		if repl then
-			if SymTab[lastintsym[x]][S_OBJ] != int_val then
-				goto "lolol"
-			end if
-		end if
 		return lastintsym[x]  -- saves space, helps Translator reduce code size
 
 	else
-		label "lolol"
 		p = tmp_alloc()
 		SymTab[p][S_MODE] = M_CONSTANT
 		SymTab[p][S_OBJ] = int_val
@@ -1256,15 +1250,15 @@ export procedure HideLocals()
 -- hide the local symbols and "lint" check them
 	symtab_index s
 
+	if repl and current_file_no = 1 then
+		return -- the next line at the prompt can use them
+	end if
 	mark_rechecks()
 	s = file_start_sym
 	while s do
 		if SymTab[s][S_SCOPE] = SC_LOCAL and
 		   SymTab[s][S_FILE_NO] = current_file_no then
-		   	if current_block = top_level_block and repl then
-			else
 			Hide(s)
-			end if
 			if SymTab[s][S_TOKEN] = VARIABLE then
 				LintCheck(s)
 			end if
@@ -1333,3 +1327,20 @@ export function calc_stack_required( symtab_index sub )
 	
 	return required
 end function
+
+-- For the prompt: see front_end_state() in prompt.e
+ifdef EU_EX then
+	export function symtab_state()
+		return {buckets, literal_init, last_sym, lastintval, lastintsym, e_routine,
+			temps_allocated, just_mark_everything_from, dynamic_rid_files,
+			map:copy(recheck_routines), include_warnings, builtin_warnings,
+			Resolve_unincluded_globals, No_new_entry}
+	end function
+
+	export procedure set_symtab_state(sequence state)
+		{buckets, literal_init, last_sym, lastintval, lastintsym, e_routine,
+			temps_allocated, just_mark_everything_from, dynamic_rid_files,
+			recheck_routines, include_warnings, builtin_warnings,
+			Resolve_unincluded_globals, No_new_entry} = state
+	end procedure
+end ifdef

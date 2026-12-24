@@ -1125,3 +1125,18 @@ export procedure shift_fwd_refs( integer pc, integer amount )
 		shift_these( active_references[file][sp], pc, amount )
 	end if
 end procedure
+
+-- For the prompt: see front_end_state() in prompt.e
+ifdef EU_EX then
+	export function fwdref_state()
+		return {forward_references, active_subprogs, active_references, toplevel_references,
+			inactive_references, shifting_sub, fwdref_count, forward_call_recorded_name,
+			patch_code_temp, patch_linetab_temp, fwd_private_sym, fwd_private_name}
+	end function
+
+	export procedure set_fwdref_state(sequence state)
+		{forward_references, active_subprogs, active_references, toplevel_references,
+			inactive_references, shifting_sub, fwdref_count, forward_call_recorded_name,
+			patch_code_temp, patch_linetab_temp, fwd_private_sym, fwd_private_name} = state
+	end procedure
+end ifdef

@@ -233,28 +233,33 @@ export procedure OpenErrFile()
 end procedure
 
 --**
--- Show place where syntax error occurred
-procedure ShowErr(integer f)
+-- The line with the syntax error, and a mark below it that shows the place
+function error_place()
+	sequence place
+
 	if length(known_files) = 0 then
-		return
+		return ""
 	end if
 
 	if ThisLine[1] = END_OF_FILE_CHAR then
-		screen_output(f, GetMsgText(MSG_ENDOFFILE,0))
+		place = GetMsgText(MSG_ENDOFFILE,0)
 	else
-		screen_output(f, seqops:bytes_to_text(ThisLine))
+		place = seqops:bytes_to_text(ThisLine)
 	end if
 
 	for i = 1 to bp-2 do -- bp-1 points to last character read
 		if ThisLine[i] = '\t' then
-			screen_output(f, "\t")
+			place &= '\t'
 		elsif ThisLine[i] < #80 or ThisLine[i] > #BF then -- not inside a character
-			screen_output(f, " ")
+			place &= ' '
 		end if
 	end for
 
-	screen_output(f, "^\n\n")
-end procedure
+	return place & "^\n\n"
+end function
+
+-- The prompt goes on after a mistake: this routine of prompt.e gets the message
+export integer prompt_error_rid = -1
 
 --**
 -- Handle fatal compilation errors
@@ -267,7 +272,6 @@ export procedure CompileErr(object msg, object args = {}, integer preproc = 0 )
 	
 	msg = format(msg, args)
 
-	Errors += 1
 	if not preproc and length(known_files) then
 		errmsg = sprintf("%s:%d\n%s\n", {known_files[current_file_no],
 					 line_number, msg})
@@ -278,6 +282,11 @@ export procedure CompileErr(object msg, object args = {}, integer preproc = 0 )
 		end if
 	end if
 	
+	if prompt_error_rid != -1 then
+		call_proc(prompt_error_rid, {errmsg & error_place()}) -- does not return
+	end if
+	Errors += 1
+
 	if not preproc then
 		-- try to open err file *before* displaying diagnostics on screen
 		OpenErrFile() -- exits if error filename is ""
@@ -285,11 +294,12 @@ export procedure CompileErr(object msg, object args = {}, integer preproc = 0 )
 	screen_output(STDERR, errmsg)
 	
 	if not preproc then
-		ShowErr(STDERR)
+		sequence place = error_place()
+		screen_output(STDERR, place)
 
 		puts(TempErrFile, errmsg)
 
-		ShowErr(TempErrFile)
+		screen_output(TempErrFile, place)
 
 		ShowWarnings()
 

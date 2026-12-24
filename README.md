@@ -161,6 +161,10 @@ the known list carried over from Euphoria 4.2.
   with a message as the interpreter does, instead of crashing or going on with wrong
   values. That takes about 5% of the speed. `neuc -no-check` turns it off, except in a
   program with a `try`.
+- **There is an interactive prompt**: `neu source/repl.ex` runs what you type, line by
+  line, and shows the value of an expression such as `x + 1`. A routine or a block can
+  take several lines. A mistake shows its message, and the prompt goes on. It is the
+  interpreter that is written in Euphoria, so it is much slower than `neu`.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
   waits for a job, a timer or an event while the rest of the program goes on.
   `http_get()` holds up only the task that calls it. An error in a job goes to whoever

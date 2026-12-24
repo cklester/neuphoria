@@ -5423,6 +5423,9 @@ export procedure real_parser(integer nested)
 			SetWith(FALSE)
 
 		elsif id = END_OF_FILE then
+			if not nested then
+				prompt_ran_out = FALSE -- what was typed is complete
+			end if
 			if IncludePop() then
 				backed_up_tok = {}
 				PopGoto()
@@ -5577,3 +5580,27 @@ end procedure
 
 top_level_parser = routine_id("nested_parser")
 
+-- For the prompt: see front_end_state() in prompt.e
+ifdef EU_EX then
+	export function parser_state()
+		return {branch_list, branch_stack, short_circuit, short_circuit_B, backed_up_tok, param_num,
+			goto_line, goto_labels, goto_addr, goto_stack, goto_ref, label_block, goto_init,
+			break_list, break_delay, exit_list, exit_delay, continue_list, continue_delay,
+			entry_addr, continue_addr, retry_addr, entry_stack, loop_labels, if_labels, block_list,
+			block_index, stmt_nest, init_stack, loop_stack, if_stack, gListItem, side_effect_calls,
+			factors, lhs_subs_level, left_sym, subs_depth, canned_tokens, canned_index, psm_stack,
+			can_stack, idx_stack, tok_stack, parseargs_states, private_list, lock_scanner, on_arg,
+			nested_calls, switch_stack, try_stack, fallthru_case, live_ifdef, ifdef_lineno}
+	end function
+
+	export procedure set_parser_state(sequence state)
+		{branch_list, branch_stack, short_circuit, short_circuit_B, backed_up_tok, param_num,
+			goto_line, goto_labels, goto_addr, goto_stack, goto_ref, label_block, goto_init,
+			break_list, break_delay, exit_list, exit_delay, continue_list, continue_delay,
+			entry_addr, continue_addr, retry_addr, entry_stack, loop_labels, if_labels, block_list,
+			block_index, stmt_nest, init_stack, loop_stack, if_stack, gListItem, side_effect_calls,
+			factors, lhs_subs_level, left_sym, subs_depth, canned_tokens, canned_index, psm_stack,
+			can_stack, idx_stack, tok_stack, parseargs_states, private_list, lock_scanner, on_arg,
+			nested_calls, switch_stack, try_stack, fallthru_case, live_ifdef, ifdef_lineno} = state
+	end procedure
+end ifdef

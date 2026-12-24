@@ -1,10 +1,11 @@
-with trace
 -- (c) Copyright - See License.txt
 --
--- A Read-Eval-Print-Loop Euphoria Interpreter written 100% in Euphoria
+-- An interactive prompt: runs what is typed, line by line. It is the interpreter
+-- that is written in Euphoria (see eu.ex) with prompt.e as its main loop.
 --
 -- usage:
---        neu repl.ex
+--        neu repl.ex            -- start with nothing
+--        neu repl.ex prog.ex    -- run a program first, and go on from there
 
 with define EU_EX
 
@@ -37,7 +38,8 @@ include emit.e
 include parser.e
 
 -- INTERPRETER back-end, written in Euphoria
-include execute.e   
-   
+include execute.e
+include prompt.e
+
 -- main program:
 include main.e

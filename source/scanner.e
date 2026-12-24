@@ -49,12 +49,12 @@ constant INCLUDE_LIMIT = 30   -- maximum depth of nested includes
 constant MAX_FILE = 256       -- maximum number of source files
 
 -- global variables
-export symtab_index new_include_space -- new namespace qualifier or NULL
+export symtab_index new_include_space = 0 -- new namespace qualifier or NULL
 
 boolean start_include   -- TRUE if we should start a new file at end of line
 start_include = FALSE
 
-boolean public_include -- TRUE if we should pass along public includes
+boolean public_include = FALSE -- TRUE if we should pass along public includes
 
 export integer LastLineNumber  -- last global line number (avoid dups in line tab)
 LastLineNumber = -1
@@ -350,10 +350,11 @@ export procedure set_dont_read( integer read )
 	dont_read = read
 end procedure
 
-integer repl_line_was_read = 0
-export procedure reset_repl_line_read()
-	repl_line_was_read = 0
-end procedure
+-- What was typed at the prompt (see prompt.e), and the parser has not read yet
+export sequence prompt_lines = {}
+-- The parser asked for a line after the last one, so what was typed may go on
+export integer prompt_ran_out = FALSE
+
 export procedure read_line()
 -- read next line of source
 	integer n
@@ -363,21 +364,12 @@ export procedure read_line()
 	if dont_read then
 		ThisLine = -1
 	elsif repl and src_file = repl_file then
-		if repl_line_was_read and current_block = top_level_block then
-			if repl_line_was_read > 1 then
-				if not match("end", ThisLine) then
-					goto "lol"
-				end if
-			end if
-			ThisLine = -1
+		if length(prompt_lines) then
+			ThisLine = prompt_lines[1]
+			prompt_lines = prompt_lines[2..$]
 		else
-			label "lol"
-			puts(1, "Enter line:\n")
-			repl_line_was_read += 1
-			ThisLine = gets(0)
-			if sequence(ThisLine) then
-				ThisLine = seqops:text_to_bytes(ThisLine)
-			end if
+			ThisLine = -1
+			prompt_ran_out = TRUE
 		end if
 	elsif src_file < 0 then
 		ThisLine = -1
@@ -2357,9 +2349,6 @@ end ifdef
 
 -- start parsing the main file
 export procedure main_file()
-	if repl and top_level_block = -1 then
-		top_level_block = current_block
-	end if
 	ifdef STDDEBUG then
 		all_include()
 		IncludePush()
@@ -2372,6 +2361,22 @@ end procedure
 
 export procedure cleanup_open_includes()
 	for i = 1 to length( IncludeStk ) do
-		close( IncludeStk[i][FILE_PTR] )
+		if IncludeStk[i][FILE_PTR] != repl_file or not repl then
+			close( IncludeStk[i][FILE_PTR] )
+		end if
 	end for
 end procedure
+
+-- For the prompt, which goes back to this after a mistake: see front_end_state()
+-- in prompt.e
+ifdef EU_EX then
+	export function scanner_state()
+		return {start_include, public_include, new_include_space, LastLineNumber,
+			default_namespaces, IncludeStk, qualified_fwd, dont_read, might_be_namespace}
+	end function
+
+	export procedure set_scanner_state(sequence state)
+		{start_include, public_include, new_include_space, LastLineNumber,
+			default_namespaces, IncludeStk, qualified_fwd, dont_read, might_be_namespace} = state
+	end procedure
+end ifdef
