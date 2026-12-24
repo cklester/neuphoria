@@ -44,7 +44,7 @@ STRINGLIT   ==: SIMPLESTRINGLIT | RAWSTRINGLIT
 SIMPLESTRINGLIT ==: SSLITSTART [ (CHAR | ESCCHAR) ... ] SSLITEND
 SSLITSTART  ==: '"'
 SSLITEND    ==: '"'
-CHAR        ==: (any byte value)
+CHAR        ==: (any character, in UTF-8)
 ESCCHAR     ==: ESCLEAD ( 't' | 'n' | 'r' | '\' | '"' \ ''')
 ESCLEAD     ==: '\'
 

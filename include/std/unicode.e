@@ -9,38 +9,26 @@
 -- <eucode>
 -- include std/unicode.e
 --
--- sequence bytes = "Straße"                  -- 7 bytes, for ß has two
--- sequence text = utf8_decode(bytes)         -- 6 code points
--- puts(1, utf8_encode(upper_case(text)))     -- STRASSE
+-- puts(1, upper_case("Straße"))              -- STRASSE
+-- ? length(characters("e\u0301"))            -- 1: a letter and its accent
+-- sequence bytes = utf8_encode("é€")         -- {#C3, #A9, #E2, #82, #AC}
+-- puts(1, utf8_decode(bytes))                -- é€
 -- </eucode>
 --
 -- === Bytes and Code Points
 --
 -- Unicode gives every character a number, its **code point**, from 0 to
--- #10FFFF. A file, a web page or a network message holds text as bytes, and
--- **UTF-8** is the usual way to write code points as bytes: one byte for
--- ASCII, and two to four for anything else.
+-- #10FFFF. A text in Neuphoria is a sequence of them. A file, a web page or a
+-- network message holds text as bytes, and **UTF-8** is the usual way to write
+-- code points as bytes: one byte for ASCII, and two to four for anything else.
 --
--- A Neuphoria sequence can hold either, and nothing in the sequence says which:
+-- Files in text mode, the console, JSON, SQLite and the web libraries convert
+-- by themselves: see [[:Text in Any Language]]. You need [[:utf8_encode]] and
+-- [[:utf8_decode]] where a program handles bytes itself:
 --
--- |= What                            |= "é€" is              |
--- | bytes, in UTF-8                  | ##{#C3, #A9, #E2, #82, #AC}## |
--- | code points                      | ##{#E9, #20AC}##        |
---
--- * **Bytes** are what you have after ##read_file##, ##gets## or ##http_get##,
---   and in a string written in a source file that is saved as UTF-8. They are
---   also what ##puts##, ##write_file## and [[:json_text]] need.
--- * **Code points** are what the routines here work on, apart from those that
---   read or write UTF-8 and UTF-16. ##length## counts them, and ##text[i]##
---   is a whole one.
---
--- So decode text when it comes in, work on code points, and encode it when it
--- goes out. Text that is only passed on, joined, or searched for other UTF-8
--- text can stay as bytes.
---
--- **Note** that ##puts## writes the low eight bits of each element. If you
--- give it code points, ##é## comes out as one byte that is not UTF-8, and
--- ##€## as a different character. Give it ##utf8_encode(text)##.
+-- * text for a socket, a file in binary mode or ##std/base64.e##, and text
+--   that comes from there
+-- * the size of a text in bytes: ##length(utf8_encode(text))##
 --
 -- === Bad Input
 --

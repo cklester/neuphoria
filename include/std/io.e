@@ -281,12 +281,15 @@ public constant EOF = (-1)
 -- The target file or device must be open.
 --
 -- Comments:
--- This procedures outputs, to a file or device, a single byte (atom) or sequence of bytes. The low order
--- 8-bits of each value is actually sent out. If outputting to the screen you will see text
--- characters displayed.
+-- This procedure outputs, to a file or device, a single character (atom) or a sequence of characters.
+-- The screen and files that are open in text mode get them as UTF-8.
 --
--- When you output a sequence of bytes it must not have any sub-sequences within it. It
--- must be a sequence of atoms only. (Typically a string of ASCII codes).
+-- A file that is open in binary mode gets bytes: each element is one, and a program that writes a
+-- value above 255 stops with an error. Encode text first, with [[:utf8_encode]] of ##std/unicode.e##,
+-- or open the file in text mode.
+--
+-- When you output a sequence it must not have any sub-sequences within it. It
+-- must be a sequence of atoms only.
 --
 -- Avoid outputting 0's to the screen or to standard output. Your output might get truncated.
 --
@@ -301,7 +304,7 @@ public constant EOF = (-1)
 --
 -- Example 2:
 -- <eucode>
--- puts(output, 'A')  -- the single byte 65 will be sent to output
+-- puts(output, "é")  -- in text mode the two bytes #C3 and #A9 will be sent to output
 -- </eucode>
 --
 -- See Also:
@@ -312,13 +315,14 @@ public constant EOF = (-1)
 -- <built-in> function getc(integer fn)
 --
 -- Description:
---     gets the next character (byte) from a file or device ##fn##.
+--     gets the next character from a file or device ##fn##, or the next byte if the file is
+--     open in binary mode.
 --
 -- Parameters:
 --		# ##fn## : an integer, the handle of the file or device to read from.
 --
 -- Returns:
---		An **integer**, the character read from the file, in the 0..255 range. 
+--		An **integer**, the character read from the file: a byte, from 0 to 255, in binary mode.
 -- If no character is left to read, [[:EOF]] is returned instead.
 --
 -- Errors:
@@ -354,7 +358,9 @@ public constant EOF = (-1)
 --
 -- Comments:
 --    This function gets the next sequence (one line, including ##'\n'##) of characters from a file or device.
---    The characters will have values from 0 to 255.
+--    In text mode the file is read as UTF-8, and the characters can be of any language. A
+--    byte that is not part of valid UTF-8 is the character with that number. In binary mode
+--    each element is a byte, from 0 to 255.
 --
 --	If the line had an end of line marker, a ##~'\n'~## terminates the line. The last line of a file needs not have an end of line marker.
 --
@@ -795,9 +801,11 @@ end type
 -- added before linefeed characters. On input, these carriage-return characters are removed.
 -- A Control+Z character (ASCII 26) will signal an immediate end of file.
 --
+-- Text files are read and written as UTF-8, and a byte order mark at the start is skipped.
+-- See [[:Text in Any Language]].
+--
 -- I/O to binary files is not modified in any way. Any byte values from 0 to 255 can be
--- read or written. On //Unix//, all files are binary files, so ##"r"## mode and ##"rb"##
--- mode are equivalent, as are ##"w"## and ##"wb"##, ##"u"## and ##"ub"##, and ##"a"## and ##"ab"##.
+-- read or written. A value above 255 stops the program with an error.
 --
 -- Some typical devices that you can open on //Windows// are~:
 --
@@ -1268,7 +1276,8 @@ end function
 -- Comments:
 --	If ##file## was a sequence, the file will be closed on completion. Otherwise, it will remain open, but at end of file.
 --
--- Whatever integer the lines in ##lines## holds will be truncated to its 8 lowest bits so as to fall in the 0..255 range.
+-- The file is written as UTF-8. If ##file## is the handle of a file that is open in binary mode, the lines can only
+-- have bytes in them, from 0 to 255.
 --
 -- Example 1:
 -- <eucode>
@@ -1348,29 +1357,31 @@ public enum
 	BINARY_MODE,
 	TEXT_MODE,
 	UNIX_TEXT,
-	DOS_TEXT
+	DOS_TEXT,
+	PLAIN_TEXT
 
 --**
--- reads the contents of a file as a single sequence of bytes.
+-- reads the contents of a file as a single sequence.
 --
 -- Parameters:
 --		# ##file## : an object, either a file path or the handle to an open file.
---      # ##as_text## : integer, ##BINARY_MODE## (the default) assumes //binary mode// that
---                     causes every byte to be read in,
---                     and ##TEXT_MODE## assumes //text mode// that ensures that
---                     lines end with just a Control+J (NewLine) character,
---                     and the first byte value of 26 (Control+Z) is interpreted as End-Of-File.
+--      # ##as_text## : an integer, one of
+--         ** ##PLAIN_TEXT## (the default): the characters of the file, which is read as UTF-8.
+--                     Line endings stay as they are.
+--         ** ##TEXT_MODE##, ##UNIX_TEXT## or ##DOS_TEXT##: the characters of the file. All line
+--                     endings become a single ##0x0A##, there is one at the end, and
+--                     the first ##0x1A## (Control+Z) is the end of the file.
+--         ** ##BINARY_MODE##: the bytes of the file, whatever they are.
 --
 -- Returns:
---		A **sequence**, holding the entire file. 
+--		A **sequence**, holding the entire file, or -1 if it cannot be opened.
 --
--- Comments
--- * When using ##BINARY_MODE##, each byte in the file is returned as an element in
---   the return sequence.
--- * When not using ##BINARY_MODE##, the file will be interpreted as a text file. This
--- means that all line endings will be transformed to a single ##0x0A## character and
--- the first ##0x1A## character (Control+Z) will indicate the end of file (all data after this 
--- will not be returned to the caller.)
+-- Comments:
+-- * Use ##BINARY_MODE## for a picture, a compressed file or anything else that is not text.
+-- * A byte that is not part of valid UTF-8 is the character with that number, and a byte
+--   order mark at the start of the file is left out.
+-- * If ##file## is a handle, it was opened in text mode or in binary mode. That decides
+--   whether the result has characters or bytes.
 --
 -- Example 1:
 -- <eucode>
@@ -1390,7 +1401,7 @@ public enum
 -- See Also:
 --     [[:write_file]], [[:read_lines]]
 
-public function read_file(object file, integer as_text = BINARY_MODE)
+public function read_file(object file, integer as_text = PLAIN_TEXT)
 	integer fn
 	sequence ret
 
@@ -1406,9 +1417,15 @@ public function read_file(object file, integer as_text = BINARY_MODE)
 
 	if sequence(file) then
 		close(fn)
+		if as_text != BINARY_MODE then
+			if length(ret) >= 3 and equal(ret[1..3], {#EF, #BB, #BF}) then
+				ret = ret[4..$]
+			end if
+			ret = seqops:bytes_to_text(ret)
+		end if
 	end if
 
-	if as_text = BINARY_MODE then
+	if as_text = BINARY_MODE or as_text = PLAIN_TEXT then
 		return ret
 	end if
 	
@@ -1433,14 +1450,16 @@ public function read_file(object file, integer as_text = BINARY_MODE)
 end function
 
 --**
--- write a sequence of bytes to a file.
+-- writes text, or a sequence of bytes, to a file.
 --
 -- Parameters:
 --		# ##file## : an object, either a file path or the handle to an open file.
---		# ##data## : the sequence of bytes to write
+--		# ##data## : the text or the bytes to write
 --      # ##as_text## : integer
---         ** ##BINARY_MODE## (the default) assumes //binary mode// that
---                     causes every byte to be written out as is,
+--         ** ##PLAIN_TEXT## (the default): text, which is written as UTF-8. Line
+--                     endings are written as they are.
+--         ** ##BINARY_MODE##: bytes, from 0 to 255. A larger value stops the program
+--                     with an error.
 --         ** ##TEXT_MODE## assumes //text mode// that causes a NewLine
 --                     to be written out according to the operating system's
 --                     end of line convention. On //Unix// this is Control+J and on
@@ -1458,8 +1477,10 @@ end function
 -- Comments:
 -- * When ##file## is a file handle, the file is not closed after writing is finished. When ##file## is a
 -- file name, it is opened, written to and then closed.
--- * Note that when writing the file in ony of the text modes, the file is truncated
--- at the first Control+Z character in the input data.
+-- * In ##TEXT_MODE##, ##UNIX_TEXT## and ##DOS_TEXT##, the file is truncated
+-- at the first Control+Z character in the input data, and ends with a line ending.
+-- * If ##file## is a handle, it was opened in text mode or in binary mode. That decides
+-- whether text or bytes can be written.
 --
 -- Example 1:
 -- <eucode>
@@ -1471,10 +1492,10 @@ end function
 -- See Also:
 --    [[:read_file]], [[:write_lines]]
 
-public function write_file(object file, sequence data, integer as_text = BINARY_MODE)
+public function write_file(object file, sequence data, integer as_text = PLAIN_TEXT)
 	integer fn
 
-	if as_text != BINARY_MODE then
+	if as_text != BINARY_MODE and as_text != PLAIN_TEXT then
 		-- Truncate at first Ctrl-Z
 		fn = find(26, data)
 		if fn then
@@ -1507,6 +1528,9 @@ public function write_file(object file, sequence data, integer as_text = BINARY_
 		if as_text = TEXT_MODE then
 			fn = open(file, "w")
 		else
+			if as_text != BINARY_MODE then
+				data = seqops:text_to_bytes(data)
+			end if
 			fn = open(file, "wb")
 		end if
 	else

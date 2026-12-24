@@ -243,13 +243,10 @@ static void value_to_c(uintptr_t t, object x, void *dst, temp_list *tl)
 			return;
 		case C_STRING:
 			if (IS_SEQUENCE(x)) {
-				intptr_t len;
 				char *s;
 				if (tl == NULL)
 					RTFatal("a C_STRING here must be an address, not a sequence");
-				len = SEQ_PTR_U(x)->length;
-				s = EMalloc(len + 1);
-				MakeCString(s, x, len + 1);
+				s = NewCString(x);
 				temp_add(tl, s);
 				*(char **)dst = s;
 			}

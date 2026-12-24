@@ -7,10 +7,7 @@ operating system.
 
 === Windows
 
-All versions other than Windows 95 work without problems.  To use Windows 95, it must have Internet Explorer version 4 or higher
-installed (included in service pack 2.5).  To use the new socket functions you will also Windows 2000 or later.  To use all of the new standard library functions you will need at least Windows XP or later.
-
-Euphoria is frequently tested on Windows versions: XP, Vista, 7.
+Windows 10 version 1903 (May 2019) or later is needed.
 
 To install Euphoria on //Windows//, visit the following URL:
 

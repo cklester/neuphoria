@@ -536,10 +536,7 @@ extern void *xstdin;
 extern object *rhs_slice_target;
 extern s1_ptr *assign_slice_seq;
 #define IFILE FILE*
-extern object last_w_file_no;
-extern IFILE last_w_file_ptr;
-extern object last_r_file_no;
-extern IFILE last_r_file_ptr;
+object EGetc(object);
 extern int insert_pos;
 extern int trace_lines;
 

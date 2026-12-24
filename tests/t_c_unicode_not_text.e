@@ -1,5 +1,4 @@
--- decoding text twice stops with a message, and does not damage it
+-- text that is decoded already stops with a message, and is not damaged
 include std/unicode.e
 
 sequence text = utf8_decode("5 €")
-text = utf8_decode(text)

@@ -10,6 +10,7 @@ without trace
 
 include std/text.e
 include std/pretty.e
+include std/seqops.e
 include std/error.e
 include std/map.e
 include dot.e
@@ -204,7 +205,7 @@ procedure opCOVERAGE_LINE()
 	end if
 
 	if atom(slist[lx][SRC]) then
-		slist[lx][SRC] = fetch_line(slist[lx][SRC])
+		slist[lx][SRC] = seqops:bytes_to_text(fetch_line(slist[lx][SRC]))
 	end if
 
 	entry_ = slist[Code[pc+1]]
@@ -241,7 +242,7 @@ procedure opSTARTLINE()
 	end if
 
 	if atom(slist[lx][SRC]) then
-		slist[lx][SRC] = fetch_line(slist[lx][SRC])
+		slist[lx][SRC] = seqops:bytes_to_text(fetch_line(slist[lx][SRC]))
 	end if
 
 	entry_ = slist[Code[pc+1]]
@@ -1653,7 +1654,7 @@ procedure save_il( sequence name )
 	integer symcnt
 	sequence bucket_usage
 
-	st = open( sprintf("%ssym", { name }), "wb" )
+	st = open( sprintf("%ssym", { name }), "w" )
 	pretty_options[DISPLAY_ASCII] = 2
 	pretty_options[LINE_BREAKS]   = 0
 
@@ -1673,7 +1674,7 @@ procedure save_il( sequence name )
 	in_chain = {}
 	close( st )
 
-	st = open( sprintf("%sline", {name}), "wb" )
+	st = open( sprintf("%sline", {name}), "w" )
 
 	if length(slist) and atom(slist[$]) then
 		slist = s_expand( slist )
@@ -1691,7 +1692,7 @@ procedure save_il( sequence name )
 
 	for j = 1 to length(slist) do
 		if atom(slist[j][SRC]) then
-			slist[j][SRC] = fetch_line(slist[j][SRC])
+			slist[j][SRC] = seqops:bytes_to_text(fetch_line(slist[j][SRC]))
 		end if
 		
 		printf( st, line_format, {known_files[slist[j][LOCAL_FILE_NO]], j, slist[j][SRC] })
@@ -1700,7 +1701,7 @@ procedure save_il( sequence name )
 
 	close(st)
 
-	st = open( sprintf("%shash", { name }), "wb" )
+	st = open( sprintf("%shash", { name }), "w" )
 	sequence bucket = repeat( "", length( buckets ) )
 	sequence end_size = repeat( "", length( buckets ) )
 	sequence bucket_reps = repeat( "", length( buckets ) ) 
@@ -1973,7 +1974,7 @@ export procedure BackEnd( object ignore )
 -- 	map:map result = cmd_parse( opts, -1, Argv )
 
 	save_il( known_files[1] & '.' )
-	out = open( known_files[1] & ".dis", "wb" )
+	out = open( known_files[1] & ".dis", "w" )
 	printf(1,"saved to [%s.dis]\n", {known_files[1]})
 
 	if generate_file_list then

@@ -32,7 +32,7 @@ type natural(integer x)
 end type
 
 type char(integer x)
-	return x >= -1 and x <= 255
+	return x >= -1 and x <= #10FFFF
 end type
 
 natural input_file  -- file to be read from

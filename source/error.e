@@ -17,6 +17,8 @@ include global.e
 include reswords.e
 include msgtext.e
 include coverage.e
+include common.e
+include std/seqops.e
 include scanner.e
 include std/error.e
 
@@ -240,13 +242,13 @@ procedure ShowErr(integer f)
 	if ThisLine[1] = END_OF_FILE_CHAR then
 		screen_output(f, GetMsgText(MSG_ENDOFFILE,0))
 	else
-		screen_output(f, ThisLine)
+		screen_output(f, seqops:bytes_to_text(ThisLine))
 	end if
 
 	for i = 1 to bp-2 do -- bp-1 points to last character read
 		if ThisLine[i] = '\t' then
 			screen_output(f, "\t")
-		else
+		elsif ThisLine[i] < #80 or ThisLine[i] > #BF then -- not inside a character
 			screen_output(f, " ")
 		end if
 	end for

@@ -28,6 +28,7 @@ include std/convert.e
 
 include global.e
 include common.e
+include std/seqops.e
 include platform.e
 include reswords.e as res
 include symtab.e
@@ -374,6 +375,9 @@ export procedure read_line()
 			puts(1, "Enter line:\n")
 			repl_line_was_read += 1
 			ThisLine = gets(0)
+			if sequence(ThisLine) then
+				ThisLine = seqops:text_to_bytes(ThisLine)
+			end if
 		end if
 	elsif src_file < 0 then
 		ThisLine = -1
@@ -382,6 +386,13 @@ export procedure read_line()
 		if sequence(ThisLine) and ends( {13,10}, ThisLine ) then
 			ThisLine = remove(ThisLine, length(ThisLine))
 			ThisLine[$] = 10
+		end if
+		if line_number = 1 and sequence(ThisLine) and begins({#EF, #BB, #BF}, ThisLine) then
+			-- a byte order mark
+			ThisLine = ThisLine[4..$]
+			if length(ThisLine) = 0 then
+				ThisLine = "\n"
+			end if
 		end if
 	end if
 	if atom(ThisLine) then
@@ -404,11 +415,24 @@ export procedure read_line()
 end procedure
 
 function getch()
--- return next input character, 1 to 255
+-- return the next byte of the line, 1 to 255
 	integer c
 	c = ThisLine[bp]
 	bp += 1
 	return c
+end function
+
+function getch_text()
+-- return the next character of a text in the program, which is UTF-8
+	integer c
+	c = ThisLine[bp]
+	if c < #80 then
+		bp += 1
+		return c
+	end if
+	sequence found = utf8_char(ThisLine, bp)
+	bp = found[2]
+	return found[1]
 end function
 
 procedure ungetch()
@@ -1331,7 +1355,7 @@ function ExtendedString(integer ech)
 	cline = line_number
 	string_text = ""
 	trimming = 0
-	ch = getch()
+	ch = getch_text()
 	if bp > length(ThisLine) then
 		-- Test for 'trimming pattern'
 		read_line()
@@ -1340,7 +1364,7 @@ function ExtendedString(integer ech)
 			bp += 1
 		end while
 		if trimming > 0 then
-			ch = getch()
+			ch = getch_text()
 		end if
 	end if
 
@@ -1382,7 +1406,7 @@ function ExtendedString(integer ech)
 				end while
 			end if
 		end if
-		ch = getch()
+		ch = getch_text()
 	end while
 	if length(string_text) > 0 and string_text[1] = '\n' then
 		string_text = string_text[2 .. $]
@@ -1690,6 +1714,11 @@ export function Scanner()
 			return {class, 0}  -- brackets, punctuation, eof, illegal char etc.
 
 		elsif class = ILLEGAL_CHAR then
+			if ch >= 128 then
+				-- show the whole character
+				sequence found = utf8_char(ThisLine, bp - 1)
+				CompileErr(THE_CHARACTER_1_CAN_ONLY_BE_IN_TEXT, {found[1 .. 1]})
+			end if
 			CompileErr(ILLEGAL_CHARACTER_IN_SOURCE)
 
 		elsif class = NEWLINE then
@@ -1862,7 +1891,7 @@ export function Scanner()
 			end if
 		elsif class = DOUBLE_QUOTE then
 			integer fch
-			ch = getch()
+			ch = getch_text()
 			if ch = '"' then
 				fch = getch()
 				if fch = '"' then
@@ -1883,7 +1912,7 @@ export function Scanner()
 				else
 					yytext &= ch
 				end if
-				ch = getch()
+				ch = getch_text()
 			end while
 			if ch = '\n' or ch = '\r' then
 				CompileErr(END_OF_LINE_REACHED_WITH_NO_CLOSING)
@@ -2039,7 +2068,7 @@ export function Scanner()
 				return {res:DIVIDE, 0}
 			end if
 		elsif class = SINGLE_QUOTE then
-			atom ach = getch()
+			atom ach = getch_text()
 			if ach = '\\' then
 				ach = EscapeChar('\'')
 			elsif ach = '\t' then
@@ -2117,39 +2146,39 @@ export function StringToken(sequence pDelims = "")
 	sequence gtext
 
 	-- skip leading whitespace
-	ch = getch()
+	ch = getch_text()
 	while ch = ' ' or ch = '\t' do
-		ch = getch()
+		ch = getch_text()
 	end while
 
 	pDelims &= {' ', '\t', '\n', '\r', END_OF_FILE_CHAR}
 	gtext = ""
 	while not find(ch,  pDelims) label "top" do
 		if ch = '-' then
-			ch = getch()
+			ch = getch_text()
 			if ch = '-' then
 				while not find(ch, {'\n', END_OF_FILE_CHAR}) do
-					ch = getch()
+					ch = getch_text()
 				end while
 				exit
 			else
 				ungetch()
 			end if
 		elsif ch = '/' then
-			ch = getch()
+			ch = getch_text()
 			if ch = '*' then
 				integer level = 1
 				while level > 0 do
-					ch = getch()
+					ch = getch_text()
 					if ch = '/' then
-						ch = getch()
+						ch = getch_text()
 						if ch = '*' then
 							level += 1
 						else
 							ungetch()
 						end if
 					elsif ch = '*' then
-						ch = getch()
+						ch = getch_text()
 						if ch = '/' then
 							level -= 1
 						else
@@ -2162,10 +2191,10 @@ export function StringToken(sequence pDelims = "")
 						exit
 					end if
 				end while
-				ch = getch()
+				ch = getch_text()
 				if length(gtext) = 0 then
 					while ch = ' ' or ch = '\t' do
-						ch = getch()
+						ch = getch_text()
 					end while
 					continue "top"
 				end if
@@ -2177,7 +2206,7 @@ export function StringToken(sequence pDelims = "")
 			end if
 		end if
 		gtext &= ch
-		ch = getch()
+		ch = getch_text()
 	end while
 
 	ungetch() -- put back end-word token.
@@ -2202,9 +2231,9 @@ export procedure IncludeScan( integer is_public )
 	-- we have just seen the "include" keyword
 
 	-- skip leading whitespace
-	ch = getch()
+	ch = getch_text()
 	while ch = ' ' or ch = '\t' do
-		ch = getch()
+		ch = getch_text()
 	end while
 
 	-- scan required filename into gtext
@@ -2212,14 +2241,14 @@ export procedure IncludeScan( integer is_public )
 
 	if ch = '"' then
 		-- quoted filename
-		ch = getch()
+		ch = getch_text()
 		while not find(ch, {'\n', '\r', '"', END_OF_FILE_CHAR}) do
 			if ch = '\\' then
 				gtext &= EscapeChar('"')
 			else
 				gtext &= ch
 			end if
-			ch = getch()
+			ch = getch_text()
 		end while
 		if ch != '"' then
 			CompileErr(MISSING_CLOSING_QUOTE_ON_FILE_NAME)
@@ -2228,7 +2257,7 @@ export procedure IncludeScan( integer is_public )
 		-- unquoted filename
 		while not find(ch, {' ', '\t', '\n', '\r', END_OF_FILE_CHAR}) do
 			gtext &= ch
-			ch = getch()
+			ch = getch_text()
 		end while
 		ungetch()
 	end if

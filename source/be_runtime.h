@@ -30,10 +30,6 @@ extern int TraceOn;
 extern object *rhs_slice_target;
 extern s1_ptr *assign_slice_seq;
 
-extern object last_w_file_no;
-extern IFILE last_w_file_ptr;
-extern object last_r_file_no;
-extern IFILE last_r_file_ptr;
 extern int current_screen;
 
 extern IFILE TempErrFile;
@@ -108,6 +104,18 @@ void key_gets(char *input_string, int buffsize);
 
 IFILE which_file(object a, int mode);
 void MakeCString(char *s, object pobj, int slen);
+char *NewCString(object x);
+char *NewCText(object x, size_t *length);
+
+/* get_key() adds this to the number of a typed character above 255, because the
+/* The codes of the special keys, such as the arrows, are private numbers of Unicode, so
+   a character that is typed is always its own number. */
+#define IS_SPECIAL_KEY(c) ((c) >= 0xF8000 && (c) <= 0xFFFFF)
+
+void MakeCBytes(char *s, object pobj, int slen);
+object EGetc(object file_no);
+struct file_info *file_for(object file_no, int mode);
+void drop_waiting(struct file_info *file, int at_start);
 
 void setran();
 void call_crash_routines();

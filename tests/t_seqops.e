@@ -106,14 +106,14 @@ end function
 constant sizes = {0, 1, 2, 255, 256, 65535, 65536, 65537, 131072, 200000}
 for i = 1 to length(sizes) do
 	sequence data = bytes(sizes[i])
-	write_file(NAME, data)
-	test_true(sprintf("read_file, %d bytes", sizes[i]), equal(data, read_file(NAME)))
+	write_file(NAME, data, BINARY_MODE)
+	test_true(sprintf("read_file, %d bytes", sizes[i]), equal(data, read_file(NAME, BINARY_MODE)))
 end for
 
 -- gets(), a line at a time
 function lines_of(sequence data)
 	sequence s = {}
-	write_file(NAME, data)
+	write_file(NAME, data, BINARY_MODE)
 	integer fn = open(NAME, "rb")
 	object line
 	while sequence(line) with entry do

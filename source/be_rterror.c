@@ -290,11 +290,7 @@ static void DisplayLine(long n, int highlight)
 	if (slist[n].options & (OP_PROFILE_STATEMENT | OP_PROFILE_TIME))
 		line += 4;
 	if (line[0] == END_OF_FILE_CHAR) {
-#ifdef __unix
-		append_string(TempBuff, "\376\n", TEMP_SIZE - strlen(TempBuff) - 1);
-#else
-		append_string(TempBuff, "\021\n", TEMP_SIZE - strlen(TempBuff) - 1);
-#endif
+		append_string(TempBuff, "\342\227\204\n", TEMP_SIZE - strlen(TempBuff) - 1); /* a triangle */
 		screen_output(NULL, TempBuff);
 	}
 	else {

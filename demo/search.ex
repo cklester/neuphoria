@@ -89,6 +89,7 @@ include std/sort.e
 include std/graphics.e
 include std/sequence.e
 include std/text.e
+include std/unicode.e
 
 constant KEYB = 0, SCREEN = 1, ERR = 2
 constant TRUE = 1, FALSE = 0
@@ -346,6 +347,9 @@ function scan(sequence file_name, atom file_size, sequence string)
 	    line = safe_gets(fileNum)
 	else
 	    line = gets(fileNum)    
+	end if
+	if sequence(line) then
+	    line = utf8_decode(line, KEEP_BAD)
 	end if
 	if atom(line) then
 	    exit -- end of file

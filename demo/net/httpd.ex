@@ -132,7 +132,7 @@ procedure handle_request(sock:socket server, sequence client, sequence doc_root=
 	else
 		result_code = 200
 		content_type = m:get(mime_types, fileext(fname), "text/plain")
-		data = read_file(fname)
+		data = read_file(fname, BINARY_MODE)
 	end if
 
 	log(LOG_INFO, "%s %s %d %s", { client_addr, command, result_code,

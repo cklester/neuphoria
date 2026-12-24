@@ -127,11 +127,11 @@ function ok(sequence result)
 end function
 
 
-test_equal("for_font keeps Latin-1", "S\xC3\xA3o Paulo", for_font("S\xC3\xA3o Paulo"))
-test_equal("for_font folds Latin Extended-A", "Ercis, Oarai, L\xC3\xB3dz",
-	for_font("Erci\xC5\x9F, \xC5\x8Carai, \xC5\x81\xC3\xB3d\xC5\xBA"))
-test_equal("for_font marks what it cannot show", "Tokyo ??", for_font("Tokyo \xE6\x9D\xB1\xE4\xBA\xAC"))
-test_equal("url_encode", "S%C3%A3o%20Paulo%2C%20BR", url_encode("S\xC3\xA3o Paulo, BR"))
+test_equal("for_font keeps Latin-1", "São Paulo", for_font("São Paulo"))
+test_equal("for_font folds Latin Extended-A", "Ercis, Oarai, Lódz",
+	for_font("Erciş, Ōarai, Łódź"))
+test_equal("for_font marks what it cannot show", "Tokyo ??", for_font("Tokyo 東京"))
+test_equal("url_encode", "S%C3%A3o%20Paulo%2C%20BR", url_encode("São Paulo, BR"))
 test_equal("describe a code", "Snow", describe(73))
 test_equal("describe an unknown code", "Weather code 42", describe(42))
 
@@ -216,12 +216,12 @@ end function
 sequence server = serve()
 board_test_server(server[1], 0.5)
 
-r = find_place("S\xC3\xA3o Testo")
+r = find_place("São Testo")
 test_true("a place is found", r[1])
 sequence place = {}
 if r[1] then
 	place = r[2][1]
-	test_equal("its name", "S\xC3\xA3o Testo", place[PLACE_NAME])
+	test_equal("its name", "São Testo", place[PLACE_NAME])
 	test_equal("where it is", {-23.5, -46.6}, place[PLACE_LAT .. PLACE_LON])
 end if
 r = find_place("Nowhere")

@@ -46,6 +46,7 @@
 #include "be_runtime.h"
 #include "be_alloc.h"
 #include "be_pool.h"
+#include "be_unicode.h"
 
 /******************/
 /* Local defines  */
@@ -868,9 +869,10 @@ object NewSequence(char *data, int len)
 }
 
 object NewString(char *s)
-/* create a new string sequence */
+/* The characters of a C string, which is UTF-8. A byte that is not part of valid
+   UTF-8 becomes the character with that number. */
 {
-	return NewSequence(s, strlen(s));
+	return neu_utf8_to_sequence((const unsigned char *)s, strlen(s), KEEP_BAD);
 }
 
 object NewPreallocSeq(intptr_t size, s1_ptr s1)

@@ -756,6 +756,9 @@ public constant
 --     The operating system can hold a small number of key-hits in its keyboard buffer.
 --     ##get_key## will return the next one from the buffer, or ##-1## if the buffer is empty.
 --
+--     A character that is typed is returned as its number, in any language. The codes of the special
+--     keys, such as the arrows, start at #F8010, where Unicode has no characters.
+--
 --     Run the ##.../euphoria/demo/key.ex## program to see what key code is generated for each key on your
 --     keyboard.
 --

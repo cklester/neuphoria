@@ -29,12 +29,14 @@
 -- with the 'PCRE_' prefix stripped off.  Name spaces disambiguate symbols so we do not
 -- need this prefix.
 --
--- All strings passed into this library must be either 8-bit per character strings or
--- UTF which uses multiple bytes to encode UNICODE characters. You can
--- use UTF8 encoded UNICODE strings when you pass the UTF8 option.
+-- Patterns and texts are characters of any language, and so are the positions of a
+-- match. ##\w##, ##\b## and the other classes know every alphabet, and so does
+-- [[:CASELESS]]. ##\d## finds the digits of every script too: write ##[0-9]## for
+-- those of ASCII only.
 
 namespace regex
 include std/types.e
+include std/seqops.e
 include std/flags.e as flags
 include std/machine.e
 include std/math.e
@@ -113,7 +115,7 @@ enum
 --
 -- Description:
 -- With this option only ASCII new line sequences are recognized as newlines.  Other UNICODE
--- newline sequences (encoded as UTF8) are not recognized as an end of line marker.
+-- newline sequences are not recognized as an end of line marker.
 -- This is passed to all routines including [[:new]].
 
 --****
@@ -124,7 +126,6 @@ enum
 --
 -- Description:
 -- With this option any UNICODE new line sequence is recognized as a newline.
--- The UNICODE will have to be encoded as UTF8, however.
 -- This is passed to all routines including [[:new]].
 
 --****
@@ -294,8 +295,7 @@ enum
 --
 -- Description:
 -- Sets ##ANY## newline sequence as the ##NEWLINE## sequence including
--- those from UNICODE when UTF8 is also set.  The string will have
--- to be encoded as UTF8, however.
+-- those from UNICODE.
 -- The ##NEWLINE## sequence will match ##$##
 -- when ##MULTILINE## is set.
 -- This is passed to all routines including [[:new]].
@@ -354,10 +354,7 @@ enum
 -- </eucode>
 --
 -- Description:
--- Turn off checking for the validity of your UTF string.  Use this
--- with caution.  An invalid utf8 string with this option could //crash//
--- your program.  Only use this if you know the string is a valid utf8 string.
--- See [[:utf8_valid]].
+-- This has no effect: a pattern and a text are always characters.
 -- This is passed to all routines including [[:new]].
 
 --****
@@ -419,7 +416,7 @@ enum
 -- </eucode>
 --
 -- Description:
--- Makes strings passed in to be interpreted as a UTF8 encoded string.
+-- This has no effect: a pattern and a text are always characters, of any language.
 -- This is passed to [[:new]].
 
 public constant
@@ -512,9 +509,9 @@ public constant
 	ERROR_MATCHLIMIT     =  (-8),
 	--** Not applicable to our implementation.
 	ERROR_CALLOUT        =  (-9),
-	--** The subject or pattern is not valid UTF8 but it was specified as such with [[:UTF8]].
+	--** This does not occur: see [[:UTF8]].
 	ERROR_BADUTF8        = (-10),
-	--** The offset specified does not start on a UTF8 character boundary but it was specified as UTF8 with [[:UTF8]].
+	--** This does not occur: see [[:UTF8]].
 	ERROR_BADUTF8_OFFSET = (-11),
 	--** Pattern didn't match, but there is a //partial match//.  See [[:PARTIAL]].
 	ERROR_PARTIAL        = (-12),
@@ -943,23 +940,7 @@ public function find_all(regex re, string haystack, integer from=1, option_spec 
 		size = 0
 	end if
 	
-	object result
-	sequence results = {}
-	atom pHaystack = machine:allocate_string(haystack)
-	while sequence(result) with entry do
-		results = append(results, result)
-		from = math:max(result) + 1
-		
-		if from > length(haystack) then
-			exit
-		end if
-	entry
-		result = machine_func(M_PCRE_EXEC, { re, pHaystack, length(haystack), options, from, size })
-	end while
-	
-	machine:free(pHaystack)
-	
-	return results
+	return seqops:all_matches_of(re, haystack, options, from, size)
 end function
 
 --**

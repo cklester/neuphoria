@@ -16,6 +16,7 @@ namespace pipeio
 include std/dll.e
 include std/error.e
 include std/machine.e
+include std/seqops.e
 
 ifdef WINDOWS then
 include std/win32/w32dllconst.ew
@@ -101,6 +102,9 @@ public enum
 --
 atom os_errno = 0
 
+-- {handle, the start of a character that has not all been read yet}, ...
+sequence incomplete = {}
+
 -- Common functions
 function get_errno()
 	ifdef WINDOWS then
@@ -142,6 +146,13 @@ end type
 
 public function close(atom fd)
 	atom ret
+
+	for i = 1 to length(incomplete) do
+		if incomplete[i][1] = fd then
+			incomplete = remove(incomplete, i)
+			exit
+		end if
+	end for
 
 	ifdef WINDOWS then
 		ret=c_func(iCloseHandle,{fd})
@@ -219,19 +230,22 @@ end function
 -- === Read and Write Process
 
 --**
--- reads ##bytes## bytes from handle ##fd##.
+-- reads up to ##bytes## bytes from handle ##fd##.
 --
 -- Returns:
 --   A **sequence**, containing data, an empty sequence on EOF or an error code.
 --   Similar to [[:get_bytes]].
 --
+-- Comments:
+--   For data that is not text. [[:read]] is for text.
+--
 -- Example 1:
 -- <eucode>
--- sequence data=read(p[STDOUT],256)
+-- sequence data=read_bytes(p[STDOUT],256)
 -- </eucode>
 --
 
-public function read(atom fd, integer bytes)
+public function read_bytes(atom fd, integer bytes)
 	if bytes=0 then return "" end if
 
 	sequence data
@@ -261,11 +275,89 @@ public function read(atom fd, integer bytes)
 	return data
 end function
 
+-- how many bytes at the end of data are the start of a longer character
+function unfinished(sequence data)
+	integer first = length(data) - 2
+	if first < 1 then
+		first = 1
+	end if
+	for i = length(data) to first by -1 do
+		integer c = data[i], n = length(data) - i + 1
+		if c < #80 then
+			return 0
+		elsif c >= #C0 then
+			return n * ((c >= #C2 and n < 2) or (c >= #E0 and n < 3) or (c >= #F0 and c < #F5))
+		end if
+	end for
+	return 0
+end function
+
 --**
--- writes ##bytes## to handle ##fd##.
+-- reads text from handle ##fd##, up to ##bytes## bytes of it in UTF-8.
 --
 -- Returns:
---   An **integer**, number of bytes written, or -1 on error
+--   A **sequence**, the text, an empty sequence on EOF or an error code.
+--
+-- Comments:
+--   A character that has only partly arrived is not returned until the rest of it is
+--   read. A byte that is not part of valid UTF-8 is the character with that number. For
+--   data that is not text use [[:read_bytes]].
+--
+-- Example 1:
+-- <eucode>
+-- sequence text=read(p[STDOUT],256)
+-- </eucode>
+--
+
+public function read(atom fd, integer bytes)
+	sequence before = "", data
+	integer at = 0
+	if bytes = 0 then
+		return ""
+	end if
+	for i = 1 to length(incomplete) do
+		if incomplete[i][1] = fd then
+			at = i
+			before = incomplete[i][2]
+			exit
+		end if
+	end for
+
+	while 1 do
+		data = read_bytes(fd, bytes)
+		integer n = 0
+		if length(data) then
+			data = before & data
+			n = unfinished(data)
+		else
+			data = before
+		end if
+		before = data[$ - n + 1 .. $]
+		data = data[1 .. $ - n]
+		-- an empty sequence is for the end only
+		if length(data) or n = 0 then
+			exit
+		end if
+	end while
+
+	if at then
+		incomplete = remove(incomplete, at)
+	end if
+	if length(before) then
+		incomplete = append(incomplete, {fd, before})
+	end if
+	return seqops:bytes_to_text(data)
+end function
+
+--**
+-- writes text to handle ##fd##, in UTF-8.
+--
+-- Returns:
+--   An **integer**, number of bytes written, or -1 on error. The bytes are as many as the
+--   characters if all of those are ASCII.
+--
+-- Comments:
+--   For data that is not text use [[:write_bytes]].
 --
 -- Example 1:
 -- <eucode>
@@ -274,9 +366,29 @@ end function
 --
 
 public function write(atom fd, sequence str)
+	return write_bytes(fd, seqops:text_to_bytes(str))
+end function
+
+--**
+-- writes bytes to handle ##fd##.
+--
+-- Parameters:
+--   # ##fd## : a handle
+--   # ##str## : a sequence of integers from 0 to 255
+--
+-- Returns:
+--   An **integer**, number of bytes written, or -1 on error
+--
+-- Comments:
+--   For data that is not text. [[:write]] is for text.
+--
+
+public function write_bytes(atom fd, sequence str)
 	atom
-		buf = allocate_string(str),
+		buf = allocate(length(str) + 1),
 		ret,WrittenCount
+	
+	poke(buf, str)
 	
 	ifdef WINDOWS then
 		atom pWrittenCount=machine:allocate(4)

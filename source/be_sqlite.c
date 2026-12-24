@@ -43,6 +43,7 @@
 #include "be_machine.h"
 #include "be_map.h"
 #include "be_runtime.h"
+#include "be_unicode.h"
 #include "be_value.h"
 
 /* the same numbers as JSON's null and error (be_json.c) */
@@ -97,33 +98,48 @@ static object bytes_object(const unsigned char *p, int n)
 	return MAKE_SEQ(s);
 }
 
-/* All text goes through the next two, and blobs do not. To SQLite text is UTF-8.
-   To a program it is a sequence of the same bytes, as in std/json.e: if that
-   changes, it changes here. */
+/* All text goes through the next two, and blobs do not. To a program text is
+   characters, and to SQLite it is UTF-8. */
 
-/* As get_bytes(), but the bytes have to be UTF-8. If they are not, returns NULL
-   and *length is 0. */
+/* The UTF-8 of x, with a zero after it, or NULL if an element is not a character;
+   then *length is its index. Free the result with sqlite3_free(). */
 static char *get_text(object x, sqlite3_int64 *length)
 {
-	size_t at, len, n;
-	char *buf = get_bytes(x, length);
-	if (buf == NULL)
-		return NULL;
-	n = (size_t)*length;
-	for (at = 0; at < n; at += len) {
-		len = utf8_length((unsigned char *)buf + at, n - at);
-		if (len == 0) {
-			sqlite3_free(buf);
-			*length = 0;
+	s1_ptr s = SEQ_PTR_U(x);
+	intptr_t i, c, n = s->length;
+	size_t size = 1;
+	unsigned char *buf, *to;
+	for (i = 1; i <= n; i++) {
+		c = s->base[i];
+		if ((uintptr_t)c >= 0x80 && ((!IS_ATOM_INT(c) && !int_value(c, &c))
+				|| (uintptr_t)c > MAX_CODE_POINT || (c >= 0xD800 && c <= 0xDFFF))) {
+			*length = i;
 			return NULL;
 		}
+		size += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
 	}
-	return buf;
+	buf = to = sqlite3_malloc64((sqlite3_uint64)size);
+	if (buf == NULL)
+		SpaceMessage();
+	for (i = 1; i <= n; i++) {
+		c = s->base[i];
+		if (!IS_ATOM_INT(c))
+			int_value(c, &c);
+		if (c < 0x80)
+			*to++ = (unsigned char)c;
+		else
+			to += neu_write_utf8((uint32_t)c, to);
+	}
+	*to = '\0';
+	*length = to - buf;
+	return (char *)buf;
 }
 
+/* Another program can have stored bytes that are not valid as text: those become
+   the characters with their numbers. */
 static object text_object(const char *p, size_t n)
 {
-	return bytes_object((const unsigned char *)p, (int)n);
+	return neu_utf8_to_sequence((const unsigned char *)p, n, KEEP_BAD);
 }
 
 /* The same, for text that ends with a zero */
@@ -278,13 +294,9 @@ static char *get_string(object x, const char *what, object *error)
 		return NULL;
 	}
 	buf = get_text(x, &n);
-	if (buf == NULL && n == 0) {
-		*error = new_error(SQLITE_MISMATCH, sqlite3_mprintf("%s is not valid UTF-8", what));
-		return NULL;
-	}
 	if (buf == NULL) {
 		*error = new_error(SQLITE_MISMATCH,
-			sqlite3_mprintf("element %lld of %s is not a byte (0 to 255)", n, what));
+			sqlite3_mprintf("element %lld of %s is not a character", n, what));
 		return NULL;
 	}
 	if (strlen(buf) != (size_t)n) {
@@ -355,10 +367,8 @@ static object bind_value(sqlite3_stmt *stmt, int i, object x)
 		}
 		else {
 			bytes = get_text(x, &length);
-			if (bytes == NULL && length == 0)
-				return bad_parameter(stmt, i, "is not valid UTF-8 text: store other bytes with sqlite_blob()");
 			if (bytes == NULL)
-				return bad_parameter(stmt, i, "is a sequence with an element that is not a byte (0 to 255)");
+				return bad_parameter(stmt, i, "is a sequence with an element that is not a character");
 			status = sqlite3_bind_text64(stmt, i, bytes, (sqlite3_uint64)length, sqlite3_free, SQLITE_UTF8);
 		}
 	}

@@ -171,6 +171,15 @@ the known list carried over from Euphoria 4.2.
   install. `sqlite_query(db, "select name from friend where age > ?", {30})` returns
   the rows as sequences or maps. SQLite is part of `neu`, and of a program made with
   `neuc` only if it uses this file. `demo/notes.neu` is a small example.
+- **Text is characters, in any language.** `length("中文")` is 2. Files in text mode, the
+  console, C strings, pipes, JSON, SQLite and web pages are converted from and to UTF-8;
+  a file in binary mode has bytes. `upper()`, `t_alpha()` and regular expressions know
+  every alphabet, and file names can have any character on Windows too, from Windows 10
+  version 1903. English text works as before. A program that writes data to a file
+  opened with `"w"`, or converts text itself, needs a change: see
+  [docs/text.txt](docs/text.txt).
+- **`std/unicode.e` is new**: full upper and lower case, normal forms, the characters a
+  reader sees, UTF-8 and UTF-16.
 - **A program can have as many files open as the system allows**, not 37.
 - **The programs are called `neu`, `neuw` and `neuc`**, instead of `eui`,
   `euiw` and `euc`, so both languages can be on `PATH` together. Programs

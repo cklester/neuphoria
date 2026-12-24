@@ -5,6 +5,8 @@
 
 namespace types
 
+include std/seqops.e
+
 --**
 -- Object not assigned
 public constant OBJ_UNASSIGNED = 0
@@ -125,6 +127,11 @@ public constant TRUE = (1=1)
 
 --****
 -- === Predefined Character Sets
+--
+-- Letters, capitals, small letters and what can be shown are those of every alphabet:
+-- ##t_alpha("Ж中")## is TRUE. Digits, punctuation, white space, vowels, consonants and
+-- the characters of a [[:t_identifier]] are those of ASCII. If a program defines a set itself with
+-- [[:set_charsets]], the set has only what the program gives.
 
 
 public enum
@@ -235,6 +242,27 @@ end function
 
 sequence Defined_Sets
 
+-- For the sets that have letters of every alphabet, or what goes with them, unless a
+-- program has defined them itself: {set, what kind of character, its characters below
+-- 128 as all_of_kind() takes them, or 0 if they have not been asked for}
+sequence every_alphabet
+
+function default_test(object test_data, integer set)
+	for i = 1 to length(every_alphabet) do
+		if every_alphabet[i][1] = set then
+			if atom(every_alphabet[i][3]) then
+				sequence ascii = repeat(0, 128)
+				for c = 0 to 127 do
+					ascii[c + 1] = char_test(c, Defined_Sets[set])
+				end for
+				every_alphabet[i][3] = ascii
+			end if
+			return seqops:all_of_kind(test_data, every_alphabet[i][2], every_alphabet[i][3])
+		end if
+	end for
+	return char_test(test_data, Defined_Sets[set])
+end function
+
 --**
 -- sets all the defined character sets to their default definitions.
 --
@@ -264,6 +292,15 @@ public procedure set_default_charsets()
 	Defined_Sets[CS_Bytes	 	] = {{0, 255}}
 	Defined_Sets[CS_SpecWord 	] = "_"
 	Defined_Sets[CS_Boolean     ] = {TRUE,FALSE}
+	every_alphabet = {
+		{CS_Alphabetic, A_LETTER, 0},
+		{CS_Alphanumeric, A_LETTER, 0},
+		{CS_Uppercase, A_CAPITAL, 0},
+		{CS_Lowercase, A_SMALL_LETTER, 0},
+		{CS_Printable, SHOWN, 0},
+		{CS_Displayable, SHOWN, 0},
+		{CS_Graphic, SHOWN, 0}
+	}
 end procedure
 
 --**
@@ -329,6 +366,13 @@ public procedure set_charsets(sequence charset_list)
 	for i = 1 to length(charset_list) do
 		if sequence(charset_list[i]) and length(charset_list[i]) = 2 then
 			if integer(charset_list[i][1]) and charset_list[i][1] > CS_FIRST and charset_list[i][1] < CS_LAST then
+				if not equal(Defined_Sets[charset_list[i][1]], charset_list[i][2]) then
+					for j = length(every_alphabet) to 1 by -1 do
+						if every_alphabet[j][1] = charset_list[i][1] then
+							every_alphabet = every_alphabet[1..j-1] & every_alphabet[j+1..$]
+						end if
+					end for
+				end if
 				Defined_Sets[charset_list[i][1]] = charset_list[i][2]
 			end if
 		end if
@@ -420,7 +464,7 @@ end type
 -- </eucode>
 
 public type t_alnum(object test_data)
-	return char_test(test_data, Defined_Sets[CS_Alphanumeric])
+	return default_test(test_data, CS_Alphanumeric)
 end type
 
 --**
@@ -491,7 +535,7 @@ end type
 -- </eucode>
 
 public type t_alpha(object test_data)
-	return char_test(test_data, Defined_Sets[CS_Alphabetic])
+	return default_test(test_data, CS_Alphabetic)
 end type
 
 --**
@@ -617,7 +661,7 @@ end type
 -- </eucode>
 
 public type t_graph(object test_data)
-	return char_test(test_data, Defined_Sets[CS_Graphic])
+	return default_test(test_data, CS_Graphic)
 end type
 
 --**
@@ -724,7 +768,7 @@ end type
 -- </eucode>
 
 public type t_lower(object test_data)
-	return char_test(test_data, Defined_Sets[CS_Lowercase])
+	return default_test(test_data, CS_Lowercase)
 end type
 
 --**
@@ -758,7 +802,7 @@ end type
 -- </eucode>
 
 public type t_print(object test_data)
-	return char_test(test_data, Defined_Sets[CS_Printable])
+	return default_test(test_data, CS_Printable)
 end type
 
 --**
@@ -792,7 +836,7 @@ end type
 -- </eucode>
 
 public type t_display(object test_data)
-	return char_test(test_data, Defined_Sets[CS_Displayable])
+	return default_test(test_data, CS_Displayable)
 end type
 
 --**
@@ -887,7 +931,7 @@ end type
 -- </eucode>
 
 public type t_upper(object test_data)
-	return char_test(test_data, Defined_Sets[CS_Uppercase])
+	return default_test(test_data, CS_Uppercase)
 end type
 
 --**
@@ -1024,7 +1068,7 @@ end type
 --
 -- Comments:
 -- A **character** is defined as a positive integer or zero. This is a broad
--- definition that may be refined once proper UNICODE support is implemented.
+-- definition: [[:string]] accepts only the numbers that Unicode has.
 --
 -- Example 1:
 -- <eucode>
@@ -1151,19 +1195,19 @@ end type
 -- tests for a string sequence.
 --
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more byte characters.
+--  TRUE if argument is a sequence that only contains zero or more characters.
 --
 -- Comments:
--- A byte 'character' is defined as a integer in the range [0 to 255].
+-- A character is an integer in the range [0 to #10FFFF].
 --
 -- Example 1:
 -- <eucode>
 -- string(-1)            -- FALSE (not a sequence)
--- string("abc'6")       -- TRUE (all single byte characters)
+-- string("abc'6")       -- TRUE (all single characters)
 -- string({1, 2, "abc'6"}) -- FALSE (contains a sequence)
 -- string({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- string({1, 2, 'a'})    -- TRUE
--- string({1, 2, 'a', 0}) -- TRUE (even though it contains a null byte)
+-- string({1, 2, 'a', 0}) -- TRUE (even though it contains a null)
 -- string({1, -2, 'a'})   -- FALSE (contains a negative integer)
 -- string({})            -- TRUE
 -- </eucode>
@@ -1179,7 +1223,7 @@ public type string( object x )
 		if x[i] < 0 then
 			return 0
 		end if
-		if x[i] > 255 then
+		if x[i] > #10FFFF then
 			return 0
 		end if
 	end for
@@ -1190,19 +1234,19 @@ end type
 -- tests for a string sequence (that has no null character).
 --
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more non-null byte characters.
+--  TRUE if argument is a sequence that only contains zero or more characters, and no null.
 --
 -- Comments:
--- A non-null byte 'character' is defined as a integer in the range [1 to 255].
+-- A character is an integer in the range [1 to #10FFFF].
 --
 -- Example 1:
 -- <eucode>
 -- cstring(-1)            -- FALSE (not a sequence)
--- cstring("abc'6")       -- TRUE (all single byte characters)
+-- cstring("abc'6")       -- TRUE (all single characters)
 -- cstring({1, 2, "abc'6"}) -- FALSE (contains a sequence)
 -- cstring({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- cstring({1, 2, 'a'})    -- TRUE
--- cstring({1, 2, 'a', 0}) -- FALSE (contains a null byte)
+-- cstring({1, 2, 'a', 0}) -- FALSE (contains a null)
 -- cstring({1, -2, 'a'})   -- FALSE (contains a negative integer)
 -- cstring({})            -- TRUE
 -- </eucode>
@@ -1218,7 +1262,7 @@ public type cstring( object x )
 		if x[i] <= 0 then
 			return 0
 		end if
-		if x[i] > 255 then
+		if x[i] > #10FFFF then
 			return 0
 		end if
 	end for

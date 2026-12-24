@@ -43,6 +43,7 @@ include std/os.e
 include std/console.e
 include std/filesys.e
 include std/text.e
+include std/unicode.e
 
 constant TRUE = 1,
 		 FALSE = 0
@@ -319,8 +320,17 @@ end type
 
 type char(integer x)
 -- a character (including special key codes)
-	return x >= 0 and x <= 511
+	return x >= 0 and x <= #10FFFF
 end type
+
+function is_special(integer key)
+-- whether it is a special key, such as an arrow
+	ifdef UNIX then
+		return key >= 257 and key <= 511
+	elsedef
+		return key >= #F8000 and key <= #FFFFF
+	end ifdef
+end function
 
 type extended_char(integer x)
 	return char(x) or x = -1
@@ -652,6 +662,11 @@ function clean(sequence line)
 	   		cr_removed = TRUE
 	  		line = line[1..$-2] & '\n'
 	   end if
+	elsedef
+		if length(line) > 1 and line[$-1] = '\r' then
+			-- the file was opened in binary mode
+			line = line[1..$-2] & '\n'
+		end if
 	end ifdef
 	
 	for i = 1 to length(line)-1 do
@@ -689,6 +704,48 @@ procedure new_buffer()
 	buffer = {}
 	buffer_multi = {}
 end procedure
+
+-- the files that are not in UTF-8: each of their characters is a byte
+sequence byte_files = {}
+
+function open_file(sequence name)
+-- open a file to edit it
+	integer fn = open(name, "rb")
+	if fn = -1 then
+		return -1
+	end if
+	integer valid = 1
+	object line = gets(fn)
+	while valid and sequence(line) do
+		valid = utf8_valid(line)
+		line = gets(fn)
+	end while
+	close(fn)
+	integer known = find(name, byte_files)
+	if known then
+		byte_files = remove(byte_files, known)
+	end if
+	if valid then
+		return open(name, "r")
+	end if
+	byte_files = append(byte_files, name)
+	return open(name, "rb")
+end function
+
+function is_byte_file(sequence name)
+-- whether to save the buffer in that way
+	if not find(name, byte_files) then
+		return FALSE
+	end if
+	for i = 1 to length(buffer) do
+		for j = 1 to length(buffer[i]) do
+			if buffer[i][j] > 255 then
+				return FALSE
+			end if
+		end for
+	end for
+	return TRUE
+end function
 
 procedure read_file(file_number file_no)
 -- read the entire file into buffer variable
@@ -1395,7 +1452,7 @@ function key_gets(sequence hot_keys, sequence history)
 		elsif char = END then
 			column = init_column+length(input_string)
 				
-		elsif (char >= 32 and char <= 255) or char = '\t' then
+		elsif (char >= 32 and not is_special(char)) or char = '\t' then
 			-- normal key
 			if first_key then
 				input_string = ""
@@ -1733,7 +1790,12 @@ procedure save_file(sequence save_name)
 		strip_cr = find('y', key_gets("yn", {}))
 	end if
 	set_top_line("")
-	file_no = open(save_name, "w")
+	integer as_bytes = is_byte_file(file_name)
+	if as_bytes then
+		file_no = open(save_name, "wb")
+	else
+		file_no = open(save_name, "w")
+	end if
 	if file_no = -1 then
 		printf(SCREEN, "Can't save %s - write permission denied", 
 			  {save_name})
@@ -1750,6 +1812,11 @@ procedure save_file(sequence save_name)
 				line = line[1..length(line)-1] & "\r\n"
 			end if
 		end if
+		ifdef WINDOWS then
+			if as_bytes then
+				line = line[1 .. $ - 1] & "\r\n"
+			end if
+		end ifdef
 		puts(file_no, convert_tabs(edit_tab_width, STANDARD_TAB_WIDTH, line))
 	end for
 	close(file_no)
@@ -2205,7 +2272,7 @@ function good(extended_char key)
 -- return TRUE if key should be processed
 	if find(key, SPECIAL_KEYS) then
 		return TRUE
-	elsif key >= ' ' and key <= 255 then
+	elsif key >= ' ' and not is_special(key) then
 		return TRUE
 	elsif key = '\t' or key = CR then
 		return TRUE
@@ -2429,7 +2496,7 @@ procedure ed(sequence command)
 		abort(1) -- file_name was just whitespace - quit
 	end if
 	file_history = update_history(file_history, file_name)
-	file_no = open(file_name, "r")
+	file_no = open_file(file_name)
 
 	-- turn off multi_color & auto_complete for non .e files
 	multi_color = WANT_COLOR_SYNTAX

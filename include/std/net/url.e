@@ -8,6 +8,7 @@ namespace url
 
 include std/get.e
 include std/map.e
+include std/seqops.e
 
 --****
 -- === Parsing
@@ -47,6 +48,7 @@ public function parse_querystring(object query_string)
 		return the_map
 	end if
 
+	query_string = seqops:text_to_bytes(query_string)
 	charbuf = {}  
 	i = 1
 	while i <= length(query_string) do
@@ -61,11 +63,11 @@ public function parse_querystring(object query_string)
 				charbuf &= " "
 				
 			case VALUE_SEP then
-				fname = charbuf
+				fname = seqops:bytes_to_text(charbuf)
 				charbuf = {}
 				
 			case PAIR_SEP_A, PAIR_SEP_B then
-				map:put(the_map, fname, charbuf)
+				map:put(the_map, fname, seqops:bytes_to_text(charbuf))
 				fname = {}
 				charbuf = {}
 				
@@ -77,7 +79,7 @@ public function parse_querystring(object query_string)
 	end while
 
 	if length(fname) then
-		map:put(the_map, fname, charbuf)
+		map:put(the_map, fname, seqops:bytes_to_text(charbuf))
 	end if
 
 	return the_map
@@ -347,6 +349,7 @@ constant
 public function encode(sequence what, sequence spacecode="+")
 	sequence encoded = ""
 	object junk = "", junk1, junk2
+	what = seqops:text_to_bytes(what)
 
 	for idx = 1 to length(what) do
 		if find(what[idx],alphanum) then
@@ -373,7 +376,7 @@ end function
 --   # ##what##: what value to decode
 --   
 -- Returns:
---   A decoded sequence
+--   A decoded sequence. The entities are the UTF-8 of characters of any language.
 --   
 -- Example 1:
 -- <eucode>
@@ -387,6 +390,7 @@ end function
 
 public function decode(sequence what)
   integer k = 1
+  what = seqops:text_to_bytes(what)
   
   while k <= length(what) do
     if what[k] = '+' then
@@ -411,7 +415,7 @@ public function decode(sequence what)
     k += 1
   end while
 
-  return what
+  return seqops:bytes_to_text(what)
 end function
 
 function decode_upper(object x)

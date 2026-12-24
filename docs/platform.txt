@@ -9,9 +9,7 @@ OpenEuphoria currently supports Euphoria on many different
 [[**DOS**|:The Discontinued DOS32 Platform]] platform support has been discontinued.
 
 [[**Windows**|:The WINDOWS Platform]] in particular, the 32-bit x86 compatible version of//Windows//. The minimum version is
-Windows 95 Original Equipment Manufacturer Service Release 2.5. EUPHORIA will work on all old and
-new versions of //Windows// written after Windows 95. However, to use all of the features you must use 
-Windows XP or later.  See ''.
+Windows 10 version 1903.
 
 **Linux**. Linux is inspired by the UNIX operating system. It has recently become very popular on PCs.
 There are many distributors of Linux, including Red Hat, Debian, Ubuntu, and many more. Linux can be obtained

@@ -5330,29 +5330,8 @@ void do_exec(intptr_t *start_pc)
 					MainScreen(); // no error can happen, tpc needn't be set
 								  // time_profile not relevant if debugging
 				}
-				if (top != last_r_file_no) {
-					tpc = pc;
-					last_r_file_ptr = which_file(top, EF_READ);
-					if (IS_ATOM_INT(top))
-						last_r_file_no = top;
-					else
-						last_r_file_no = NOVALUE;
-				}
-				if (last_r_file_ptr == stdin) {
-#ifdef _WIN32
-					// In WIN32 this is needed before
-					// in_from_keyb is set correctly
-					show_console();
-#endif
-					if (in_from_keyb) {
-						b = getKBchar();
-					}
-					else {
-						b = getc(last_r_file_ptr);
-					}
-				}
-				else
-					b = getc(last_r_file_ptr);
+				tpc = pc;
+				b = EGetc(top);
 				DeRefx(*(object_ptr)pc[2]);
 				*(object_ptr)pc[2] = b;    //top;
 				inc3pc();

@@ -27,12 +27,56 @@ export function sort_elements(sequence s, integer order)
 	return s
 end function
 
-export function upper_ascii(sequence s)
-	return 0
+-- the source of the compiler is ASCII
+
+export function upper_letters(object x)
+	return x - (x >= 'a' and x <= 'z') * 32
 end function
 
-export function lower_ascii(sequence s)
-	return 0
+export function lower_letters(object x)
+	return x + (x >= 'A' and x <= 'Z') * 32
+end function
+
+export function text_to_bytes(sequence text)
+-- in UTF-8: a sequence of numbers in the source can look like text
+	sequence bytes = ""
+	for i = 1 to length(text) do
+		integer c = text[i]
+		if c < #80 then
+			bytes &= c
+		elsif c < #800 then
+			bytes &= {#C0 + floor(c / 64), #80 + remainder(c, 64)}
+		elsif c < #10000 then
+			bytes &= {#E0 + floor(c / 4096), #80 + remainder(floor(c / 64), 64),
+				#80 + remainder(c, 64)}
+		else
+			bytes &= {#F0 + floor(c / 262144), #80 + remainder(floor(c / 4096), 64),
+				#80 + remainder(floor(c / 64), 64), #80 + remainder(c, 64)}
+		end if
+	end for
+	return bytes
+end function
+
+export function bytes_to_text(sequence bytes)
+	return bytes -- Euphoria 4.1 reads and writes bytes
+end function
+
+export enum
+	A_LETTER = 1,
+	A_CAPITAL,
+	A_SMALL_LETTER,
+	SHOWN
+
+export function all_of_kind(object x, integer kind, sequence ascii)
+	if atom(x) then
+		x = {x}
+	end if
+	for i = 1 to length(x) do
+		if not integer(x[i]) or x[i] < 0 or x[i] > 127 or not ascii[x[i] + 1] then
+			return 0
+		end if
+	end for
+	return length(x) > 0
 end function
 
 export function join_elements(sequence items, object delimiter)
@@ -143,4 +187,27 @@ export function read_rest(integer fn)
 		c = getc(fn)
 	end while
 	return s
+end function
+
+export function all_matches_of(object re, sequence text, integer options, integer from,
+		integer groups)
+	sequence matches = {}
+	object found
+	while 1 do
+		found = machine_func(70, {re, text, length(text), options, from, groups})
+		if atom(found) then
+			return matches
+		end if
+		matches = append(matches, found)
+		for i = 1 to length(found) do
+			for k = 1 to 2 do
+				if found[i][k] >= from then
+					from = found[i][k] + 1
+				end if
+			end for
+		end for
+		if from > length(text) then
+			return matches
+		end if
+	end while
 end function

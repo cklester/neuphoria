@@ -4,6 +4,8 @@
 -- Machine Level Programming (386/486/Pentium)
 -- This is a DEBUGGING VERSION of machine.e
 
+include std/seqops.e
+
 -- How To Use This File:
 
 -- 1. Copy safe.e into the same directory as your main .ex[w][u] file and 
@@ -779,6 +781,7 @@ global function allocate_string(sequence s)
 -- create a C-style null-terminated string in memory
     atom mem
     
+    s = seqops:text_to_bytes(s)
     mem = allocate(length(s) + 1)
     if mem then
 	poke(mem, s)

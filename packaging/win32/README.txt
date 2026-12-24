@@ -1,4 +1,4 @@
-Neuphoria for Windows (64-bit)
+Neuphoria for Windows (64-bit), Windows 10 version 1903 or later
 ==============================
 
 There is nothing to install. Keep this folder anywhere you like, then run a

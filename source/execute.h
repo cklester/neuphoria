@@ -311,6 +311,10 @@ static inline int AS_COUNT(object ob)
 struct file_info {
 	IFILE fptr;  // C FILE pointer
 	int mode;    // file mode
+	unsigned char text;    // it is UTF-8, which the program sees as characters
+	unsigned char fresh;   // nothing read yet: a byte order mark may come first
+	unsigned char waiting; // how many bytes are in next[]: read, but not used
+	unsigned char next[3];
 };
 
 struct arg_info {
@@ -351,7 +355,7 @@ struct private_block {
 #define MAX_LINES 100
 #define MAX_COLS 200
 struct char_cell {
-	char ascii;
+	unsigned int ascii;  // the character
 	char fg_color;
 	char bg_color;
 };

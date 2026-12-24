@@ -3,6 +3,8 @@
 -- Euphoria 3.1
 -- Machine Level Programming (386/486/Pentium)
 
+include std/seqops.e
+
 -- Warning: Some of these routines require a knowledge of 
 -- machine-level programming. You could crash your system!
 
@@ -253,6 +255,7 @@ global function allocate_string(sequence s)
 -- create a C-style null-terminated string in memory
     atom mem
     
+    s = seqops:text_to_bytes(s)
     mem = machine_func(M_ALLOC, length(s) + 1) -- Thanks to Igor
     if mem then
 	poke(mem, s)

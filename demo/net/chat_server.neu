@@ -25,6 +25,7 @@ include std/async.e
 include std/console.e
 include std/socket.e as sock
 include std/text.e
+include std/unicode.e
 
 constant
 	MOST_LINE = 4000,        -- a longer line is not chat
@@ -57,7 +58,7 @@ procedure send_waiting(integer who)
 end procedure
 
 procedure tell(integer who, sequence line)
-	people[who][OUTPUT] = append(people[who][OUTPUT], line & '\n')
+	people[who][OUTPUT] = append(people[who][OUTPUT], utf8_encode(line & '\n'))
 	if length(people[who][OUTPUT]) > MOST_WAITING then
 		people[who][GONE] = 1
 	else
@@ -83,7 +84,7 @@ function next_line(integer who)
 			exit
 		elsif at then
 			people[who][INPUT] = input[at + 1 .. $]
-			return trim(input[1 .. at])
+			return trim(utf8_decode(input[1 .. at], KEEP_BAD))
 		end if
 
 		object more = sock:receive(people[who][SOCKET], 0, 65536)

@@ -159,6 +159,13 @@ end for
 r = web:http_post(base & "/echo", bytes, {{"Content-Type", "application/octet-stream"}})
 test_equal("POST bytes, 0 included", 1, echo(r, "\r\n\r\n" & bytes))
 test_equal("POST bytes, type", 1, echo(r, "\r\nContent-Type: application/octet-stream\r\n"))
+r = web:http_post(base & "/echo", {{"näme", "中 😀"}})
+test_equal("POST a form in any language", 1, echo(r, "\r\n\r\nn%C3%A4me=%E4%B8%AD%20%F0%9F%98%80"))
+r = web:http_post(base & "/echo", `{"a":"é中"}`, {{"Content-Type", "application/json"}})
+test_equal("POST text, and a reply of no known type is bytes", 1, echo(r, "\r\n\r\n{\"a\":\"\xC3\xA9\xE4\xB8\xAD\"}"))
+test_equal("its length is in bytes", 1, echo(r, "\r\nContent-Length: 13\r\n"))
+r = web:http_get(base & "/echo?é=中")
+test_equal("an address in any language", 1, echo(r, "/echo?%C3%A9=%E4%B8%AD "))
 r = web:http_post(base & "/echo", "")
 test_equal("POST nothing", 1, echo(r, "\r\nContent-Length: 0\r\n"))
 r = web:http_get(base & "/echo")
@@ -211,8 +218,10 @@ test_equal("a line break in a header", WEB_ERR_BAD_ARGUMENT,
 	first_of(web:http_get(base & "/hello", {{"A", "b\r\nX: y"}})))
 test_equal("a header with no value", WEB_ERR_BAD_ARGUMENT,
 	first_of(web:http_get(base & "/hello", {"Accept: text/plain"})))
-test_equal("a body that is not bytes", WEB_ERR_BAD_ARGUMENT,
-	first_of(web:http_post(base & "/echo", {65, 256})))
+test_equal("a body that is neither text nor bytes", WEB_ERR_BAD_ARGUMENT,
+	first_of(web:http_post(base & "/echo", {65, #110000})))
+test_equal("characters that should be bytes", WEB_ERR_BAD_ARGUMENT,
+	first_of(web:http_post(base & "/echo", "中", {{"Content-Type", "application/octet-stream"}})))
 r = web:http_get(base & "/hello")
 test_equal("a good request after bad ones", "hello", r[HTTP_BODY])
 
@@ -401,7 +410,11 @@ else
 	m = next_message(ws, 30)
 	test_true("2 MB back", equal(m, {WS_BINARY, big}))
 
-	test_equal("a message that is not bytes", WEB_ERR_BAD_ARGUMENT, first_of(ws_send(ws, {1, 999})))
+	test_equal("a message that is not text", WEB_ERR_BAD_ARGUMENT, first_of(ws_send(ws, {1, #110000})))
+	test_equal("characters that should be bytes", WEB_ERR_BAD_ARGUMENT, first_of(ws_send(ws, "中", WS_BINARY)))
+	test_equal("text of any language", {WS_TEXT, "é中😀"}, asked(ws, "é中😀"))
+	test_equal("bytes come back as bytes", 0, ws_send(ws, {#C3, #A9, 255}, WS_BINARY))
+	test_equal("the bytes", {WS_BINARY, {#C3, #A9, 255}}, next_message(ws))
 	test_equal("still open", {WS_TEXT, "x"}, asked(ws, "x"))
 
 	-- two at once, and HTTP between

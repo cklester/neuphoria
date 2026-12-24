@@ -27,14 +27,14 @@ function many(sequence s, integer n)
 	return result
 end function
 
-constant CHINESE = {#E4, #B8, #AD, #E6, #96, #87} -- the word for Chinese text
+constant CHINESE = "中文"
 
 sequence names = {
 	{"plain", "plain"},
-	{"French", {'n', 'a', #C3, #AF, 'v', 'e', ' ', #E2, #82, #AC}},
+	{"French", "naïve €"},
 	{"Chinese", CHINESE},
-	{"Russian", {#D0, #BF, #D1, #80, #D0, #B8, #D0, #B2, #D0, #B5, #D1, #82}},
-	{"emoji", {#F0, #9F, #98, #80, ' ', 'x'}}
+	{"Russian", "привет"},
+	{"emoji", "😀 x"}
 }
 ifdef WINDOWS then
 	-- a name may have 255 characters there, and in Chinese that is 765 bytes

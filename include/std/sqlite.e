@@ -32,14 +32,15 @@
 -- |= SQLite     |= Neuphoria |
 -- | INTEGER     | an integer |
 -- | REAL        | an atom |
--- | TEXT        | a sequence of UTF-8 bytes |
+-- | TEXT        | text: a sequence of characters |
 -- | BLOB        | ##{SQL_BLOB, bytes}##, from [[:sqlite_blob]] |
 -- | NULL        | ##SQL_NULL## |
 --
 -- * **Compare with** ##equal()##. ##SQL_NULL## is a sequence, so that it is
 --   never mistaken for 0 or an empty text: write ##if equal(v, SQL_NULL) then##.
 --   It is the same as ##JSON_NULL## of ##std/json.e##.
--- * Text has to be valid UTF-8. Any other bytes, such as a picture, are a blob.
+-- * Text is in every language: SQLite stores it as UTF-8, and a program does not
+--   notice. Bytes that are not text, such as a picture, are a blob.
 -- * A number with an integer's value is stored as an integer, however it was
 --   worked out, so 6/2 is stored as 3. In a column declared ##real## SQLite
 --   makes it a REAL. Either way it comes back equal to what was stored.
@@ -194,7 +195,7 @@ public constant
 -- opens a database.
 --
 -- Parameters:
---   # ##file## : a sequence, the name of the file in UTF-8, or ##":memory:"##
+--   # ##file## : a sequence, the name of the file, or ##":memory:"##
 --     for a database that is in memory only and is gone when it is closed
 --   # ##mode## : ##SQL_CREATE## (the default), ##SQL_EXISTING## or
 --     ##SQL_READ_ONLY##

@@ -203,6 +203,9 @@ save a non-text file you will be warned about this.// Since ##edx## opens all
 files as "text" files, a //control-z// character (26) embedded in a file will
 appear to ##edx## to be the //end of the file//.
 
+A file that is not in UTF-8 is shown with one character for each byte, and is saved in the same
+way, unless you type a character above 255. Then all of it is saved in UTF-8.
+
 === Line Terminator
 
 The end-of-line terminator on //Unix//is simply ##\n##. On //Windows// text files have lines ending with ##\r\n##.

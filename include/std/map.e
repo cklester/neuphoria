@@ -918,7 +918,10 @@ public function load_map(object input_file_name)
 			exit
 		end if
 
-		if not t_print(delim_pos) then
+		if delim_pos >= 248 then
+			exit -- the start of raw data, and never a part of UTF-8
+		end if
+		if delim_pos < 128 and not t_print(delim_pos) then
 	    	if not t_space(delim_pos) then
 	    		exit
 	    	end if

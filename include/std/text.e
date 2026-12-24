@@ -412,13 +412,14 @@ end function
 --   A **sequence**, the lowercase version of ##x##
 --
 -- Comments:
--- * This only works on ASCII characters. It alters characters in
---   the ##'a'..'z'## range. If you need to do case conversion with other encodings
---   use the [[:set_encoding_properties]] first.
+-- * This changes the letters of every alphabet that has two cases.
+-- * One element stays one element. A letter whose other form has more than one
+--   character stays as it is: ##upper("Straﬂe")## is ##"STRAﬂE"##, where
+--   [[:upper_case]] of ##std/unicode.e## gives ##"STRASSE"##.
 -- * ##x## may be a sequence of any shape, all atoms of which will be acted upon.
 --
--- **WARNING**, When using ASCII encoding, this can also affect floating point
--- numbers in the range ##65## to ##90##.
+-- **WARNING**: a number in ##x## that is not meant as a character changes too, if it
+-- is that of a letter, such as ##65##.
 --
 -- Example 1:
 -- <eucode>
@@ -439,13 +440,7 @@ public function lower(object x)
 	if length(lower_case_SET) != 0 then
 		return stdseq:mapping(x, upper_case_SET, lower_case_SET)
 	end if
-	if sequence(x) then
-		object changed = seqops:lower_ascii(x)
-		if sequence(changed) then
-			return changed
-		end if
-	end if
-	return x + (x >= 'A' and x <= 'Z') * TO_LOWER
+	return seqops:lower_letters(x)
 end function
 
 --**
@@ -458,13 +453,14 @@ end function
 --   A **sequence**, the uppercase version of ##x##
 --
 -- Comments:
--- * This only works on ASCII characters. It alters characters in
---   the ##'a'..'z'## range. If you need to do case conversion with other encodings
---   use the [[:set_encoding_properties]] first.
+-- * This changes the letters of every alphabet that has two cases.
+-- * One element stays one element. A letter whose other form has more than one
+--   character stays as it is: ##upper("Straﬂe")## is ##"STRAﬂE"##, where
+--   [[:upper_case]] of ##std/unicode.e## gives ##"STRASSE"##.
 -- * ##x## may be a sequence of any shape, all atoms of which will be acted upon.
 --
--- **WARNING**, When using ASCII encoding, this can also affects floating point
--- numbers in the range ##97## to ##122##.
+-- **WARNING**: a number in ##x## that is not meant as a character changes too, if it
+-- is that of a letter, such as ##97##.
 --
 -- Example 1:
 -- <eucode>
@@ -485,13 +481,7 @@ public function upper(object x)
 	if length(upper_case_SET) != 0 then
 		return stdseq:mapping(x, lower_case_SET, upper_case_SET)
 	end if
-	if sequence(x) then
-		object changed = seqops:upper_ascii(x)
-		if sequence(changed) then
-			return changed
-		end if
-	end if
-	return x - (x >= 'a' and x <= 'z') * TO_LOWER
+	return seqops:upper_letters(x)
 end function
 
 --**

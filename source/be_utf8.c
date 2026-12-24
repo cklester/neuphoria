@@ -18,6 +18,7 @@
 #include "be_runtime.h"
 #include "be_machine.h"
 #include "be_alloc.h"
+#include "be_rterror.h"
 #include "be_unicode.h"
 
 /*************/
@@ -226,8 +227,14 @@ object neu_utf8_to_sequence(const unsigned char *p, size_t n, int bad)
 	int length;
 	s1_ptr result;
 	object_ptr to;
+	size_t ascii = 0;
 
-	for (i = 0; i < n; ) {
+	while (ascii < n && p[ascii] < 0x80)
+		ascii++;
+	if (ascii == n)
+		return NewSequence((char *)p, n);
+	count = ascii;
+	for (i = ascii; i < n; ) {
 		length = neu_read_utf8(p + i, n - i, &c);
 		if (length < 0) {
 			length = -length;
@@ -239,7 +246,9 @@ object neu_utf8_to_sequence(const unsigned char *p, size_t n, int bad)
 	}
 	result = NewS1(count);
 	to = result->base + 1;
-	for (i = 0; i < n; ) {
+	for (i = 0; i < ascii; i++)
+		*to++ = p[i];
+	while (i < n) {
 		length = neu_read_utf8(p + i, n - i, &c);
 		if (length < 0) {
 			length = -length;
@@ -279,6 +288,67 @@ unsigned char *neu_sequence_to_utf8(s1_ptr s, size_t *n, intptr_t *bad)
 	}
 	*n = size;
 	return bytes;
+}
+
+/* The character that an element of text stands for. What is no character, such as
+   a negative number, becomes REPLACEMENT; a fraction is dropped. */
+uint32_t neu_text_char(object x)
+{
+	eudouble d;
+
+	if (IS_ATOM_INT(x))
+		return (uintptr_t)x <= MAX_CODE_POINT ? (uint32_t)x : REPLACEMENT;
+	if (!IS_ATOM(x))
+		RTFatal("%s found inside character string", IS_MAP(x) ? "map" : "sequence");
+	d = DBL_PTR(x)->dbl;
+	return d > -1 && d < MAX_CODE_POINT + 1 ? (uint32_t)d : REPLACEMENT;
+}
+
+/* an element of data that is to be written as a byte */
+int neu_data_byte(object x)
+{
+	eudouble d;
+
+	if (IS_ATOM_INT(x))
+		d = x;
+	else if (IS_ATOM(x))
+		d = DBL_PTR(x)->dbl;
+	else
+		RTFatal("%s found inside character string", IS_MAP(x) ? "map" : "sequence");
+	if (d >= 256)
+		RTFatal("%.15g is not a byte (0 to 255): text must be encoded first, or go to a file in text mode", (double)d);
+	return (int)(intptr_t)d & 0xFF;
+}
+
+/* How many cells a character takes on a screen: 0, 1 or 2. Terminals differ on
+   some; this has the ranges on which they agree. */
+int neu_char_width(uint32_t c)
+{
+	static const struct { uint32_t first, last; int width; } ranges[] = {
+		{0x0300, 0x036F, 0}, {0x0483, 0x0489, 0}, {0x0591, 0x05BD, 0}, {0x0610, 0x061A, 0},
+		{0x064B, 0x065F, 0}, {0x093C, 0x093C, 0}, {0x0941, 0x0948, 0}, {0x094D, 0x094D, 0},
+		{0x0E34, 0x0E3A, 0}, {0x0E47, 0x0E4E, 0}, {0x1100, 0x115F, 2}, {0x1AB0, 0x1AFF, 0},
+		{0x1DC0, 0x1DFF, 0}, {0x200B, 0x200F, 0}, {0x20D0, 0x20FF, 0}, {0x231A, 0x231B, 2},
+		{0x23E9, 0x23EC, 2}, {0x2614, 0x2615, 2}, {0x2E80, 0x303E, 2}, {0x3041, 0xA4CF, 2},
+		{0xA960, 0xA97F, 2}, {0xAC00, 0xD7A3, 2}, {0xF900, 0xFAFF, 2}, {0xFE00, 0xFE0F, 0},
+		{0xFE20, 0xFE2F, 0}, {0xFE30, 0xFE6F, 2}, {0xFF00, 0xFF60, 2}, {0xFFE0, 0xFFE6, 2},
+		{0x1F300, 0x1F64F, 2}, {0x1F680, 0x1F6FF, 2}, {0x1F900, 0x1F9FF, 2}, {0x1FA70, 0x1FAFF, 2},
+		{0x20000, 0x3FFFD, 2}, {0xE0100, 0xE01EF, 0},
+	};
+	int low = 0, high = sizeof(ranges) / sizeof(ranges[0]) - 1;
+
+	if (c < ranges[0].first)
+		return 1;
+	while (low <= high) {
+		int middle = (low + high) / 2;
+		if (c < ranges[middle].first)
+			high = middle - 1;
+		else if (c > ranges[middle].last)
+			low = middle + 1;
+		else
+			return ranges[middle].width;
+	}
+	return 1;
 }
 
 /* the elements of s as bytes, up to the first that is not one; *n is how many */

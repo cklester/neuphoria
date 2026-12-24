@@ -322,11 +322,13 @@ equivalent to the sequence:
 {65, 66, 67, 68, 69, 70, 71}
 </eucode>
 
-which contains the corresponding ASCII codes. The Euphoria compiler will
+which contains the number of each character: its Unicode code point, which is the ASCII code
+for these. A text can have characters of any language, such as ##"é中"##, which is
+##{233, 20013}##: see [[:Text in Any Language]]. The Euphoria compiler will
 immediately convert "ABCDEFG" to the above sequence of numbers.  In a sense,
 there are no "strings" in Euphoria, only sequences of numbers.  A quoted string
 is really just a convenient notation that saves you from having to type in all
-the ASCII codes.
+the numbers.
 @[emptyseq|]
 It follows that "" is equivalent to {}. Both represent
 the sequence of zero length, also known as the **empty sequence**. As
@@ -4007,7 +4009,7 @@ convention. It is not required.
 If your filename (or path) contains blanks or escape-able characters , you must
 enclose it in double-quotes, otherwise quotes are optional. When a filename is
 enclosed in double-quotes, you can also use the standard escape character
-notation to specify filenames that have non-ASCII characters in them.
+notation. The name of a file can have characters of any language.
 
 Note that under Windows, you can also use the forward slash '/' instead
 of the usually back-slash '\'. By doing this, the file paths are compatible with

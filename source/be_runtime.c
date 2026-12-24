@@ -68,6 +68,7 @@
 #include "be_task.h"
 #include "be_map.h"
 #include "be_try.h"
+#include "be_unicode.h"
 
 #ifndef ERUNTIME
 #include "be_rterror.h"
@@ -87,7 +88,6 @@
 #define LOCAL_SPACE 100 /* some local space */
 
 /* convert atom to char. *must avoid side effects in elem* */
-#define Char(elem) ((IS_ATOM_INT(elem)) ? ((char)INT_VAL(elem)) : doChar(elem))
 
 #define CONTROL_Z 26
 #define CR 13
@@ -349,10 +349,6 @@ struct op_info optable[MAX_OPCODE+1] = {
 int TraceOn = FALSE;
 object *rhs_slice_target;
 s1_ptr *assign_slice_seq;
-object last_w_file_no = NOVALUE;
-IFILE last_w_file_ptr;
-object last_r_file_no = NOVALUE;
-IFILE last_r_file_ptr;
 static struct file_info first_user_files[40];
 struct file_info *user_file = first_user_files;
 int max_user_file = 40;
@@ -642,6 +638,10 @@ void InitFiles()
 	user_file[1].mode = EF_WRITE;
 	user_file[2].fptr = stderr;
 	user_file[2].mode = EF_WRITE;
+	for (i = 0; i < FIRST_USER_FILE; i++) {
+		user_file[i].text = 1;
+		drop_waiting(&user_file[i], TRUE);
+	}
 	for (i = FIRST_USER_FILE; i < max_user_file; i++)
 		user_file[i].mode = EF_CLOSED;
 }
@@ -657,18 +657,6 @@ int NumberOpen()
 			op++;
 	}
 	return op;
-}
-
-static char doChar(object elem)
-/* convert to char (int done in-line) */
-{
-	if (IS_ATOM_INT(elem))
-		return (char)elem;
-	if (IS_ATOM(elem))
-		return (char)(DBL_PTR(elem)->dbl);
-	else {
-		RTFatal("%s found inside character string", IS_MAP(elem) ? "map" : "sequence");
-	}
 }
 
 /* packed sequences, handled as they are (defined further on) */
@@ -4645,51 +4633,78 @@ object Date()
 	return MAKE_SEQ(result);
 }
 
-void MakeCString(char *s, object pobj, int slen)
-/** make an atom or sequence into a C string.  The length
-  * of the string will never write more than slen bytes as long as
-  * slen is positive.  At least one byte is written to s and
-  * s always becomes a valid string.
-  */
-
-/* N.B. caller must allow one extra for the null terminator */
+static char *encode(char *s, object pobj, size_t slen)
+/* see MakeCString(). Returns where the text ends. */
 {
-	object_ptr elem;
-	object x;
-	int seqlen;
-	s1_ptr obj;
+	object_ptr elem = &pobj;
+	intptr_t left = 1;
+	char *end = s + slen - 1;
 
-#ifdef EXTRA_CHECK
-	if (s == 0) RTInternal("MakeCString null buffer");
-#endif
-	while (slen > 1) {
-		if (IS_ATOM(pobj)) {
-			*s++ = Char(pobj);
-			slen = 1;
-		}
+	if (!IS_ATOM(pobj)) {
+		elem = SEQ_PTR_U(pobj)->base + 1;
+		left = SEQ_PTR_U(pobj)->length;
+	}
+	for ( ; left > 0 && s < end; elem++, left--) {
+		uint32_t c = IS_ATOM_INT(*elem) && (uintptr_t)*elem < 0x80 ? (uint32_t)*elem : neu_text_char(*elem);
+		if (c < 0x80)
+			*s++ = (char)c;
 		else {
-			obj = SEQ_PTR_U(pobj);
-			elem = obj->base;
-			seqlen = obj->length;
-			while (seqlen && (slen > 1)) {
-				x = *(++elem);
-				seqlen--;
-				if (IS_ATOM_INT(x)) {
-					*s++ = (char)x;
-				}
-				else {
-					if (x == NOVALUE) {
-						slen = 1;
-						seqlen = 0;
-					}
-					else
-						*s++ = doChar(x);
-				}
-				slen--;
-			}
-			slen = 1;
+			unsigned char bytes[4];
+			int n = neu_write_utf8(c, bytes);
+			if (s + n > end)
+				break;
+			memcpy(s, bytes, n);
+			s += n;
 		}
 	}
+	*s = '\0';
+	return s;
+}
+
+void MakeCString(char *s, object pobj, int slen)
+/* Make an atom or a sequence into a C string of UTF-8. It is cut off, after a
+   whole character, where it does not fit in the slen bytes at s. A character can
+   take four bytes: NewCString() finds room for all of them. */
+{
+	encode(s, pobj, slen);
+}
+
+char *NewCText(object x, size_t *length)
+/* An atom or a sequence as a C string of UTF-8, for the caller to EFree(), and how
+   many bytes it has before the zero at its end: there can be others in it. */
+{
+	size_t size = 5;
+	char *s;
+
+	if (!IS_ATOM(x)) {
+		s1_ptr a = SEQ_PTR_U(x);
+		intptr_t i;
+		size = a->length + 1;
+		for (i = 1; i <= a->length; i++) {
+			if (!IS_ATOM_INT(a->base[i]) || (uintptr_t)a->base[i] >= 0x80)
+				size += 3;
+		}
+	}
+	s = EMalloc(size);
+	*length = encode(s, x, size) - s;
+	return s;
+}
+
+char *NewCString(object x)
+{
+	size_t length;
+	return NewCText(x, &length);
+}
+
+void MakeCBytes(char *s, object pobj, int slen)
+/* The elements of a sequence as bytes, with a zero after them. s has room for
+   slen bytes. */
+{
+	s1_ptr a = SEQ_PTR_U(pobj);
+	int i;
+
+	for (i = 1; i <= a->length && i < slen; i++)
+		*s++ = (char)neu_data_byte(a->base[i]);
 	*s = '\0';
 }
 
@@ -4736,6 +4751,24 @@ IFILE which_file(object a, int mode)
 	}
 }
 
+struct file_info *file_for(object a, int mode)
+/* return what is known about an open file, given its number */
+{
+	if (!IS_ATOM_INT(a) || (uintptr_t)a >= (uintptr_t)max_user_file ||
+			!(user_file[a].mode & mode)) {
+		which_file(a, mode); /* reports what is wrong, if anything is */
+		a = CheckFileNumber(a);
+	}
+	return &user_file[a];
+}
+
+void drop_waiting(struct file_info *file, int at_start)
+/* the next read is not where the last one ended */
+{
+	file->waiting = 0;
+	file->fresh = at_start && file->text;
+}
+
 int strcmp_ins(char *s, char *t)
 /* case-insensitive string compare */
 {
@@ -4758,8 +4791,6 @@ void EClose(object a)
 {
 	int file_no;
 
-	last_w_file_no = NOVALUE;
-	last_r_file_no = NOVALUE;
 	file_no = CheckFileNumber(a);
 	if (user_file[file_no].mode != EF_CLOSED) {
 		iclose(user_file[file_no].fptr);
@@ -4778,6 +4809,7 @@ object EOpen(object filename, object mode_obj, object cleanup)
 	int i;
 	int mode;
 	cleanup_ptr cup;
+	char *name;
 
 	if (IS_ATOM(mode_obj))
 		RTFatal("open mode must be a sequence");
@@ -4785,10 +4817,13 @@ object EOpen(object filename, object mode_obj, object cleanup)
 	if (!IS_SEQUENCE(filename))
 		RTFatal("device or file name must be a sequence");
 
-	length = SEQ_PTR_U(filename)->length + 1;
-	if (length > MAX_FILE_NAME)
+	name = NewCString(filename);
+	length = strlen(name);
+	if (length < MAX_FILE_NAME)
+		memcpy(cname, name, length + 1);
+	EFree(name);
+	if (length >= MAX_FILE_NAME)
 		return ATOM_M1;
-	MakeCString(cname, filename, MAX_FILE_NAME+1);
 
 	if (SEQ_PTR_U(mode_obj)->length > 3)
 		RTFatal("invalid open mode");
@@ -4866,6 +4901,8 @@ object EOpen(object filename, object mode_obj, object cleanup)
 		else {
 			user_file[i].fptr = fp;
 			user_file[i].mode = mode;
+			user_file[i].text = strchr(cmode, 'b') == NULL;
+			drop_waiting(&user_file[i], TRUE);
 			if (mode & EF_APPEND) {
 				// Ensure that 'append' mode is initially positioned at end of file.
 				fseek(fp, 0, SEEK_END);
@@ -4888,6 +4925,8 @@ object EOpen(object filename, object mode_obj, object cleanup)
 }
 
 
+#define BYTE_ORDER_MARK 0xFEFF  /* some programs start a UTF-8 file with one */
+
 /* Read characters without locking the file for each one, which takes much longer
    than the reading. */
 #ifdef _WIN32
@@ -4900,35 +4939,112 @@ object EOpen(object filename, object mode_obj, object cleanup)
 #define next_char(f)   getc_unlocked(f)
 #endif
 
-static object read_line(IFILE f)
+static int next_byte(struct file_info *file)
+{
+	if (file->waiting > 0) {
+		int b = file->next[0];
+		file->next[0] = file->next[1];
+		file->next[1] = file->next[2];
+		file->waiting--;
+		return b;
+	}
+	return getc(file->fptr);
+}
+
+static int read_char(struct file_info *file)
+/* The next character of a file, or -1 at its end. In a text file a byte that is
+   not part of valid UTF-8 is the character with that number. */
+{
+	unsigned char bytes[4];
+	uint32_t c;
+	int b, n, length;
+
+	b = next_byte(file);
+	if (b < 0x80 || !file->text) {
+		file->fresh = 0;
+		return b;
+	}
+	bytes[0] = (unsigned char)b;
+	n = 1;
+	while ((length = neu_read_utf8(bytes, n, &c)) == -n && n < 4 && b >= 0xC2 && b <= 0xF4) {
+		/* valid so far, but not complete */
+		int more = next_byte(file);
+		if (more == EOF)
+			break;
+		bytes[n++] = (unsigned char)more;
+	}
+	if (length < 0) {
+		/* the others are read again, one by one */
+		int i;
+		for (i = file->waiting - 1; i >= 0; i--)
+			file->next[i + n - 1] = file->next[i];
+		memcpy(file->next, bytes + 1, n - 1);
+		file->waiting += n - 1;
+		c = bytes[0];
+	}
+	else if (c == BYTE_ORDER_MARK && file->fresh) {
+		file->fresh = 0;
+		return read_char(file);
+	}
+	file->fresh = 0;
+	return (int)c;
+}
+
+object EGetc(object file_no)
+/* read one character for the user (GETC) */
+{
+	struct file_info *file = file_for(file_no, EF_READ);
+
+	if (file->fptr == stdin) {
+#ifdef _WIN32
+		show_console(); /* in_from_keyb is not set correctly before this */
+#endif
+		if (in_from_keyb)
+			return getKBchar();
+	}
+	return read_char(file);
+}
+
+static object read_line(struct file_info *file)
 /* EGets() for a file that is not the keyboard */
 {
 	static char *buffer = NULL;     /* kept for the next line */
 	static size_t size = 0;
-	size_t n = 0;
-	int c;
+	size_t n = 0, start = 0;
+	int c = 0;
+	IFILE f = file->fptr;
 
-	lock_file(f);
-	while ((c = next_char(f)) != EOF && c != '\n') {
-		if (n + 1 >= size) {
-			size = size ? 2 * size : 256;
-			buffer = buffer ? ERealloc(buffer, size) : EMalloc(size);
-		}
-		buffer[n++] = (char)c;
-	}
-	unlock_file(f);
-
-	if (c == EOF) {
-		if (n == 0)
-			return (object)ATOM_M1;
-		if (buffer[n - 1] == '\r')
-			n--;    /* a CR at the end of the file */
-	}
 	if (buffer == NULL) {
 		size = 256;
 		buffer = EMalloc(size);
 	}
+	while (file->waiting > 0 && (c = next_byte(file)) != '\n')
+		buffer[n++] = (char)c;
+	if (c != '\n') {
+		lock_file(f);
+		while ((c = next_char(f)) != EOF && c != '\n') {
+			if (n + 1 >= size) {
+				size = 2 * size;
+				buffer = ERealloc(buffer, size);
+			}
+			buffer[n++] = (char)c;
+		}
+		unlock_file(f);
+	}
+	if (file->fresh) {
+		file->fresh = 0;
+		if (n >= 3 && memcmp(buffer, "\xEF\xBB\xBF", 3) == 0)
+			start = 3;
+	}
+	if (c == EOF) {
+		if (n == start)
+			return (object)ATOM_M1;
+		if (buffer[n - 1] == '\r')
+			n--;    /* a CR at the end of the file */
+	}
 	buffer[n++] = '\n';     /* there is always room for this */
+	if (file->text)
+		return neu_utf8_to_sequence((unsigned char *)buffer + start, n - start, KEEP_BAD);
 	return NewSequence(buffer, n);
 }
 
@@ -4937,7 +5053,7 @@ object EGets(object file_no)
 {
 	long i, c;
 	long oldc;
-	IFILE f;
+	struct file_info *file;
 	object_ptr line_ptr;
 	s1_ptr line;
 	object_ptr next_char_ptr;
@@ -4946,22 +5062,13 @@ object EGets(object file_no)
 	
 	bufsize = 134;	// Initial value. Assumes most line lengths are less than this.
 
-	if (file_no == last_r_file_no)
-		f = last_r_file_ptr;
-	else {
-		f = which_file(file_no, EF_READ);
-		if (IS_ATOM_INT(file_no))
-			last_r_file_no = file_no;
-		else
-			last_r_file_no = NOVALUE;
-		last_r_file_ptr = f;
-	}
+	file = file_for(file_no, EF_READ);
 
-	if (current_screen != MAIN_SCREEN && might_go_screen(last_r_file_no))
+	if (current_screen != MAIN_SCREEN && might_go_screen(file_no))
 		MainScreen();
 
-	if (!(f == stdin && in_from_keyb))
-		return read_line(f);
+	if (!(file->fptr == stdin && in_from_keyb))
+		return read_line(file);
 
 	line = (s1_ptr)EMalloc(bufsize * sizeof(object) + sizeof( struct s1 ));
 	line_ptr = (object_ptr)(line + 1);
@@ -5165,7 +5272,9 @@ static int is_text(object a)
 	if (!IS_SEQUENCE(a) || SEQ_PTR_U(a)->length == 0)
 		return FALSE;
 	for (p = SEQ_PTR_U(a)->base + 1; *p != NOVALUE; p++) {
-		if (!IS_ATOM_INT(*p) || *p < ' ' || *p > '~')
+		if (!IS_ATOM_INT(*p) || *p < ' ' || *p > MAX_CODE_POINT)
+			return FALSE;
+		if (*p > '~' && !neu_is_kind((uint32_t)*p, KIND_SHOWN))
 			return FALSE;
 	}
 	return TRUE;
@@ -5178,19 +5287,18 @@ static void print_in_map(object a)
 		rPrint(a);
 	else {
 		object_ptr p;
-		char c[3];
+		char c[6];
 		screen_output(print_file, "\"");
 		for (p = SEQ_PTR_U(a)->base + 1; *p != NOVALUE; p++) {
 			int n = 0;
 			if (*p == '"' || *p == '\\')
 				c[n++] = '\\';
-			c[n++] = (char)*p;
-			c[n] = '\0';
+			c[n + neu_write_utf8((uint32_t)*p, (unsigned char *)c + n)] = '\0';
 			cut_line(3);
 			if (print_chars == -1)
 				return;
 			screen_output(print_file, c);
-			print_chars += n;
+			print_chars += n + neu_char_width((uint32_t)*p);
 		}
 		screen_output(print_file, "\"");
 		print_chars += 2;
@@ -5378,16 +5486,7 @@ void StdPrint(object fn, object a, int new_lines)
 		print_pretty = FALSE;
 		print_width = MAX_LONG;
 	}
-	if (fn == last_w_file_no)
-		print_file = last_w_file_ptr;
-	else {
-		print_file = which_file(fn, EF_WRITE);
-		if (IS_ATOM_INT(fn))
-			last_w_file_no = fn;
-		else
-			last_w_file_no = NOVALUE;
-		last_w_file_ptr = print_file;
-	}
+	print_file = file_for(fn, EF_WRITE)->fptr;
 
 	print_lines = MAX_LONG;
 	print_chars = 0;
@@ -5405,64 +5504,48 @@ void EPuts(object file_no, object obj)
 /* print out a string of characters */
 {
 	object_ptr elem;
-	char *out_ptr;
-	long n;
-	int c, size;
-	long len;
-	IFILE f;
+	char *out, *end;
+	intptr_t left;
+	int to_screen;
+	struct file_info *file = file_for(file_no, EF_WRITE);
+	IFILE f = file->fptr;
 
-	if (file_no == last_w_file_no)
-		f = last_w_file_ptr;
-	else {
-		f = which_file(file_no, EF_WRITE);
-		if (IS_ATOM_INT(file_no))
-			last_w_file_no = file_no;
-		else
-			last_w_file_no = NOVALUE;
-		last_w_file_ptr = f;
+	if (IS_SEQUENCE(obj)) {
+		elem = SEQ_PTR_U(obj)->base + 1;
+		left = SEQ_PTR_U(obj)->length;
 	}
-	if (!IS_SEQUENCE(obj)) {
-		c = Char(obj);
-		if (f == stdout || f == stderr || f == NULL) {
-			/* might be going to screen, won't be binary mode */
-			TempBuff[0] = c;
-			TempBuff[1] = '\0';
-			screen_output(f, TempBuff);
+	else {
+		elem = &obj;
+		left = 1;
+	}
+	to_screen = f == stdout || f == stderr || f == NULL;
+	if (!to_screen && left > 0 && current_screen != MAIN_SCREEN && might_go_screen(file_no))
+		MainScreen();
+
+	while (left > 0) {
+		out = TempBuff;
+		end = TempBuff + TEMP_SIZE - 5; /* room for a character and a 0 */
+		if (file->text) {
+			for ( ; left > 0 && out < end; left--, elem++) {
+				if (IS_ATOM_INT(*elem) && (uintptr_t)*elem < 0x80)
+					*out++ = (char)*elem;
+				else
+					out += neu_write_utf8(neu_text_char(*elem), (unsigned char *)out);
+			}
 		}
 		else {
-			/* might be binary mode, must allow for 0's */
-			if (current_screen != MAIN_SCREEN && might_go_screen(file_no))
-				MainScreen();
-			iputc(c, f);
+			for ( ; left > 0 && out < end; left--, elem++)
+				*out++ = (char)neu_data_byte(*elem);
 		}
-	}
-	else {
-		obj = (object)SEQ_PTR_U(obj);
-		elem = ((s1_ptr)obj)->base;
-		len = ((s1_ptr)obj)->length;
-		while (len > 0) {
-			n = len;
-			if (n >= TEMP_SIZE)
-				n = TEMP_SIZE - 1; /* need space for 0 */
-			len = len - n;
-			out_ptr = TempBuff;
-			size = n;
-			do {
-				elem++;
-				*out_ptr++ = Char(*elem);
-			} while (--n > 0);
-			if (f == stdout || f == stderr || f == NULL) {
-				*out_ptr = '\0';
-				screen_output(f, TempBuff);
-			}
-			else {
-				if (current_screen != MAIN_SCREEN && might_go_screen(file_no))
-					MainScreen();
-				iwrite(TempBuff, size, 1, f);  /* allow for 0's */
-			}
+		if (to_screen) {
+			*out = '\0';
+			screen_output(f, TempBuff);
 		}
+		else
+			iwrite(TempBuff, out - TempBuff, 1, f);  /* allow for 0's */
 	}
 }
+
 
 
 static object_ptr FormatItem(f, cstring, f_elem, f_last, v_elem)
@@ -5474,15 +5557,11 @@ object_ptr f_last;
 object_ptr v_elem;
 {
 	int flen, sbuff_len=0;
-	char c;
+	int c;
 	intptr_t dval;
 	uintptr_t uval;
 	eudouble gval = (eudouble)0;
-	char *sval;
 	char *sbuff;
-	int slength;
-	char quick_alloc1[LOCAL_SPACE];
-	int free_sv;
 	int free_sb;
 
 	if (IS_MAP(*v_elem))
@@ -5496,48 +5575,60 @@ object_ptr v_elem;
 			cstring[flen] = '\0';
 			RTFatal("format specifier is incomplete (%s)", cstring);
 		}
-		c = Char(*f_elem);
+		c = (int)neu_text_char(*f_elem);
 	} while (IsDigit(c) || c == '.' || c == '-' || c == '+');
 
 	free_sb = FALSE;
 	if (c == 's') {
-		int len_used;
-		cstring[flen++] = c;
+		char *sval = NewCString(*v_elem);
+		size_t bytes = strlen(sval);
+		unsigned long width = 0;
+		char *p = cstring + 1, *digits;
+
+		/* Count characters, not bytes: cut the text off here and make the
+		   width larger by the bytes that are not the first of a character. */
 		cstring[flen] = '\0';
-		free_sv = FALSE;
-		if (IS_SEQUENCE(*v_elem)) {
-			slength = (SEQ_PTR_U(*v_elem))->length + 1;
-			if (slength > LOCAL_SPACE) {
-				sval = EMalloc(slength);
-				free_sv = TRUE;
-				len_used = slength;
+		while (*p == '-' || *p == '+' || *p == '0')
+			p++;
+		digits = p;
+		width = strtoul(p, &p, 10);
+		if (*p == '.') {
+			unsigned long most = strtoul(p + 1, &p, 10);
+			size_t i = 0;
+			while (i < bytes && most > 0) {
+				do
+					i++;
+				while ((sval[i] & 0xC0) == 0x80);
+				most--;
 			}
-			else {
-				sval = quick_alloc1;
-				len_used = LOCAL_SPACE;
-			}
-			MakeCString(sval, *v_elem, len_used);
+			sval[i] = '\0';
+			bytes = i;
 		}
+		if (*p != '\0' || width > INT_MAX / 2) {
+			cstring[flen++] = 's';
+			cstring[flen] = '\0';
+			RTFatal("Unknown printf format (%s)", cstring);
+		}
+		if (width > 0) {
+			size_t i;
+			for (i = 0; i < bytes; i++) {
+				if ((sval[i] & 0xC0) == 0x80)
+					width++;
+			}
+		}
+		*digits = '\0';
+		if (width <= bytes)
+			screen_output(f, sval);
 		else {
-			slength = 4L;
-			sval = quick_alloc1;
-			sval[0] = Char(*v_elem);
-			sval[1] = '\0';
-		}
-		if (slength + flen > TEMP_SIZE) {
-			sbuff_len = slength + flen;
+			char padded[LOCAL_SPACE];
+			snprintf(padded, LOCAL_SPACE, "%s%lus", cstring, width);
+			sbuff_len = width + 1;
 			sbuff = EMalloc(sbuff_len);
 			free_sb = TRUE;
+			snprintf(sbuff, sbuff_len, padded, sval);
+			screen_output(f, sbuff);
 		}
-		else {
-			sbuff = TempBuff;
-			sbuff_len = TEMP_SIZE;
-		}
-		snprintf(sbuff, sbuff_len, cstring, sval);
-		sbuff[sbuff_len-1] = 0; // ensure NULL
-		screen_output(f, sbuff);
-		if (free_sv)
-			EFree(sval);
+		EFree(sval);
 	}
 	else if (c == 'd' || c == 'x' || c == 'o') {
 #if defined( _WIN32 ) && INTPTR_MAX == INT64_MAX
@@ -5623,7 +5714,7 @@ object_ptr v_elem;
 		screen_output(f, sbuff);
 	}
 	else {
-		cstring[flen++] = c;
+		flen += neu_write_utf8(c, (unsigned char *)cstring + flen);
 		cstring[flen] = '\0';
 		RTFatal("Unknown printf format (%s)", cstring);
 	}
@@ -5638,7 +5729,7 @@ object EPrintf(object file_no, object format_obj, object values)
 /* file_no could be DOING_SPRINTF (for sprintf) */
 {
 	object_ptr f_elem, f_last;
-	char c; /* avoid peep bug - no register decl */
+	uint32_t c;
 	object_ptr v_elem, v_last = 0;
 	char *cstring;
 	char quick_alloc[LOCAL_SPACE]; // don't use TempBuff - FormatItem uses it
@@ -5654,22 +5745,20 @@ object EPrintf(object file_no, object format_obj, object values)
 		f = (IFILE )DOING_SPRINTF;
 	}
 	else {
-		if (file_no == last_w_file_no)
-			f = last_w_file_ptr;
-		else {
-			f = which_file(file_no, EF_WRITE);
-			if (IS_ATOM_INT(file_no))
-				last_w_file_no = file_no;
-			else
-				last_w_file_no = NOVALUE;
-			last_w_file_ptr = f;
+		struct file_info *file = file_for(file_no, EF_WRITE);
+		if (!file->text) {
+			/* only bytes can go there: EPuts() checks that */
+			result = EPrintf(DOING_SPRINTF, format_obj, values);
+			EPuts(file_no, result);
+			DeRef(result);
+			return ATOM_0;
 		}
+		f = file->fptr;
 	}
 	free_cs = FALSE;
 	buffer_screen();
 	if (!IS_SEQUENCE(format_obj)) {
-		out_string[0] = doChar(format_obj);
-		out_string[1] = '\0';
+		MakeCString(out_string, format_obj, LOCAL_SPACE);
 		screen_output(f, out_string);
 	}
 	else {
@@ -5682,8 +5771,8 @@ object EPrintf(object file_no, object format_obj, object values)
 			f_elem = format->base;
 			f_last = f_elem + flen;
 			f_elem++;
-			if (flen > LOCAL_SPACE) {
-				cstring = EMalloc(flen + 1);
+			if (flen > LOCAL_SPACE - 16) { /* FormatItem adds some */
+				cstring = EMalloc(flen + 16);
 				free_cs = TRUE;
 			}
 			else
@@ -5698,11 +5787,11 @@ object EPrintf(object file_no, object format_obj, object values)
 			out_string[0] = '\0';
 			s = 0;
 			while (f_elem <= f_last) {
-				c = Char((object)*f_elem);
+				c = neu_text_char(*f_elem);
 				if (c == '%') {
-					if (f_elem < f_last && Char((object)*(f_elem + 1)) == '%') {
+					if (f_elem < f_last && *(f_elem + 1) == (object)'%') {
 						/* %% */
-						if (s >= LOCAL_SPACE-1) {
+						if (s >= LOCAL_SPACE-4) {
 							out_string[s] = '\0';
 							screen_output(f, out_string);
 							s = 0;
@@ -5728,12 +5817,15 @@ object EPrintf(object file_no, object format_obj, object values)
 					}
 				}
 				else {
-					if (s >= LOCAL_SPACE-1) {
+					if (s >= LOCAL_SPACE-4) {
 						out_string[s] = '\0';
 						screen_output(f, out_string);
 						s = 0;
 					}
-					out_string[s++] = c;
+					if (c < 0x80)
+						out_string[s++] = (char)c;
+					else
+						s += neu_write_utf8(c, (unsigned char *)out_string + s);
 				}
 				f_elem++;
 			} /* end while */
@@ -5780,6 +5872,38 @@ int nodelaych(int wait)
 int winkbhit();
 #endif
 
+#ifdef __unix
+static int terminal_char(int wait)
+/* the next key of the terminal: a character arrives as UTF-8 */
+{
+	static unsigned char kept[4];   /* what follows a byte that is not UTF-8 */
+	static int n = 0;
+	uint32_t c;
+	int b, length;
+
+	if (n == 0) {
+		b = nodelaych(wait);
+		if (b < 0x80 || b > 0xFF)
+			return b;
+		kept[n++] = (unsigned char)b;
+	}
+	while ((length = neu_read_utf8(kept, n, &c)) == -n && n < 4 && kept[0] >= 0xC2 && kept[0] <= 0xF4) {
+		b = nodelaych(FALSE);
+		if (b < 0)
+			break;
+		kept[n++] = (unsigned char)b;
+	}
+	if (length < 0) {
+		length = 1;
+		c = kept[0];
+	}
+	n -= length;
+	memmove(kept, kept + length, n);
+	return (int)c;
+}
+#endif
+
+
 int get_key(int wait)
 /* Get one key from keyboard, without echo. If wait is TRUE then wait until
    a key is typed, otherwise return -1 if no key is available. */
@@ -5796,8 +5920,7 @@ int get_key(int wait)
 #endif
 
 #ifdef __unix
-		a = nodelaych(wait); // no delay, no echo
-		return a;
+		return terminal_char(wait);
 #endif // __unix
 }
 
@@ -7152,13 +7275,13 @@ void UserCleanup(int status)
 int getKBchar()
 {
 	echo_wait();
-	return getc(stdin);
+	return read_char(&user_file[0]);
 }
 #endif
 
 #ifdef _WIN32
-static char one_line[300];
-static char *next_char_ptr = NULL;
+static char one_line[1200]; /* UTF-8 */
+static unsigned char *next_char_ptr = NULL;
 
 static int winkbhit()
 /* kbhit for Windows GUI apps */
@@ -7182,13 +7305,14 @@ static int winkbhit()
 int getKBchar()
 // Windows - read next char from keyboard
 {
-	int c;
+	uint32_t c = 0;
 	
 	if (next_char_ptr == NULL) {
 		key_gets(one_line, sizeof(one_line));
-		next_char_ptr = one_line;
+		next_char_ptr = (unsigned char *)one_line;
 	}
-	c = *next_char_ptr++;
+	if (*next_char_ptr != 0)
+		next_char_ptr += neu_read_utf8(next_char_ptr, strlen((char *)next_char_ptr), &c);
 	if (c == 0) {
 		// end of line
 		next_char_ptr = NULL;
@@ -7206,18 +7330,18 @@ int getKBchar()
 #endif
 
 void key_gets(char *input_string, int buffsize)
-/* return input string from keyboard */
+/* return input string from keyboard, in UTF-8 */
 /* lets us use any color to echo user input in graphics modes */
 {
 	int line, len, init_column, column, c;
 	struct eu_rccoord cursor;
-	char one_char[2];
+	char one_char[5];
 	int maxin;
 	int maxcol;
 	int numpad_enter;
 	int left_arrow;
-	char *ip;
-	
+	uint32_t typed[300];
+
 	numpad_enter = VK_to_EuKBCode[VK_RETURN];
 	left_arrow   = VK_to_EuKBCode[VK_LEFT];
 	
@@ -7229,16 +7353,12 @@ void key_gets(char *input_string, int buffsize)
 	line = cursor.row;
 	init_column = cursor.col;
 	maxin = cursor.bufwidth - init_column + 1;
-	if (maxin >= buffsize) {
-		maxin = buffsize - 1; // allow for trailing null byte.
-	}
+	if (maxin >= (int)(sizeof(typed) / sizeof(typed[0])))
+		maxin = sizeof(typed) / sizeof(typed[0]) - 1;
 	maxcol = init_column + maxin - 1;
 	
-	one_char[1] = '\0';
 	column = init_column;
 	
-	input_string[0] = '\0';
-	ip = &input_string[0];
 	len = 0;
 	
 	while (TRUE) {
@@ -7265,38 +7385,38 @@ void key_gets(char *input_string, int buffsize)
 
 		if (c == BS || c == left_arrow ) {
 			if (len > 0) {
-				// update buffer
-				ip--;
-				*ip = '\0';
-				len--;
-				// update screen display
-				column--;
-				SetPosition(line, column);
-				screen_output(NULL, " ");
-				SetPosition(line, column);
+				int width = neu_char_width(typed[--len]);
+				if (width > 0) {
+					column -= width;
+					SetPosition(line, column);
+					screen_output(NULL, width == 2 ? "  " : " ");
+					SetPosition(line, column);
+				}
 			}
 			continue;
 		}
 		
-		if ((c >= ' ' && c <= 255) ||  c == CONTROL_Z) { // Only allow extended ascii byte chars for now.
-			if (column <= maxcol) {
-				// update buffer
-				*ip = c;
-				ip++;
-				*ip = '\0';
-				len++;
-				
-				if (c == CONTROL_Z)
-					break;
-					
-				// update screen display
-				one_char[0] = c;
-				screen_output(NULL, one_char);
-				column++;
-			}
+		if ((c < ' ' || IS_SPECIAL_KEY(c)) && c != CONTROL_Z)
+			continue;   // not a character
+		if (len < (int)(sizeof(typed) / sizeof(typed[0])) - 1 && column + neu_char_width(c) - 1 <= maxcol) {
+			typed[len++] = c;
+			if (c == CONTROL_Z)
+				break;
+			// update screen display
+			one_char[neu_write_utf8(c, (unsigned char *)one_char)] = '\0';
+			screen_output(NULL, one_char);
+			column += neu_char_width(c);
 		}
 	}
+
+	{
+		int i, n = 0;
+		for (i = 0; i < len && n + 5 <= buffsize; i++)
+			n += neu_write_utf8(typed[i], (unsigned char *)input_string + n);
+		input_string[n] = '\0';
+	}
 }
+
 
 object find_from(object a, object bobj, object c)
 /* find object a as an element of sequence b starting from c*/

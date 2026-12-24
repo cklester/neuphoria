@@ -36,7 +36,8 @@ both_ways("next to the surrogates", {#D7FF, #E000}, {#ED, #9F, #BF, #EE, #80, #8
 both_ways("first and last of four bytes", {#10000, #10FFFF},
 	{#F0, #90, #80, #80, #F4, #8F, #BF, #BF})
 both_ways("byte order mark", {#FEFF, 'a'}, {#EF, #BB, #BF, 'a'})
-both_ways("a string in this file", {'Z', 'a', #17C, #F3, #142, #107}, "Zażółć")
+both_ways("a string in this file", "Zażółć", {'Z', 'a', #C5, #BC, #C3, #B3, #C5, #82, #C4, #87})
+test_equal("the characters of that string", {'Z', 'a', #17C, #F3, #142, #107}, "Zażółć")
 
 -- bytes are not valid at this index, and decode to text
 procedure bad(sequence name, sequence bytes, integer index, sequence text)
@@ -115,7 +116,7 @@ test_equal("UTF-16 encode a surrogate", {BAD}, utf16_encode({#D800}))
 -------------------------------------------------------------------------- case
 
 procedure change(sequence name, integer id, sequence before, sequence expected)
-	test_equal(name, expected, utf8_encode(call_func(id, {utf8_decode(before)})))
+	test_equal(name, expected, call_func(id, {before}))
 end procedure
 
 constant
@@ -129,7 +130,7 @@ change("upper: nothing", UPPER, "", "")
 change("upper: many alphabets", UPPER, "łódź ωμέγα привет ﬀ ա", "ŁÓDŹ ΩΜΈΓΑ ПРИВЕТ FF Ա")
 change("lower: many alphabets", LOWER, "ŁÓDŹ ΩΜΈΓΑ ПРИВЕТ Ա", "łódź ωμέγα привет ա")
 change("upper: one becomes two", UPPER, "Straße", "STRASSE")
-change("upper: one becomes three", UPPER, "ΐ", utf8_encode({#399, #308, #301}))
+change("upper: one becomes three", UPPER, "ΐ", {#399, #308, #301})
 change("lower: capital sharp s", LOWER, "ẞ", "ß")
 change("fold: sharp s", FOLD, "Straße STRASSE ẞ", "strasse strasse ss")
 change("fold: sigma", FOLD, "ΟΔΟΣ οδος", "οδοσ οδοσ")
@@ -290,8 +291,8 @@ test_equal("characters: accent", {{'e', #301}, "x"}, characters({'e', #301, 'x'}
 test_equal("characters: new lines", {"a", "\r\n", "\n", "b"}, characters("a\r\n\nb"))
 test_equal("characters: flags", {{#1F1F3, #1F1F1}, {#1F1E7, #1F1EA}, {#1F1F3}},
 	characters({#1F1F3, #1F1F1, #1F1E7, #1F1EA, #1F1F3}))
-test_equal("characters: a family is one", 1, length(characters(utf8_decode("👨‍👩‍👧‍👦"))))
-test_equal("characters: a skin tone", 1, length(characters(utf8_decode("👍🏽"))))
+test_equal("characters: a family is one", 1, length(characters("👨‍👩‍👧‍👦")))
+test_equal("characters: a skin tone", 1, length(characters("👍🏽")))
 
 procedure official_characters()
 	sequence lines = test_lines("graphemes.txt")

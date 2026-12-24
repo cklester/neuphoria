@@ -6,9 +6,10 @@
 --
 -- A QR code has a size, called its version, and room to repair damage. This one
 -- knows the versions 1 to 5 with the least repair (level L). That is enough for
--- 106 characters, and keeps the code short: larger ones are cut in blocks.
+-- 106 characters (fewer if they are not English), and keeps the code short: larger ones are cut in blocks.
 
 include std/math.e
+include std/unicode.e
 
 constant
 	DATA_BYTES = {19, 34, 55, 80, 108}, -- for the versions 1 to 5
@@ -227,6 +228,7 @@ end function
 
 -- The result is {} if the text is too long.
 public function qr_code(sequence text)
+	text = utf8_encode(text)
 	integer version = 0
 	for v = 1 to length(DATA_BYTES) do
 		if length(text) + 2 <= DATA_BYTES[v] then

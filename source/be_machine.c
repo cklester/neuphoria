@@ -646,9 +646,6 @@ void do_scroll(int top, int bottom, int amount)
 	int fg;
 	int newl;
 	int bg;
-	char c;
-	char linebuff[200 + 1];
-	int lbi;
 	// save the current position
 	r1 = screen_line;
 	c1 = screen_col;
@@ -665,39 +662,20 @@ void do_scroll(int top, int bottom, int amount)
 		for (i = top; i <= bottom - amount; i++) {
 			SetPosition(i, 1);
 			newl = i - 1;
-			lbi = 0;
 			for (j = 0; j < col_max; j++) {
 				screen_image[newl][j] = screen_image[newl+amount][j];
 				t = screen_image[newl][j].fg_color;
 				b = screen_image[newl][j].bg_color;
 				if (t != prev_t) {
-					if (lbi) {
-					  linebuff[lbi] = 0;
-					  iputs(linebuff , stdout);
-					  iflush(stdout);
-					  lbi = 0;
-					}
 					SetTColor(t);
 					prev_t = t;
 				}
 				if (b != prev_b) {
-					if (lbi) {
-					  linebuff[lbi] = 0;
-					  iputs(linebuff , stdout);
-					  iflush(stdout);
-					  lbi = 0;
-					}
 					SetBColor(b);
 					prev_b = b;
 				}
-				c = screen_image[newl][j].ascii;
-				if (c == 0)
-				  c = ' ';
-                                linebuff[lbi] = c;
-				lbi++;
+				put_cell(screen_image[newl][j].ascii);
 			}
-			linebuff[lbi] = 0;
-			iputs(linebuff , stdout);
 			iflush(stdout);
 		}
 		// put blank lines at bottom
@@ -710,39 +688,20 @@ void do_scroll(int top, int bottom, int amount)
 		for (i = bottom; i >= top-amount; i--) {
 			SetPosition(i, 1);
 			newl = i - 1;
-			lbi = 0;
 			for (j = 0; j < col_max; j++) {
 				screen_image[newl][j] = screen_image[newl+amount][j];
 				t = screen_image[newl][j].fg_color;
 				b = screen_image[newl][j].bg_color;
 				if (t != prev_t) {
-					if (lbi) {
-					  linebuff[lbi] = 0;
-					  iputs(linebuff , stdout);
-					  iflush(stdout);
-					  lbi = 0;
-					}
 					SetTColor(t);
 					prev_t = t;
 				}
 				if (b != prev_b) {
-					if (lbi) {
-					  linebuff[lbi] = 0;
-					  iputs(linebuff , stdout);
-					  iflush(stdout);
-					  lbi = 0;
-					}
 					SetBColor(b);
 					prev_b = b;
 				}
-				c = screen_image[newl][j].ascii;
-				if (c == 0)
-				  c = ' ';
-                                linebuff[lbi] = c;
-				lbi++;
+				put_cell(screen_image[newl][j].ascii);
 			}
-			linebuff[lbi] = 0;
-			iputs(linebuff , stdout);
 			iflush(stdout);
 		}
 		// put blanks lines at top
@@ -882,6 +841,7 @@ static object Where(object x)
 	{
 		RTFatal("where() failed on this file");
 	}
+	result -= user_file[file_no].waiting;
 	if (result > (IOFF)MAXINT || result < (IOFF)MININT)
 		pos = NewDouble((eudouble)result);  // maximum 8 quintillion
 	else
@@ -913,6 +873,7 @@ static object Seek(object x)
 		if ((long)x2 == -1)
 		{
 			result = iseek(f, 0, SEEK_END);
+			drop_waiting(&user_file[file_no], FALSE);
 			return ((result == ((IOFF)-1)) ? ATOM_1 : ATOM_0);
 		}
 		
@@ -932,6 +893,7 @@ static object Seek(object x)
 		return ATOM_1; // sequences are not permitted as position.
 		
 	result = iseek(f, pos, SEEK_SET);
+	drop_waiting(&user_file[file_no], pos == 0);
 	return ((result == ((IOFF)-1)) ? ATOM_1 : ATOM_0);
 }
 
@@ -1341,14 +1303,15 @@ static object PutScreenChar(object x)
 	object_ptr p;
 #ifdef __unix
 	unsigned c;
-	char s1[2];
+	char s1[5];
 	int save_line, save_col;
 	unsigned int fg, bg;
 #endif
 #ifdef _WIN32
 	COORD coords;
-	int temp;
-	char cc[4];
+	DWORD temp;
+	uint32_t c;
+	int cells;
 #endif
 
 #if defined(_WIN32)
@@ -1376,11 +1339,12 @@ static object PutScreenChar(object x)
 		attr = get_pos_int("put_screen_char()", *(p+1));
 		SetTColor(attr & 15);
 		SetBColor(attr >> 4);
-		iputc(c, stdout);
-		s1[0] = c;
-		s1[1] = 0;
+		if (c > 0x10FFFF)
+			c = 0xFFFD;
+		s1[neu_write_utf8(c, (unsigned char *)s1)] = 0;
+		iputs(s1, stdout);
 		update_screen_string(s1);
-		screen_col++;
+		screen_col += neu_char_width(c);
 		p += 2;
 		len -= 2;
 	}
@@ -1398,13 +1362,27 @@ static object PutScreenChar(object x)
 
 #ifdef _WIN32
 	while (len > 0) {
-		cc[0] = get_pos_int("put_screen_char()", *p);
+		c = get_pos_int("put_screen_char()", *p);
 		attr  = get_pos_int("put_screen_char()", *(p+1));
 		coords.X = column-1;
 		coords.Y = line-1;
-		column++;
-		WriteConsoleOutputCharacter(console_output, (LPTSTR)&cc, 1, coords, (LPDWORD)&temp);
-		WriteConsoleOutputAttribute(console_output, (LPWORD)&attr, 1, coords, (LPDWORD)&temp);
+		cells = neu_char_width(c);
+		if (cells > 0) {
+			wchar_t wide[2];
+			WORD colors[2];
+			int n = 1;
+
+			wide[0] = (wchar_t)c;
+			if (c > 0xFFFF) {
+				wide[0] = (wchar_t)(0xD800 + ((c - 0x10000) >> 10));
+				wide[1] = (wchar_t)(0xDC00 + (c & 0x3FF));
+				n = 2;
+			}
+			colors[0] = colors[1] = (WORD)attr;
+			WriteConsoleOutputCharacterW(console_output, wide, n, coords, &temp);
+			WriteConsoleOutputAttribute(console_output, colors, cells, coords, &temp);
+			column += cells;
+		}
 		p += 2;
 		len -= 2;
 	}
@@ -1424,7 +1402,7 @@ static object GetScreenChar(object x)
 #ifdef _WIN32
 
 	int temp, att;
-	char ch[4];
+	wchar_t ch[2] = {' ', 0};
 	COORD coords;
 #endif
 
@@ -1441,7 +1419,7 @@ static object GetScreenChar(object x)
 	coords.Y = line-1;
 
 	att = 0;
-	ReadConsoleOutputCharacter(console_output, (LPTSTR)&ch, 1, coords, (LPDWORD)&temp);
+	ReadConsoleOutputCharacterW(console_output, ch, 1, coords, (LPDWORD)&temp);
 	ReadConsoleOutputAttribute(console_output, (LPWORD)&att, 1, coords, (LPDWORD)&temp);
 
 	obj_ptr[1] = ch[0];
@@ -1456,6 +1434,8 @@ static object GetScreenChar(object x)
 	if (line >= 1 && line <= (unsigned)line_max &&
 		column >= 1 && column <= (unsigned)col_max) {
 		obj_ptr[1] = screen_image[line-1][column-1].ascii;
+		if (obj_ptr[1] == (object)SECOND_CELL)
+			obj_ptr[1] = ' ';
 		obj_ptr[2] = (screen_image[line-1][column-1].fg_color & 15) |
 					 (screen_image[line-1][column-1].bg_color << 4);
 	}
@@ -1550,14 +1530,7 @@ static object GetPosition()
 static object flush_file(object x)
 /* flush an open user file */
 {
-	if (x != last_w_file_no) {
-		last_w_file_ptr = which_file(x, EF_WRITE);
-		if (IS_ATOM_INT(x))
-			last_w_file_no = x;
-		else
-			last_w_file_no = NOVALUE;
-	}
-	iflush(last_w_file_ptr);
+	iflush(file_for(x, EF_WRITE)->fptr);
 	return ATOM_1;
 }
 
@@ -1746,8 +1719,7 @@ static object crash_message(object x)
 		crash_msg = NULL;
 	}
 	else {
-		crash_msg = EMalloc(SEQ_PTR_U(x)->length + 1);
-		MakeCString(crash_msg, x, SEQ_PTR_U(x)->length + 1);
+		crash_msg = NewCString(x);
 	}
 	return ATOM_1;
 }
@@ -1759,8 +1731,7 @@ static object crash_file(object x)
 	if (TempErrName) {
 		EFree(TempErrName);
 	}
-	TempErrName = EMalloc(SEQ_PTR_U(x)->length + 1);
-	MakeCString(TempErrName, x, SEQ_PTR_U(x)->length + 1);
+	TempErrName = NewCString(x);
 	return ATOM_1;
 }
 
@@ -1776,8 +1747,7 @@ static object warning_file(object x)
 		display_warnings = (INT_VAL(x) >= 0)?1:0;
 	}
 	else {
-		TempWarningName = EMalloc(SEQ_PTR_U(x)->length + 1);
-		MakeCString(TempWarningName, x, SEQ_PTR_U(x)->length + 1);
+		TempWarningName = NewCString(x);
 	}
 	return ATOM_1;
 }
@@ -1791,8 +1761,7 @@ static void do_crash(object x)
 		Ref(x);
 		raise_error(x, x, 1); // the error is where crash() was called
 	}
-	message = EMalloc(SEQ_PTR_U(x)->length + 1);
-	MakeCString(message, x, SEQ_PTR_U(x)->length + 1);
+	message = NewCString(x);
 	RTFatal("%s", message);
 }
 
@@ -1803,8 +1772,7 @@ static object change_dir(object x)
 	char *new_dir;
 	int r;
 
-	new_dir = EMalloc(SEQ_PTR_U(x)->length + 1);
-	MakeCString(new_dir, x, SEQ_PTR_U(x)->length + 1);
+	new_dir = NewCString(x);
 	r = chdir(new_dir);
 	EFree(new_dir);
 	if (r == 0)
@@ -3119,8 +3087,7 @@ object start_backend(object x)
 
 	for (i=1; i <= switch_len; i++) {
 		x_ptr = (s1_ptr)(SEQ_PTR_U(fe.switches)->base[i]);
-		w = (char *)EMalloc(SEQ_PTR_U(x_ptr)->length + 1);
-		MakeCString(w, (object) x_ptr, SEQ_PTR_U(x_ptr)->length + 1);
+		w = NewCString((object) x_ptr);
 
 		if (stricmp(w, "-batch") == 0) {
 			is_batch = 1;
@@ -3467,8 +3434,7 @@ object machine(object opcode, object x)
 				return SetTColor(x);
 				break;
 			case 200:
-				addr = (char *)EMalloc(SEQ_PTR_U(x)->length + 1);
-				MakeCString((char*)addr, x, SEQ_PTR_U(x)->length + 1);
+				addr = NewCString(x);
 				screen_output(NULL, (char*)addr);
 				SetTColor(0);
 				return ATOM_1;
@@ -3493,12 +3459,8 @@ object machine(object opcode, object x)
 
 			case M_SET_ENV:
 				x = (object)SEQ_PTR_U(x);
-				src = EMalloc(SEQ_PTR_U(((s1_ptr) x)->base[1])->length + 1);
-				dest = EMalloc(SEQ_PTR_U(((s1_ptr) x)->base[2])->length + 1);
-				MakeCString(src, (object) *(((s1_ptr)x)->base+1),
-							SEQ_PTR_U(((s1_ptr) x)->base[1])->length + 1);
-				MakeCString(dest, (object) *(((s1_ptr)x)->base+2),
-							SEQ_PTR_U(((s1_ptr) x)->base[2])->length + 1);
+				src = NewCString(((s1_ptr)x)->base[1]);
+				dest = NewCString(((s1_ptr)x)->base[2]);
 				temp = setenv(src, dest, *(((s1_ptr)x)->base+3));
 				EFree(dest);
 				EFree(src);
@@ -3507,9 +3469,7 @@ object machine(object opcode, object x)
 
 			case M_UNSET_ENV:
 				x = (object) SEQ_PTR_U(x);
-				src = EMalloc(SEQ_PTR_U(((s1_ptr) x)->base[1])->length + 1);
-				MakeCString(src, (object) *(((s1_ptr)x)->base+1),
-							SEQ_PTR_U(((s1_ptr) x)->base[1])->length + 1);
+				src = NewCString((object) *(((s1_ptr)x)->base+1));
 			
 #ifdef EMINGW
 				{

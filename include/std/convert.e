@@ -24,9 +24,9 @@ constant
 constant M_ALLOC = 16
 atom mem  = machine_func(M_ALLOC,8)
 
--- Character codes in ISO8859-1 
+-- The euro sign has another number in Windows-1252 than in Unicode
 -- '$', '£', '¤', '¥', ''
-constant POUND = #A3, CURRENCY = #A4, YEN = #A5, EURO = #80 
+constant POUND = #A3, CURRENCY = #A4, YEN = #A5, EURO = #20AC, OLD_EURO = #80
 
 
 --****
@@ -709,7 +709,7 @@ public function to_number( sequence text_in, integer return_bad_pos = 0)
 					lBadPos = i
 				end if
 
-			case '$', POUND, CURRENCY, YEN, EURO then
+			case '$', POUND, CURRENCY, YEN, EURO, OLD_EURO then
 				if lCurrencyFound = 0 then
 					lCurrencyFound = 1
 					lLastDigit = lDigitCount

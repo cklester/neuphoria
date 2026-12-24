@@ -1,6 +1,6 @@
 # Unicode in Neuphoria
 
-`include/std/unicode.e` has its work done in C, by two files:
+`include/std/unicode.e` has its work done in C, by the first two of these files:
 
 - `source/be_utf8.c` converts UTF-8 and UTF-16. It has no tables, and any part of
   the runtime can call it: see `be_unicode.h`.
@@ -8,6 +8,9 @@
   `source/be_unicode_data.h`. A translated program has it only if it uses it: on
   Windows x64 a program that prints "hello" is 790 KB, one that calls
   `upper_case()` 926 KB.
+- `source/be_letters.c` has the letters, capitals and small letters of every alphabet for
+  `upper()`, `lower()`, `t_alpha()` and the like, which give one character for each: 20 KB of
+  tables in `source/be_letters_data.h`, in every program.
 
 The tables are made from the
 **Unicode Character Database 18.0.0** (published 2026-09-01; licence: `LICENSE`)
@@ -43,6 +46,7 @@ into its arrays and back.
 
    ```
    neu source/unicode/mkunicode.ex <folder> source/be_unicode_data.h
+   neu source/unicode/mkunicode.ex -letters <folder> source/be_letters_data.h
    neu source/unicode/mkunicode.ex -tests <folder> tests/unicode
    ```
 

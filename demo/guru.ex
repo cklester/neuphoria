@@ -44,6 +44,7 @@ include std/graphics.e as g
 include std/sort.e
 include std/sequence.e
 include std/text.e
+include std/unicode.e
 
 -------- some user-modifiable parameters: 
 
@@ -432,6 +433,9 @@ procedure scan(sequence file_name)
 		
 		-- read next line
 		line = safe_gets(fileNum)
+		if sequence(line) then
+			line = utf8_decode(line, KEEP_BAD)
+		end if
 		if atom(line) then
 			exit -- end of file
 		end if

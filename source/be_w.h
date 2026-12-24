@@ -14,6 +14,10 @@ void screen_copy(struct char_cell a[MAX_LINES][MAX_COLS],
 
 void update_screen_string(char *s);
 
+// the second cell of a character that takes two
+#define SECOND_CELL 0xFFFFFFFF
+void put_cell(unsigned int c);
+
 // we need to record everything written to the screen
 extern struct char_cell screen_image[MAX_LINES][MAX_COLS];
 // plus have two alternate screens for interactive trace

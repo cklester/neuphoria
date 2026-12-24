@@ -14,7 +14,7 @@ all: $(BUILDDIR)/pcre$(FPIC) config.h pcre.h $(PREFIXED_PCRE_OBJECTS)
 $(BUILDDIR)/pcre$(FPIC) :
 	-mkdir $(BUILDDIR)/pcre$(FPIC)
 
-$(PREFIXED_PCRE_OBJECTS) : $(patsubst %.o,%.c,$(PCRE_OBJECTS))
+$(PREFIXED_PCRE_OBJECTS) : $(patsubst %.o,%.c,$(PCRE_OBJECTS)) config.h.unix config.h.windows
 	$(PCRE_CC) $(CFLAGS) -c $(patsubst $(BUILDDIR)/pcre$(FPIC)/%,%,$*).c -o $*.o
 
 .PHONY: clean distclean
