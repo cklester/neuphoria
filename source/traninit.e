@@ -77,7 +77,7 @@ sequence trans_opt_def = {
 	{ "maxsize",          0, GetMsgText(SET_THE_NUMBER_OF_C_STATEMENTS_PER_GENERATED_FILE_BEFORE_SPLITTING,0), { HAS_PARAMETER, "size" } },
 	{ "keep",             0, GetMsgText(KEEP_THE_GENERATED_FILES,0), { } },
 	{ "nobuild",          0, GetMsgText(DO_NOT_BUILD_THE_PROJECT_NOR_WRITE_A_BUILD_FILE,0), { } },
-	{ "check",            0, "Check for errors as the interpreter does (always done when the program has a try)", { } },
+	{ "no-check",         0, "Do not check for errors such as a wrong subscript (a program with a try always does)", { } },
 	{ "force-build",      0, GetMsgText(FORCE_BUILDING_EVEN_IF_FILE_IS_UPTODATE,0), { } },
 	{ "makefile",         0, GetMsgText(GENERATE_A_FULL_MAKEFILE,0), { } },
 	{ "makefile-partial", 0, GetMsgText(GENERATE_A_PARTIAL_PROJECT_MAKEFILE,0), { } },
@@ -221,8 +221,8 @@ end ifdef
 			case "keep" then
 				keep = TRUE
 
-			case "check" then
-				run_time_checks = TRUE
+			case "no-check" then
+				run_time_checks = FALSE
 
 			case "makefile-partial" then
 				build_system_type = BUILD_MAKEFILE_PARTIAL

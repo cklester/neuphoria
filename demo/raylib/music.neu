@@ -1,0 +1,314 @@
+-- music.neu: a tune, and what is in it: the strength of each tone as bars or as a
+-- ring, and the wave itself. Drop an MP3, OGG or WAV file on the window to see and
+-- hear that instead.
+--
+--   neu music.neu [file | frames]
+--
+-- Tab changes the look, space pauses, Left and Right jump 5 seconds, Up and Down
+-- change the volume. The tune and the sums are in music_world.neu. Without a sound
+-- device, the picture still moves.
+--
+-- With a number of frames, it saves music.png after that many and stops. It is
+-- silent then.
+
+include std/convert.e
+include std/filesys.e
+include std/machine.e
+include std/math.e
+include std/types.e
+include raylib/raylib.e
+include music_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+sequence wanted = ""
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+	if shot_at = 0 then
+		wanted = cmd[3]
+	end if
+end if
+
+constant W = 1100, H = 640, BANDS = 64
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria: music")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+InitAudioDevice()
+constant SOUND = IsAudioDeviceReady()
+if SOUND and shot_at then
+	SetMasterVolume(0)
+end if
+
+-- The music that plays ------------------------------------------------------------------
+
+sequence music = {}        -- what raylib plays
+atom file_at = 0           -- the tune as a WAV file in memory
+sequence wave = {}         -- the same sound as 16-bit samples, for the picture
+integer rate = RATE, count = 0
+sequence title = "", problem = ""
+atom clock = 0, volume = 0.7
+integer paused = 0
+
+procedure stop_music()
+	if length(music) then
+		UnloadMusicStream(music)
+		music = {}
+	end if
+	if length(wave) then
+		UnloadWave(wave)
+		wave = {}
+	end if
+	if file_at then
+		free(file_at)
+		file_at = 0
+	end if
+end procedure
+
+procedure start_music(sequence name)
+	title = name
+	problem = ""
+	paused = 0
+	clock = 0
+	if SOUND then
+		PlayMusicStream(music)
+	end if
+end procedure
+
+-- Take a sound as 16-bit samples, for one ear.
+function take_wave(sequence new_wave)
+	if not IsWaveValid(new_wave) then
+		return 0
+	end if
+	atom at = allocate(sizeof(Wave), 1)
+	poke_c(at, Wave, new_wave)
+	WaveFormat(at, new_wave[2], 16, 1)
+	wave = peek_c(at, Wave)
+	count = wave[1]
+	rate = wave[2]
+	return 1
+end function
+
+procedure play_tune()
+	stop_music()
+	sequence samples = floor(make_tune() * 28000)
+	integer size = 2 * length(samples)
+	file_at = allocate(44 + size)
+	poke(file_at, "RIFF" & int_to_bytes(36 + size) & "WAVEfmt " & int_to_bytes(16) & {1, 0, 1, 0} &
+		int_to_bytes(RATE) & int_to_bytes(RATE * 2) & {2, 0, 16, 0} & "data" & int_to_bytes(size))
+	poke2(file_at + 44, samples)
+	integer ignored = take_wave(LoadWaveFromMemory(".wav", file_at, 44 + size))
+	if SOUND then
+		music = LoadMusicStreamFromMemory(".wav", file_at, 44 + size)
+	end if
+	start_music("A tune by this program")
+end procedure
+
+procedure play_file(sequence path)
+	BeginDrawing()
+	DrawRectangle(0, 0, W, 50, {12, 14, 24, 255})
+	DrawText("Reading the file...", 24, 18, 20, RAYWHITE)
+	EndDrawing()
+	sequence new_wave = LoadWave(path)
+	if not IsWaveValid(new_wave) then
+		problem = "This is not a sound that can be read: " & filename(path)
+		return
+	end if
+	stop_music()
+	integer ignored = take_wave(new_wave)
+	if SOUND then
+		music = LoadMusicStream(path)
+	end if
+	start_music(filename(path))
+end procedure
+
+-- The picture ----------------------------------------------------------------------------
+
+sequence bars = repeat(0, BANDS), peaks = bars, falls = bars
+sequence part = repeat(0, PART)
+atom beat = 0              -- how strong the low tones are
+
+sequence colours = repeat(0, BANDS)
+for i = 1 to BANDS do
+	colours[i] = ColorFromHSV(190 + 150 * (i - 1) / BANDS, 0.75, 1)
+end for
+
+procedure listen(atom seconds, atom passed)
+	integer at = floor(seconds * rate) - PART / 2
+	if count > PART then
+		at = max({0, min({count - PART, at})})
+		part = peek2s({wave[5] + 2 * at, PART}) / 32768
+	end if
+	sequence now_ = to_bands(strengths(part), BANDS, rate)
+	if paused then
+		now_ *= 0
+	end if
+	for i = 1 to BANDS do
+		-- up at once, down slowly, and the peak stays a little before it falls
+		bars[i] = max({now_[i], bars[i] - passed * 1.6})
+		if bars[i] >= peaks[i] then
+			peaks[i] = bars[i]
+			falls[i] = -0.25
+		else
+			falls[i] += passed
+			peaks[i] = max({bars[i], peaks[i] - max({0, falls[i]}) * passed * 2.5})
+		end if
+	end for
+	atom low = sum(bars[1 .. 8]) / 8
+	beat += (low - beat) * min({1, passed * 14})
+end procedure
+
+atom points = allocate(sizeof(Vector2) * (PART / 4))
+procedure draw_wave(atom middle, atom high, sequence colour)
+	-- begin where the wave goes up through 0, so that it stands still
+	integer first = 1
+	for i = 2 to PART / 2 do
+		if part[i - 1] < 0 and part[i] >= 0 then
+			first = i
+			exit
+		end if
+	end for
+	sequence xy = repeat(0, PART / 2)
+	for i = 1 to PART / 4 do
+		xy[2 * i - 1] = (i - 1) * W / (PART / 4 - 1)
+		xy[2 * i] = middle - high * part[first + 2 * i - 2]
+	end for
+	poke_c(points, {C_FLOAT}, xy)
+	DrawLineStrip(points, PART / 4, colour)
+end procedure
+
+procedure draw_bars()
+	atom wide = (W - 80) / BANDS, floor_ = 520
+	for i = 1 to BANDS do
+		atom x = 40 + (i - 1) * wide, high = max({2, bars[i] * 330})
+		sequence c = colours[i]
+		DrawRectangleGradientV(x, floor_ - high, wide - 4, high + 1, c, c * {0.35, 0.35, 0.6, 1})
+		DrawRectangle(x, floor_ - 6 - peaks[i] * 330, wide - 4, 3, RAYWHITE)
+		-- the reflection
+		DrawRectangleGradientV(x, floor_ + 4, wide - 4, high * 0.25, c * {0.4, 0.4, 0.6, 0.5}, {12, 14, 24, 0})
+	end for
+	draw_wave(120, 60, {150, 220, 255, 200})
+end procedure
+
+atom turn = 0
+procedure draw_ring(atom passed)
+	turn += passed * 0.15
+	atom cx = W / 2, cy = 330, r = 105 + 45 * beat
+	draw_wave(cy, 110, {90, 130, 200, 130})
+	DrawCircleV({cx, cy}, r + 14, {12, 14, 24, 255})
+	for side = -1 to 1 by 2 do
+		for i = 1 to BANDS do
+			atom a = turn - PI / 2 + side * PI * (i - 0.5) / BANDS
+			atom c = cos(a), s = sin(a), long = 4 + 165 * bars[i]
+			DrawLineEx({cx + c * r, cy + s * r}, {cx + c * (r + long), cy + s * (r + long)}, 5, colours[i])
+			atom p = r + 10 + 165 * peaks[i]
+			DrawCircleV({cx + c * p, cy + s * p}, 2, RAYWHITE)
+		end for
+	end for
+	DrawCircleGradient({cx, cy}, r - 8, {70, 90, 190, floor(90 + 160 * min({1, beat}))}, {20, 24, 50, 255})
+end procedure
+
+function minutes(atom seconds)
+	return sprintf("%d:%02d", {floor(seconds / 60), remainder(floor(seconds), 60)})
+end function
+
+procedure use_input()
+	atom long = count / rate, jump = 0
+	if IsKeyPressed(KEY_SPACE) then
+		paused = not paused
+		if SOUND and paused then
+			PauseMusicStream(music)
+		elsif SOUND then
+			ResumeMusicStream(music)
+		end if
+	end if
+	if IsKeyPressed(KEY_LEFT) then
+		jump = -5
+	elsif IsKeyPressed(KEY_RIGHT) then
+		jump = 5
+	end if
+	if jump then
+		clock = max({0, clock + jump})
+		if clock >= long then
+			clock = 0
+		end if
+		if SOUND then
+			SeekMusicStream(music, clock)
+		end if
+	end if
+	volume = max({0, min({1, volume + (IsKeyDown(KEY_UP) - IsKeyDown(KEY_DOWN)) * 0.01})})
+	if IsFileDropped() then
+		sequence dropped = LoadDroppedFiles()
+		sequence path = peek_string(peek_pointer(dropped[2]))
+		UnloadDroppedFiles(dropped)
+		play_file(path)
+	end if
+end procedure
+
+play_tune()
+if length(wanted) then
+	play_file(wanted)
+end if
+integer ring = 0, frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	atom passed = min({GetFrameTime(), 0.1}), long = count / rate
+	if shot_at then
+		volume = 0
+		passed = 1 / 60
+		ring = frames > shot_at / 2
+	else
+		use_input()
+		if IsKeyPressed(KEY_TAB) then
+			ring = not ring
+		end if
+	end if
+	if SOUND then
+		SetMasterVolume(volume)
+		UpdateMusicStream(music)
+	end if
+	if SOUND and not shot_at then
+		clock = GetMusicTimePlayed(music)
+	elsif not paused then
+		clock += passed
+	end if
+	if long then
+		clock -= floor(clock / long) * long
+	end if
+	listen(clock, passed)
+
+	BeginDrawing()
+	ClearBackground({12, 14, 24, 255})
+	if ring then
+		draw_ring(passed)
+	else
+		draw_bars()
+	end if
+	DrawText(title, 24, 18, 20, RAYWHITE)
+	sequence note = minutes(clock) & " / " & minutes(long)
+	if paused then
+		note = "Paused   " & note
+	elsif not SOUND then
+		note = "No sound device   " & note
+	end if
+	DrawText(note, W - 24 - MeasureText(note, 20), 18, 20, {150, 156, 180, 255})
+	DrawRectangle(0, 0, floor(W * clock / max({long, 1})), 4, {120, 200, 255, 255})
+	note = "Drop a sound file here    Tab: look    Space: pause    Arrows: jump, volume"
+	if length(problem) then
+		note = problem
+	end if
+	DrawText(note, floor((W - MeasureText(note, 20)) / 2), H - 34, 20, {110, 116, 140, 255})
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("music.png")
+		exit
+	end if
+end while
+stop_music()
+free(points)
+CloseAudioDevice()
+CloseWindow()

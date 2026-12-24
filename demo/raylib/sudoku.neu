@@ -1,0 +1,274 @@
+-- sudoku.neu: watch a Sudoku being solved, or solve it at full speed. Black digits
+-- are the puzzle, blue ones had no alternative, and orange ones are guesses, which
+-- the solver takes back when they lead nowhere.
+--
+--   neu sudoku.neu [frames]
+--
+-- To enter your own puzzle, click "Empty" and then a square, and type. The arrow
+-- keys move, and 0 or Backspace empties a square. The solving is in
+-- sudoku_world.neu. It needs raygui: see README.md.
+--
+-- With a number of frames, it saves sudoku.png after that many and stops.
+
+include std/convert.e
+include std/machine.e
+include std/math.e
+include raylib/raylib.e
+include raylib/raygui.e
+include sudoku_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant CELL = 64, LEFT = 24, TOP = 24, SIDE = 9 * CELL, PANEL = LEFT + SIDE + 32,
+	W = PANEL + 264, H = TOP + SIDE + 24
+constant
+	PAPER = {250, 249, 245, 255},
+	INK = {30, 34, 44, 255},
+	MUTED = {120, 124, 134, 255},
+	THIN = {200, 200, 196, 255},
+	BLUE_INK = {25, 105, 200, 255},
+	ORANGE_INK = {215, 105, 10, 255},
+	WRONG = {200, 45, 45, 255},
+	PICKED = {255, 236, 170, 255},
+	NEWEST = {222, 236, 252, 255}
+
+InitWindow(W, H, "Neuphoria: Sudoku")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+GuiSetStyle(DEFAULT, TEXT_SIZE, 20)
+
+enum EDITING, WATCHING, RACING, CHECKING, FINISHED
+integer mode = EDITING, picked = 0, last = 0, steps = 0, guessed = 0, which = 4
+sequence puzzle = sudoku_read(PUZZLES[which][2]), name = PUZZLES[which][1]
+sequence shown = puzzle, origins = repeat(GIVEN, 81), verdict = ""
+atom seconds = 0           -- that the solver worked
+atom due = 0               -- steps to do, while watching
+atom speed = allocate(4, 1)
+poke(speed, atom_to_float32(1.0)) -- 10 to this power is how many steps a second
+
+procedure edit()
+	mode = EDITING
+	shown = puzzle
+	origins = repeat(GIVEN, 81)
+	verdict = ""
+	last = 0
+end procedure
+
+procedure solve(integer how)
+	if mode = EDITING or mode = FINISHED or mode = CHECKING then
+		edit()
+		steps = 0
+		seconds = 0
+		due = 0
+		picked = 0
+		if not sudoku_start(puzzle) then
+			verdict = "The red digits clash."
+			return
+		end if
+	end if
+	mode = how
+end procedure
+
+-- Do some steps, but not for longer than a part of a frame.
+procedure work(atom most)
+	atom started = GetTime()
+	integer result = SEARCHING, n = 0
+	while result = SEARCHING and n < most do
+		result = sudoku_step()
+		n += 1
+		if remainder(n, 64) = 0 and GetTime() - started > 0.012 then
+			exit
+		end if
+	end while
+	if mode = CHECKING then
+		-- the solution is on the screen: is there another?
+		if result = SOLVED then
+			verdict = "Solved, but there are\nother solutions too."
+			mode = FINISHED
+		elsif result = IMPOSSIBLE then
+			verdict = "Solved. It is the only\nsolution."
+			mode = FINISHED
+		end if
+		return
+	end if
+	seconds += GetTime() - started
+	steps += n
+	guessed = guesses
+	sequence now_ = sudoku_digits()
+	last = 0
+	for i = 1 to 81 do
+		if now_[i] and now_[i] != shown[i] then
+			last = i
+		end if
+	end for
+	shown = now_
+	origins = sudoku_origins()
+	if result = SOLVED then
+		verdict = "Solved."
+		mode = CHECKING
+		last = 0
+		sudoku_go_on()
+	elsif result = IMPOSSIBLE then
+		verdict = "It has no solution."
+		mode = FINISHED
+	end if
+end procedure
+
+procedure use_input()
+	sequence m = GetMousePosition()
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) and m[1] >= LEFT and m[1] < LEFT + SIDE
+			and m[2] >= TOP and m[2] < TOP + SIDE then
+		edit()
+		picked = floor((m[2] - TOP) / CELL) * 9 + floor((m[1] - LEFT) / CELL) + 1
+	end if
+	if picked = 0 then
+		return
+	end if
+	if IsKeyPressed(KEY_LEFT) and remainder(picked, 9) != 1 then
+		picked -= 1
+	elsif IsKeyPressed(KEY_RIGHT) and remainder(picked, 9) then
+		picked += 1
+	elsif IsKeyPressed(KEY_UP) and picked > 9 then
+		picked -= 9
+	elsif IsKeyPressed(KEY_DOWN) and picked <= 72 then
+		picked += 9
+	end if
+	integer digit = -1, key = GetCharPressed()
+	if key >= '0' and key <= '9' then
+		digit = key - '0'
+	elsif IsKeyPressed(KEY_BACKSPACE) or IsKeyPressed(KEY_DELETE) then
+		digit = 0
+	end if
+	if digit >= 0 then
+		puzzle[picked] = digit
+		name = "Your own"
+		edit()
+	end if
+end procedure
+
+procedure draw_grid()
+	sequence wrong = {}
+	if mode = EDITING then
+		wrong = sudoku_clashes(puzzle)
+	end if
+	DrawRectangle(LEFT, TOP, SIDE, SIDE, WHITE)
+	for i = 1 to 81 do
+		integer x = LEFT + remainder(i - 1, 9) * CELL, y = TOP + floor((i - 1) / 9) * CELL
+		if i = picked and mode = EDITING then
+			DrawRectangle(x, y, CELL, CELL, PICKED)
+		elsif i = last and mode = WATCHING then
+			DrawRectangle(x, y, CELL, CELL, NEWEST)
+		end if
+		if shown[i] then
+			sequence colour = INK
+			if find(i, wrong) then
+				colour = WRONG
+			elsif origins[i] = FORCED then
+				colour = BLUE_INK
+			elsif origins[i] = GUESSED then
+				colour = ORANGE_INK
+			end if
+			sequence digit = {shown[i] + '0'}
+			DrawText(digit, x + floor((CELL - MeasureText(digit, 40)) / 2), y + 13, 40, colour)
+		elsif mode = WATCHING then
+			-- small: what can still go here
+			sequence list = sudoku_possible(i)
+			for k = 1 to length(list) do
+				integer d = list[k] - 1
+				DrawText({list[k] + '0'}, x + 11 + remainder(d, 3) * 18, y + 8 + floor(d / 3) * 18, 10, MUTED)
+			end for
+		end if
+	end for
+	for i = 0 to 9 do
+		integer thick = 1, at = i * CELL
+		sequence colour = THIN
+		if remainder(i, 3) = 0 then
+			thick = 3
+			colour = INK
+		end if
+		DrawRectangle(LEFT + at - floor(thick / 2), TOP, thick, SIDE, colour)
+		DrawRectangle(LEFT, TOP + at - floor(thick / 2), SIDE, thick, colour)
+	end for
+end procedure
+
+procedure draw_panel()
+	DrawText(name, PANEL, TOP, 20, INK)
+	if GuiButton({PANEL, 60, 240, 40}, "Next puzzle") then
+		which = remainder(which, length(PUZZLES)) + 1
+		puzzle = sudoku_read(PUZZLES[which][2])
+		name = PUZZLES[which][1]
+		picked = 0
+		edit()
+	end if
+	if GuiButton({PANEL, 108, 240, 40}, "Empty, for your own") then
+		puzzle = repeat(0, 81)
+		name = "Your own"
+		edit()
+		picked = 1
+	end if
+	if mode = WATCHING then
+		if GuiButton({PANEL, 172, 240, 40}, "Stop") then
+			edit()
+		end if
+	elsif GuiButton({PANEL, 172, 240, 40}, "Watch it solve") then
+		solve(WATCHING)
+	end if
+	if GuiButton({PANEL, 220, 240, 40}, "Solve at full speed") then
+		solve(RACING)
+	end if
+	DrawText("Speed while watching", PANEL, 280, 20, MUTED)
+	integer ignored = GuiSliderBar({PANEL, 306, 240, 24}, "", "", speed, 0.3, 4)
+
+	if mode != EDITING then
+		DrawText(sprintf("%d steps", steps), PANEL, 360, 20, INK)
+		DrawText(sprintf("%d guesses", guessed), PANEL, 386, 20, ORANGE_INK)
+		if mode != WATCHING then
+			DrawText(sprintf("%.4f seconds", seconds), PANEL, 412, 20, INK)
+		end if
+	end if
+	DrawText(verdict, PANEL, 460, 20, INK)
+	if mode = EDITING and length(verdict) = 0 then
+		DrawText("Click a square to\nchange the puzzle.", PANEL, 460, 20, MUTED)
+	end if
+end procedure
+
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	if shot_at then
+		-- for a picture
+		if frames = 10 then
+			solve(WATCHING)
+		end if
+	else
+		use_input()
+	end if
+	if mode = WATCHING then
+		due += min({GetFrameTime(), 0.1}) * power(10, float32_to_atom(peek({speed, 4})))
+		if due >= 1 then
+			work(floor(due))
+			due -= floor(due)
+		end if
+	elsif mode = RACING or mode = CHECKING then
+		work(1e9)
+	end if
+
+	BeginDrawing()
+	ClearBackground(PAPER)
+	draw_grid()
+	draw_panel()
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("sudoku.png")
+		exit
+	end if
+end while
+CloseWindow()

@@ -1,0 +1,333 @@
+-- snake_world.neu: the rules of snake.neu, with no window and no network, so that
+-- tests/t_snake.e can check them.
+--
+-- The field goes round: who leaves it on one side comes in on the other. A cell is one
+-- number, x + y * WIDE, both from 0.
+
+include std/math.e
+
+public constant WIDE = 56, HIGH = 32, CELLS = WIDE * HIGH
+public constant MOST_PLAYERS = 8, GOAL = 30
+constant START_LENGTH = 4, WAIT = 16        -- steps until a snake comes back
+
+public enum UPWARDS = 0, TO_RIGHT, DOWNWARDS, TO_LEFT
+
+-- P_BODY has the head first. P_OLD is the cell that the tail has just left, P_TURNS
+-- what the player wants next, and P_COLOUR a number from 1 to MOST_PLAYERS.
+public enum P_ID, P_NAME, P_COLOUR, P_BODY, P_OLD, P_WAY, P_TURNS, P_GROW, P_ALIVE, P_WAIT, P_SCORE, P_BOT
+
+sequence players = {}, apples = {}
+sequence taken = {}                         -- for each cell: is there a snake?
+sequence winner = ""
+
+public function snakes()
+	return players
+end function
+
+public function food()
+	return apples
+end function
+
+-- the name of who has won, or ""
+public function won_by()
+	return winner
+end function
+
+function number_of(atom id)
+	for i = 1 to length(players) do
+		if players[i][P_ID] = id then
+			return i
+		end if
+	end for
+	return 0
+end function
+
+-- the player with this id, or 0
+public function snake_of(atom id)
+	integer i = number_of(id)
+	if i then
+		return players[i]
+	end if
+	return 0
+end function
+
+-- the cell next to one
+public function beside(integer cell, integer way)
+	integer x = remainder(cell, WIDE), y = floor(cell / WIDE)
+	switch way do
+		case UPWARDS then y = remainder(y + HIGH - 1, HIGH)
+		case TO_RIGHT then x = remainder(x + 1, WIDE)
+		case DOWNWARDS then y = remainder(y + 1, HIGH)
+		case else x = remainder(x + WIDE - 1, WIDE)
+	end switch
+	return x + y * WIDE
+end function
+
+procedure look_where()
+	taken = repeat(0, CELLS)
+	for i = 1 to length(players) do
+		if players[i][P_ALIVE] then
+			sequence body = players[i][P_BODY]
+			for k = 1 to length(body) do
+				taken[body[k] + 1] = 1
+			end for
+		end if
+	end for
+end procedure
+
+procedure add_apples()
+	integer wanted = 3 + length(players)
+	for try = 1 to 1000 do
+		if length(apples) >= wanted then
+			return
+		end if
+		integer cell = rand(CELLS) - 1
+		if not taken[cell + 1] and not find(cell, apples) then
+			apples = append(apples, cell)
+		end if
+	end for
+end procedure
+
+-- put a snake where it has room
+procedure come_in(integer i)
+	look_where()
+	integer cell = 0, way = 0
+	for try = 1 to 300 do
+		cell = rand(CELLS) - 1
+		way = rand(4) - 1
+		integer ahead = cell, free = 1
+		for k = 1 to 9 do
+			if taken[ahead + 1] then
+				free = 0
+				exit
+			end if
+			ahead = beside(ahead, way)
+		end for
+		if free then
+			exit
+		end if
+	end for
+	players[i][P_BODY] = {cell}
+	players[i][P_OLD] = cell
+	players[i][P_WAY] = way
+	players[i][P_TURNS] = {}
+	players[i][P_GROW] = START_LENGTH - 1 + players[i][P_SCORE]
+	players[i][P_ALIVE] = 1
+end procedure
+
+-- A player joins. The result is the player's colour, or 0 if there is no room.
+public function join_snakes(atom id, sequence name, integer bot = 0)
+	integer i = number_of(id)
+	if i then
+		players[i][P_NAME] = name
+		return players[i][P_COLOUR]
+	elsif length(players) >= MOST_PLAYERS then
+		return 0
+	end if
+	-- the first colour that nobody has
+	sequence used = {}
+	for k = 1 to length(players) do
+		used = append(used, players[k][P_COLOUR])
+	end for
+	integer colour = 1
+	while find(colour, used) do
+		colour += 1
+	end while
+	players = append(players, {id, name, colour, {}, 0, 0, {}, 0, 0, 0, 0, bot})
+	come_in(length(players))
+	look_where()
+	add_apples()
+	return colour
+end function
+
+public procedure leave_snakes(atom id)
+	integer i = number_of(id)
+	if i then
+		players = remove(players, i)
+	end if
+end procedure
+
+public procedure new_game()
+	winner = ""
+	apples = {}
+	for i = 1 to length(players) do
+		players[i][P_ALIVE] = 0
+		players[i][P_SCORE] = 0
+	end for
+	for i = 1 to length(players) do
+		come_in(i)
+	end for
+	look_where()
+	add_apples()
+end procedure
+
+-- A player wants to turn. Two turns can wait, for a quick double turn.
+public procedure turn_snake(atom id, integer way)
+	integer i = number_of(id)
+	if i = 0 or way < 0 or way > 3 then
+		return
+	end if
+	sequence turns = players[i][P_TURNS]
+	integer last = players[i][P_WAY]
+	if length(turns) then
+		last = turns[$]
+	end if
+	-- a snake cannot turn back
+	if length(turns) < 2 and remainder(way + last, 2) then
+		players[i][P_TURNS] = append(turns, way)
+	end if
+end procedure
+
+-- how many cells can be reached from one, counting no further than `most`
+function room_from(integer cell, integer most)
+	if taken[cell + 1] then
+		return 0
+	end if
+	sequence seen = {cell}
+	integer at = 1
+	while at <= length(seen) and length(seen) < most do
+		for way = 0 to 3 do
+			integer next = beside(seen[at], way)
+			if not taken[next + 1] and not find(next, seen) then
+				seen = append(seen, next)
+			end if
+		end for
+		at += 1
+	end while
+	return length(seen)
+end function
+
+function steps_between(integer a, integer b)
+	integer dx = abs(remainder(a, WIDE) - remainder(b, WIDE)), dy = abs(floor(a / WIDE) - floor(b / WIDE))
+	return min({dx, WIDE - dx}) + min({dy, HIGH - dy})
+end function
+
+-- the computer's snakes: to the nearest apple, but not into a corner
+procedure think(integer i)
+	integer way = players[i][P_WAY], head = players[i][P_BODY][1], best = way
+	atom best_value = -1e9
+	for turn = -1 to 1 do
+		integer this = and_bits(way + turn, 3), cell = beside(head, this)
+		atom value = room_from(cell, 40) * 10
+		integer nearest = WIDE + HIGH
+		for a = 1 to length(apples) do
+			nearest = min({nearest, steps_between(cell, apples[a])})
+		end for
+		value -= nearest
+		-- somebody else's head may go there too
+		for p = 1 to length(players) do
+			if p != i and players[p][P_ALIVE] and steps_between(cell, players[p][P_BODY][1]) = 1 then
+				value -= 150
+			end if
+		end for
+		if value > best_value or (value = best_value and turn = 0) then
+			best_value = value
+			best = this
+		end if
+	end for
+	players[i][P_TURNS] = {}
+	if best != way then
+		players[i][P_TURNS] = {best}
+	end if
+end procedure
+
+-- Everybody moves by one cell. Who runs into a snake loses half of the apples, which
+-- lie where the snake was, and comes back a little later. The result is a list of what
+-- happened: {EATEN, id, cell} or {CRASHED, id, cell}.
+public enum EATEN, CRASHED
+public function step_snakes()
+	sequence events = {}
+	if length(winner) then
+		return events
+	end if
+	for i = 1 to length(players) do
+		if not players[i][P_ALIVE] then
+			players[i][P_WAIT] -= 1
+			if players[i][P_WAIT] <= 0 then
+				come_in(i)
+			end if
+		end if
+	end for
+	look_where()
+	for i = 1 to length(players) do
+		if players[i][P_BOT] and players[i][P_ALIVE] then
+			think(i)
+		end if
+	end for
+
+	-- all heads go forward, and the tails follow
+	for i = 1 to length(players) do
+		if players[i][P_ALIVE] then
+			sequence body = players[i][P_BODY], turns = players[i][P_TURNS]
+			if length(turns) then
+				players[i][P_WAY] = turns[1]
+				players[i][P_TURNS] = turns[2 .. $]
+			end if
+			integer head = beside(body[1], players[i][P_WAY]), k = find(head, apples)
+			if k then
+				apples = remove(apples, k)
+				players[i][P_SCORE] += 1
+				players[i][P_GROW] += 1
+				events = append(events, {EATEN, players[i][P_ID], head})
+			end if
+			players[i][P_OLD] = body[$]
+			if players[i][P_GROW] then
+				players[i][P_GROW] -= 1
+			else
+				body = body[1 .. $ - 1]
+			end if
+			players[i][P_BODY] = prepend(body, head)
+		end if
+	end for
+
+	-- a head where something else is has crashed
+	sequence count = repeat(0, CELLS), crashed = {}
+	for i = 1 to length(players) do
+		if players[i][P_ALIVE] then
+			sequence body = players[i][P_BODY]
+			for k = 1 to length(body) do
+				count[body[k] + 1] += 1
+			end for
+		end if
+	end for
+	for i = 1 to length(players) do
+		if players[i][P_ALIVE] and count[players[i][P_BODY][1] + 1] > 1 then
+			crashed = append(crashed, i)
+		end if
+	end for
+	for c = 1 to length(crashed) do
+		integer i = crashed[c], lost = ceil(players[i][P_SCORE] / 2)
+		sequence body = players[i][P_BODY]
+		events = append(events, {CRASHED, players[i][P_ID], body[1]})
+		players[i][P_ALIVE] = 0
+		players[i][P_WAIT] = WAIT
+		players[i][P_SCORE] -= lost
+		for k = 2 to length(body) by 2 do
+			if lost > 0 and not find(body[k], apples) then
+				apples = append(apples, body[k])
+				lost -= 1
+			end if
+		end for
+	end for
+	look_where()
+	add_apples()
+	for i = 1 to length(players) do
+		if players[i][P_SCORE] >= GOAL then
+			winner = players[i][P_NAME]
+		end if
+	end for
+	return events
+end function
+
+-- for a test: put a snake in these cells, the head first, and the apples in those
+public procedure place_snake(atom id, sequence body, integer way)
+	integer i = number_of(id)
+	players[i][P_BODY] = body
+	players[i][P_WAY] = way
+	players[i][P_TURNS] = {}
+	players[i][P_GROW] = 0
+	players[i][P_ALIVE] = 1
+end procedure
+public procedure place_food(sequence cells)
+	apples = cells
+end procedure

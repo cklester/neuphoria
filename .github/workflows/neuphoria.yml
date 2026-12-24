@@ -428,16 +428,16 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
-      # eu.ex has its own code for tasks and delete routines, and the coverage
+      # eu.ex has its own code for tasks, errors and delete routines, and the coverage
       # run below does not fail when a test does.
-      - name: Tasks in the interpreter written in Euphoria
+      - name: Tasks and errors in the interpreter written in Euphoria
         if: matrix.name == 'linux-x64'
         timeout-minutes: 5
         working-directory: tests
         run: |
           R=$(cd .. && pwd)
           export EUDIR=$R
-          for t in t_tasks t_async; do
+          for t in t_tasks t_async t_try t_try_finally t_server_errors t_task_error; do
             echo "$t"
             "$R/source/build/neu" -batch -i "$R/include" "$R/source/eu.ex" \
               -batch -i "$R/include" $t.e
@@ -476,7 +476,8 @@ jobs:
             printf '#!/bin/sh\nexec "%s" -coverage-db "%s" -coverage "%s" "%s" -D FEW_ROUNDS "$@"\n' \
               "$B/neu" "$P/front-end.edb" "$R/source" "$R/source/eu.ex" > "$P/eui-front-end"
             chmod +x "$P/eui-front-end"
-            ( cd "tests_$k" && "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
+            # a test that hangs: stop the part, so that its log is shown below
+            ( cd "tests_$k" && timeout 2400 "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
                 -i "$R/include" -exe "$P/eui-front-end" -d NOINET_TESTS $(cat "$P/files") \
                 > "$P/log" 2>&1 || true ) &
           done

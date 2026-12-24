@@ -46,6 +46,8 @@ block_stack[1][BLOCK_VARS] = {}
 
 -- the blocks between a try and its catch
 sequence try_blocks = {}
+sequence finally_blocks = {} -- the parts of the try statements that have a finally
+sequence try_gotos = {}      -- {from block, to block} of each goto in a program with a try
 
 export symtab_index 
 	current_block = 0, top_level_block = -1
@@ -285,15 +287,51 @@ procedure Leave_block( integer offset )
 	end if
 end procedure
 
-export procedure Leave_try_blocks()
--- For a return statement: ends every try of this routine that it is in.
+export function Next_try( integer blocks, integer block_type )
+-- Does leaving that many blocks of that type (see Leave_blocks) leave a part of a
+-- try statement? A return leaves all blocks: blocks is -1 then.
+-- Returns 0, or {offset of the innermost such part, blocks still to leave there,
+-- its opcode: TRY_BEGIN, TRY_CATCH, or EXIT_BLOCK for a finally}
 	integer bx = 0
-	while bx < length( block_stack ) and Block_opcode( bx ) != PROC do
-		if Block_opcode( bx ) = TRY_BEGIN then
-			emit_op( TRY_END )
-		end if
+	while blocks and bx < length( block_stack ) do
+		integer op = Block_opcode( bx )
+		switch op do
+			case PROC then
+				return 0
+			case TRY_BEGIN, TRY_CATCH then
+				return {bx, blocks, op}
+			case EXIT_BLOCK then
+				if equal( block_stack[$-bx][BLOCK_LABEL], "finally" ) then
+					return {bx, blocks, op}
+				end if
+			case FOR, WHILE, LOOP then
+				if block_type = LOOP_BLOCK then
+					blocks -= 1
+				end if
+			case else
+				if block_type = CONDITIONAL_BLOCK then
+					blocks -= 1
+				end if
+		end switch
 		bx += 1
 	end while
+	return 0
+end function
+
+export procedure Leave_to( integer offset )
+-- Leaves the blocks up to and including $-offset
+	for bx = 0 to offset do
+		Leave_block( bx )
+	end for
+end procedure
+
+export procedure Has_finally( sequence blocks )
+-- These are the parts of a try statement that has a finally. A goto cannot go
+-- into them, or out of them: the finally would not know about it.
+	finally_blocks &= blocks
+	for i = 1 to length( try_gotos ) do
+		check_goto( try_gotos[i][1], try_gotos[i][2] )
+	end for
 end procedure
 
 export function in_try()
@@ -311,6 +349,10 @@ end function
 export function at_try()
 -- Is a try the innermost block?
 	return Block_opcode( 0 ) = TRY_BEGIN
+end function
+
+export function at_catch()
+	return Block_opcode( 0 ) = TRY_CATCH
 end function
 
 export procedure Clear_blocks( symtab_index first, symtab_index last )
@@ -391,6 +433,13 @@ procedure check_goto( symtab_index from_block, symtab_index to_block )
 	for i = 1 to length( target ) do
 		if find( target[i], try_blocks ) and not find( target[i], around ) then
 			CompileErr( "goto cannot jump into a try block" )
+		elsif find( target[i], finally_blocks ) and not find( target[i], around ) then
+			CompileErr( "goto cannot jump into a try statement that has a finally" )
+		end if
+	end for
+	for i = 1 to length( around ) do
+		if find( around[i], finally_blocks ) and not find( around[i], target ) then
+			CompileErr( "goto cannot leave a try statement that has a finally" )
 		end if
 	end for
 end procedure
@@ -400,6 +449,7 @@ export procedure Goto_block( symtab_index from_block, symtab_index to_block, int
 	symtab_index next_block = sym_block( from_block )
 	if length( try_blocks ) then
 		check_goto( from_block, to_block )
+		try_gotos = append( try_gotos, {from_block, to_block} )
 	end if
 	while next_block 
 	and from_block != to_block 

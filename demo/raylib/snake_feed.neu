@@ -1,0 +1,107 @@
+-- snake_feed.neu: lets phones steer the snakes of snake.neu. It serves the page
+-- snake.html, and each phone that has it open is a player.
+--
+-- The messages are JSON. A phone sends {"do": "hello", "name": "Ann"} and then
+-- {"do": "turn", "way": 1}. It gets {"do": "you", "colour": 3}, or {"do": "full"}, and
+-- {"do": "state", ...} whenever something changes for it.
+
+include std/data.e as data
+include std/json.e
+include std/net/server.e
+include std/text.e
+include ../net/share.neu
+include snake_world.neu
+
+constant PLACE = "/snake"
+
+sequence html = ""
+map told = {=>}            -- visitor -> the last state it was told
+
+function good_name(object name, atom who)
+	if sequence(name) then
+		sequence s = ""
+		for i = 1 to length(name) do
+			if integer(name[i]) and name[i] >= 32 then
+				s &= name[i]
+			end if
+		end for
+		s = trim(s)
+		if length(s) then
+			return head(s, 12)
+		end if
+	end if
+	return sprintf("Player %d", remainder(who, 100))
+end function
+
+-- What a phone sent. It can be anything, so nothing is taken for granted.
+public procedure snake_take(atom who, object message)
+	if not map(message) then
+		return
+	end if
+	object what = data:get(message, "do", 0)
+	if equal(what, "hello") then
+		integer colour = join_snakes(who, good_name(data:get(message, "name", 0), who))
+		integer ignored
+		if colour then
+			ignored = send_message(who, json_text({"do" => "you", "colour" => colour}))
+			told[who] = 0
+			snake_tell()
+		else
+			ignored = send_message(who, `{"do":"full"}`)
+		end if
+	elsif equal(what, "turn") then
+		object way = data:get(message, "way", -1)
+		if integer(way) then
+			turn_snake(who, way)
+		end if
+	end if
+end procedure
+
+-- tell each phone what is new for its player; call it after each step
+public procedure snake_tell()
+	sequence best = snakes()
+	for who => before in told do
+		object one = snake_of(who)
+		if sequence(one) then
+			integer place = 1
+			for i = 1 to length(best) do
+				place += best[i][P_SCORE] > one[P_SCORE]
+			end for
+			map state = {"do" => "state", "score" => one[P_SCORE], "alive" => one[P_ALIVE], "place" => place,
+				"players" => length(best), "won" => won_by()}
+			if not equal(state, before) then
+				told[who] = state
+				integer ignored = send_message(who, json_text(state))
+			end if
+		end if
+	end for
+end procedure
+
+procedure visit(atom visitor, map request)
+	while 1 do
+		object text = receive_message(visitor)
+		if atom(text) then
+			exit
+		end if
+		object message = json_parse(text)
+		if not json_is_error(message) then
+			snake_take(visitor, json_to_data(message))
+		end if
+	end while
+	leave_snakes(visitor)
+	if data:has(told, visitor) then
+		told = remove(told, visitor)
+	end if
+end procedure
+
+function page(map request)
+	return html_reply(html)
+end function
+
+-- Serve the page. The result is the port, or 0.
+public function serve_snakes(integer port, integer shared, sequence page_text)
+	html = page_text
+	route("GET /", routine_id("page"))
+	websocket(PLACE, routine_id("visit"), {"max_message" => 1000})
+	return start_page_server(port, shared)
+end function

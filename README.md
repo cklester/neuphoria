@@ -155,17 +155,21 @@ the known list carried over from Euphoria 4.2.
   stops with a message.
 - **`try` and `catch` are new.** An error in a `try` block goes to its `catch`, and
   the program goes on. `throw(value)` makes an error of your own. The caught error is
-  a map with the message, the line and the call stack.
-- **`neuc -check` is new.** The translated program finds the errors that the
-  interpreter finds, such as a wrong subscript, and stops with a message instead of
-  crashing. A program with a `try` always does.
+  a map with the message, the line and the call stack. What follows `finally` runs
+  in any case, to close files and the like.
+- **Programs made with `neuc` check for errors**, such as a wrong subscript, and stop
+  with a message as the interpreter does, instead of crashing or going on with wrong
+  values. That takes about 5% of the speed. `neuc -no-check` turns it off, except in a
+  program with a `try`.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
   waits for a job, a timer or an event while the rest of the program goes on.
-  `http_get()` holds up only the task that calls it.
+  `http_get()` holds up only the task that calls it. An error in a job goes to whoever
+  waits for it.
 - **`std/net/server.e` is new**, a web server: `route("GET /hello/:name", routine_id("hello"))`
   says which function answers an address, and `serve(8080)` starts it. It has forms,
   file uploads, cookies, JSON and folders of files, and serves many visitors at
-  once. `neu bin/neuserve.ex folder` shows a folder in the browser with nothing to
+  once. An error in one of your functions gives that visitor an error page, and is
+  written down; the server goes on. `neu bin/neuserve.ex folder` shows a folder in the browser with nothing to
   write. `demo/net/web_app.neu` is a small example.
 - **`std/sqlite.e` is new**: [SQLite](https://sqlite.org/) databases, with nothing to
   install. `sqlite_query(db, "select name from friend where age > ?", {30})` returns

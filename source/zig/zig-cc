@@ -14,8 +14,11 @@
 # downgraded to warnings until the translator emits prototypes.
 # -fno-fast-math comes last on purpose: the makefiles pass -ffast-math, under
 # which clang assumes there are no infinities or NaNs, and Euphoria uses both.
+# -jump-threading-...=0: with jump threading, clang 22 compiles some code
+# wrongly (see tests/t_clang.e).
 exec zig cc -mcpu="${ZIG_MCPU:-baseline}" ${ZIG_TARGET:+-target $ZIG_TARGET} \
 	-Wno-error=implicit-function-declaration -Wno-error=implicit-int \
 	-Wno-error=int-conversion -Wno-error=incompatible-pointer-types \
 	-Wno-error=return-type \
+	-mllvm -jump-threading-threshold=0 -mllvm -jump-threading-phi-threshold=0 \
 	"$@" -fno-fast-math $ZIGCC_EXTRA

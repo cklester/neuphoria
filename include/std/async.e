@@ -64,14 +64,34 @@
 -- === When the program ends
 --
 -- A program ends when its main part does, even if there are jobs left. Use
--- [[:wait_all]] to let them finish. An error in a job stops the program, as it
--- does anywhere else.
+-- [[:wait_all]] to let them finish.
+--
+-- === When a job fails
+--
+-- An error in a job goes to whoever waits for it: [[:wait_for]] has the error
+-- then, as if it had called the routine itself. A ##try## around it catches it:
+--
+-- <eucode>
+-- atom job = async(routine_id("check"), {site})
+-- try
+--     puts(1, wait_for(job))
+-- catch problem
+--     puts(1, site & ": " & problem["message"])
+-- end try
+-- </eucode>
+--
+-- If the program lets go of a job without ever waiting for it, its error stops
+-- the program, as it does anywhere else. Use [[:on_job_error]] to have it go to
+-- a routine of yours instead. The error of a job that you keep waits for you, so
+-- do look at every job that you keep. What goes wrong in a job after it was
+-- cancelled is ignored.
 --
 
 namespace async
 
 include std/error.e
 include std/map.e
+include std/sort.e
 
 constant M_ROUTINE_INFO = 114
 
@@ -82,7 +102,9 @@ enum
 	O_VALUE,   -- the result; an event's signals that nobody has taken yet
 	O_TASK,    -- a job's task, or -1 when it has ended
 	O_DUE,     -- when a timer is due
-	O_KEPT     -- 0 once the program has no more use for it
+	O_KEPT,    -- 0 once the program has no more use for it
+	O_FAILED,  -- 1 if a job's result is an error
+	O_WAITED   -- 1 once someone waited for a job: its error is theirs
 
 enum JOB, TIMER, EVENT
 
@@ -157,7 +179,7 @@ constant ON_DROP = routine_id("on_drop")
 function new_op(integer kind, object value, atom due = 0)
 	atom id = next_id
 	next_id += 1
-	map:put(ops, id, {kind, 0, value, -1, due, 1})
+	map:put(ops, id, {kind, 0, value, -1, due, 1, 0, 0})
 	return id
 end function
 
@@ -173,6 +195,25 @@ procedure forget_timer(atom id)
 	end if
 end procedure
 
+-- For an error that nobody can get any more: a task without a try, so that it
+-- stops the program.
+procedure fail(object problem)
+	throw(problem)
+end procedure
+constant FAIL = routine_id("fail")
+
+integer error_routine = -1
+
+procedure nobody_waits(sequence op)
+	if op[O_FAILED] and not op[O_WAITED] then
+		if error_routine = -1 then
+			task_schedule(task_create(FAIL, {op[O_VALUE]}), 1)
+		else
+			call_proc(error_routine, {op[O_VALUE]})
+		end if
+	end if
+end procedure
+
 procedure sweep()
 	while length(dropped) do
 		atom id = dropped[$]
@@ -184,6 +225,7 @@ procedure sweep()
 		else
 			forget_timer(id)
 			map:remove(ops, id)
+			nobody_waits(op)
 		end if
 	end while
 end procedure
@@ -195,6 +237,17 @@ function op_id(object x, sequence name)
 		end if
 	end if
 	error:crash(name & ": this is not a job, a timer or an event")
+end function
+
+-- op_id() for one that somebody waits for
+function wait_id(object x, sequence name)
+	atom id = op_id(x, name)
+	sequence op = map:get(ops, id)
+	if op[O_KIND] = JOB and not op[O_WAITED] then
+		op[O_WAITED] = 1
+		map:put(ops, id, op)
+	end if
+	return id
 end function
 
 procedure wake(integer w)
@@ -224,10 +277,14 @@ procedure finish(atom id, object value)
 	wake_those_for(id)
 end procedure
 
--- {value} if there is one to take, or {} if not
+-- {value} if there is one to take, or {} if not. Throws the error of a job that
+-- failed.
 function take(atom id)
 	sequence op = map:get(ops, id)
 	if op[O_DONE] then
+		if op[O_FAILED] then
+			throw(op[O_VALUE])
+		end if
 		return {op[O_VALUE]}
 	end if
 	if op[O_KIND] = EVENT then
@@ -290,16 +347,36 @@ procedure watch()
 		woken = 0
 		sweep()
 
-		for i = length(timers) to 1 by -1 do
+		-- Several can be due, when the system slept for longer than it was asked
+		-- to. The task that is woken last has its turn first, so go from the
+		-- latest to the earliest.
+		atom now = time()
+		sequence over = {}
+		for i = 1 to length(timers) do
 			sequence op = map:get(ops, timers[i])
-			if time() >= op[O_DUE] then
-				finish(timers[i], 0)
+			if now >= op[O_DUE] then
+				over = append(over, {op[O_DUE], timers[i], TIMER})
 			end if
 		end for
-		for w = length(waiters) to 1 by -1 do
+		for w = 1 to length(waiters) do
 			atom t = waiters[w][W_UNTIL]
-			if t and time() >= t then
-				wake(w)
+			if t and now >= t then
+				over = append(over, {t, waiters[w][W_TASK], 0})
+			end if
+		end for
+		if length(over) > 1 then
+			over = sort(over)
+		end if
+		for i = length(over) to 1 by -1 do
+			if over[i][3] = TIMER then
+				finish(over[i][2], 0)
+			else
+				for w = 1 to length(waiters) do
+					if waiters[w][W_TASK] = over[i][2] then
+						wake(w)
+						exit
+					end if
+				end for
 			end if
 		end for
 
@@ -443,6 +520,7 @@ procedure park(sequence ids, atom stop_at)
 		woken -= 1
 	end if
 	if stuck then
+		stuck = 0
 		error:crash("wait_for: nothing is left that could end this wait")
 	end if
 	for w = length(waiters) to 1 by -1 do
@@ -472,6 +550,9 @@ end procedure
 --     ##wait_for## was
 --
 -- Comments:
+--   If the job failed, ##wait_for## has its error. A ##try## can catch it, any
+--   number of times.
+--
 --   Several tasks can wait for the same job or timer, and it can be waited
 --   for again when it is over: each gets the result. An event is different:
 --   each signal goes to one wait.
@@ -496,7 +577,7 @@ end procedure
 --   [[:wait_any]], [[:wait_all]], [[:is_done]]
 
 public function wait_for(object op, atom timeout = 0)
-	atom id = op_id(op, "wait_for"), stop_at = time_limit(timeout, "wait_for")
+	atom id = wait_id(op, "wait_for"), stop_at = time_limit(timeout, "wait_for")
 	while 1 do
 		sequence got = take(id)
 		if length(got) then
@@ -547,7 +628,7 @@ public function wait_any(sequence list, atom timeout = 0)
 	end if
 	sequence ids = {}
 	for i = 1 to length(list) do
-		ids &= op_id(list[i], "wait_any")
+		ids &= wait_id(list[i], "wait_any")
 	end for
 	while 1 do
 		for i = 1 to length(ids) do
@@ -578,14 +659,21 @@ end function
 --   A **sequence**, the results in the order of the list. Those that were not
 --   over when the time was up have [[:TIMED_OUT]] as theirs.
 --
+-- Comments:
+--   If one of the jobs failed, ##wait_all## has its error, and returns nothing.
+--   The others go on, and what goes wrong in those is ignored. To get the results of those, wait for each job on its own.
+--
 -- See Also:
 --   [[:wait_for]], [[:wait_any]]
 
 public function wait_all(sequence list, atom timeout = 0)
 	atom stop_at = time_limit(timeout, "wait_all")
-	sequence results = {}
+	sequence results = {}, ids = {}
 	for i = 1 to length(list) do
-		atom id = op_id(list[i], "wait_all")
+		ids &= wait_id(list[i], "wait_all")
+	end for
+	for i = 1 to length(ids) do
+		atom id = ids[i]
 		while 1 do
 			sequence got = take(id)
 			if length(got) then
@@ -642,27 +730,83 @@ end function
 
 procedure run_job(atom id, integer rid, integer is_procedure, sequence args)
 	object result = 0
-	if cancelled() then
-		-- before it began
-	elsif is_procedure then
-		call_proc(rid, args)
+	sweep()
+	sequence op = map:get(ops, id)
+	if op[O_DONE] then
+		-- cancelled before it began
+	elsif not op[O_KEPT] and error_routine = -1 then
+		-- nobody can wait for it: no try, so that the report of an error has
+		-- the values of its variables
+		if is_procedure then
+			call_proc(rid, args)
+		else
+			result = call_func(rid, args)
+		end if
 	else
-		result = call_func(rid, args)
+		try
+			if is_procedure then
+				call_proc(rid, args)
+			else
+				result = call_func(rid, args)
+			end if
+		catch problem
+			result = problem
+			op = map:get(ops, id)
+			if not op[O_DONE] then
+				op[O_FAILED] = 1
+				map:put(ops, id, op)
+			end if
+		end try
 	end if
 	finish(id, result)
 	if watcher != -1 then
 		look_soon()
 	end if
 	map:remove(jobs, task_self())
-	sequence op = map:get(ops, id)
+	op = map:get(ops, id)
 	if op[O_KEPT] then
 		op[O_TASK] = -1
 		map:put(ops, id, op)
 	else
 		map:remove(ops, id)
+		if error_routine = -1 and op[O_FAILED] and not op[O_WAITED] then
+			throw(op[O_VALUE])
+		end if
+		nobody_waits(op)
 	end if
 end procedure
 constant RUN_JOB = routine_id("run_job")
+
+--**
+-- has a procedure told of the errors of jobs that nobody waits for.
+--
+-- Parameters:
+--   # ##rid## : an integer, the routine id of a procedure with one parameter,
+--     the error, or -1 for such errors to stop the program again
+--
+-- Returns:
+--   An **integer**, what was set before.
+--
+-- Comments:
+--   For a program that must keep running. The procedure should write the error
+--   down, and must not wait.
+--
+-- Example 1:
+-- <eucode>
+-- procedure note_error(map problem)
+--     puts(2, error_text(problem) & "\n")
+-- end procedure
+-- integer before = on_job_error(routine_id("note_error"))
+-- </eucode>
+--
+-- See Also:
+--   [[:async]], [[:error_text]]
+
+public function on_job_error(integer rid)
+	integer before = error_routine
+	error_routine = rid
+	return before
+end function
 
 --**
 -- starts a routine as a job, and returns without waiting for it.

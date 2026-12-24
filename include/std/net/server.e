@@ -80,9 +80,31 @@
 --   ##"address"## in [[:serve]].
 -- * It speaks HTTP, not HTTPS. For a public site put a program such as Caddy or
 --   nginx in front of it, which does the encryption.
--- * An error in a handler stops the program, as it does anywhere else in
---   Euphoria. The visitor gets a short page without details. Run a public
---   server under something that starts it again, such as systemd or Docker.
+--
+-- === When a handler fails
+--
+-- An error in a handler, such as a subscript that is out of bounds, does not
+-- stop the server. Its visitor gets a short page without details and the status
+-- 500, which [[:error_pages]] can replace. A [[:websocket]] is closed with the
+-- code 1011. The others notice nothing.
+--
+-- What went wrong, and where, is written to the error output of the program:
+--
+-- {{{
+-- 2026-12-24 10:15:02 error in GET /orders/7
+-- subscript value 9 is out of bounds, reading from a sequence of length 3
+--     at shop.neu:41 in show_order()
+-- }}}
+--
+-- The same goes for a job that a handler started with [[:async]] and did not
+-- wait for, from the start of the server on, unless the program has its own
+-- [[:on_job_error]].
+--
+-- A handler that fails half way leaves what it has done so far. If it must not
+-- leave a file open or a list half changed, use ##try ... finally##. Some
+-- errors still end the program, such as no memory left, or a mistake inside a C
+-- library. So run a public server under something that starts it again, such as
+-- systemd or Docker.
 
 namespace server
 
@@ -562,7 +584,7 @@ end procedure
 --
 -- Comments:
 --   The function is called when no route matches, and for a handler that
---   returned a status number of 400 or more. It is not called for something
+--   returned a status number of 400 or more, or failed (500). It is not called for something
 --   that is not a proper request, since there is no request to give it.
 --
 -- Example 1:
@@ -1067,6 +1089,7 @@ end function
 map sockets = {=>}
 map pending = {=>}      -- what has come and was not used yet
 map running = {=>}      -- task => the connection whose handler it runs
+map begun = {=>}        -- connection => 1 once a part of the reply was sent
 integer last_connection = 0
 
 constant CLOSED = 0, LATE = -1
@@ -1097,6 +1120,7 @@ function send_all(integer c, sequence bytes)
 			end if
 			return 0
 		end if
+		begun[c] = 1
 		at += n
 		if at <= length(bytes) then
 			if wait_socket(sockets[c], sock:POLL_WRITE, time() + patience) = 0 then
@@ -1925,26 +1949,15 @@ function head_text(integer status, neu:map headers, sequence cookies, atom size,
 	return seqops:text_to_bytes(head & CRLF)
 end function
 
--- The result is 1 if the connection can go on.
-function send_file(integer c, neu:map reply, neu:map request, integer keep)
-	sequence path = reply["file"]
+-- The part of send_file() once the file is open. info: from dir()
+function send_open_file(integer c, neu:map reply, neu:map request, integer keep, integer fn, sequence info)
 	map headers = reply["headers"]
-	object info = dir(path)
-	integer fn = -1
-	if sequence(info) and length(info) = 1 then
-		fn = eu:open(path, "rb")
-	end if
-	if fn = -1 then
-		reply = error_reply(404)
-		return send_all(c, head_text(404, reply["headers"], {}, length(reply["body"]), keep,
-			request["newer"]) & reply["body"]) and keep
-	end if
-	atom size = info[1][D_SIZE], first = 0, last
+	atom size = info[D_SIZE], first = 0, last
 	last = size - 1
 	integer status = reply["status"]
 	sequence tag = sprintf(`"%x-%x"`, {size, dt:to_unix(
-		dt:new(info[1][D_YEAR], info[1][D_MONTH], info[1][D_DAY],
-			info[1][D_HOUR], info[1][D_MINUTE], info[1][D_SECOND]))})
+		dt:new(info[D_YEAR], info[D_MONTH], info[D_DAY],
+			info[D_HOUR], info[D_MINUTE], info[D_SECOND]))})
 	headers["ETag"] = tag
 	headers["Accept-Ranges"] = "bytes"
 	sequence known = header(request, "If-None-Match")
@@ -1993,8 +2006,28 @@ function send_file(integer c, neu:map reply, neu:map request, integer keep)
 			task_yield()
 		end if
 	end while
-	eu:close(fn)
 	return ok and keep
+end function
+
+-- The result is 1 if the connection can go on.
+function send_file(integer c, neu:map reply, neu:map request, integer keep)
+	sequence path = reply["file"]
+	object info = dir(path)
+	integer fn = -1
+	if sequence(info) and length(info) = 1 then
+		fn = eu:open(path, "rb")
+	end if
+	if fn != -1 then
+		try
+			return send_open_file(c, reply, request, keep, fn, info[1])
+		finally
+			eu:close(fn)
+		end try
+	else
+		reply = error_reply(404)
+		return send_all(c, head_text(404, reply["headers"], {}, length(reply["body"]), keep,
+			request["newer"]) & reply["body"]) and keep
+	end if
 end function
 
 function send_reply(integer c, neu:map reply, neu:map request, integer keep)
@@ -2014,14 +2047,18 @@ function send_reply(integer c, neu:map reply, neu:map request, integer keep)
 		keep, request["newer"]) & body) and keep
 end function
 
+function printable(sequence s)
+	for i = 1 to length(s) do
+		if s[i] > 126 then
+			s[i] = '?'
+		end if
+	end for
+	return s
+end function
+
 procedure log_line(sequence address, neu:map request, integer status, atom began)
 	if log_requests then
-		sequence target = request["target"]
-		for i = 1 to length(target) do
-			if target[i] > 126 then
-				target[i] = '?'
-			end if
-		end for
+		sequence target = printable(request["target"])
 		sequence now = dt:format(dt:now(), "%Y-%m-%d %H:%M:%S")
 		printf(1, "%s %s %s %s %d %.1f ms\n",
 			{now, address, request["method"], target, status, (time() - began) * 1000})
@@ -2029,7 +2066,68 @@ procedure log_line(sequence address, neu:map request, integer status, atom began
 	end if
 end procedure
 
--- The server's crash routine: tell the visitors whose handlers were at work.
+-- writes down an error that did not stop the server
+procedure report(sequence where, neu:map problem)
+	printf(2, "%s error in %s\n%s\n",
+		{dt:format(dt:now(), "%Y-%m-%d %H:%M:%S"), where, error_text(problem)})
+	io:flush(2)
+end procedure
+
+procedure report_job(object problem)
+	report("a job", problem)
+end procedure
+constant REPORT_JOB = routine_id("report_job")
+
+-- the page for a request whose handler failed
+function failed_reply(neu:map request)
+	try
+		return to_reply(error_for(request, 500), request)
+	catch problem
+		report("the handler of error_pages()", problem)
+	end try
+	return error_reply(500)
+end function
+
+-- answers a request. The result is the reply that was sent, with "going": can
+-- the connection be used again?
+function answer_and_send(integer c, neu:map request)
+	sequence where = printable(request["method"] & " " & request["raw_path"])
+	atom me = task_self()
+	map reply
+	running[me] = c
+	try
+		reply = answer(request)
+	catch problem
+		report(where, problem)
+		reply = failed_reply(request)
+	end try
+	running = remove(running, me)
+
+	integer keep = request["keep"] and not stopping
+	begun[c] = 0
+	try
+		reply["going"] = send_reply(c, reply, request, keep)
+	catch problem
+		-- something in the reply is not what it should be, such as a header that
+		-- is a number
+		report(where & ", in its reply", problem)
+		if begun[c] then
+			reply["going"] = 0
+		else
+			reply = failed_reply(request)
+			try
+				reply["going"] = send_reply(c, reply, request, keep)
+			catch again
+				reply = error_reply(500)
+				reply["going"] = send_reply(c, reply, request, keep)
+			end try
+		end if
+	end try
+	return reply
+end function
+
+-- The server's crash routine, for an error that cannot be caught: tell the
+-- visitors whose handlers were at work.
 function on_crash(object ignored)
 	sequence body = "The server had a problem and could not answer.\n"
 	sequence text = sprintf("HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n",
@@ -2442,13 +2540,16 @@ function too_many(sequence messages, integer most)
 end function
 
 procedure read_job(integer c)
-	integer code = read_frames(c)
-	if code then
-		say_goodbye(c, code)
-	else
-		lose(c)
-	end if
-	visitors[c][V_READING] = 0
+	try
+		integer code = read_frames(c)
+		if code then
+			say_goodbye(c, code)
+		else
+			lose(c)
+		end if
+	finally
+		visitors[c][V_READING] = 0
+	end try
 end procedure
 constant READ_JOB = routine_id("read_job")
 
@@ -2459,12 +2560,17 @@ procedure serve_websocket(integer c, sequence how)
 	outboxes[c] = {}
 	wakers[c] = {}
 	async(READ_JOB, {c})
-	call_proc(how[U_HANDLER], {c, how[U_REQUEST]})
-	if stopping then
-		say_goodbye(c, 1001)
-	else
-		say_goodbye(c, 1000)
+	integer code = 1000
+	try
+		call_proc(how[U_HANDLER], {c, how[U_REQUEST]})
+	catch problem
+		report("the websocket " & how[U_PATH], problem)
+		code = 1011
+	end try
+	if stopping and code = 1000 then
+		code = 1001
 	end if
+	say_goodbye(c, code)
 	-- Give the visitor time to take what still waits, and to say goodbye too.
 	atom deadline = time() + 2
 	while visitors[c][V_STATE] != GONE and time() < deadline
@@ -2632,7 +2738,7 @@ procedure linger(integer c)
 	end while
 end procedure
 
-procedure serve_connection(integer c, sequence address)
+procedure serve_requests(integer c, sequence address)
 	integer going = 1
 	while going and not stopping do
 		object request = read_request(c)
@@ -2648,21 +2754,26 @@ procedure serve_connection(integer c, sequence address)
 			exit
 		end if
 		request["address"] = address
-		atom me = task_self()
-		running[me] = c
-		map reply = answer(request)
-		running = remove(running, me)
-		going = send_reply(c, reply, request, request["keep"] and not stopping)
+		map reply = answer_and_send(c, request)
+		going = reply["going"]
 		log_line(address, request, reply["status"], began)
 		if going and data:has(reply, "websocket") then
 			serve_websocket(c, reply["websocket"])
 			exit
 		end if
 	end while
-	object ignored = sock:close(sockets[c])
-	sockets = remove(sockets, c)
-	pending = remove(pending, c)
-	connections -= 1
+end procedure
+
+procedure serve_connection(integer c, sequence address)
+	try
+		serve_requests(c, address)
+	finally
+		object ignored = sock:close(sockets[c])
+		sockets = remove(sockets, c)
+		pending = remove(pending, c)
+		begun = remove(begun, c)
+		connections -= 1
+	end try
 end procedure
 constant SERVE_CONNECTION = routine_id("serve_connection")
 
@@ -2778,6 +2889,10 @@ public function start_server(integer port = 8080, neu:map options = {=>})
 		has_crash_routine = 1
 		crash_routine(routine_id("on_crash"))
 	end if
+	integer own = on_job_error(REPORT_JOB)
+	if own != -1 then
+		on_job_error(own) -- the program has one already
+	end if
 	listener_job = async(ACCEPT_CONNECTIONS)
 	return chosen
 end function
@@ -2853,5 +2968,8 @@ end procedure
 public procedure wait_for_server()
 	while not equal(listener, 0) or connections > 0 do
 		wait_for(after(0.2))
+		if is_done(listener_job) then
+			wait_for(listener_job) -- has its error, if it failed
+		end if
 	end while
 end procedure

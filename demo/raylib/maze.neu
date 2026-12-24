@@ -1,0 +1,216 @@
+-- maze.neu: a maze is dug, then searched like water flowing through it, and the
+-- shortest way lights up.
+--
+--   neu maze.neu [frames]
+--
+-- Click anywhere in a finished maze for the way to that place, and right-click to
+-- move the start. Space makes a new maze, Up and Down change its size, and Enter
+-- skips the digging. The digging and the search are in maze_world.neu.
+--
+-- With a number of frames, it saves maze.png after that many and stops.
+
+include std/convert.e
+include std/machine.e
+include std/math.e
+include raylib/raylib.e
+include maze_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 1060, H = 720, BAR = 40
+InitWindow(W, H, "Neuphoria: maze")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+-- colours as raylib keeps them in memory: red in the lowest byte
+constant WALL_COLOUR = #FF302A24, FLOOR_COLOUR = #FFF2F4F6, WAY = #FF28C8FF,
+	DIGGER = #FF3C3CE6, START = #FF50AF32, GOAL = #FF3232DC, SHADES = 256
+sequence shades = repeat(0, SHADES)  -- of the water, from near to far
+for i = 1 to SHADES do
+	atom t = (i - 1) / SHADES
+	shades[i] = #FF000000 + floor(235 - 45 * t) * #10000 + floor(205 - 120 * t) * #100 +
+		floor(150 + 40 * sin(PI * t) - 60 * t)
+end for
+
+enum DIGGING, FLOODING, SHOWING, RESTING
+constant SIZES = {{20, 13}, {40, 26}, {60, 39}, {87, 56}, {131, 84}}
+integer size = 3, mode, cell, left, top, start, goal
+sequence texture = {}, way = {}
+atom pixels = 0
+integer shown = 0          -- how much of the way
+atom due = 0
+integer clicked = 0        -- after a click there is no need to wait and see
+
+procedure new_maze()
+	maze_begin(SIZES[size][1], SIZES[size][2])
+	if pixels then
+		free(pixels)
+		UnloadTexture(texture)
+	end if
+	pixels = allocate(4 * length(squares))
+	sequence image = GenImageColor(maze_w, maze_h, BLACK)
+	texture = LoadTextureFromImage(image)
+	UnloadImage(image)
+	cell = floor(min({W / maze_w, (H - BAR) / maze_h}))
+	left = floor((W - cell * maze_w) / 2)
+	top = BAR + floor((H - BAR - cell * maze_h) / 2)
+	start = maze_room(1, 1)
+	goal = maze_room(SIZES[size][1], SIZES[size][2])
+	mode = DIGGING
+	way = {}
+	due = 0
+	clicked = 0
+end procedure
+
+procedure search()
+	maze_search(start)
+	mode = FLOODING
+	way = {}
+	due = 0
+end procedure
+
+procedure dug()
+	maze_open(floor(length(squares) / 120))
+	search()
+end procedure
+
+-- Each part takes about as long for a small maze as for a large one.
+procedure work()
+	atom passed = min({GetFrameTime(), 0.1})
+	if mode = DIGGING then
+		due += passed * length(squares) / 12
+		while due >= 1 do
+			due -= 1
+			if not maze_dig() then
+				dug()
+				exit
+			end if
+		end while
+	elsif mode = FLOODING then
+		due += passed * (maze_w + maze_h) * 1.2
+		while due >= 1 or clicked do
+			due -= 1
+			if reached[goal] or not maze_spread() then
+				way = maze_way(goal)
+				shown = 0
+				mode = SHOWING
+				due = 0
+				exit
+			end if
+		end while
+	elsif mode = SHOWING then
+		due += passed * length(way) / 0.8
+		shown = min({floor(due), length(way)})
+		if shown = length(way) then
+			mode = RESTING
+		end if
+	end if
+end procedure
+
+procedure use_input()
+	if IsKeyPressed(KEY_SPACE) then
+		new_maze()
+	elsif IsKeyPressed(KEY_UP) and size < length(SIZES) then
+		size += 1
+		new_maze()
+	elsif IsKeyPressed(KEY_DOWN) and size > 1 then
+		size -= 1
+		new_maze()
+	elsif IsKeyPressed(KEY_ENTER) and mode = DIGGING then
+		while maze_dig() do
+		end while
+		dug()
+	end if
+	integer to_goal = IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+	if mode != DIGGING and (to_goal or IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) then
+		sequence m = GetMousePosition()
+		integer column = floor((m[1] - left) / cell), row = floor((m[2] - top) / cell)
+		if column >= 0 and column < maze_w and row >= 0 and row < maze_h then
+			integer at = row * maze_w + column + 1
+			if squares[at] = FLOOR then
+				if to_goal then
+					goal = at
+				else
+					start = at
+				end if
+				clicked = 1
+				search()
+			end if
+		end if
+	end if
+end procedure
+
+procedure draw_maze()
+	sequence colours = squares * (FLOOR_COLOUR - WALL_COLOUR) + 2 * WALL_COLOUR - FLOOR_COLOUR
+	if mode = DIGGING then
+		integer at = maze_digger()
+		if at then
+			colours[at] = DIGGER
+		end if
+	else
+		atom scale = (SHADES - 1) / max({farthest, maze_w + maze_h})
+		for i = 1 to length(reached) do
+			if reached[i] then
+				colours[i] = shades[1 + floor(reached[i] * scale)]
+			end if
+		end for
+		for i = 1 to shown do
+			if length(way) then
+				colours[way[i]] = WAY
+			end if
+		end for
+		colours[start] = START
+		colours[goal] = GOAL
+	end if
+	poke4(pixels, colours)
+	UpdateTexture(texture, pixels)
+	DrawTextureEx(texture, {left, top}, 0, cell, WHITE)
+end procedure
+
+new_maze()
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	if shot_at = 0 then
+		use_input()
+	elsif frames = floor(shot_at / 3) then
+		-- for a picture: skip what is left of the digging, then the search
+		while mode = DIGGING and maze_dig() do
+		end while
+		if mode = DIGGING then
+			dug()
+		end if
+	elsif frames = floor(shot_at * 2 / 3) then
+		clicked = 1
+	end if
+	work()
+
+	BeginDrawing()
+	ClearBackground({36, 42, 48, 255})
+	draw_maze()
+	sequence note = "Digging..."
+	if mode = FLOODING then
+		note = "Searching all ways at once..."
+	elsif mode >= SHOWING then
+		note = sprintf("The shortest way: %d steps", length(way) - 1)
+	end if
+	DrawText(note, left, 10, 20, {255, 215, 90, 255})
+	sequence help = "Click: the way there    Space: new maze    Up, Down: size"
+	DrawText(help, W - left - MeasureText(help, 20), 10, 20, {170, 176, 184, 255})
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("maze.png")
+		exit
+	end if
+end while
+free(pixels)
+UnloadTexture(texture)
+CloseWindow()

@@ -17,10 +17,10 @@ include std/machine.e
 include std/math.e
 include raylib/raylib.e
 include raylib/raygui.e
-include ../net/qr.neu
 include ../net/share.neu
 include board_feed.neu
 include latin_text.neu
+include phone_panel.neu
 
 sequence cmd = command_line()
 integer shot_at = 0
@@ -97,7 +97,6 @@ atom shared = allocate(4, 1) -- a C bool
 poke(shared, {0, 0, 0, 0})
 
 integer port = 0
-sequence shown_address = "", network = {} -- the addresses for others
 integer own = 0 -- is this the board that this window keeps?
 
 procedure text_box(sequence bounds, sequence box, integer which)
@@ -112,21 +111,6 @@ end procedure
 
 sequence problem = ""
 
-procedure show_address()
-	network = {}
-	if peek(shared) then
-		network = addresses()
-	end if
-	for i = 1 to length(network) do
-		printf(1, "Others can join at http://%s:%d\n", {network[i], port})
-	end for
-	if length(network) then
-		shown_address = sprintf("%s:%d", {network[1], port})
-	else
-		shown_address = sprintf("127.0.0.1:%d", port)
-	end if
-end procedure
-
 procedure start_own()
 	if port = 0 then
 		port = keep_board(8090, peek(shared), file_beside("board.html"))
@@ -134,7 +118,7 @@ procedure start_own()
 			problem = "The board cannot be served: is there a network?"
 			return
 		end if
-		show_address()
+		pages_at(port, peek(shared))
 	end if
 	problem = ""
 	own = 1
@@ -147,7 +131,7 @@ procedure first_screen()
 	DrawText("Your name", x, 206, 20, MUTED)
 	text_box({x, 230, 300, 40}, name_box, NAME_BOX)
 	if port then
-		DrawText("Your board is still open at " & shown_address, x, 304, 20, MUTED)
+		DrawText("Your board is still open at " & page_address(), x, 304, 20, MUTED)
 	else
 		integer ignored = GuiCheckBox({x, 302, 24, 24}, "Others in my network may join (there is no password)", shared)
 	end if
@@ -270,93 +254,14 @@ procedure draw_bar()
 		leave_board()
 	end if
 	if own and GuiButton({704, 10, 90, 36}, "Phone") then
-		open_phone(1)
+		open_panel()
 	end if
 	integer n = length(board_others()) + 1
 	sequence note = sprintf("%d here", n)
 	if own then
-		note &= "   " & shown_address
+		note &= "   " & page_address()
 	end if
 	DrawText(note, W - 16 - MeasureText(note, 20), 18, 20, MUTED)
-end procedure
-
--- A phone joins with a QR code -------------------------------------------------------
-
-constant PANEL_W = 460, PANEL_H = 560, PANEL_X = floor((W - PANEL_W) / 2), PANEL_Y = BAR + 60
-integer phone = 0          -- is the panel open? Then it is the number of the address
-sequence qr = {}
-
-procedure open_phone(integer which)
-	phone = which
-	qr = {}
-	if length(network) then
-		qr = qr_code(sprintf("http://%s:%d", {network[phone], port}))
-	end if
-end procedure
-
-procedure centred(sequence text, integer y, sequence colour)
-	DrawText(text, floor((W - MeasureText(text, 20)) / 2), y, 20, colour)
-end procedure
-
-procedure draw_qr(integer y, integer room)
-	integer n = length(qr), one = floor(room / (n + 8)) -- with a light edge of 4
-	integer x = floor((W - n * one) / 2)
-	y += floor((room - n * one) / 2)
-	for r = 1 to n do
-		for c = 1 to n do
-			if qr[r][c] then
-				DrawRectangle(x + (c - 1) * one, y + (r - 1) * one, one, one, BLACK)
-			end if
-		end for
-	end for
-end procedure
-
-procedure draw_phone()
-	DrawRectangle(0, BAR, W, H - BAR, {0, 0, 0, 90})
-	DrawRectangleRounded({PANEL_X, PANEL_Y, PANEL_W, PANEL_H}, 0.05, 8, WHITE)
-	integer x = PANEL_X + 30, y = PANEL_Y + 24, below = PANEL_Y + PANEL_H - 62
-	if length(network) then
-		centred("Point your phone's camera at this", y, INK)
-		draw_qr(y + 24, 340)
-		centred(sprintf("http://%s:%d", {network[phone], port}), y + 370, INK)
-		centred("The phone must be in the same network", y + 402, MUTED)
-		if length(network) > 1 then
-			centred(sprintf("Address %d of %d", {phone, length(network)}), y + 430, MUTED)
-			if GuiButton({x, below, 250, 40}, "Try another address") then
-				open_phone(remainder(phone, length(network)) + 1)
-			end if
-		end if
-	elsif peek(shared) then
-		centred("This computer's address in the network", y + 100, INK)
-		centred("could not be found. Is it connected?", y + 130, INK)
-		if GuiButton({x, below, 250, 40}, "Look again") then
-			show_address()
-			open_phone(1)
-		end if
-	else
-		centred("Now only this computer can join.", y + 60, INK)
-		centred("Let phones and computers", y + 120, INK)
-		centred("in your network join too?", y + 146, INK)
-		centred("There is no password.", y + 200, MUTED)
-		ifdef WINDOWS then
-			centred("If Windows asks, allow private", y + 240, MUTED)
-			centred("networks only.", y + 266, MUTED)
-		end ifdef
-		if GuiButton({x, below, 250, 40}, "Let them join") then
-			poke(shared, 1)
-			integer now_at = share_board(port, 1)
-			if now_at then
-				port = now_at
-				show_address()
-			else
-				poke(shared, 0)
-			end if
-			open_phone(1)
-		end if
-	end if
-	if GuiButton({PANEL_X + PANEL_W - 130, below, 100, 40}, "Close") or IsKeyPressed(KEY_ESCAPE) then
-		phone = 0
-	end if
 end procedure
 
 -- For a picture: Björn draws a house in Ann's window ----------------------------------
@@ -384,10 +289,9 @@ procedure act()
 		board_take(1000, {"do" => "line", "colour" => 4, "size" => 2, "points" => sun})
 		board_take(1000, {"do" => "at", "x" => 992, "y" => 146})
 	elsif frames = 25 then
-		network = {"192.168.1.5", "10.0.0.5"}
-		open_phone(1)
+		example_panel()
 	elsif frames = 40 then
-		phone = 0
+		close_panel()
 	end if
 end procedure
 
@@ -399,8 +303,8 @@ while not WindowShouldClose() do
 	draw_news()
 	sequence state = board_state()
 	if state[1] != HERE then
-		phone = 0
-	elsif not shot_at and not phone then
+		close_panel()
+	elsif not shot_at and not panel_is_open() then
 		use_mouse()
 	end if
 
@@ -409,11 +313,11 @@ while not WindowShouldClose() do
 	if state[1] = HERE then
 		DrawTextureRec(canvas[2], {0, 0, BOARD_W, -BOARD_H}, {0, BAR}, WHITE)
 		draw_people()
-		if phone then
+		if panel_is_open() then
 			GuiLock()
 			draw_bar()
 			GuiUnlock()
-			draw_phone()
+			draw_panel(W, H, BAR)
 		else
 			draw_bar()
 		end if

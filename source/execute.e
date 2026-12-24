@@ -26,6 +26,8 @@ include std/pretty.e
 include std/io.e
 include std/types.e
 include std/text.e
+include std/data.e as data
+include std/search.e as search
 
 include global.e
 include opnames.e
@@ -35,17 +37,16 @@ include symtab.e
 include scanner.e
 include mode.e as mode
 include intinit.e
+include cominit.e
 include coverage.e
 
 include std/machine.e as dep
 include std/dll.e -- for sizeof in 4.0
 without inline
 -- Note: In several places we omit checking for bad arguments to
--- built-in routines. Those errors will be caught by the underlying
--- interpreter or Euphoria run-time system, and an error will be raised
--- against execute.e. To correct this would require a lot of
--- extra code, and would slow things down. It is left as an exercise
--- for the reader. :-)
+-- built-in routines. Those errors are found by the underlying interpreter or
+-- Euphoria run-time system, and do_exec() passes them on as errors of the
+-- user's program. With -D DEBUG they are raised against execute.e.
 
 -- we handle these operations specially because they refer to routine ids
 -- in the user program, not the interpreter itself. We can't just let
@@ -130,6 +131,9 @@ constant TASK_NEVER = 1e300
 constant TASK_ID_MAX = 9e15 -- wrap to 0 after this (and avoid in-use ones)
 boolean id_wrap = FALSE     -- have task id's wrapped around? (very rare)
 
+integer result = 0
+object result_val = NOVALUE
+
 integer current_task=-1  -- internal number of currently-executing task
 sequence call_stack=""   -- active subroutine call stack
 -- At each subroutine call we push two items:
@@ -184,16 +188,29 @@ integer err_file
 sequence err_file_name = "ex.err"
 
 
+boolean screen_err_out
+
 procedure open_err_file()
 -- open ex.err
-	err_file = open(err_file_name, "w")
+	screen_err_out = length(err_file_name) > 0
+	if screen_err_out then
+		err_file = open(err_file_name, "w")
+	else
+		-- crash_file(""): no report
+		ifdef WINDOWS then
+			err_file = open("NUL", "w")
+		elsedef
+			err_file = open("/dev/null", "w")
+		end ifdef
+	end if
 	if err_file = -1 then
+		-- the message goes to the screen, and the crash routines still run
 		puts(2, "Can't open " & err_file_name & '\n')
-		abort(1)
+		err_file_name = ""
+		open_err_file()
+		screen_err_out = TRUE
 	end if
 end procedure
-
-boolean screen_err_out
 
 procedure both_puts(object s)
 -- print to both screen and error file
@@ -296,6 +313,20 @@ procedure save_private_block(symtab_index rtn_idx, sequence block)
 
 	SymTab[rtn_idx][S_SAVED_PRIVATES] = saved
 end procedure
+
+function has_private_block(symtab_index rtn_idx)
+-- Is there something for load_private_block() to load for this task?
+	sequence saved = SymTab[rtn_idx][S_SAVED_PRIVATES]
+	if length(saved) = 0 then
+		return FALSE
+	end if
+	for i = 1 to length(saved[2]) do
+		if saved[2][i][SP_TASK_NUMBER] = current_task then
+			return TRUE
+		end if
+	end for
+	return FALSE
+end function
 
 function load_private_block(symtab_index rtn_idx, integer task)
 -- retrieve a private block and remove it from the list for this routine
@@ -528,7 +559,7 @@ procedure trace_back(sequence msg)
 	-- current task first
 	show_message = TRUE
 
-	screen_err_out = atom(crash_msg)
+	screen_err_out = screen_err_out and atom(crash_msg)
 
 	while TRUE do
 		if length(tcb) > 1 then
@@ -556,8 +587,13 @@ procedure trace_back(sequence msg)
 
 		while length(call_stack) > 0 do
 			sub = call_stack[$]
+			if SymTab[sub][S_RESIDENT_TASK] != current_task and has_private_block(sub) then
+				restore_privates(sub)
+			end if
 			if levels = 1 then
-				puts(2, '\n')
+				if screen_err_out then
+					puts(2, '\n')
+				end if
 
 			elsif sub != call_back_routine and sub != delete_code_routine then
 				both_puts("... called from ")
@@ -633,11 +669,9 @@ procedure trace_back(sequence msg)
 					v = SymTab[v][S_NEXT]
 				end while
 
-				if length(SymTab[sub][S_SAVED_PRIVATES]) > 0 and
-				   SymTab[sub][S_SAVED_PRIVATES][1] != 0 then
-					SymTab[sub][S_RESIDENT_TASK] = 0
-					restore_privates(sub)
-				end if
+				-- the values of an earlier call of it, or of another task,
+				-- are loaded when that is shown
+				SymTab[sub][S_RESIDENT_TASK] = 0
 			end if
 
 			puts(err_file, '\n')
@@ -669,7 +703,9 @@ procedure trace_back(sequence msg)
 		both_puts("\n")
 	end while
 
-	puts(2, "\n--> see " & err_file_name & '\n')
+	if length(err_file_name) then
+		puts(2, "\n--> see " & err_file_name & '\n')
+	end if
 
 	puts(err_file, "\n\nGlobal & Local Variables\n")
 	prev_file_no = -1
@@ -703,7 +739,9 @@ procedure call_crash_routines()
 	crash_count += 1
 
 	-- call them in reverse order
-	err_file_name = "ex_crash.err"
+	if length(err_file_name) then
+		err_file_name = "ex_crash.err"
+	end if
 
 	for i = length(crash_list) to 1 by -1 do
 		-- do callback to get addr
@@ -729,12 +767,199 @@ procedure quit_after_error()
 	abort(1)
 end procedure
 
-procedure RTFatalType(integer x)
--- handle a fatal run-time type-check error
+-- try and catch
+--
+-- An error leaves the routines of the user's program that were called since the
+-- try, and then a throw() leaves those of this file, up to do_exec(). That goes
+-- on at the catch.
+
+constant
+	TRY_LEVEL = 1, -- which do_exec() runs it
+	TRY_TASK  = 2,
+	TRY_DEPTH = 3, -- length of the call stack
+	TRY_PC    = 4, -- where the catch is
+	TRY_TEMPS = 5  -- temps in use around the try, such as the end of a for loop
+
+sequence tries = {}
+integer exec_level = 0
+object caught_error = 0
+boolean going_to_catch = FALSE
+
+function current_try()
+-- the newest try of this task, or 0
+	for i = length(tries) to 1 by -1 do
+		if tries[i][TRY_TASK] = current_task then
+			return i
+		end if
+	end for
+	return 0
+end function
+
+function can_catch()
+-- Would a catch get an error that happens now?
+	integer t = current_try()
+	if t = 0 then
+		return FALSE
+	end if
+	return tries[t][TRY_LEVEL] = exec_level
+end function
+
+procedure opTRY_BEGIN()
+	sequence in_use = {}
+	symtab_index temp = SymTab[Code[pc+2]][S_TEMPS]
+	while temp do
+		if not equal(val[temp], NOVALUE) then
+			in_use = append(in_use, temp)
+		end if
+		temp = SymTab[temp][S_NEXT]
+	end while
+	tries = append(tries, {exec_level, current_task, length(call_stack), Code[pc+1], in_use})
+	pc += 3
+end procedure
+
+procedure opTRY_END()
+	tries = remove(tries, current_try())
+	pc += 1
+end procedure
+
+procedure opTRY_CATCH()
+	val[Code[pc+1]] = caught_error
+	caught_error = 0
+	pc += 2
+end procedure
+
+constant MOST_CALLS = 100
+
+function call_stack_maps()
+-- where the error is, and what called that
+	sequence calls = {}, place
+	integer at = pc, top = length(call_stack)
+	symtab_index sub
+
+	if atom(slist[$]) then
+		slist = s_expand(slist)
+	end if
+	while top > 0 and length(calls) < MOST_CALLS do
+		sub = call_stack[top]
+		if sub = call_back_routine then
+			ifdef WINDOWS then
+				place = {"\n^^^ call-back from Windows\n", "", -1}
+			elsedef
+				place = {"\n^^^ call-back from external source\n", "", -1}
+			end ifdef
+		elsif sub = delete_code_routine then
+			place = {"^^^ delete routine", "", -1}
+		else
+			place = {SymTab[sub][S_NAME]} & find_line(sub, at)
+		end if
+		calls = append(calls, {"routine" => place[1], "file" => place[2], "line" => place[3]})
+		if top = 1 then
+			exit
+		end if
+		-- it points to the statement after the call
+		at = call_stack[top-1] - 1
+		top -= 2
+	end while
+	return calls
+end function
+
+procedure leave_for_catch(object error)
+-- Only if can_catch(). Leaves the routines that were called since the try.
+	integer t = current_try()
+	sequence entered = tries[t]
+	symtab_index sub, v
+
+	tries = remove(tries, t)
+	result = 0
+	result_val = NOVALUE
+	while length(call_stack) > entered[TRY_DEPTH] do
+		sub = call_stack[$]
+		v = SymTab[sub][S_NEXT]
+		while v != 0
+		and (SymTab[v][S_SCOPE] <= SC_PRIVATE
+			or SymTab[v][S_SCOPE] = SC_LOOP_VAR
+			or SymTab[v][S_SCOPE] = SC_UNDEFINED) do
+			val[v] = NOVALUE
+			v = SymTab[v][S_NEXT]
+		end while
+		v = SymTab[sub][S_TEMPS]
+		while v != 0 do
+			val[v] = NOVALUE
+			v = SymTab[v][S_NEXT]
+		end while
+		SymTab[sub][S_RESIDENT_TASK] = 0
+		pc = call_stack[$-1]
+		call_stack = call_stack[1..$-2]
+		Code = SymTab[call_stack[$]][S_CODE]
+		restore_privates(call_stack[$])
+	end while
+
+	v = SymTab[call_stack[$]][S_TEMPS]
+	while v != 0 do
+		if not find(v, entered[TRY_TEMPS]) then
+			val[v] = NOVALUE
+		end if
+		v = SymTab[v][S_NEXT]
+	end while
+
+	caught_error = error
+	pc = entered[TRY_PC]
+end procedure
+
+function error_map(sequence message, object value, integer skip_routines = 0)
+	sequence calls = call_stack_maps()
+	calls = calls[1+skip_routines..$]
+	return {
+		"message" => message,
+		"value"   => value,
+		"routine" => calls[1]["routine"],
+		"file"    => calls[1]["file"],
+		"line"    => calls[1]["line"],
+		"stack"   => calls
+	}
+end function
+
+procedure go_to_catch(object error)
+-- Only if can_catch(). Does not return.
+	leave_for_catch(error)
+	going_to_catch = TRUE
+	throw("on the way to a catch")
+end procedure
+
+function describe(object value)
+-- what a value is, in a few words: see describe() in be_try.c
+	if equal(value, NOVALUE) then
+		return "without a value"
+	elsif integer(value) then
+		return sprintf("%d", value)
+	elsif atom(value) then
+		return sprintf("%.10g", value)
+	elsif is_map(value) then
+		return "a map"
+	end if
+	integer readable = length(value) > 0 and length(value) <= 60
+	for i = 1 to length(value) do
+		if not readable then
+			exit
+		end if
+		object ch = value[i]
+		readable = integer(ch)
+		if readable then
+			readable = ch >= ' ' and ch <= 255 and ch != 127
+		end if
+	end for
+	if readable then
+		return '"' & value & '"'
+	end if
+	return sprintf("a sequence of length %d", length(value))
+end function
+
+procedure RTFatalType(integer x, object plain = NOVALUE)
+-- handle a run-time type-check error. If there is a catch, the variable gets the
+-- plain value: what follows the catch may count on its type
 	sequence msg, v
 	sequence vname
 
-	open_err_file()
 	a = Code[x]
 	if length(SymTab[a]) >= S_NAME then
 		vname = SymTab[a][S_NAME]
@@ -749,6 +974,13 @@ procedure RTFatalType(integer x)
 		msg = sprintf("the type map here is the one from %s. For a built-in map, write neu:map\n",
 			{name_ext(known_files[SymTab[Code[x-1]][S_FILE_NO]])}) & msg
 	end if
+	if can_catch() then
+		msg = search:match_replace("\n", msg, " ") & describe(val[a])
+		if not equal(plain, NOVALUE) then
+			val[a] = plain
+		end if
+		go_to_catch(error_map(msg, msg))
+	end if
 	v = sprint(val[a])
 	if length(v) > 70 - length(vname) then
 		v = v[1..70 - length(vname)]
@@ -757,17 +989,96 @@ procedure RTFatalType(integer x)
 		end while
 		v = v & " ..."
 	end if
+	tries = {}
+	open_err_file()
 	trace_back(msg & v)
 	call_crash_routines()
 	quit_after_error()
 end procedure
 
-procedure RTFatal(sequence msg)
--- handle a fatal run-time error
+procedure RTFatal(sequence msg, integer skip_routines = 0)
+-- handle a run-time error: it goes to a catch, or ends the program
+	if can_catch() then
+		go_to_catch(error_map(msg, msg, skip_routines))
+	end if
+	tries = {}
 	open_err_file()
 	trace_back(msg)
 	call_crash_routines()
 	quit_after_error()
+end procedure
+
+function is_text(object x)
+	if atom(x) or is_map(x) or length(x) = 0 then
+		return FALSE
+	end if
+	for i = 1 to length(x) do
+		if not integer(x[i]) or x[i] < 9 or x[i] > 0x10FFFF then
+			return FALSE
+		end if
+	end for
+	return TRUE
+end function
+
+function places(object calls)
+-- where an error that was caught before happened, after its message
+	sequence text = ""
+	if atom(calls) or is_map(calls) or length(calls) = 0 then
+		return text
+	end if
+	text = "\nIt happened at:"
+	for i = 1 to length(calls) do
+		if i > 10 or not is_map(calls[i]) then
+			exit
+		end if
+		object file = data:get(calls[i], "file", 0),
+			line = data:get(calls[i], "line", 0),
+			name = data:get(calls[i], "routine", 0)
+		if is_text(file) and is_text(name) then
+			text &= "\n    " & name_ext(file)
+			if integer(line) and line > 0 then
+				text &= sprintf(":%d", line)
+			end if
+			text &= " in " & name
+			if name[1] != '<' then
+				text &= "()"
+			end if
+		end if
+	end for
+	return text
+end function
+
+procedure opTHROW()
+-- see throw_value() in be_try.c
+	object value = val[Code[pc+1]], message = 0, calls = 0
+
+	if is_map(value) then
+		message = data:get(value, "message", 0)
+		if data:has(value, "stack") then
+			if data:has(value, "message") and can_catch() then
+				-- an error that was caught before: it stays as it is
+				go_to_catch(value)
+			end if
+			calls = value["stack"]
+		end if
+	elsif is_text(value) then
+		message = value
+	end if
+	if not is_text(message) then
+		if is_map(value) then
+			message = "throw() of a map without a message"
+		elsif sequence(value) then
+			message = "throw() of a sequence without a message"
+		elsif integer(value) then
+			message = sprintf("throw(%d)", value)
+		else
+			message = sprintf("throw(%.10g)", value)
+		end if
+	end if
+	if can_catch() then
+		go_to_catch(error_map(message, value))
+	end if
+	RTFatal(message & places(calls))
 end procedure
 
 procedure RTInternal(sequence msg)
@@ -1404,10 +1715,6 @@ procedure opPROC()
 	pc = 1
 end procedure
 
-integer result
-result = 0
-object result_val
-
 procedure exit_block( symtab_index block )
 	integer a = SymTab[block][S_NEXT_IN_BLOCK]
 	while a do
@@ -1522,13 +1829,15 @@ constant
 	MAP_NEXT_ENTRY = 10
 
 function is_map(object x)
--- (this file must also run on an interpreter that has no maps)
 	return not atom(x) and not sequence(x)
 end function
 
 procedure map_check_key(object m, object key)
 	if not machine_func(M_MAP, {DATA_HAS, m, key}) then
-		RTFatal("a key is not in the map")
+		if sequence(key) and length(key) > 40 then
+			RTFatal(sprintf("a key (a sequence of length %d) is not in the map", length(key)))
+		end if
+		RTFatal("key " & describe(key) & " is not in the map")
 	end if
 end procedure
 
@@ -1578,7 +1887,7 @@ end procedure
 procedure opMAP_CHECK()
 	a = Code[pc+1]
 	if not is_map(val[a]) then
-		RTFatalType(pc+1)
+		RTFatalType(pc+1, {=>})
 	end if
 	pc += 2
 end procedure
@@ -1635,7 +1944,7 @@ end procedure
 procedure opINTEGER_CHECK()
 	a = Code[pc+1]
 	if not integer(val[a]) then
-		RTFatalType(pc+1)
+		RTFatalType(pc+1, 0)
 	end if
 	pc += 2
 end procedure
@@ -1646,14 +1955,14 @@ procedure check_integer_result()
 -- whose last operand is the target.
 	if not integer(val[Code[pc-1]]) then
 		pc -= 1    -- back inside the op, so that the error gives its line
-		RTFatalType(pc)
+		RTFatalType(pc, 0)
 	end if
 end procedure
 
 procedure opATOM_CHECK()
 	a = Code[pc+1]
 	if not atom(val[a]) then
-		RTFatalType(pc+1)
+		RTFatalType(pc+1, 0)
 	end if
 	pc += 2
 end procedure
@@ -1661,7 +1970,7 @@ end procedure
 procedure opSEQUENCE_CHECK()
 	a = Code[pc+1]
 	if not sequence(val[a]) then
-		RTFatalType(pc+1)
+		RTFatalType(pc+1, {})
 	end if
 	pc += 2
 end procedure
@@ -3504,8 +3813,10 @@ procedure opCOMMAND_LINE()
 
 	target = Code[pc+1]
 	cmd = command_line()
-	-- drop second word for better compatibility
-	if length(cmd) > 2 then
+	if length(Argv) > 2 then
+		-- the options for the interpreter are in option_switches()
+		cmd = {cmd[1]} & Argv[3..$]
+	elsif length(cmd) > 2 then
 		cmd = {cmd[1]} & cmd[3..$]
 	end if
 	val[target] = cmd
@@ -3513,11 +3824,17 @@ procedure opCOMMAND_LINE()
 end procedure
 
 procedure opOPTION_SWITCHES()
-	sequence cmd
+-- With this file's own program among them, a program that starts itself again
+-- (its first word, these, and the rest) is run by the same interpreter
+	sequence cmd, options
 
 	target = Code[pc+1]
-	cmd = option_switches()
-	val[target] = cmd
+	cmd = command_line()
+	options = option_switches()
+	if length(cmd) > 1 and not equal(cmd[1], cmd[2]) then
+		options = append(options, cmd[2])
+	end if
+	val[target] = options & get_switches()
 	pc += 2
 end procedure
 
@@ -3924,8 +4241,7 @@ procedure opMACHINE_PROC()
 
 		case M_CRASH then
 
-			RTFatal( val[b] )
-
+			RTFatal( val[b], 1 ) -- the error is where crash() was called
 
 		case else
 			machine_proc(v, val[b])
@@ -4085,6 +4401,9 @@ procedure opDELETE_ROUTINE()
 	a = Code[pc+1]
 
 	integer rid = val[Code[pc+2]]
+	if rid < 0 or rid >= length(e_routine) then
+		RTFatal("invalid routine id")
+	end if
 	b = find( rid, user_delete_rid )
 	if not b then
 		b = find( -1, user_delete_rid )
@@ -4106,7 +4425,7 @@ procedure opDELETE_OBJECT()
 	pc += 2
 end procedure
 
-procedure do_exec()
+procedure run_code()
 -- execute IL code, starting at pc
 	keep_running = TRUE
 	while keep_running do
@@ -4358,8 +4677,11 @@ procedure do_exec()
 			case MULTIPLY then
 				opMULTIPLY()
 
+			case NOP1 then
+				pc += 1
+
 			case NOP2, SC2_NULL, ASSIGN_SUBS2, PLATFORM, END_PARAM_CHECK,
-					NOPWHILE, NOP1 then
+					NOPWHILE then
 				opNOP2()
 
 			case NOPSWITCH then
@@ -4575,10 +4897,16 @@ procedure do_exec()
 				opMAP_HAS()
 
 			case THROW then
-				RTFatal( "throw() does not work yet in the interpreter that is written in Euphoria" )
+				opTHROW()
 
-			case TRY_BEGIN, TRY_END, TRY_CATCH then
-				RTFatal( "try does not work yet in the interpreter that is written in Euphoria" )
+			case TRY_BEGIN then
+				opTRY_BEGIN()
+
+			case TRY_END then
+				opTRY_END()
+
+			case TRY_CATCH then
+				opTRY_CATCH()
 
 			case MAP_NEXT then
 				opMAP_NEXT()
@@ -4704,6 +5032,33 @@ procedure do_exec()
 		end switch
 	end while
 	keep_running = TRUE -- so higher-level do_exec() will keep running
+end procedure
+
+procedure do_exec()
+-- execute IL code, starting at pc, and go on at the catch after an error
+	integer level = exec_level + 1
+	boolean finished = FALSE
+	while not finished do
+		exec_level = level
+		try
+			run_code()
+			finished = TRUE
+		catch problem
+			exec_level = level
+			if going_to_catch then
+				going_to_catch = FALSE
+			elsif can_catch() then
+				-- an error that is found by what runs this file
+				leave_for_catch(error_map(problem["message"], problem["message"]))
+			else
+				ifdef DEBUG then
+					throw(problem) -- shows where in this file it was found
+				end ifdef
+				RTFatal(problem["message"])
+			end if
+		end try
+	end while
+	exec_level = level - 1
 end procedure
 
 procedure InitBackEnd()

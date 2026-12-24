@@ -2388,7 +2388,9 @@ void setran()
 {
 	time_t time_of_day;
 	struct tm *local;
-#if !defined( _WIN32 )
+#ifdef _WIN32
+	LARGE_INTEGER fine;
+#else
 	object garbage;
 #endif
 	static int32_t src = prim1 ^ prim2;
@@ -2398,9 +2400,14 @@ void setran()
 	seed2 = local->tm_yday * 86400 + local->tm_hour * 3600 +
 			local->tm_min * 60 +     local->tm_sec;
 #ifdef _WIN32
-	seed1 = GetTickCount() + src;  // milliseconds since Windows started
+	// GetTickCount() changes only every 15 ms or so: programs that started together
+	// got the same numbers. No two running programs have the same process id.
+	QueryPerformanceCounter(&fine);
+	seed1 = (int32_t)(GetTickCount() + (uint32_t)src +
+			(uint32_t)fine.QuadPart * 31u + (uint32_t)GetCurrentProcessId() * 2654435761u);
 #else
-	seed1 = (int32_t)(0xffffffff & (uintptr_t)&garbage) + random() + src;
+	seed1 = (int32_t)((uint32_t)(uintptr_t)&garbage + (uint32_t)random() + (uint32_t)src +
+			(uint32_t)getpid() * 2654435761u);
 #endif
 	src += 1;
 	good_rand();  // skip first one, second will be more random-looking

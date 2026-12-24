@@ -1,0 +1,249 @@
+-- flight.neu: a flight over a land without end. Pieces of it are made ahead of you while
+-- you fly, and forgotten behind you.
+--
+--   neu flight.neu [frames]
+--
+-- It flies by itself. The arrow keys steer: Left and Right turn, Up climbs and Down goes
+-- lower. W and S fly faster and slower, and space goes to another land. The land is made
+-- in flight_world.neu.
+--
+-- With a number of frames, it saves flight.png after that many and stops.
+
+include std/convert.e
+include std/data.e
+include std/machine.e
+include std/math.e
+include std/sort.e
+include raylib/raylib.e
+include flight_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 1100, H = 640
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria: flight")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+-- how many pieces to see in each direction, and the mist that hides the end of the land
+constant VIEW = 7, MIST = {198, 218, 236, 255}, SKY = {62, 122, 200, 255}
+
+constant VERTEX = `
+#version 330
+in vec3 vertexPosition;
+in vec4 vertexColor;
+uniform mat4 mvp;
+uniform mat4 matModel;
+out vec3 place;
+out vec4 colour;
+void main()
+{
+	place = (matModel * vec4(vertexPosition, 1.0)).xyz;
+	colour = vertexColor;
+	gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+`
+constant FRAGMENT = `
+#version 330
+in vec3 place;
+in vec4 colour;
+out vec4 finalColor;
+uniform vec3 eye;
+uniform vec3 mist;
+uniform float far;
+float grain(vec2 p) // smooth noise from 0 to 1
+{
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 n = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + dot(mod(i, 289.0), vec2(1.0, 57.0))) * 43758.5453);
+	return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
+}
+void main()
+{
+	float away = distance(place.xz, eye.xz);
+	// grass and stones, which only show from nearby, and nothing on the water
+	float fine = grain(place.xz * 0.45) * 0.5 + grain(place.xz * 1.9 + place.y) * 0.5 - 0.5;
+	fine *= step(0.01, place.y) * (1.0 - smoothstep(60.0, 260.0, away));
+	float thick = smoothstep(far * 0.35, far, away);
+	finalColor = vec4(mix(colour.rgb * (1.0 + 0.55 * fine), mist, thick), 1.0);
+}
+`
+sequence shader = LoadShaderFromMemory(VERTEX, FRAGMENT)
+constant LOC_EYE = GetShaderLocation(shader, "eye")
+atom value = allocate(16, 1)
+poke_c(value, Vector3, MIST[1 .. 3] / 255)
+SetShaderValue(shader, GetShaderLocation(shader, "mist"), value, SHADER_UNIFORM_VEC3)
+poke_c(value, C_FLOAT, VIEW * PIECE)
+SetShaderValue(shader, GetShaderLocation(shader, "far"), value, SHADER_UNIFORM_FLOAT)
+sequence material = LoadMaterialDefault()
+material[1] = shader
+
+-- The pieces of land --------------------------------------------------------------------
+
+map pieces = {=>}                -- {px, pz} => Mesh
+constant TRIANGLES = triangles(), MESH = allocate(sizeof(Mesh), 1)
+
+procedure add_piece(integer px, integer pz)
+	sequence made = make_piece(px, pz)
+	integer count = length(made[1]) / 3
+	-- raylib frees this memory itself, in UnloadMesh()
+	atom points = MemAlloc(count * 12), colours = MemAlloc(count * 4)
+	atom indices = MemAlloc(length(TRIANGLES) * 2)
+	poke_c(points, {C_FLOAT}, made[1])
+	poke(colours, made[2])
+	poke2(indices, TRIANGLES)
+	poke_c(MESH, Mesh, {count, length(TRIANGLES) / 3, points, 0, 0, 0, 0, colours, indices,
+		0, 0, 0, 0, 0, 0, 0})
+	UploadMesh(MESH, 0)
+	pieces[{px, pz}] = peek_c(MESH, Mesh)
+end procedure
+
+-- Places around you, the nearest first
+sequence around = {}
+for dz = -VIEW to VIEW do
+	for dx = -VIEW to VIEW do
+		if dx * dx + dz * dz <= (VIEW + 0.5) * (VIEW + 0.5) then
+			around = append(around, {dx * dx + dz * dz, dx, dz})
+		end if
+	end for
+end for
+around = sort(around)
+
+-- Make missing pieces for at most this long, and forget those that are far away
+procedure keep_land(atom x, atom z, atom seconds)
+	integer px = floor(x / PIECE), pz = floor(z / PIECE)
+	atom until_time = GetTime() + seconds
+	for i = 1 to length(around) do
+		integer ax = px + around[i][2], az = pz + around[i][3]
+		if not has(pieces, {ax, az}) then
+			add_piece(ax, az)
+			if GetTime() > until_time then
+				exit
+			end if
+		end if
+	end for
+	sequence old = {}
+	for k => mesh in pieces do
+		if abs(k[1] - px) > VIEW + 1 or abs(k[2] - pz) > VIEW + 1 then
+			UnloadMesh(mesh)
+			old = append(old, k)
+		end if
+	end for
+	for i = 1 to length(old) do
+		pieces = remove(pieces, old[i])
+	end for
+end procedure
+
+procedure forget_land()
+	for k => mesh in pieces do
+		UnloadMesh(mesh)
+	end for
+	pieces = {=>}
+end procedure
+
+-- The flight ------------------------------------------------------------------------------
+
+atom x, y, z, way, bank, climb, speed, flown, wanted_high, now_ = 0
+integer land = 0
+
+procedure start(integer seed)
+	land = seed
+	new_land(seed)
+	forget_land()
+	x = 0
+	z = 0
+	way = 0.6
+	bank = 0
+	climb = 0
+	speed = 45
+	flown = 0
+	wanted_high = 26
+	y = max({height(x, z), SEA}) + wanted_high
+	keep_land(x, z, 60)
+end procedure
+
+-- the highest land on the way, so as to climb in time
+function highest_ahead()
+	atom most = SEA
+	for d = 0 to 130 by 10 do
+		most = max({most, height(x + sin(way) * d, z + cos(way) * d) - d * 0.12})
+	end for
+	return most
+end function
+
+procedure fly(atom passed)
+	integer turn = IsKeyDown(KEY_LEFT) - IsKeyDown(KEY_RIGHT)
+	atom bank_to = turn * 0.6
+	if turn = 0 then
+		-- by itself it goes in long curves
+		bank_to = 0.22 * sin(now_ * 0.23) + 0.1 * sin(now_ * 0.61)
+	end if
+	bank += (bank_to - bank) * min({1, passed * 2.2})
+	way += bank * passed * 0.9
+	speed = max({15, min({120, speed + (IsKeyDown(KEY_W) - IsKeyDown(KEY_S)) * passed * 40})})
+	wanted_high = max({8, min({130, wanted_high + (IsKeyDown(KEY_UP) - IsKeyDown(KEY_DOWN)) * passed * 40})})
+	atom climb_to = max({-22, min({40, (highest_ahead() + wanted_high - y) * 0.9})})
+	climb += (climb_to - climb) * min({1, passed * 2.5})
+	x += sin(way) * speed * passed
+	z += cos(way) * speed * passed
+	y = max({y + climb * passed, max({height(x, z), SEA}) + 4})
+	flown += speed * passed
+end procedure
+
+start(3)
+integer frames = 0, drawn = 0
+while not WindowShouldClose() do
+	frames += 1
+	atom passed = min({GetFrameTime(), 0.05})
+	if shot_at then
+		passed = 1 / 60
+	end if
+	now_ += passed
+	if IsKeyPressed(KEY_SPACE) then
+		start(land + 1)
+	end if
+	fly(passed)
+	keep_land(x, z, 0.002)
+
+	sequence eye = {x, y, z}, ahead = {sin(way), climb / speed * 0.7 - 0.16, cos(way)}
+	-- lean into the turn
+	sequence above = {cos(way) * sin(bank), cos(bank), -sin(way) * sin(bank)}
+	poke_c(value, Vector3, eye)
+	SetShaderValue(shader, LOC_EYE, value, SHADER_UNIFORM_VEC3)
+
+	BeginDrawing()
+	ClearBackground(MIST)
+	-- where the sky meets the land, so that the mist joins them
+	integer line = floor(H / 2 + ahead[2] * H * 0.9)
+	DrawRectangleGradientV(0, line - 420, W, 420, SKY, MIST)
+	DrawRectangle(0, 0, W, max({0, line - 420}), SKY)
+	BeginMode3D({eye, eye + ahead, above, 62, CAMERA_PERSPECTIVE})
+	drawn = 0
+	for k => mesh in pieces do
+		-- leave out what is behind
+		atom dx = (k[1] + 0.5) * PIECE - x, dz = (k[2] + 0.5) * PIECE - z
+		if dx * ahead[1] + dz * ahead[3] > -PIECE then
+			DrawMesh(mesh, material, {1, 0, 0, k[1] * PIECE, 0, 1, 0, 0, 0, 0, 1, k[2] * PIECE, 0, 0, 0, 1})
+			drawn += 1
+		end if
+	end for
+	EndMode3D()
+	DrawText(sprintf("%d km/h    %d m high    %.1f km flown", {speed * 3.6, y, flown / 1000}), 20, 18, 20, {20, 40, 70, 255})
+	DrawText("Arrows: steer    W S: speed    Space: another land", 20, H - 34, 20, {255, 255, 255, 220})
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("flight.png")
+		exit
+	end if
+end while
+forget_land()
+UnloadShader(shader)
+CloseWindow()

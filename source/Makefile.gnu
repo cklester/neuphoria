@@ -326,9 +326,11 @@ endif
 # in third_party/libffi and built here.
 LIBFFI_DIR = $(TRUNKDIR)/source/third_party/libffi
 FFI_FLAGS = -DEUFFI -DFFI_STATIC_BUILD -I$(LIBFFI_DIR)/neuphoria -I$(LIBFFI_DIR)/include
-LIBFFI_SOURCES = prep_cif types raw_api java_raw_api closures tramp debug \
-	ffi_arch_a ffi_arch_b ffi_asm_a ffi_asm_b
-LIBFFI_OBJECTS = $(patsubst %,$(BUILDDIR)/$(OBJDIR)/libffi/%.o,$(LIBFFI_SOURCES))
+LIBFFI_SRC_OBJECTS = $(patsubst %,$(BUILDDIR)/$(OBJDIR)/libffi/%.o,\
+	prep_cif types raw_api java_raw_api closures tramp debug)
+LIBFFI_ARCH_OBJECTS = $(patsubst %,$(BUILDDIR)/$(OBJDIR)/libffi/%.o,ffi_arch_a ffi_arch_b)
+LIBFFI_ASM_OBJECTS = $(patsubst %,$(BUILDDIR)/$(OBJDIR)/libffi/%.o,ffi_asm_a ffi_asm_b)
+LIBFFI_OBJECTS = $(LIBFFI_SRC_OBJECTS) $(LIBFFI_ARCH_OBJECTS) $(LIBFFI_ASM_OBJECTS)
 
 # JSON (be_json.c) is parsed by yyjson, vendored in third_party/yyjson and
 # built here. JSON_MAX_DEPTH is how deeply arrays and objects may nest. yyjson
@@ -1151,10 +1153,12 @@ $(TRUNKDIR)/tests/lib818.dll : $(BUILDDIR)/test818.o
 
 ifeq "$(EUPHORIA)" "1"
 
+# -no-check: neu and neuc are not linked with eu.a, which has the routines that
+# translated programs use to report errors.
 ifneq "$(OBJDIR)" ""
 $(BUILDDIR)/$(OBJDIR)/%.c : $(EU_MAIN) | $(BUILDDIR)/$(OBJDIR)
-	@echo $(TRANSLATE) -arch $(TARCH_FLAG) -silent -nobuild $(CYPINCDIR) -$(XLTTARGETCC) $(RELEASE_FLAG) $(TARGETPLAT) -c "$(BUILDDIR)/eu.cfg" $(CYPTRUNKDIR)/source/$(EU_TARGET)
-	@(cd $(BUILDDIR)/$(OBJDIR); rm -f *.[co]; $(TRANSLATE) -arch $(TARCH_FLAG) -silent -nobuild $(CYPINCDIR) -$(XLTTARGETCC) $(RELEASE_FLAG) $(TARGETPLAT) -c "$(BUILDDIR)/eu.cfg" $(CYPTRUNKDIR)/source/$(EU_TARGET))
+	@echo $(TRANSLATE) -arch $(TARCH_FLAG) -silent -nobuild -no-check $(CYPINCDIR) -$(XLTTARGETCC) $(RELEASE_FLAG) $(TARGETPLAT) -c "$(BUILDDIR)/eu.cfg" $(CYPTRUNKDIR)/source/$(EU_TARGET)
+	@(cd $(BUILDDIR)/$(OBJDIR); rm -f *.[co]; $(TRANSLATE) -arch $(TARCH_FLAG) -silent -nobuild -no-check $(CYPINCDIR) -$(XLTTARGETCC) $(RELEASE_FLAG) $(TARGETPLAT) -c "$(BUILDDIR)/eu.cfg" $(CYPTRUNKDIR)/source/$(EU_TARGET))
 else
 $(BUILDDIR)/intobj/main-.c : $(EU_MAIN)
 	$(MAKE) $(BUILDDIR)/intobj/main-.c OBJDIR=intobj EBSD=$(EBSD) CONFIG=$(CONFIG) EDEBUG=$(EDEBUG) EPROFILE=$(EPROFILE)
@@ -1169,14 +1173,16 @@ ifneq "$(OBJDIR)" ""
 $(BUILDDIR)/$(OBJDIR)/back/%.o : $(TRUNKDIR)/source/%.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/$*.c -o$(BUILDDIR)/$(OBJDIR)/back/$*.o
 
-# libffi itself, without its configure script (see third_party/libffi/neuphoria)
-$(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/src/%.c | $(BUILDDIR)/$(OBJDIR)/libffi/
+# libffi itself, without its configure script (see third_party/libffi/neuphoria).
+# Each rule names its objects. Without that, macOS's make 3.81 now and then took
+# the general rule for %.o above, and compiled a C file that does not exist.
+$(LIBFFI_SRC_OBJECTS) : $(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/src/%.c | $(BUILDDIR)/$(OBJDIR)/libffi/
 	$(CC) -c $(MSIZE) $(FPIC) -O2 $(FFI_FLAGS) $< -o $@
 
-$(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/neuphoria/%.c | $(BUILDDIR)/$(OBJDIR)/libffi/
+$(LIBFFI_ARCH_OBJECTS) : $(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/neuphoria/%.c | $(BUILDDIR)/$(OBJDIR)/libffi/
 	$(CC) -c $(MSIZE) $(FPIC) -O2 $(FFI_FLAGS) $< -o $@
 
-$(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/neuphoria/%.S | $(BUILDDIR)/$(OBJDIR)/libffi/
+$(LIBFFI_ASM_OBJECTS) : $(BUILDDIR)/$(OBJDIR)/libffi/%.o : $(LIBFFI_DIR)/neuphoria/%.S | $(BUILDDIR)/$(OBJDIR)/libffi/
 	$(CC) -c $(MSIZE) $(FPIC) $(FFI_FLAGS) $< -o $@
 
 $(BUILDDIR)/$(OBJDIR)/libffi/ :

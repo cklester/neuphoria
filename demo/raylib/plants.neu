@@ -1,0 +1,197 @@
+-- plants.neu: a garden of trees, ferns and flowers that grow and sway in the wind. Click
+-- on the grass to plant one.
+--
+--   neu plants.neu [frames]
+--
+-- The keys 1 to 5 choose what to plant, S changes the season, Up and Down the wind, and
+-- space begins a new garden. How they grow is in plants_world.neu: each is a branch with
+-- smaller branches on it.
+--
+-- With a number of frames, it saves plants.png after that many and stops.
+
+include std/convert.e
+include std/math.e
+include std/sort.e
+include raylib/raylib.e
+include plants_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 1100, H = 640, HORIZON = 440
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria: growing plants")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+-- The seasons: the sky above and below, the grass far and near, and the leaves (none in
+-- winter, except on the pine)
+enum S_NAME, S_HIGH, S_LOW, S_FAR, S_NEAR, S_LEAVES
+constant SEASONS = {
+	{"Spring", {110, 170, 235, 255}, {225, 238, 250, 255}, {150, 190, 110, 255}, {90, 150, 60, 255},
+		{{245, 170, 200, 255}, {250, 200, 220, 255}, {150, 200, 90, 255}}},
+	{"Summer", {60, 130, 220, 255}, {200, 228, 250, 255}, {120, 170, 80, 255}, {60, 125, 45, 255},
+		{{70, 150, 50, 255}, {95, 170, 60, 255}, {50, 125, 45, 255}}},
+	{"Autumn", {120, 140, 180, 255}, {250, 225, 195, 255}, {180, 165, 90, 255}, {130, 120, 50, 255},
+		{{225, 120, 35, 255}, {200, 70, 35, 255}, {235, 175, 50, 255}}},
+	{"Winter", {150, 170, 195, 255}, {232, 238, 245, 255}, {235, 240, 246, 255}, {215, 224, 236, 255},
+		{}}}
+constant BARK = {{95, 70, 50, 255}, {110, 95, 70, 255}, {90, 65, 48, 255}, {70, 120, 50, 255}, {80, 140, 60, 255}}
+constant NEEDLES = {{30, 95, 60, 255}, {40, 110, 70, 255}, {25, 80, 55, 255}}
+constant FERNS = {{60, 140, 60, 255}, {75, 155, 65, 255}, {55, 125, 55, 255}}
+constant PETALS = {{235, 80, 110, 255}, {250, 200, 60, 255}, {150, 110, 235, 255}, {250, 250, 250, 255}, {240, 130, 60, 255}}
+
+-- the garden: where each plant stands, its size, when it was planted, and its petals
+enum G_Y, G_X, G_SIZE, G_PLANT, G_SINCE, G_PETAL
+sequence garden = {}
+constant MOST_BRANCHES = 18000
+atom now_ = 0, wind = 1
+integer kind = TREE, season = 2
+
+procedure put_plant(integer a_kind, atom x, atom y, atom since)
+	-- what is nearer is lower on the screen and larger
+	garden = append(garden, {y, x, 0.62 + (y - HORIZON) / 230, plant(a_kind), since, rand(length(PETALS))})
+	garden = sort(garden)
+	-- not more than the computer can draw 60 times a second: the oldest makes room
+	while 1 do
+		integer branches = 0, oldest = 1
+		for i = 1 to length(garden) do
+			branches += length(garden[i][G_PLANT][PARENT])
+			if garden[i][G_SINCE] < garden[oldest][G_SINCE] then
+				oldest = i
+			end if
+		end for
+		if branches <= MOST_BRANCHES then
+			exit
+		end if
+		garden = remove(garden, oldest)
+	end while
+end procedure
+
+procedure new_garden()
+	garden = {}
+	put_plant(PINE, 90 + rand(60), 452, now_ + 0.5)
+	put_plant(PINE, 210 + rand(60), 466, now_ + 1)
+	put_plant(TREE, 760 + rand(100), 480, now_ + 0.5)
+	put_plant(TREE, 340 + rand(100), 520, now_)
+	put_plant(WILLOW, 960 + rand(40), 510, now_ + 1)
+	put_plant(FERN, 180 + rand(60), 590, now_ + 2)
+	put_plant(FERN, 700 + rand(60), 575, now_ + 2)
+	for i = 1 to 6 do
+		put_plant(FLOWER, 540 + rand(520), 560 + rand(60), now_ + 2 + i * 0.4)
+	end for
+end procedure
+
+integer drawn = 0
+
+procedure draw_plant(sequence it, sequence leaves)
+	sequence its = it[G_PLANT]
+	integer what = its[KIND]
+	-- a gust goes over the garden from left to right
+	atom x = it[G_X], y = it[G_Y], size = it[G_SIZE]
+	atom gust = wind * (0.6 + 0.6 * sin(now_ * 0.9 - x / 260) + 0.3 * sin(now_ * 2.3 - x / 90))
+	sequence seen = shape(its, now_ - it[G_SINCE], gust, now_)
+	sequence part = seen[PART], right = x + seen[RIGHT] * size, up_ = y - seen[UP] * size
+	sequence from = its[PARENT], thick_ = its[THICK] * size, is_leaf = its[LEAF], bark = BARK[what]
+	if what = PINE then
+		leaves = NEEDLES
+	elsif what = FERN or what = FLOWER then
+		leaves = FERNS
+	end if
+	DrawEllipse(x, y, 34 * size, 7 * size, {0, 0, 0, 40})
+	-- the wood first, the leaves over it
+	for pass = 0 to 1 do
+		for i = 1 to length(part) do
+			if part[i] > 0 and (is_leaf[i] > 0) = pass then
+				integer p = from[i]
+				sequence start = {x, y}, colour = bark
+				if p then
+					start = {right[p], up_[p]}
+				end if
+				if is_leaf[i] = 1 then
+					if length(leaves) = 0 then
+						continue
+					end if
+					colour = leaves[remainder(i, length(leaves)) + 1]
+				elsif is_leaf[i] = 2 then
+					colour = PETALS[it[G_PETAL]]
+				elsif is_leaf[i] = 3 then
+					DrawCircleV({right[i], up_[i]}, 6 * size * part[i], {120, 75, 30, 255})
+					continue
+				end if
+				DrawLineEx(start, {right[i], up_[i]}, max({1, thick_[i] * part[i]}), colour)
+				drawn += 1
+			end if
+		end for
+	end for
+end procedure
+
+procedure draw_ground(sequence now_season)
+	DrawRectangleGradientV(0, 0, W, HORIZON, now_season[S_HIGH], now_season[S_LOW])
+	DrawCircle(880, 110, 42, {255, 245, 200, 255})
+	-- hills far away
+	sequence far = now_season[S_FAR]
+	sequence hill = floor(far * 0.6 + now_season[S_LOW] * 0.4)
+	for x = 0 to W by 4 do
+		integer top = floor(HORIZON - 45 - 28 * sin(x / 170 + 1) - 14 * sin(x / 61))
+		DrawRectangle(x, top, 4, HORIZON - top, hill)
+	end for
+	DrawRectangleGradientV(0, HORIZON, W, H - HORIZON, far, now_season[S_NEAR])
+end procedure
+
+new_garden()
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	if shot_at then
+		now_ += 1 / 15 -- four times as fast
+		season = remainder(floor(frames * 4 / (shot_at + 1)) + 1, 4) + 1
+	else
+		now_ += min({GetFrameTime(), 0.1})
+	end if
+	for i = 1 to length(KIND_NAMES) do
+		if IsKeyPressed(KEY_ONE + i - 1) then
+			kind = i
+		end if
+	end for
+	if IsKeyPressed(KEY_SPACE) then
+		new_garden()
+	end if
+	if IsKeyPressed(KEY_S) then
+		season = remainder(season, 4) + 1
+	end if
+	wind = max({0, min({4, wind + (IsKeyDown(KEY_UP) - IsKeyDown(KEY_DOWN)) * 0.03})})
+	sequence mouse = GetMousePosition()
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+		put_plant(kind, mouse[1], max({HORIZON + 8, min({H - 45, mouse[2]})}), now_)
+	end if
+
+	BeginDrawing()
+	draw_ground(SEASONS[season])
+	drawn = 0
+	for i = 1 to length(garden) do
+		draw_plant(garden[i], SEASONS[season][S_LEAVES])
+	end for
+	sequence names = ""
+	for i = 1 to length(KIND_NAMES) do
+		names &= sprintf("%d %s   ", {i, KIND_NAMES[i]})
+	end for
+	DrawRectangle(0, H - 32, W, 32, {20, 26, 30, 190})
+	DrawText("Click to plant: " & KIND_NAMES[kind], 14, H - 26, 20, {255, 225, 130, 255})
+	DrawText(names, 290, H - 26, 20, RAYWHITE)
+	names = sprintf("S %s   Arrows: wind %.1f", {SEASONS[season][S_NAME], wind})
+	DrawText(names, W - 14 - MeasureText(names, 20), H - 26, 20, RAYWHITE)
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("plants.png")
+		exit
+	end if
+end while
+CloseWindow()

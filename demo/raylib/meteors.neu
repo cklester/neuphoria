@@ -1,0 +1,404 @@
+-- meteors.neu: a small ship in a field of rocks. A large rock breaks into two smaller
+-- ones, and those break again. Small rocks may leave something to collect: three guns
+-- for ten seconds, a shield, or another ship.
+--
+--   neu meteors.neu [frames]
+--
+-- Left and Right (or A and D) turn, Up (or W) flies, Space shoots, P pauses, and M is
+-- for the sound. Tab lets the computer fly, until you touch a key. The rules are in
+-- meteors_world.neu; the sounds are calculated, so there are no files to load.
+--
+-- With a number of frames, the computer plays in silence, and the program saves
+-- meteors.png after that many frames and stops.
+
+include std/convert.e
+include std/math.e
+include std/rand.e
+include raylib/raylib.e
+include made_sounds.neu
+include meteors_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(SPACE_W, SPACE_H, "Neuphoria: meteors")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+-- Sounds --------------------------------------------------------------------------
+
+start_sounds(shot_at)
+sequence shot = slide_sound(0.16, 1500, 270, 0.22), lost = crash_sound(1.8, 0.09)
+sequence crash = {crash_sound(0.35, 0.5), crash_sound(0.6, 0.3), crash_sound(1, 0.16)}
+sequence chime = chime_sound({660, 880, 1320}), horn = chime_sound({330, 440})
+
+procedure play_at(sequence sound, atom x, atom volume = 1)
+	play(sound, x / SPACE_W, volume, 0.92 + rand(160) / 1000)
+end procedure
+
+-- The picture ------------------------------------------------------------------------
+
+constant TINTS = {{150, 132, 120}, {122, 134, 152}, {158, 122, 100}, {132, 142, 126}}
+constant LIGHT = {-0.55, -0.65, 0.52} -- where the light comes from: the left, above
+
+-- three layers of stars, which move past as the ship flies
+sequence stars = {}
+for i = 1 to 260 do
+	integer layer = 1 + (i > 130) + (i > 210)
+	stars = append(stars, {rand(SPACE_W), rand(SPACE_H), layer, 60 + rand(110)})
+end for
+atom seen_x = 0, seen_y = 0
+
+procedure draw_stars()
+	for i = 1 to length(stars) do
+		sequence s = stars[i]
+		atom x = around(s[1] - seen_x * s[3] * 0.06, SPACE_W), y = around(s[2] - seen_y * s[3] * 0.06, SPACE_H)
+		integer light = s[4]
+		if s[3] = 3 then
+			light += floor(40 * sin(GetTime() * 2 + i))
+		end if
+		DrawCircleV({x, y}, 0.5 + s[3] * 0.4, {light, light, min({255, light + 30}), 255})
+	end for
+end procedure
+
+-- the places where a thing of this size shows: at an edge it is also on the other side
+function places(atom x, atom y, atom size)
+	sequence xs = {x}, ys = {y}, list = {}
+	if x < size then
+		xs &= x + SPACE_W
+	elsif x > SPACE_W - size then
+		xs &= x - SPACE_W
+	end if
+	if y < size then
+		ys &= y + SPACE_H
+	elsif y > SPACE_H - size then
+		ys &= y - SPACE_H
+	end if
+	for i = 1 to length(xs) do
+		for k = 1 to length(ys) do
+			list = append(list, {xs[i], ys[k]})
+		end for
+	end for
+	return list
+end function
+
+-- A rock is a hill of flat faces: a raised middle, a ring around it, and the corners.
+-- Each face is as light as it is turned to the light.
+procedure draw_rock(sequence r)
+	atom size = RADIUS[r[R_SIZE]]
+	sequence tint = TINTS[1 + floor(r[R_TINT] * 3.999)], corners = r[R_CORNERS], ring = {}, rim = {}
+	for i = 1 to CORNERS do
+		atom a = r[R_ANGLE] + i * 2 * PI / CORNERS, away = corners[i]
+		rim = append(rim, {cos(a) * away, sin(a) * away, 0})
+		if remainder(i, 2) then
+			atom inner = away * (0.45 + 0.12 * remainder(i, 4))
+			ring = append(ring, {cos(a) * inner, sin(a) * inner, size * (0.5 + 0.12 * remainder(i, 3))})
+		end if
+	end for
+	sequence faces = {}
+	integer n = length(ring)
+	for i = 1 to n do
+		integer next = remainder(i, n) + 1, c = i * 2 - 1, d = c + 1, e = remainder(c + 1, CORNERS) + 1
+		faces = append(faces, {{0, 0, size * 0.72}, ring[next], ring[i]})
+		faces = append(faces, {ring[i], rim[d], rim[c]})
+		faces = append(faces, {ring[i], ring[next], rim[d]})
+		faces = append(faces, {ring[next], rim[e], rim[d]})
+	end for
+	for i = 1 to length(faces) do
+		sequence f = faces[i], u = f[2] - f[1], v = f[3] - f[1]
+		sequence normal = {u[2] * v[3] - u[3] * v[2], u[3] * v[1] - u[1] * v[3], u[1] * v[2] - u[2] * v[1]}
+		atom long = sqrt(sum(normal * normal))
+		if normal[3] < 0 then
+			normal = -normal
+		end if
+		faces[i] = append(f, tint & 255)
+		if long > 0 then
+			atom light = 0.22 + 1.05 * max({0, sum(normal * LIGHT) / long})
+			faces[i][4] = floor(tint * light) & 255
+			for k = 1 to 3 do
+				faces[i][4][k] = min({255, faces[i][4][k]})
+			end for
+		end if
+	end for
+	sequence where = places(r[R_X], r[R_Y], size * 1.15)
+	for p = 1 to length(where) do
+		for i = 1 to length(faces) do
+			sequence f = faces[i], a = where[p] + f[1][1 .. 2], b = where[p] + f[2][1 .. 2], c = where[p] + f[3][1 .. 2]
+			DrawTriangle(a, b, c, f[4])
+		end for
+	end for
+end procedure
+
+procedure glow(atom x, atom y, atom size, sequence colour, integer strength)
+	DrawCircleGradient({x, y}, size, colour & strength, colour & 0)
+end procedure
+
+procedure draw_ship_at(atom x, atom y, atom angle, atom size)
+	sequence ahead = {cos(angle), sin(angle)} * size, side = {-sin(angle), cos(angle)} * size, at = {x, y}
+	sequence nose = at + ahead * 20, back = at - ahead * 8
+	-- raylib wants the corners of a triangle against the clock
+	DrawTriangle(nose, at - ahead * 14 - side * 13, back, {214, 224, 240, 255})
+	DrawTriangle(nose, back, at - ahead * 14 + side * 13, {120, 138, 172, 255})
+	DrawTriangle(at + ahead * 9, at - ahead * 2 - side * 3.5, at - ahead * 2 + side * 3.5, {70, 200, 255, 255})
+end procedure
+
+-- What flies around: {x, y, speed right, speed down, life, whole life, size, colour}
+sequence sparks = {}
+procedure spark(atom x, atom y, atom vx, atom vy, atom life, atom size, sequence colour)
+	if length(sparks) < 1500 then
+		sparks = append(sparks, {x, y, vx, vy, life, life, size, colour})
+	end if
+end procedure
+
+procedure explode(atom x, atom y, integer count, atom speed, sequence colour)
+	for i = 1 to count do
+		atom a = rand(6283) / 1000, v = speed * rand(1000) / 1000
+		spark(x, y, cos(a) * v, sin(a) * v, 0.3 + rand(700) / 1000, 1 + rand(30) / 10, colour)
+	end for
+end procedure
+
+procedure draw_sparks(atom passed)
+	sequence left = {}
+	for i = 1 to length(sparks) do
+		sequence s = sparks[i]
+		s[1] += s[3] * passed
+		s[2] += s[4] * passed
+		s[5] -= passed
+		if s[5] > 0 then
+			atom part = s[5] / s[6]
+			DrawCircleV(s[1 .. 2], s[7] * (0.4 + 0.6 * part), s[8] & floor(255 * part))
+			left = append(left, s)
+		end if
+	end for
+	sparks = left
+end procedure
+
+-- rings that grow where a rock broke: {x, y, age, size}
+sequence rings = {}
+procedure draw_rings(atom passed)
+	sequence left = {}
+	for i = 1 to length(rings) do
+		sequence r = rings[i]
+		r[3] += passed
+		atom part = r[3] / 0.5
+		if part < 1 then
+			DrawRing(r[1 .. 2], r[4] * part, r[4] * part + 5 * (1 - part), 0, 360, 48, {255, 210, 150, floor(170 * (1 - part))})
+			left = append(left, r)
+		end if
+	end for
+	rings = left
+end procedure
+
+constant GIFT_COLOURS = {{255, 196, 70}, {90, 200, 255}, {110, 230, 130}}, GIFT_NAMES = {"3", "S", "+"}
+
+procedure text_at(sequence text, atom x, atom y, integer size, sequence colour)
+	DrawText(text, x - floor(MeasureText(text, size) / 2), y, size, colour)
+end procedure
+
+atom shaking = 0, news_left = 0
+integer best = 0, auto = shot_at > 0, paused = 0, playing = 0
+sequence news = ""
+
+procedure happened(sequence events)
+	for i = 1 to length(events) do
+		atom x = events[i][2], y = events[i][3]
+		integer size = events[i][4]
+		switch events[i][1] do
+			case E_SHOT then
+				play_at(shot, x, 0.6)
+			case E_ROCK then
+				explode(x, y, 12 * size, 90 + 50 * size, {255, 190, 120})
+				explode(x, y, 10 * size, 60 + 30 * size, {170, 160, 150})
+				rings = append(rings, {x, y, 0, RADIUS[size] * 2})
+				shaking = max({shaking, size * 0.09})
+				play_at(crash[size], x)
+			case E_SHIP then
+				explode(x, y, 120, 330, {120, 210, 255})
+				explode(x, y, 80, 220, {255, 240, 200})
+				rings = append(rings, {x, y, 0, 190})
+				shaking = 0.6
+				play_at(lost, x)
+			case E_GIFT then
+				explode(x, y, 40, 160, GIFT_COLOURS[size])
+				play_at(chime, x)
+			case E_WAVE then
+				news = sprintf("Wave %d", size)
+				news_left = 2
+				play_at(horn, x)
+		end switch
+	end for
+end procedure
+
+procedure draw_space(atom passed)
+	draw_stars()
+	for i = 1 to length(rocks) do
+		draw_rock(rocks[i])
+	end for
+	BeginBlendMode(BLEND_ADDITIVE)
+	draw_rings(passed)
+	draw_sparks(passed)
+	for i = 1 to length(shots) do
+		sequence s = shots[i]
+		glow(s[B_X], s[B_Y], 16, {80, 220, 255}, 130)
+		DrawLineEx(s[1 .. 2] - s[3 .. 4] * 0.018, s[1 .. 2], 3, {190, 250, 255, 255})
+	end for
+	for i = 1 to length(gifts) do
+		glow(gifts[i][G_X], gifts[i][G_Y], 40 + 5 * sin(GetTime() * 6), GIFT_COLOURS[gifts[i][G_KIND]], 130)
+	end for
+	if length(ship) and ship[S_THRUST] and not paused then
+		sequence ahead = {cos(ship[S_ANGLE]), sin(ship[S_ANGLE])}, back = ship[1 .. 2] - ahead * 14
+		glow(back[1], back[2], 26 + rand(8), {255, 150, 60}, 190)
+		for i = 1 to 3 do
+			sequence v = ship[3 .. 4] - ahead * (170 + rand(120)) + {rand(70) - 35, rand(70) - 35}
+			spark(back[1], back[2], v[1], v[2], 0.15 + rand(25) / 100, 3.5, {255, 140, 60})
+		end for
+	end if
+	EndBlendMode()
+	for i = 1 to length(gifts) do
+		sequence g = gifts[i]
+		-- it blinks before it is gone
+		if g[G_LEFT] > 2.5 or remainder(floor(g[G_LEFT] * 8), 2) then
+			DrawPoly(g[1 .. 2], 6, 15, GetTime() * 40, GIFT_COLOURS[g[G_KIND]] & 255)
+			text_at(GIFT_NAMES[g[G_KIND]], g[G_X] + 1, g[G_Y] - 9, 20, {15, 20, 35, 255})
+		end if
+	end for
+	if length(ship) then
+		sequence where = places(ship[S_X], ship[S_Y], 24)
+		for i = 1 to length(where) do
+			draw_ship_at(where[i][1], where[i][2], ship[S_ANGLE], 1)
+			if ship[S_SAFE] > 1.5 or remainder(floor(ship[S_SAFE] * 10), 2) then
+				DrawRing(where[i], 25, 27, 0, 360, 48, {90, 200, 255, 200})
+			end if
+		end for
+	end if
+end procedure
+
+procedure draw_words()
+	DrawText(sprintf("%d", score), 22, 16, 40, RAYWHITE)
+	DrawText(sprintf("Best %d", best), 24, 60, 20, {140, 150, 175, 255})
+	text_at(sprintf("Wave %d", wave), SPACE_W / 2, 20, 20, {140, 150, 175, 255})
+	for i = 1 to min({lives - (length(ship) > 0), 8}) do
+		draw_ship_at(SPACE_W - 12 - i * 28, 34, -PI / 2, 0.75)
+	end for
+	if not playing then
+		text_at("METEORS", SPACE_W / 2, 210, 90, RAYWHITE)
+		text_at("Press Enter to play", SPACE_W / 2, 320, 30, {150, 220, 255, 255})
+		text_at("Left and Right turn, Up flies, Space shoots", SPACE_W / 2, 385, 20, {170, 180, 205, 255})
+		text_at("P: pause   M: sound   Tab: let the computer fly", SPACE_W / 2, 415, 20, {170, 180, 205, 255})
+	elsif is_over then
+		text_at("Game over", SPACE_W / 2, 260, 70, RAYWHITE)
+		text_at(sprintf("%d points", score), SPACE_W / 2, 345, 30, {255, 210, 120, 255})
+		text_at("Press Enter to play again", SPACE_W / 2, 400, 20, {170, 180, 205, 255})
+	elsif paused then
+		text_at("Paused", SPACE_W / 2, 290, 60, RAYWHITE)
+	elsif news_left > 0 then
+		text_at(news, SPACE_W / 2, 240, 50, {255, 255, 255, floor(255 * min({1, news_left}))})
+	end if
+	if auto and playing and not is_over then
+		text_at("The computer flies", SPACE_W / 2, SPACE_H - 34, 20, {140, 150, 175, 255})
+	end if
+end procedure
+
+if shot_at then
+	set_rand(1234)
+	playing = 1
+end if
+start_meteors()
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	atom passed = min({GetFrameTime(), 0.05})
+	if shot_at then
+		passed = 1 / 60
+	end if
+	if IsKeyPressed(KEY_ENTER) and (is_over or not playing) then
+		start_meteors()
+		playing = 1
+		auto = 0
+		sparks = {}
+	elsif IsKeyPressed(KEY_TAB) then
+		if is_over or not playing then
+			start_meteors()
+			playing = 1
+			auto = 0
+		end if
+		auto = not auto
+	elsif IsKeyPressed(KEY_P) and playing then
+		paused = not paused
+	elsif IsKeyPressed(KEY_M) then
+		switch_sounds()
+	end if
+
+	atom turn = 0
+	integer thrust = 0, trigger = 0
+	if IsKeyDown(KEY_LEFT) or IsKeyDown(KEY_A) then
+		turn -= 1
+	end if
+	if IsKeyDown(KEY_RIGHT) or IsKeyDown(KEY_D) then
+		turn += 1
+	end if
+	if IsKeyDown(KEY_UP) or IsKeyDown(KEY_W) then
+		thrust = 1
+	end if
+	if IsKeyDown(KEY_SPACE) then
+		trigger = 1
+	end if
+	if turn or thrust or trigger then
+		auto = shot_at > 0
+	end if
+	if auto then
+		sequence wish = autopilot()
+		turn = wish[1]
+		thrust = wish[2]
+		trigger = wish[3]
+	end if
+	if paused then
+		passed = 0
+	elsif playing then
+		-- two short steps, so that nothing jumps over anything
+		happened(step_meteors(passed / 2, turn, thrust, trigger))
+		happened(step_meteors(passed / 2, turn, thrust, trigger))
+	else
+		-- behind the title the rocks drift by
+		for i = 1 to length(rocks) do
+			rocks[i][R_X] = around(rocks[i][R_X] + rocks[i][R_VX] * passed, SPACE_W)
+			rocks[i][R_Y] = around(rocks[i][R_Y] + rocks[i][R_VY] * passed, SPACE_H)
+			rocks[i][R_ANGLE] += rocks[i][R_SPIN] * passed
+		end for
+	end if
+	if length(ship) then
+		seen_x += ship[S_VX] * passed
+		seen_y += ship[S_VY] * passed
+	end if
+	if not auto or shot_at then
+		best = max({best, score})
+	end if
+	news_left -= passed
+	shaking = max({0, shaking - passed})
+
+	BeginDrawing()
+	ClearBackground({8, 10, 20, 255})
+	sequence camera = {{0, 0}, {0, 0}, 0, 1}
+	if shaking > 0 then
+		camera[1] = {rand(21) - 11, rand(21) - 11} * shaking
+	end if
+	BeginMode2D(camera)
+	draw_space(passed)
+	EndMode2D()
+	draw_words()
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("meteors.png")
+		exit
+	end if
+end while
+stop_sounds()
+CloseWindow()

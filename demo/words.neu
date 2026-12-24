@@ -1,0 +1,46 @@
+-- words.neu: the words of a whole book, counted and ranked.
+--
+--   neu words.neu [file.txt]
+--
+-- Without a file it reads "Alice's Adventures in Wonderland". The built-in map
+-- does the counting, so the program itself is these 20 lines or so.
+
+include std/console.e
+include std/data.e
+include std/filesys.e
+include std/io.e
+include std/math.e
+include std/sequence.e
+include std/sort.e
+include std/text.e
+
+sequence cmd = command_line()
+if length(cmd) < 3 then
+	cmd = append(cmd, dirname(cmd[2], 1) & SLASH & "alice.txt")
+end if
+object book = read_file(cmd[3])
+if atom(book) then
+	puts(2, "Cannot read " & cmd[3] & "\n")
+	abort(1)
+end if
+
+atom started = time()
+map counts = {=>}
+integer total = 0
+sequence words = split_any(lower(book), " \t\r\n.,;:!?\"()[]*_-", , 1)
+for i = 1 to length(words) do
+	sequence word = trim(words[i], "'")
+	if length(word) then
+		counts[word] = get(counts, word, 0) + 1
+		total += 1
+	end if
+end for
+sequence ranked = sort_columns(pairs(counts), {-2, 1}) -- the most frequent first
+printf(1, "%s: %d words, %d of them different, counted in %.2f seconds\n\n",
+	{filename(cmd[3]), total, length(counts), time() - started})
+
+for i = 1 to min({20, length(ranked)}) do
+	sequence bar = repeat('#', ceil(40 * ranked[i][2] / ranked[1][2]))
+	printf(1, "%4d. %-12s %6d %s\n", {i, ranked[i][1], ranked[i][2], bar})
+end for
+maybe_any_key("\nPress a key to close...")

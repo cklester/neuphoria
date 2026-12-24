@@ -41,7 +41,7 @@ trap stop_exchange EXIT
 
 failed=0
 for demo in *.neu; do
-	case $demo in check_*|*_feed.neu|*_world.neu|*_text.neu) continue ;; esac   # not demos
+	case $demo in check_*|*_feed.neu|*_world.neu|*_text.neu|*_panel.neu|*_sounds.neu) continue ;; esac   # not demos
 	name=${demo%.neu}
 	rm -f "$name.png" ex.err
 	[ "$name" = crypto ] && start_exchange

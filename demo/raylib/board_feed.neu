@@ -187,14 +187,6 @@ public function keep_board(integer port, integer shared, sequence page_text)
 	return start_page_server(port, shared)
 end function
 
--- Let other computers join, or stop that. Those who are there have to join again.
--- The result is the port, or 0.
-public function share_board(integer port, integer shared)
-	stop_server()
-	wait_for_server()
-	return start_page_server(port, shared)
-end function
-
 public function board_size()
 	return length(drawing)
 end function

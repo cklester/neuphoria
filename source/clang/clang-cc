@@ -6,4 +6,4 @@ exec "${CLANG:-clang}" \
 	-Wno-error=implicit-function-declaration -Wno-error=implicit-int \
 	-Wno-error=int-conversion -Wno-error=incompatible-pointer-types \
 	-Wno-error=return-type \
-	"$@" -fno-fast-math $CLANG_EXTRA
+	-mllvm -jump-threading-threshold=0 -mllvm -jump-threading-phi-threshold=0 "$@" -fno-fast-math $CLANG_EXTRA
