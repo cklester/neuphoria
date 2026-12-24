@@ -25,6 +25,17 @@ Its first lines say what is different.
 
 ## Demos that need Neuphoria
 
+Two short programs read a whole book. It is *Alice's Adventures in Wonderland*
+by Lewis Carroll, in `alice.txt`; give them another text file to read that one.
+The text comes from [Project Gutenberg](https://www.gutenberg.org/ebooks/11),
+without the parts around the story, and is in the public domain in the United
+States and most other countries.
+
+| Demo | What it does |
+| --- | --- |
+| `words.neu` | Counts the words of a book and ranks them, in about 20 lines. |
+| `markov.neu` | Writes nonsense in the style of a book: each word is one that followed the last two somewhere in it. |
+
 These five used to be `.ex` demos. They read Web pages, which Euphoria 4.x
 does with its HTTP client, `std/net/http.e`. That client only speaks plain
 `http://`, and nearly every site now requires `https://`, so the demos had
@@ -45,7 +56,7 @@ telling you what to use instead.
 | `net/google_tts.neu` | Turns a sentence into speech, saved as an MP3 file. |
 
 The `raylib` folder has more demos that need Neuphoria: games, graphics,
-falling sand, a ray tracer, colliding galaxies, a flock of birds, a live
+falling sand, a Sudoku solver, a maze, a ray tracer, colliding galaxies, a flock of birds, a live
 dashboard of weather, earthquakes and prices, a chat, a drawing board to share,
 and an application with buttons.
 Its own README lists them.

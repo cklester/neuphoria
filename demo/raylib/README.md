@@ -27,6 +27,8 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `galaxy.neu` | two galaxies of stars that all pull on each other meet and tear each other apart: 3,000 stars under `neu`, 5,000 in a program made by `neuc`. The pulling is in `galaxy_world.neu` |
 | `birds.neu` | 2,500 birds that form flocks by themselves and flee from the mouse (4,000 in a program made by `neuc`). The rules are in `birds_world.neu` |
 | `mandelbrot.neu` | explore the Mandelbrot set by clicking, far deeper than `fractal.neu`: the sums are Neuphoria's, with 16 digits, where the graphics card has 7. They are in `mandelbrot_world.neu` |
+| `sudoku.neu` | watch a Sudoku being solved guess by guess, or solve it at full speed: some of the hardest take about a hundredth of a second. Enter your own, too. The solver is in `sudoku_world.neu`. It needs raygui |
+| `maze.neu` | a maze is dug, then searched like water flowing through it, and the shortest way lights up. Click for the way to another place. The digging and the search are in `maze_world.neu` |
 
 ## Speed
 

@@ -1,0 +1,138 @@
+-- maze_world.neu: the maze of maze.neu, with no window, so that tests/t_maze.e can
+-- check it.
+--
+-- The maze is a picture: rows of squares, all in one sequence. A room is one
+-- square, and so is each piece of wall between two rooms. That makes a maze of
+-- 40 by 25 rooms 81 by 51 squares.
+
+include std/math.e
+include std/sequence.e
+
+public enum WALL, FLOOR
+
+integer rooms_wide, rooms_high
+public integer maze_w = 0, maze_h = 0
+public sequence squares = {}  -- WALL or FLOOR
+sequence trail                -- the digger's way back to where it began
+sequence steps                -- from a square to its neighbours
+
+public function maze_room(integer column, integer row)
+	return (2 * row - 1) * maze_w + 2 * column
+end function
+
+public procedure maze_begin(integer wide, integer high)
+	rooms_wide = wide
+	rooms_high = high
+	maze_w = 2 * wide + 1
+	maze_h = 2 * high + 1
+	steps = {1, -1, maze_w, -maze_w}
+	squares = repeat(WALL, maze_w * maze_h)
+	integer first = maze_room(rand(wide), rand(high))
+	squares[first] = FLOOR
+	trail = {first}
+end procedure
+
+-- where the digger is, or 0
+public function maze_digger()
+	if length(trail) then
+		return trail[$]
+	end if
+	return 0
+end function
+
+function on_the_edge(integer at)
+	integer column = remainder(at - 1, maze_w)
+	return at <= maze_w or at > maze_w * (maze_h - 1) or column = 0 or column = maze_w - 1
+end function
+
+-- One step: go to a room next to this one that was not dug yet, or else one back.
+-- The result is 0 when all rooms are done.
+public function maze_dig()
+	integer n = length(trail)
+	if n = 0 then
+		return 0
+	end if
+	integer at = trail[n], found = 0, step = 0
+	for i = 1 to 4 do
+		if not on_the_edge(at + steps[i]) and squares[at + 2 * steps[i]] = WALL then
+			-- each of the free ones has the same chance
+			found += 1
+			if rand(found) = 1 then
+				step = steps[i]
+			end if
+		end if
+	end for
+	if found then
+		squares[at + step] = FLOOR
+		squares[at + 2 * step] = FLOOR
+		trail &= at + 2 * step
+	else
+		trail = trail[1 .. n - 1]
+	end if
+	return 1
+end function
+
+-- So far there is only one way between two rooms. Open some more walls, so that
+-- finding the shortest takes a search.
+public procedure maze_open(integer how_many)
+	for i = 1 to how_many do
+		for try_ = 1 to 100 do
+			integer at = maze_room(rand(rooms_wide), rand(rooms_high)) + steps[rand(4)]
+			if squares[at] = WALL and not on_the_edge(at) then
+				squares[at] = FLOOR
+				exit
+			end if
+		end for
+	end for
+end procedure
+
+-- The search ------------------------------------------------------------------------
+
+-- Like water, it spreads from the start through all ways at once. The first time it
+-- comes to a square, it came the shortest way.
+public sequence reached = {}   -- how far each square is from the start, or 0
+public integer farthest = 0
+sequence shore = {}
+
+public procedure maze_search(integer start)
+	reached = repeat(0, length(squares))
+	reached[start] = 1
+	shore = {start}
+	farthest = 1
+end procedure
+
+-- One square farther. The result is 0 when there is nowhere left to go.
+public function maze_spread()
+	sequence next_ = {}
+	for i = 1 to length(shore) do
+		for k = 1 to 4 do
+			integer at = shore[i] + steps[k]
+			if squares[at] = FLOOR and reached[at] = 0 then
+				reached[at] = farthest + 1
+				next_ &= at
+			end if
+		end for
+	end for
+	shore = next_
+	if length(shore) = 0 then
+		return 0
+	end if
+	farthest += 1
+	return 1
+end function
+
+-- the way back from a square that was reached to the start
+public function maze_way(integer goal)
+	sequence way = {goal}
+	integer at = goal
+	while reached[at] > 1 do
+		for k = 1 to 4 do
+			if reached[at + steps[k]] = reached[at] - 1 then
+				at += steps[k]
+				exit
+			end if
+		end for
+		way &= at
+	end while
+	return way
+end function
