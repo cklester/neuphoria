@@ -2,6 +2,10 @@
 -- == Euphoria Database (EDS)
 --
 -- <<LEVELTOC level=2 depth=4>>
+--
+-- **For a new program, use SQLite instead:** see [[:SQLite Databases]]. It is part of
+-- Neuphoria too, has no 2 GB limit, and other programs can read its files. EDS stays,
+-- so that programs that have EDS databases keep working.
 
 namespace eds
 

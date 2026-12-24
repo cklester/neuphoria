@@ -3,8 +3,12 @@
 
 === Introduction  
 
-While you can connect Euphoria to most databases 
-(MySQL, SQLite, PostgreSQL, etc.), sometimes you don't need that kind
+**For a new program, use SQLite instead:** see [[:SQLite Databases]]. It is part of Neuphoria too, has
+no 2 GB limit, and other programs can read its files. EDS stays, so that programs that have EDS
+databases keep working.
+
+While you can connect Euphoria to most databases
+(MySQL, PostgreSQL, etc.), sometimes you don't need that kind
 of power. The **Euphoria Database System** (EDS) is a simple, easy-to-use, 
 flexible, Euphoria-oriented database for storing data that works better for 
 cases where you need more than a text file and don't quite need or want the
