@@ -21,13 +21,12 @@
 --
 -- === How JSON Looks in Neuphoria
 --
--- A sequence of characters and an array of numbers would look the same, so arrays
--- and objects carry a tag that says which they are:
+-- Arrays and objects carry a tag that says which they are:
 --
 -- |= JSON              |= Neuphoria |
 -- | object             | ##{JSON_OBJECT, keys, values}##: ##keys## is a sequence of strings and ##values## a sequence of the same length, in the order of the text |
 -- | array              | ##{JSON_ARRAY, items}## |
--- | string             | a sequence of characters |
+-- | string             | a [[:string]] |
 -- | number             | an integer, or an atom if it has a fraction or is out of an integer's range |
 -- | true, false, null  | ##JSON_TRUE##, ##JSON_FALSE##, ##JSON_NULL## |
 --
@@ -51,7 +50,6 @@
 namespace json
 
 include std/error.e
-include std/types.e
 
 constant
 	M_JSON_PARSE = 112,
@@ -489,9 +487,9 @@ end function
 --   than once, the last one counts.
 --
 -- Comments:
---   This is the easy form to work with. It does not tell a string from an array
---   of small numbers, nor 1 from true: where that matters, use the value as
---   ##json_parse## returned it.
+--   This is the easy form to work with. It does not tell 1 from true: where that
+--   matters, use the value as ##json_parse## returned it. A string stays a
+--   [[:string]], and an array is an ordinary list.
 --
 -- Example 1:
 -- <eucode>
@@ -532,7 +530,7 @@ end function
 -- turns maps and plain sequences into the form that [[:json_text]] writes.
 --
 -- Parameters:
---   # ##x## : an object: a number, a map whose keys are strings, or a sequence,
+--   # ##x## : an object: a number, a string, a map whose keys are strings, or a list,
 --     with more of these in it. Values in the form described at the top can be
 --     anywhere in it, and stay as they are.
 --
@@ -540,13 +538,21 @@ end function
 --   An **object**, for ##json_text##.
 --
 -- Comments:
---   A sequence that has only characters, integers from 0 to #10FFFF, is taken for a string, and so
---   is an empty one. Any other sequence becomes an array. For a **list of
---   numbers**, and for a list that can be empty, say so with [[:json_array]]:
+--   A [[:string]] becomes a JSON string, and any other sequence an array. So
+--   ##"Hi"## is written as ##"Hi"##, ##{72, 105}## as ##[72,105]##, ##""## as ##""##
+--   and ##{}## as ##[]##.
+--
+--   Text that was put together as a list, starting from ##{}## or with
+--   ##repeat()##, is not a string, and is written as numbers. Start with ##""##, or
+--   put it in a variable of the type ##string##:
 --
 -- <eucode>
--- json_from_data({"ages" => json_array({31, 45}), "names" => json_array(names)})
+-- string line = repeat('-', 10)
+-- json_from_data({"line" => line, "ages" => {31, 45}})
 -- </eucode>
+--
+--   The lists ##{-3}##, ##{-4}## and ##{-5}## are ##JSON_NULL##, ##JSON_TRUE## and
+--   ##JSON_FALSE##. Where a list can be one of these, use [[:json_array]].
 --
 -- Example 1:
 -- <eucode>
@@ -569,7 +575,7 @@ public function json_from_data(object x)
 			values = append(values, json_from_data(value))
 		end for
 		return {JSON_OBJECT, keys, values}
-	elsif atom(x) or length(x) = 0 then
+	elsif atom(x) or string(x) then
 		return x
 	elsif find(x, {JSON_NULL, JSON_TRUE, JSON_FALSE}) then
 		return x
@@ -578,10 +584,7 @@ public function json_from_data(object x)
 	elsif length(x) = 3 and equal(x[1], JSON_OBJECT) and sequence(x[2]) and sequence(x[3]) then
 		return {JSON_OBJECT, x[2], items_from_data(x[3])}
 	end if
-	if not types:all_characters(x) then
-		return {JSON_ARRAY, items_from_data(x)}
-	end if
-	return x
+	return {JSON_ARRAY, items_from_data(x)}
 end function
 
 function items_from_data(sequence items)

@@ -30,7 +30,7 @@ function show(map request)
 	sequence files = {}
 	for i = 1 to length(request["files"]) do
 		map one = request["files"][i]
-		files = append(files, {one["name"], one["filename"], one["type"], one["data"]})
+		files = append(files, {one["name"], one["filename"], one["type"], utf8_decode(one["data"])})
 	end for
 	return json_reply({
 		"method" => request["method"], "path" => request["path"], "query" => request["query"],
@@ -38,6 +38,26 @@ function show(map request)
 		"cookies" => request["cookies"], "size" => length(request["body"]),
 		"files" => json_array(files), "x" => header(request, "X-Test", "none"),
 		"address" => request["address"]})
+end function
+
+-- which values of a request are text, so that JSON has them as strings
+function kinds(map request)
+	sequence not_text = {}
+	sequence names = {"method", "path", "target", "address"}
+	for i = 1 to length(names) do
+		if not string(request[names[i]]) then
+			not_text = append(not_text, names[i])
+		end if
+	end for
+	names = {"params", "query", "form", "headers", "cookies"}
+	for i = 1 to length(names) do
+		for key => value in request[names[i]] do
+			if not string(key) or not string(value) then
+				not_text = append(not_text, names[i] & " " & key)
+			end if
+		end for
+	end for
+	return json_reply(json_array(not_text))
 end function
 
 function give_json(map request)
@@ -189,8 +209,17 @@ test_equal("json_to_data, an atom", 5, json_to_data(5))
 test_equal("json_from_data", `{"n":"Ann","l":["en","fr"],"t":true,"x":[1.5,2],"e":"","m":{},"z":null}`,
 	json_text(json_from_data({"n" => "Ann", "l" => {"en", "fr"}, "t" => JSON_TRUE, "x" => {1.5, 2},
 		"e" => "", "m" => {=>}, "z" => JSON_NULL})))
-test_equal("json_from_data, lists of numbers", `[[1,2],[],[{"a":1}],"AB"]`,
-	json_text(json_from_data({json_array({1, 2}), json_array(), json_array({{"a" => 1}}), {65, 66}})))
+test_equal("json_from_data, lists of numbers", `[[1,2],[],[{"a":1}],[65,66],[],[-3],"AB"]`,
+	json_text(json_from_data({json_array({1, 2}), json_array(), json_array({{"a" => 1}}), {65, 66}, {},
+		json_array({-3}), "AB"})))
+string dashes = repeat('-', 3)
+test_equal("json_from_data, text from repeat()", `{"list":[45,45],"text":"---"}`,
+	json_text(json_from_data({"list" => repeat('-', 2), "text" => dashes})))
+test_equal("json_from_data, top level", {`[72,105]`, `"Hi"`, `[]`, `""`},
+	{json_text(json_from_data({72, 105})), json_text(json_from_data("Hi")),
+	 json_text(json_from_data({})), json_text(json_from_data(""))})
+sequence mixed = `{"a":[72,105],"b":"Hi","c":[],"d":"","e":["x",[1]],"f":"é"}`
+test_equal("JSON to data and back", mixed, json_text(json_from_data(json_to_data(json_parse(mixed)))))
 test_equal("json_from_data, a tagged object", `{"a":["x",300]}`,
 	json_text(json_from_data(json_object({"a"}, {{"x", 300}}))))
 test_equal("escape_html", "&lt;a href=&quot;x&quot;&gt;&amp;&#39;", escape_html(`<a href="x">&'`))
@@ -227,6 +256,8 @@ route("POST /show", routine_id("show"))
 route("POST /json", routine_id("give_json"))
 route("GET /slow", routine_id("slow"))
 route("GET /cookies", routine_id("cookies"))
+route("GET /kinds/:a", routine_id("kinds"))
+route("POST /kinds/:a", routine_id("kinds"))
 route("GET /evil", routine_id("evil_header"))
 route("GET /big", routine_id("big"))
 route("GET /number", routine_id("number"))
@@ -279,6 +310,10 @@ test_equal("cookie", "a b", part(r, {"cookies", "t"}))
 test_equal("header()", "yes", part(r, {"x"}))
 test_equal("address", "127.0.0.1", part(r, {"address"}))
 test_equal("a whole address", "/show", part(fetch("http://example.org/show"), {"path"}))
+test_equal("text in a request is a string", {JSON_ARRAY, {}},
+	json_parse(body_of(fetch("/kinds/x?a=&b=%C3%A9", "Cookie: a=; b=1\r\nX-Empty:\r\nX-Test: yes\r\n"))))
+test_equal("text in a form is a string", {JSON_ARRAY, {}}, json_parse(body_of(post("/kinds/x",
+	"multipart/form-data; boundary=XX", "--XX\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n\r\n--XX--\r\n"))))
 
 r = post("/show?a=0", "application/x-www-form-urlencoded; charset=utf-8", "a=1&n=%C3%A9+%")
 test_equal("form", "é %", part(r, {"form", "n"}))
@@ -392,7 +427,7 @@ test_equal("too much in chunks", "413", refused("POST /show" & LAST & "Transfer-
 test_equal("too much, and sent all the same", "413",
 	refused("POST /show" & LAST & "Content-Length: 300000\r\n\r\n" & repeat('x', 300000)))
 test_equal("headers without end", "431", refused("GET / HTTP/1.1\r\nHost: x\r\nA: " & repeat('a', 70000)))
--- at the same time, since the server waits for each until its time is up
+-- at the same time, since the server waits for until its time is up
 replies = wait_all({
 	async(routine_id("refused"), {"GET / HT"}),
 	async(routine_id("refused"), {"POST /show" & LAST & "Content-Length: 5\r\n\r\nab"}),
