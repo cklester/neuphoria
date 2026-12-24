@@ -2872,7 +2872,7 @@ procedure opRHS_SUBS()
 		c_stmt("if (!IS_ATOM_INT(@)){\n", subs )
 		if borrows then
 			c_stmt("@1 = ELEMENT((s1_ptr)_2, (object)(DBL_PTR(@2)->dbl), &box@1);\n",
-					{ target, subs })
+					{ target, subs }, target )
 		else
 			c_stmt("@ = (object)*(((s1_ptr)_2)->base + (object)(DBL_PTR(@)->dbl));\n",
 					{ target, subs })
@@ -2881,7 +2881,9 @@ procedure opRHS_SUBS()
 		c_stmt0("else{\n")
 	end if
 	if borrows then
-		c_stmt("@1 = ELEMENT((s1_ptr)_2, @2, &box@1);\n", {target, subs} )
+		-- target is given again as the left side, so that its name is written each
+		-- time: a variable that is known to be 0 would otherwise give "&box0"
+		c_stmt("@1 = ELEMENT((s1_ptr)_2, @2, &box@1);\n", {target, subs}, target )
 	else
 		c_stmt("@ = (object)*(((s1_ptr)_2)->base + @);\n", {target, subs} )
 	end if
@@ -4098,7 +4100,8 @@ procedure opASSIGN_OP_SLICE()
 	end if
 	SetBBType(Code[pc+4], TYPE_SEQUENCE, novalue, TYPE_OBJECT, HasDelete( Code[pc+1] ) )
 	--length might be knowable
-	dispose_temps( pc+1, 3, DISCARD_TEMP, REMOVE_FROM_MAP )
+	-- the ASSIGN_SLICE that follows still needs the two bounds: it disposes of them
+	dispose_temps( pc+1, 1, DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+4], NEW_REFERENCE )
 	pc += 5
 end procedure
