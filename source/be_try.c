@@ -17,6 +17,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_machine.h"
@@ -145,11 +146,46 @@ static object map_field(object map, char *name)
 	return value;
 }
 
+static void add_places(char *text, int size, object stack)
+/* where an error that was caught before happened, after its message */
+{
+	intptr_t i, len;
+	int used = strlen(text);
+
+	if (!IS_SEQUENCE(stack) || (len = SEQ_LEN(stack)) == 0)
+		return;
+	used += snprintf(text + used, size - used, "\nIt happened at:");
+	for (i = 1; i <= len && i <= 10 && used < size - 1; i++) {
+		object call = SEQ_PTR_U(stack)->base[i], file, line, routine;
+		char name[300], in[100], number[30] = "", *base, *p;
+
+		if (!IS_MAP(call))
+			break;
+		file = map_field(call, "file");
+		line = map_field(call, "line");
+		routine = map_field(call, "routine");
+		if (is_text(file) && is_text(routine)) {
+			MakeCString(name, file, sizeof name);
+			for (base = p = name; *p; p++)
+				if (*p == '/' || *p == '\\')
+					base = p + 1;
+			MakeCString(in, routine, sizeof in);
+			if (IS_ATOM_INT(line) && line > 0) /* (a translated program does not always know it) */
+				snprintf(number, sizeof number, ":%lld", (long long)line);
+			used += snprintf(text + used, size - used, "\n    %s%s in %s%s", base, number, in,
+				in[0] == '<' ? "" : "()");
+		}
+		DeRef(file);
+		DeRef(line);
+		DeRef(routine);
+	}
+}
+
 void throw_value(object value)
 /* throw(value) */
 {
-	object message = NOVALUE, field;
-	char buff[1000];
+	object message = NOVALUE, places = NOVALUE, field;
+	char buff[3000];
 
 	if (IS_MAP(value)) {
 		message = map_field(value, "message");
@@ -161,7 +197,7 @@ void throw_value(object value)
 			Ref(value);
 			go_to_catch(value);
 		}
-		DeRef(field);
+		places = field;
 		if (!is_text(message)) {
 			DeRef(message);
 			message = NOVALUE;
@@ -184,7 +220,9 @@ void throw_value(object value)
 		Ref(value);
 		raise_error(message, value, 0);
 	}
-	MakeCString(buff, message, sizeof buff);
+	MakeCString(buff, message, 1000);
+	if (places != NOVALUE)
+		add_places(buff, sizeof buff, places);
 	RTFatal("%s", buff);
 }
 

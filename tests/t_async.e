@@ -5,6 +5,8 @@ include std/task.e
 include std/unittest.e
 include std/error.e
 include std/cmdline.e
+include std/filesys.e
+include std/io.e
 
 -- this program starts itself again, to see what a wait without end does
 function on_crash(object ignored)
@@ -16,6 +18,27 @@ if find("--stuck", cmd) then
 	crash_file("")
 	crash_routine(routine_id("on_crash"))
 	object never = wait_for(new_event())
+	abort(0)
+end if
+
+procedure fail_late(sequence message, atom wait)
+	wait_for(after(wait))
+	throw(message)
+end procedure
+
+if find("--unwatched", cmd) then
+	-- its error stops the program, though this goes on
+	crash_file("unwatched.err")
+	async(routine_id("fail_late"), {"nobody looks", 0})
+	wait_for(after(5))
+	abort(0)
+elsif find("--dropped", cmd) then
+	-- the same for a job that was kept for a while
+	crash_file("unwatched.err")
+	object kept = async(routine_id("fail_late"), {"nobody looks", 0})
+	wait_for(after(0.1))
+	kept = 0
+	wait_for(after(5))
 	abort(0)
 end if
 
@@ -236,6 +259,73 @@ test_false("a real-time task goes on", timed_out(wait_for(ten_frames, 10)))
 test_true("and keeps its pace", time() - frames_start >= 0.05)
 stop_frames = 1
 
+-- jobs that fail
+function message_of(object job)
+	try
+		return {"no error", wait_for(job)}
+	catch e
+		return e["message"]
+	end try
+end function
+
+j = async(routine_id("fail_late"), {"too bad", 0.02})
+test_equal("an error goes to who waits", "too bad", message_of(j))
+test_equal("again", "too bad", message_of(j))
+test_true("is_done()", is_done(j))
+j = async(routine_id("fail_late"), {"earlier", 0})
+wait_for(after(0.05))
+test_equal("an error from before the wait", "earlier", message_of(j))
+
+map got_error = {=>}
+try
+	wait_for(async(routine_id("twice"), {"abc" & 1.5, "x"}))
+catch problem
+	got_error = problem
+end try
+test_equal("where it happened", "twice", got_error["stack"][1]["routine"])
+
+procedure pass_on()
+	wait_for(async(routine_id("fail_late"), {"deep", 0.01}))
+end procedure
+test_equal("through a job that waits for a job", "deep", message_of(async(routine_id("pass_on"))))
+
+function all_of(sequence jobs_)
+	try
+		return wait_all(jobs_)
+	catch e
+		return e["message"]
+	end try
+end function
+test_equal("wait_all()", "second", all_of({async(routine_id("twice"), {1, 0}),
+	async(routine_id("fail_late"), {"second", 0.01}), async(routine_id("fail_late"), {"third", 0.03})}))
+
+procedure first_of()
+	object x = wait_any({async(routine_id("fail_late"), {"first", 0.01}), after(1)})
+end procedure
+test_equal("wait_any()", "first", message_of(async(routine_id("first_of"))))
+
+object limited = async(routine_id("fail_late"), {"after the limit", 0.05})
+test_true("a timeout first", timed_out(wait_for(limited, 0.01)))
+limited = 0 -- somebody waited: they do not want it any more
+j = async(routine_id("fail_late"), {"cancelled", 0.02})
+wait_for(after(0))
+cancel(j)
+test_equal("a cancelled job does not fail", {"no error", CANCELLED}, message_of(j))
+
+sequence noted = {}
+procedure note_error(object e)
+	noted = append(noted, e["message"])
+end procedure
+test_equal("on_job_error()", -1, on_job_error(routine_id("note_error")))
+async(routine_id("fail_late"), {"lost", 0.01})
+object dropped_later = async(routine_id("fail_late"), {"dropped", 0})
+wait_for(after(0.05))
+test_equal("only the lost one", {"lost"}, noted)
+dropped_later = 0
+wait_for(after(0.05))
+test_equal("and the dropped one", {"lost", "dropped"}, noted)
+test_equal("on_job_error(-1)", routine_id("note_error"), on_job_error(-1))
+
 wait_for(after(0.05))
 test_true("is_alone()", is_alone())
 test_equal("no tasks are left behind", 1, length(task_list()))
@@ -251,6 +341,28 @@ elsedef
 	stuck_command &= " > /dev/null 2> /dev/null"
 end ifdef
 -- 7 from on_crash(), or 1 with neu's -batch
+procedure stops_program(sequence how)
+	sequence line = build_commandline(myself & {how})
+	object ignored = delete_file("unwatched.err")
+	ifdef WINDOWS then
+		line = "cmd /c " & line & " > NUL 2> NUL"
+	elsedef
+		line &= " > /dev/null 2> /dev/null"
+	end ifdef
+	test_equal(how & ": the program stops", 1, system_exec(line, 2))
+	object text = read_file("unwatched.err", TEXT_MODE)
+	if atom(text) then
+		text = "no report"
+	end if
+	test_true(how & ": the message", match("nobody looks", text) > 0)
+	ifdef not EUC then
+		-- a translated program only knows the place of an error that was caught
+		test_true(how & ": the place", match("fail_late", text) > 0)
+	end ifdef
+	ignored = delete_file("unwatched.err")
+end procedure
+stops_program("--unwatched")
+stops_program("--dropped")
 test_true("a wait that nothing can end is an error", find(system_exec(stuck_command, 2), {1, 7}) > 0)
 
 test_report()
