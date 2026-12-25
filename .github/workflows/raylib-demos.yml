@@ -161,15 +161,8 @@ jobs:
         working-directory: source
         run: |
           export PATH="$PWD/zig:$PATH"
-          root=$PWD/..
-          [ "$RUNNER_OS" = Windows ] && root=$(cygpath -m "$root")
           ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
-            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$root/source/build"
-          if [ "$RUNNER_OS" = Windows ]; then
-            msys=$(cd .. && pwd)
-            win=$(cygpath -m "$msys")
-            sed -i "s#$msys#$win#g" Makefile config.gnu
-          fi
+            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$PWD/build"
 
       - name: Build the interpreter
         working-directory: source

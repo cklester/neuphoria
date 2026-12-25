@@ -1,9 +1,9 @@
 -- std/map.e as it was before maps were part of the language.
 --
--- The compiler uses std/map.e, and is first run by Euphoria 4.1.0, which has no
--- built-in maps. So the makefile puts source/bootstrap before the include folder
--- for that step. Nothing else uses this but the tests, which check that std/map.e
--- still does the same.
+-- The compiler uses std/map.e, and is first run by an interpreter that may be
+-- older than built-in maps: an early Neuphoria or Euphoria 4.1.0. So the makefile
+-- puts source/bootstrap before the include folder for that step. Nothing else uses
+-- this but the tests, which check that std/map.e still does the same.
 
 namespace map
 
