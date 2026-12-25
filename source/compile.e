@@ -8598,6 +8598,41 @@ procedure init_dll()
 end procedure
 
 --**
+-- Finds out which variables each routine may change, itself or through the routines it
+-- calls (S_EFFECT). The parser adds the effects of a call to the routine it is in, but
+-- it cannot do that for a call to a routine that comes later in the program.
+procedure find_effects()
+	sequence callers = {}, callees = {}
+	symtab_index s = SymTab[TopLevelSub][S_NEXT]
+	while s do
+		if find(SymTab[s][S_TOKEN], RTN_TOKS) and sequence(SymTab[s][S_CODE]) then
+			sequence code = SymTab[s][S_CODE]
+			integer pc = 1
+			while pc <= length(code) do
+				if code[pc] = PROC or code[pc] = PROC_TAIL then
+					callers &= s
+					callees &= code[pc+1]
+				end if
+				pc = advance(pc, code)
+			end while
+		end if
+		s = SymTab[s][S_NEXT]
+	end while
+	integer changed = TRUE
+	while changed do
+		changed = FALSE
+		for i = length(callers) to 1 by -1 do
+			atom effect = SymTab[callers[i]][S_EFFECT],
+				more = or_bits(effect, SymTab[callees[i]][S_EFFECT])
+			if more != effect then
+				SymTab[callers[i]][S_EFFECT] = more
+				changed = TRUE
+			end if
+		end for
+	end while
+end procedure
+
+--**
 -- Translate the IL into C
 procedure BackEnd(atom ignore)
 	symtab_index tp
@@ -8611,6 +8646,7 @@ procedure BackEnd(atom ignore)
 	emit_c_output = FALSE
 
 	slist = s_expand(slist)
+	find_effects()
 
 	-- prevent conflicts
 	for i = TopLevelSub+1 to length(SymTab) do

@@ -175,7 +175,9 @@ export procedure NewBB(integer a_call, integer mask, symtab_index sub)
 				 SymTab[s][S_SCOPE] = SC_EXPORT or
 				 SymTab[s][S_SCOPE] = SC_PUBLIC ) then
 				  if and_bits(mask, power(2, remainder(s, E_SIZE))) then
-					  if mask = E_ALL_EFFECT or s < sub then
+					  -- a routine can only change variables that come later than it
+					  -- through a call or variable that comes later
+					  if mask >= E_ALL_EFFECT or s < sub then
 						  BB_info[i][BB_TYPE..BB_OBJ] =
 							{TYPE_NULL, TYPE_NULL, NOVALUE, {MININT, MAXINT}}
 					  end if
@@ -281,7 +283,7 @@ function CleanupMayChange(symtab_index s)
 				integer r = cleanup_routines[i]
 				atom mask = SymTab[r][S_EFFECT]
 				if and_bits(mask, bit)
-				and (and_bits(mask, E_ALL_EFFECT) = E_ALL_EFFECT or s < r) then
+				and (mask >= E_ALL_EFFECT or s < r) then
 					changes = TRUE
 					exit
 				end if
