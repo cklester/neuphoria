@@ -1,0 +1,87 @@
+-- lisp.neu: a small Lisp, a language from 1958 in which programs are lists.
+--
+--   neu lisp.neu              type Lisp, and see what it gives; an empty line stops
+--   neu lisp.neu file.scm     run a program; lisp.scm has examples
+--
+-- How it works is in lisping.neu.
+
+include std/io.e
+include std/text.e
+include lisping.neu
+
+-- How many brackets are still open at the end of what was typed.
+function open_brackets(sequence text)
+	integer open = 0, in_text = 0, i = 1
+	while i <= length(text) do
+		if in_text and text[i] = '\\' then
+			i += 1
+		elsif text[i] = '"' then
+			in_text = not in_text
+		elsif not in_text then
+			if text[i] = ';' then
+				while i < length(text) and text[i] != '\n' do
+					i += 1
+				end while
+			else
+				open += (text[i] = '(') - (text[i] = ')')
+			end if
+		end if
+		i += 1
+	end while
+	return open
+end function
+
+sequence cmd = command_line()
+if length(cmd) > 2 then
+	object program = read_file(cmd[3])
+	if atom(program) then
+		puts(2, "Cannot read " & cmd[3] & "\n")
+		abort(1)
+	end if
+	try
+		run(program)
+	catch problem
+		puts(2, "Error: " & problem["message"] & "\n")
+		abort(1)
+	end try
+	abort(0)
+end if
+
+constant EXAMPLES = {
+	"(+ 1 2 (* 3 4))",
+	"(define (square x) (* x x))",
+	"(map square '(1 2 3 4 5))"}
+puts(1, "A small Lisp. For example:\n\n")
+for i = 1 to length(EXAMPLES) do
+	printf(1, "> %s\n", {EXAMPLES[i]})
+	sequence answer = show(run(EXAMPLES[i]))
+	if length(answer) then
+		puts(1, answer & "\n")
+	end if
+end for
+puts(1, "\nNow you (an empty line stops):\n")
+
+while 1 do
+	puts(1, "> ")
+	object line = gets(0)
+	if atom(line) or length(trim(line)) = 0 then
+		exit
+	end if
+	sequence typed = line
+	while open_brackets(typed) > 0 do -- the rest is on the next lines
+		puts(1, "  ")
+		line = gets(0)
+		if atom(line) then
+			exit
+		end if
+		typed &= line
+	end while
+	try
+		sequence answer = show(run(typed))
+		if length(answer) then
+			puts(1, answer & "\n")
+		end if
+	catch problem
+		puts(1, "Error: " & problem["message"] & "\n")
+	end try
+end while
