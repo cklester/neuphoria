@@ -1,7 +1,7 @@
 -- (c) Copyright - See License.txt
 --
--- include/std/seqops.e for Euphoria 4.1.0, which runs the compiler when it is first
--- built. See there for what these do.
+-- include/std/seqops.e for the interpreter that first runs the compiler: Euphoria
+-- 4.1.0, or a Neuphoria older than what that file needs. See there for what these do.
 
 namespace seqops
 

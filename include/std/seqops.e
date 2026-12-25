@@ -4,8 +4,8 @@
 -- them (source/be_seqops.c), because it takes many times as long in Euphoria code.
 -- Programs should use those libraries, not this file.
 --
--- Euphoria 4.1.0 cannot do these: when it builds the compiler, it uses
--- source/bootstrap/std/seqops.e, which has the same functions in Euphoria code.
+-- Euphoria 4.1.0 and older Neuphorias cannot do these: when one builds the compiler, it
+-- uses source/bootstrap/std/seqops.e, which has the same functions in Euphoria code.
 
 namespace seqops
 

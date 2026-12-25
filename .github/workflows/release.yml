@@ -159,13 +159,10 @@ jobs:
         working-directory: source
         run: |
           export PATH="$PWD/zig:$PATH" ZIG_TARGET=${{ matrix.target }}
-          root=$(cd .. && pwd) extra=shared-library
-          [ "$RUNNER_OS" = Windows ] && root=$(cygpath -m "$root") extra=
+          extra=shared-library
+          [ "$RUNNER_OS" = Windows ] && extra=
           ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
-            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$root/source/build"
-          if [ "$RUNNER_OS" = Windows ]; then   # as in neuphoria.yml
-            sed -i "s#$(cd .. && pwd)#$root#g" Makefile config.gnu
-          fi
+            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$PWD/build"
           make -j4 HOSTCC=zig-cc interpreter translator library testaux
           if [ -n "$extra" ]; then make -j4 HOSTCC=zig-cc $extra; fi
 

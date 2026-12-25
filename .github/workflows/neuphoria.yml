@@ -194,17 +194,8 @@ jobs:
         working-directory: source
         run: |
           export PATH="$PWD/zig:$PATH"
-          root=$PWD/..
-          [ "$RUNNER_OS" = Windows ] && root=$(cygpath -m "$root")
           ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
-            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$root/source/build"
-          # configure records the current directory in MSYS form (/d/a/...),
-          # which Windows make cannot open: rewrite it as D:/a/...
-          if [ "$RUNNER_OS" = Windows ]; then
-            msys=$(cd .. && pwd)
-            win=$(cygpath -m "$msys")
-            sed -i "s#$msys#$win#g" Makefile config.gnu
-          fi
+            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$PWD/build"
 
       - name: Build
         working-directory: source
@@ -308,9 +299,9 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
-      # Neuphoria builds itself. The neu built above translates the front end
-      # a second time (stage 2), using Neuphoria's own std/map.e instead of the
-      # one in source/bootstrap that Euphoria 4.1 needs. Stage 1 and stage 2
+      # Neuphoria builds itself, with no Euphoria on the machine. The neu built
+      # above, installed in a folder of its own and found on PATH, builds the
+      # interpreter and translator a second time (stage 2). Stage 1 and stage 2
       # must translate the compiler to the same C, and stage 2 must pass the
       # interpreted tests. Its own copy of the tree keeps stage 1's build and
       # configuration as the later steps expect them.
@@ -324,20 +315,28 @@ jobs:
           fi
           B1=$R/source/build; B2=$S/source/build; X=${{ matrix.exe }}
           git worktree add --detach "$S" HEAD
+          rm -rf "$RUNNER_TEMP/eu410"   # Euphoria 4.1.0: nothing may need it now
+          # The installed Neuphoria has a standard library that cannot be read:
+          # a build must use the one in its own tree, or an older Neuphoria
+          # would put old files in the new one.
+          H=$RUNNER_TEMP/installed
+          mkdir -p "$H/bin"; cp "$B1/neu$X" "$H/bin/"; cp -R "$R/include" "$H/"
+          printf '%s\n' '[all]' '-eudir $CFGDIR/..' '-i $CFGDIR/../include' > "$H/bin/eu.cfg"
+          find "$H/include" -name '*.e' | while read -r f; do echo 'not a library' > "$f"; done
+          [ "$RUNNER_OS" = Windows ] && H=$(cygpath -u "$H")
           cd "$S/source"
-          export PATH="$PWD/zig:$PATH"
+          export PATH="$PWD/zig:$H/bin:$PATH"
+          if command -v eui; then echo "There is still a Euphoria on PATH"; exit 1; fi
           # A zig cache of its own: on macOS arm64, objects that stage 1 put in
           # the shared cache from the same sources in another folder make zig
           # fail with "checking cache failed: FileNotFound".
           export ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-self ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/zig-self
-          ./configure --eubin "$B1" --cc zig-cc --rc zig-rc \
+          ./configure --cc zig-cc --rc zig-rc \
             --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$B2"
-          if [ "$RUNNER_OS" = Windows ]; then
-            msys=$(cd .. && pwd)
-            sed -i "s#$msys#$S#g" Makefile config.gnu
-          fi
           make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
+          # Now without source/bootstrap, which make used: here each neu runs the
+          # translator with the std/map.e and std/seqops.e that programs get.
           # Each neu reads the eu.cfg beside it, which names its own tree, so
           # run copies that have none, in the same folder: the C names it.
           mkdir -p "$F/1" "$F/2" "$F/out"

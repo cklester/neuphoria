@@ -35,7 +35,9 @@ if echo "$UNAME_SYSTEM" | grep CYGWIN > /dev/null; then
 elif echo "$UNAME_SYSTEM" | grep MINGW > /dev/null; then
 	UNAME_SYSTEM=WINDOWS
 	USEMINGPATH="true"
-	PWDARG=
+	# C:/dir/file, which every program reads. make on Windows often cannot
+	# open /c/dir/file.
+	PWDARG=-W
 	EXE=.exe
 else
 	PWDARG=
@@ -143,14 +145,10 @@ installed() { # FOLDER, or nothing for PATH
 }
 
 # The command that runs the translator from source with that interpreter.
-# Euphoria 4.1 has no built-in maps, so eui needs the std/map.e in
-# source/bootstrap; neu uses the one in include like any program.
+# source/bootstrap has the parts of the standard library that an older
+# Neuphoria, or Euphoria 4.1, cannot run (see Makefile.gnu).
 source_translator() { # FOLDER, or nothing for PATH
-	i=$(installed "$1")
-	case "$i" in
-		*neu) echo "$i ${SOURCEDIR}/euc.ex" ;;
-		*)    echo "$i -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex" ;;
-	esac
+	echo "$(installed "$1") -i ${SOURCEDIR}/bootstrap ${SOURCEDIR}/euc.ex"
 }
 
 if [ -x "$BUILDDIR"/neuc ]; then
@@ -245,10 +243,12 @@ while [ "$1" != "" ]; do
 				exit
 			fi
 		fi
-		EUBIN=$VAL
-		if [ -x "${EUBIN}/neu" ] || [ -x "${EUBIN}/eui" ]; then
-			EC="$(source_translator "$EUBIN")"
+		EUBIN=$(cd "$VAL" 2> /dev/null && pwd $PWDARG)
+		if [ ! -x "${EUBIN}/neu" ] && [ ! -x "${EUBIN}/eui" ]; then
+			echo "--eubin: there is no neu or eui in '$VAL'."
+			exit 1
 		fi
+		EC="$(source_translator "$EUBIN")"
 		;;
 
 	--build*)
@@ -442,7 +442,9 @@ while [ "$1" != "" ]; do
 		echo "                       always 4 byte aligned. Used on Windows."
 		echo "   --without-euphoria  Don't use a precompiled version of Euphoria to build."
 		echo "   --eubin value       Set the path of the precompiled"
-		echo "                       binaries used to intrepret and translate the sources."
+		echo "                       binaries used to interpret and translate the sources:"
+		echo "                       Neuphoria (neu) or Euphoria 4.1 (eui)."
+		echo "                       The default is the one on PATH."
 		echo "   --build value       Set the build directory. The default is"
 		echo "                       'build' off of the source directory."
 		echo "   --debug             Turn debugging on."
@@ -539,6 +541,9 @@ if [ "x$EUPHORIA" = "x" ]; then
 			 EUPHORIA=1
 		else
 			 EUPHORIA=0
+			 echo "There is no neu or eui on PATH, and building needs one of them: give its"
+			 echo "folder with --eubin. (Only a source package that has the translated C"
+			 echo "files builds without.)"
 		fi
 	else
 		 EUPHORIA=1

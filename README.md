@@ -54,24 +54,28 @@ You need:
 - [Zig](https://ziglang.org/download/) 0.17 or later, on your `PATH`.
 - GNU make. On Windows, `choco install make` or the one from MSYS2/Git for
   Windows works.
-- Euphoria 4.1.0 to bootstrap the build:
-  [download it](https://github.com/OpenEuphoria/euphoria/releases/tag/4.1.0)
-  and note its `bin` folder.
+- An interpreter to start with, because the front end is written in Euphoria. Either
+  works:
+  - Neuphoria itself. It can be older than the source you are building.
+  - Euphoria 4.1.0:
+    [download it](https://github.com/OpenEuphoria/euphoria/releases/tag/4.1.0).
+
+  Note its `bin` folder.
 
 Then, from a bash shell (Git Bash on Windows):
 
 ```sh
 cd source
 export PATH="$PWD/zig:$PATH"        # the zig-cc, zig-ar and zig-rc wrappers
-./configure --eubin /path/to/euphoria-4.1.0/bin \
+./configure --eubin /path/to/its/bin \
             --cc zig-cc --rc zig-rc --arch x86_64 \
             --build "$PWD/build"
 make -j4 HOSTCC=zig-cc interpreter translator library
 ```
 
 This produces `neu` (the interpreter), `neuc` (the translator) and the runtime
-library in `source/build`. On Windows, give `configure` paths like `C:/...`,
-not `/c/...`.
+library in `source/build`. Without `--eubin`, the build uses the `neu` or `eui` on
+your `PATH`.
 
 Builds run on any CPU of their architecture. For a build tuned to your own machine,
 set `ZIG_MCPU=native` when running `make`. The translator does the same for the
