@@ -9,7 +9,7 @@ ifdef WINDOWS then
 elsifdef OSX then
 	constant lib_ = open_dll({"libiup.dylib", "/opt/homebrew/lib/libiup.dylib", "/usr/local/lib/libiup.dylib"})
 elsedef
-	constant lib_ = open_dll({"libiup.so"})
+	constant lib_ = open_dll({"libiup.so.4", "libiup.so"})
 end ifdef
 if lib_ = 0 then
 	error:crash("cannot open the library for iup.h")

@@ -152,6 +152,7 @@ IupSetStrAttribute(IupGetChild(dlg, 0), "MARGIN", "10x10")
 IupSetStrAttribute(IupGetChild(dlg, 0), "GAP", "8")
 IupSetStrAttribute(dlg, "TITLE", "Neuphoria and IUP")
 IupSetStrAttribute(dlg, "RASTERSIZE", "480x360")
+IupSetStrAttribute(dlg, "SHRINK", "YES")
 
 on_event(add_button, "ACTION", routine_id("on_add"))
 on_event(name_box, "VALUECHANGED_CB", routine_id("on_change"))
@@ -197,16 +198,33 @@ check("text comes back as it was set", equal(str(IupGetAttribute(name_box, "VALU
 -- Press the button and type a letter. IUP's MOUSEBUTTON and KEY act on the
 -- whole desktop, whatever window is in front, so they are only for a machine
 -- where nobody works (TRIAL_DESKTOP=1, set in CI). Elsewhere, on Windows, the
--- messages go to the trial's own controls.
+-- messages go to the trial's own controls. So they do on macOS, always: it lets
+-- a program act on the desktop only if the user allows it in the settings.
 constant WHOLE_DESKTOP = equal(getenv("TRIAL_DESKTOP"), "1")
+integer ON_MACOS = 0
+ifdef OSX then
+	ON_MACOS = 1
+end ifdef
 ifdef WINDOWS then
 	constant SendMessage = define_c_func(open_dll("user32.dll"), "SendMessageW",
 		{C_POINTER, C_UINT, C_POINTER, C_POINTER}, C_POINTER)
 	constant BM_CLICK = #F5, WM_CHAR = #102
+elsifdef OSX then
+	constant objc = open_dll("/usr/lib/libobjc.A.dylib"),
+		selector = define_c_func(objc, "sel_registerName", {C_POINTER}, C_POINTER),
+		class_named = define_c_func(objc, "objc_getClass", {C_POINTER}, C_POINTER),
+		send = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER}, C_POINTER),
+		send_1 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER}, C_POINTER)
+	function sel(sequence name)
+		return c_func(selector, {allocate_string(name)})
+	end function
 end ifdef
 sequence pos = str(IupGetAttribute(add_button, "SCREENPOSITION")),
 	size = str(IupGetAttribute(add_button, "RASTERSIZE"))
-if WHOLE_DESKTOP then
+ifdef OSX then
+	c_func(send_1, {IupGetAttribute(add_button, "WID"), sel("performClick:"), 0})
+end ifdef
+if WHOLE_DESKTOP and not ON_MACOS then
 	sequence p = split_pair(pos, ','), s = split_pair(size, 'x')
 	integer x = p[1] + floor(s[1] / 2), y = p[2] + floor(s[2] / 2)
 	IupSetStrGlobal("CURSORPOS", sprintf("%dx%d", {x, y}))
@@ -236,7 +254,13 @@ check("the label changed", equal(str(IupGetAttribute(status, "TITLE")), sprintf(
 -- type a letter
 IupSetFocus(name_box)
 run(0.3)
-if WHOLE_DESKTOP then
+ifdef OSX then
+	-- the text box in use has an editor, which gets what is typed
+	atom editor = c_func(send, {c_func(send, {IupGetAttribute(name_box, "WID"), sel("window")}), sel("firstResponder")})
+	c_func(send_1, {editor, sel("insertText:"),
+		c_func(send_1, {c_func(class_named, {allocate_string("NSString")}), sel("stringWithUTF8String:"), allocate_string("A")})})
+end ifdef
+if WHOLE_DESKTOP and not ON_MACOS then
 	IupSetStrGlobal("KEY", "65")
 else
 	ifdef WINDOWS then
