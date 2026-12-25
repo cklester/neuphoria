@@ -170,6 +170,13 @@ jobs:
           export PATH="$PWD/zig:$PATH"
           make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
+      # t_postgres.e and t_sql.e use it. Without it they test little, so it must start.
+      - name: Start a PostgreSQL server
+        timeout-minutes: 15
+        run: |
+          address=$(bash packaging/postgres.sh "$RUNNER_TEMP/postgres")
+          echo "NEU_POSTGRES=$address" >> "$GITHUB_ENV"
+
       # A library translated with neuc -dll, and programs that use it.
       - name: Check that translated shared libraries work
         if: matrix.part == 'all' || matrix.part == 'main'
@@ -408,7 +415,7 @@ jobs:
           export EUDIR=$R
           for t in t_tasks t_async t_try t_try_finally t_server_errors t_task_error \
                    t_callback_kinds t_callback_args t_legacy_callback t_callc t_ffi \
-                   t_callstack t_pointers t_try_marks t_dep t_safe; do
+                   t_callstack t_pointers t_try_marks t_dep t_safe t_postgres t_sql; do
             echo "$t"
             "$R/source/build/neu" -batch -i "$R/include" "$R/source/eu.ex" \
               -batch -i "$R/include" $t.e
