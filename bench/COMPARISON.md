@@ -28,6 +28,40 @@ Seconds, so less is faster. `neu` runs a program straight away; `neuc` makes an 
   small sequences. This C program asks for each part of a tree with `malloc`; one with a
   store of its own would be faster.
 
+## Where Python does well
+
+The seven programs above are ones in which Neuphoria is faster than Python. That is not so
+everywhere. These are the rest of the programs in this folder, in the same units, on the
+same computer (medians of 5 runs):
+
+| Benchmark | `neu` | `neuc` | Python 3.13 |
+| --- | ---: | ---: | ---: |
+| `tasks`: 1,000 tasks that take turns | 0.023 | 0.048 | 0.023 |
+| `map_ops`: putting, getting and removing in maps of 100,000 | 0.185 | 0.101 | 0.147 |
+| `file_io`: writing and reading lines of a file | 0.316 | 0.301 | 0.398 |
+| `str_build`: building, splitting and joining text | 0.273 | 0.340 | 0.376 |
+| `raytrace`: a picture of balls | 0.186 | 0.043 | 0.288 |
+| `calls_fib`: a function that calls itself | 0.802 | 0.174 | 1.464 |
+| `galaxy`: 2,000 stars | 0.138 | 0.024 | 0.253 |
+| `mandelbrot` | 0.159 | 0.010 | 0.302 |
+| `birds`: a flock of 2,000 | 0.330 | 0.066 | 0.671 |
+| `json`: reading and writing JSON | 0.227 | 0.185 | 0.455 |
+| `seq_slice`: slices and subscripts | 0.880 | 0.465 | 3.657 |
+| `int_sieve`: loops of integers | 0.888 | 0.594 | 5.549 |
+| `int_math`: sums with integers | 1.022 | 0.377 | 8.096 |
+| `c_calls`: calls into a C library | 1.154 | 0.603 | 10.981 |
+| `seq_math`: sums with whole sequences | 0.831 | 0.747 | 13.449 |
+
+Python does best where most of the work is in the parts of Python that are written in C: its
+dictionaries, its text and its files. The program's own loops and sums then matter less.
+
+- **Tasks:** Python's generators are as fast as `neu`, and twice as fast as `neuc`, which gives
+  each task a stack of its own.
+- **Maps:** Python is faster than `neu`. A call to `std/map` goes through a routine written in
+  Neuphoria first.
+- **Files:** on Windows Neuphoria is ahead, but in the tests that GitHub runs for us Python was up to
+  1.5 times as fast on macOS and on Linux with ARM processors, and about equal on other Linux. Neuphoria takes 8 bytes for each character of a text, and Python mostly 1.
+
 ## Memory
 
 The most that each program used, in MB, with the language itself:

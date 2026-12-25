@@ -88,7 +88,7 @@ languages, not their libraries.
 For `b_raytrace`, `b_galaxy`, `b_birds` and `b_mandelbrot`, where many would reach for NumPy, `python/np_*.py` do the same with it.
 `run.ex` and CI do not run them; run them by hand with a Python that has NumPy. `demo/raylib/README.md` has the times.
 
-[COMPARISON.md](COMPARISON.md) sets seven of them beside Python, LuaJIT and C. `python/compare.py`
+[COMPARISON.md](COMPARISON.md) sets seven of them beside Python, LuaJIT and C, and shows where Python wins. `python/compare.py`
 makes its tables; the Lua and C programs are in `lua` and `c`, and CI does not run them.
 
 ### Calls into a C library
