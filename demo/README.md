@@ -39,6 +39,9 @@ States and most other countries.
 | `lisp.neu` | A small Lisp, close to Scheme, that you can type into or give a file; `lisp.scm` has examples. It covers about the same as Peter Norvig's [well-known one in Python](https://norvig.com/lispy.html). The interpreter is in `lisping.neu`. |
 | `billion.neu` | The [One Billion Row Challenge](https://github.com/gunnarmorling/1brc): the lowest, average and highest temperature of each place in a big file. It makes a file of a million rows, or as many as you ask for. The reading is in `rows.neu`. |
 
+[The comparison](https://github.com/cklester/neuphoria/blob/main/bench/COMPARISON.md) has the speed of `spell.neu`, `lisp.neu`, `billion.neu` and
+other programs beside the same ones in Python, Lua and C.
+
 These five used to be `.ex` demos. They read Web pages, which Euphoria 4.x
 does with its HTTP client, `std/net/http.e`. That client only speaks plain
 `http://`, and nearly every site now requires `https://`, so the demos had
