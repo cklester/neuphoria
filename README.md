@@ -9,17 +9,18 @@ that have aged:
 - **The same language.** Simple, readable syntax; atoms, sequences and objects;
   fast interpretation; the Euphoria-to-C translator; and direct calls into C and
   C++ libraries.
-- **Existing code keeps working.** For now, programs written for Euphoria 4.x
-  should run unchanged. Where Neuphoria deliberately differs, it is listed under
+- **Euphoria 4 programs are easy to bring over.** Many run unchanged. Some need
+  changes, because a cleaner language comes before full compatibility: see
   [Differences from Euphoria 4.2](#differences-from-euphoria-42).
 - **One compiler for every platform.** Neuphoria builds with
   [zig cc](https://ziglang.org/) on Windows, Linux and macOS. Watcom and MSVC
   are no longer supported.
-- **Faster internals.** The runtime is moving towards a data-oriented design,
-  and every change is measured with the benchmark suite in [`bench/`](bench/).
+- **Faster internals.** Text and lists of decimals are stored compactly, C code
+  does more of the work, and speed is tracked with the benchmark suite in [`bench/`](bench/).
 
-Neuphoria is based on OpenEuphoria 4.2 (the `all-fixes` line) and is in early
-development. Expect breaking changes before a first release.
+Neuphoria is based on OpenEuphoria 4.2 (the `all-fixes` line). It is in alpha:
+you can [download a release](https://github.com/cklester/neuphoria/releases) for
+Windows, Linux and macOS, but details may still change before 1.0.
 
 ## A taste of the language
 
@@ -138,8 +139,8 @@ cd tests
 The benchmark suite is described in [`bench/README.md`](bench/README.md).
 
 CI builds Neuphoria natively on Linux, Windows and macOS, runs the tests, makes a
-coverage report and runs the benchmarks. It fails only on test failures outside
-the known list carried over from Euphoria 4.2.
+coverage report and runs the benchmarks. No test is expected to fail, on any
+platform.
 
 ## Differences from Euphoria 4.2
 
@@ -191,6 +192,21 @@ the known list carried over from Euphoria 4.2.
   version 1903. English text works as before. A program that writes data to a file
   opened with `"w"`, or converts text itself, needs a change: see
   [docs/text.txt](docs/text.txt).
+- **`string` is a new type**, for text only. `string name = "Ann"` refuses anything
+  else, and `string(x)` tells text from a list of numbers. `"Hi"` still equals
+  `{72,105}`, but `?` and `print` show text in quotes. Text takes far less memory.
+- **Maps are built in**: `map ages = {"Ann" => 31, "Bo" => 27}`, and
+  `for name => age in ages do` goes through one. `std/data.e` helps with nested data.
+- **`std/json.e` is new**: it reads and writes JSON.
+- **C libraries are easier to use.** Calls and call-backs go through
+  [libffi](https://sourceware.org/libffi/), so structs can be passed by value.
+  `bin/neubind.neu` makes a binding from a C header. Bindings for
+  [raylib](https://www.raylib.com/) (graphics and games) and raygui are included, with
+  examples in [`demo/raylib`](demo/raylib/).
+- **Pointers and handles from C are signed on 64-bit**, so a good one can be negative.
+  Test it with `= 0`, not `> 0`.
+- **Libraries that take Euphoria's own objects do not work**, such as wxEuphoria and
+  DLLs written in Euphoria 4 that exchange sequences. Those with a plain C interface do.
 - **Keys have the same numbers on every system**, with names such as `KC_LEFT` in
   `std/console.e`. `key_codes` and `set_keycodes` are gone.
 - **`std/unicode.e` is new**: full upper and lower case, normal forms, the characters a
@@ -211,14 +227,30 @@ the known list carried over from Euphoria 4.2.
 
 ## Roadmap
 
-1. **Foundations:** zig cc builds, native CI, benchmarks, coverage, and
-   optional link-time and profile-guided optimization.
-2. **Runtime internals:** data-oriented layouts for sequences, symbols and the
-   interpreter's hot paths.
-3. **A modern C interface:** libffi for calling C, replacing the hand-written
-   assembly.
-4. **A new translator:** C99 output and a cleaner code generator.
-5. **Libraries:** database interfaces and other modern essentials.
+**Done**
+
+- zig cc builds, CI and releases for Windows, Linux and macOS, with benchmarks and
+  coverage. Neuphoria builds itself, without Euphoria.
+- C calls and call-backs through libffi, instead of hand-written assembly.
+- Compact text and lists of decimals, built-in maps, and faster memory allocation.
+- Errors that a program can catch, a string type, and text in any language.
+- SQLite, JSON, HTTPS and WebSockets, a web server, background jobs, and raylib.
+
+**Next, for 1.0**
+
+- PostgreSQL, and one way to use both it and SQLite.
+- A package manager.
+- Installers for Windows, macOS and Linux.
+- Zig included, so that `neuc` works with nothing else installed.
+
+**Later**
+
+- Structs with named fields, anonymous functions and closures, and values inside
+  strings, such as `$"Total: {n}"`.
+- A translator that writes cleaner, modern C.
+- More compact layouts inside the interpreter, such as for its symbol table.
+- Programs that use several processor cores.
+- Android and iOS.
 
 ## Credits and licence
 
