@@ -1,0 +1,184 @@
+name: IUP demos
+
+# Tests include/iup/gui.e and the Notepad of demo/iup on each platform, under
+# neu and as programs made by neuc: check.neu and check_notepad.neu open a
+# window and use it. The pictures of the windows are uploaded.
+# demo/iup/get-iup.sh gets IUP, as a user would.
+#
+# The setup and build steps follow neuphoria.yml's; keep them in step.
+
+on:
+  push:
+    branches: [main, 'neuphoria-*']
+    paths:
+      - demo/iup/**
+      - include/iup/**
+      - include/std/dll.e
+      - include/std/async.e
+      - include/std/task.e
+      - source/be_*.c
+      - source/*.h
+      - source/eu.manifest
+      - source/Makefile.gnu
+      - source/third_party/libffi/**
+      - packaging/bootstrap.sh
+      - .github/workflows/iup-demos.yml
+  pull_request:
+    paths:
+      - demo/iup/**
+      - include/iup/**
+      - include/std/dll.e
+      - include/std/async.e
+      - include/std/task.e
+      - source/be_*.c
+      - source/*.h
+      - source/eu.manifest
+      - source/Makefile.gnu
+      - source/third_party/libffi/**
+      - packaging/bootstrap.sh
+      - .github/workflows/iup-demos.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.17.1
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  demos:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x64, os: ubuntu-latest, plat: LINUX, arch: x86_64, exe: ''}
+          - {name: linux-arm64, os: ubuntu-24.04-arm, plat: LINUX, arch: ARM64, exe: ''}
+          - {name: macos-arm64, os: macos-15, plat: OSX, arch: ARM64, exe: ''}
+          - {name: macos-x64, os: macos-15-intel, plat: OSX, arch: x86_64, exe: ''}
+          - {name: windows-x64, os: windows-latest, plat: WINDOWS, arch: x86_64, exe: .exe}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Install make (Windows)
+        if: runner.os == 'Windows'
+        run: choco install make --no-progress
+
+      - name: Get the Neuphoria that builds this one
+        run: |
+          bin=$(bash packaging/bootstrap.sh "$RUNNER_TEMP/bootstrap")
+          echo "BOOTSTRAP_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Configure and build
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH"
+          ./configure --eubin "$BOOTSTRAP_BIN" --cc zig-cc --rc zig-rc \
+            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$PWD/build"
+          make -j4 HOSTCC=zig-cc interpreter translator library
+
+      - name: Install IUP
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq libgtk-3-0 xvfb xauth openbox imagemagick fonts-noto-cjk \
+                fonts-noto-color-emoji > /dev/null
+              sudo sh demo/iup/get-iup.sh /usr/local/lib ;;
+            macOS)
+              sudo sh demo/iup/get-iup.sh /usr/local/lib ;;
+            Windows)
+              powershell -NoProfile -ExecutionPolicy Bypass -File demo/iup/get-iup.ps1 ;;
+          esac
+
+      - name: Translate the programs with neuc
+        run: |
+          R=$PWD; if [ "$RUNNER_OS" = Windows ]; then R=$(cygpath -m "$R"); fi
+          export EUDIR=$R PATH="$PWD/source/zig:$PATH"
+          cd demo/iup
+          for f in check check_notepad notepad; do
+            "$R/source/build/neuc${{ matrix.exe }}" -batch -silent -con -lib "$R/source/build/eu.a" \
+              -com "$R" -i "$R/include" -build-dir "$R/iup-c-$f" -o "$R/demo/iup/$f${{ matrix.exe }}" $f.neu
+          done
+          ls -l
+
+      - name: Use the windows
+        working-directory: demo/iup
+        run: |
+          cat > "$RUNNER_TEMP/use.sh" <<'END'
+          failed=0
+          mkdir -p shots
+          if [ "$RUNNER_OS" = Linux ]; then openbox & sleep 1; fi
+          picture() {
+            case "$RUNNER_OS" in
+              Linux)   import -window root "shots/$1.png" ;;
+              macOS)   screencapture -x "shots/$1.png" ;;
+              Windows)
+                OUT="$PWD/shots/$1.png" pwsh -NoProfile -Command '
+                  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+                  $s = [Windows.Forms.SystemInformation]::VirtualScreen
+                  $b = New-Object Drawing.Bitmap $s.Width, $s.Height
+                  [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size)
+                  $b.Save((cygpath -w $env:OUT))' ;;
+            esac
+          }
+          use() {
+            name=$1; shift
+            echo "== $name"
+            rm -f log
+            "$@" 6 > log 2>&1 < /dev/null &
+            pid=$!
+            for i in $(seq 90); do
+              grep -q "window up" log && { sleep 1; picture "$name"; break; }
+              kill -0 $pid 2> /dev/null || break
+              sleep 0.5
+              # what is on the screen if it hangs
+              [ $i = 80 ] && picture "$name-hangs"
+            done
+            # a program that hangs is stopped
+            ( sleep 40; kill -9 $pid 2> /dev/null ) & killer=$!
+            wait $pid; code=$?
+            kill $killer 2> /dev/null
+            cat log; [ -f ex.err ] && head -60 ex.err && rm -f ex.err
+            echo "exit $code"
+            [ $code = 0 ] || failed=1
+          }
+          for f in check check_notepad; do
+            use $f-neu "$NEU" -batch -i "$INC" $f.neu
+            use $f-neuc ./$f$EXE
+          done
+          exit $failed
+          END
+          export EXE=${{ matrix.exe }} NEU=$GITHUB_WORKSPACE/source/build/neu${{ matrix.exe }}
+          export INC=$GITHUB_WORKSPACE/include
+          if [ "$RUNNER_OS" = Windows ]; then INC=$(cygpath -m "$INC"); fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1024x768x24" bash "$RUNNER_TEMP/use.sh"
+          else
+            bash "$RUNNER_TEMP/use.sh"
+          fi
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: iup-demos-${{ matrix.name }}
+          path: demo/iup/shots
+          if-no-files-found: ignore
+
+      - name: Drop the zig cache of an unfinished run
+        if: failure() || cancelled()
+        run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }

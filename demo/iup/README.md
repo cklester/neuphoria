@@ -1,0 +1,57 @@
+# Windows and buttons (experimental)
+
+`iup/gui.e` is for programs with windows, menus, buttons and dialogs. They are
+the system's own on Windows, Linux and macOS, and one program works on all three.
+
+**It is experimental.** Its routines may change, and it may be replaced. Try it
+and say what is missing, but do not build on it yet.
+
+```
+include iup/gui.e
+
+atom name = gui:text_box()
+atom answer = gui:static_text("Type your name")
+
+procedure greet(atom button)
+    gui:set_text(answer, "Hello, " & gui:text_of(name) & "!")
+end procedure
+
+gui:show(gui:window("Greeting", gui:column({
+    gui:row({name, gui:button("Greet", routine_id("greet"))}),
+    answer})))
+gui:run()
+```
+
+The comments in [`include/iup/gui.e`](../../include/iup/gui.e) explain every
+routine.
+
+| File | What it is |
+| --- | --- |
+| `notepad.neu` | A small text editor: `neu notepad.neu [file]`. It opens and saves texts in any language, finds, undoes, and counts words in the background. The program is in `notepad_app.neu`. |
+| `check.neu`, `check_notepad.neu` | Test the library and the editor by using them; `user.neu` does what a user would. |
+
+## Getting IUP
+
+`iup/gui.e` needs [IUP](https://www.tecgraf.puc-rio.br/iup/) 4.2, which does not
+come with Neuphoria. It uses the version of
+[gen2brain/iup-go](https://github.com/gen2brain/iup-go), under the MIT license.
+These get the tested one, 4.2.0:
+
+- **Windows**, in this folder: `powershell -ExecutionPolicy Bypass -File get-iup.ps1`.
+  It puts `libiup.dll` here. For a program elsewhere, copy it beside the program.
+- **Linux**: `sudo sh get-iup.sh /usr/local/lib`. GTK 3 must be there too, as it is on
+  most desktops; on Debian and Ubuntu the package is `libgtk-3-0`.
+- **macOS**: `sudo sh get-iup.sh /usr/local/lib`
+
+Give `libiup` to the users of your program too, with IUP's
+[license](https://github.com/gen2brain/iup-go/blob/iup/v0.42.0/iup/external/COPYRIGHT).
+
+## Good to know
+
+- Let elements choose their size. Text has another size on every system.
+- A routine that a button calls must be quick, as the windows stand still
+  meanwhile. Start a job with `async()` for work that takes time. Jobs go on
+  while the windows are up, also behind an open menu or dialog.
+- `iup/iup.e` has all of IUP as it is in C, for what `gui.e` lacks. Never use
+  its `IupSetAttribute` or `IupSetGlobal` with a text: IUP keeps the address, and the text
+  is soon gone. `IupSetStrAttribute` and `IupSetStrGlobal` copy it.

@@ -22,6 +22,12 @@ add()
 
 In `x[1][f()] = 9`, the 9 was lost when a later `f()` changed `x`. That happened in the interpreter too.
 
+## Windows, menus and buttons: an experiment
+
+`iup/gui.e` is new, for programs with windows, menus, buttons, tables and dialogs. They are the system's own on Windows, Linux and macOS, and jobs of `std/async.e` go on while they are up. `demo/iup/notepad.neu` is a small text editor made with it.
+
+It is experimental: its routines may change, or it may be replaced. Try it and say what is missing, but do not build on it yet. It needs IUP, which does not come with Neuphoria; `demo/iup/README.md` says how to get it. `iup/iup.e` has all of IUP as it is in C.
+
 ## Demos
 
 `spell.neu` corrects your spelling with the words of a book. `raylib/chip8.neu` is an emulator of the CHIP-8, a small computer of 1977, with two games.

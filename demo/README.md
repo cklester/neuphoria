@@ -63,6 +63,9 @@ dashboard of weather, earthquakes and prices, a chat, a drawing board to share,
 and an application with buttons.
 Its own README lists them.
 
+The `iup` folder has a small Notepad, made with `iup/gui.e`, the experimental library
+for windows, menus and dialogs. Its README says how to get IUP, which it needs.
+
 ## The other demos
 
 All of these run in Neuphoria and in Euphoria 4.x.
