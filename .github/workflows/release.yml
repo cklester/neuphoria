@@ -23,6 +23,7 @@ on:
     branches: ['neuphoria-*']
     paths:
       - .github/workflows/release.yml
+      - packaging/licences.sh
       - packaging/unix/release.sh
       - packaging/win32/release.sh
       - packaging/win32/libraries.txt

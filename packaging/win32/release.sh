@@ -64,6 +64,7 @@ cat > "$stage/bin/eu.cfg" <<'CFG'
 -con
 -lib $CFGDIR/eu.a
 CFG
+bash "$root/packaging/licences.sh" "$stage"
 
 # --- the libraries ---
 lib= lib_version= sha256= header= urls=() dlls=() licences=()

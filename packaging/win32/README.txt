@@ -31,7 +31,7 @@ bin\        neu (the interpreter), neuw (the same, without a console window),
 include\    the standard library
 demo\       example programs
 tutorial\   short programs that teach the language
-licenses\   the licences of the libraries below
+licenses\   the licences of the libraries below, and of those built into neu
 
 Libraries
 ---------
@@ -43,6 +43,10 @@ raygui.dll        buttons, lists and text boxes, for raylib/raygui.e
 Programs run by neu find these on their own. A program that neuc made needs
 the ones it uses next to its own .exe, so copy them along when you give the
 program to someone.
+
+libffi, PCRE, SQLite, yyjson and tables from Unicode are built into neu, and a
+program that neuc made contains those it needs. When you give such a program to
+someone, add their licences from the licenses folder.
 
 Making .exe files
 -----------------

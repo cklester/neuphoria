@@ -58,6 +58,7 @@ export COPYFILE_DISABLE=1   # or macOS tar adds a ._ file for each file
 (cd "$root" && git ls-files -z bin demo include tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
 cp "$build"/{neu,neuc,eu.a,euso.a} "$stage/bin/"
 cp "$root/packaging/unix/README.txt" "$stage/"
+bash "$root/packaging/licences.sh" "$stage"
 cat > "$stage/bin/eu.cfg" <<'CFG'
 -- $CFGDIR is the folder this file is in, so the release works from any folder.
 [all]
