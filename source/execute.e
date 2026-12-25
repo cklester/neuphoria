@@ -52,6 +52,7 @@ without inline
 -- Euphoria do the work.
 
 constant M_CALL_BACK = 52,
+		 M_CALL_STACK = 103,
 		 M_CALL_BACK_TYPED = 107,
 		 M_NUMBERED_CALL_BACK = 123,
 		 M_CRASH_ROUTINE = 66,
@@ -840,13 +841,15 @@ end procedure
 
 constant MOST_CALLS = 100
 
-function call_stack_maps()
--- where the error is, and what called that
+function current_calls(integer at, integer most)
+-- the calls of the current task: {routine, file, line} for each, the last call
+-- first. at is where the program is in the routine called last, and most is
+-- how many calls to give at the most.
 	sequence calls = {}, place
-	integer at = pc, top = length(call_stack)
+	integer top = length(call_stack)
 	symtab_index sub
 
-	while top > 0 and length(calls) < MOST_CALLS do
+	while top > 0 and length(calls) < most do
 		sub = call_stack[top]
 		if sub = call_back_routine then
 			ifdef WINDOWS then
@@ -859,7 +862,7 @@ function call_stack_maps()
 		else
 			place = {SymTab[sub][S_NAME]} & find_line(sub, at)
 		end if
-		calls = append(calls, {"routine" => place[1], "file" => place[2], "line" => place[3]})
+		calls = append(calls, place)
 		if top = 1 then
 			exit
 		end if
@@ -867,6 +870,16 @@ function call_stack_maps()
 		at = call_stack[top-1] - 1
 		top -= 2
 	end while
+	return calls
+end function
+
+function call_stack_maps()
+-- where the error is, and what called that
+	sequence calls = current_calls(pc, MOST_CALLS)
+	for i = 1 to length(calls) do
+		sequence place = calls[i]
+		calls[i] = {"routine" => place[1], "file" => place[2], "line" => place[3]}
+	end for
 	return calls
 end function
 
@@ -4117,6 +4130,10 @@ procedure opMACHINE_FUNC()
 		do_callback(val[b][1], val[b][2], val[b][3])
 	elsif val[a] = M_ROUTINE_INFO then
 		do_routine_info(b)
+	elsif val[a] = M_CALL_STACK then
+		-- the program's calls, not those of this interpreter; all of them.
+		-- pc is at the next statement if this one ends here (so subtract 1)
+		val[target] = current_calls(pc - 1, length(call_stack))
 	else
 		val[target] = machine_func(val[a], val[b])
 	end if
