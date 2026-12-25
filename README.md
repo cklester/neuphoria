@@ -54,13 +54,11 @@ You need:
 - [Zig](https://ziglang.org/download/) 0.17 or later, on your `PATH`.
 - GNU make. On Windows, `choco install make` or the one from MSYS2/Git for
   Windows works.
-- An interpreter to start with, because the front end is written in Euphoria. Either
-  works:
-  - Neuphoria itself. It can be older than the source you are building.
-  - Euphoria 4.1.0:
-    [download it](https://github.com/OpenEuphoria/euphoria/releases/tag/4.1.0).
-
-  Note its `bin` folder.
+- A Neuphoria to start with, because the front end is written in Neuphoria.
+  [Download a release](https://github.com/cklester/neuphoria/releases), 1.0.0-alpha.2
+  or later, unpack it, and note its `bin` folder. CI builds with the release named in
+  `packaging/bootstrap.sh`. Euphoria 4.1.0 still works for now, but is no longer
+  tested.
 
 Then, from a bash shell (Git Bash on Windows):
 

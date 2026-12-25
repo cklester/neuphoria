@@ -27,7 +27,6 @@ concurrency:
 
 env:
   ZIG_VERSION: 0.17.1
-  BOOTSTRAP_URL: https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0
   # mlugg/setup-zig has no Node 24 release yet (v2.2.1 still says node20).
   # Run it on Node 24 anyway; drop this once it ships a node24 build.
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -93,56 +92,48 @@ jobs:
             os: ubuntu-latest
             plat: LINUX
             arch: x86_64
-            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
             exe: ''
           - name: linux-x64 coverage
             part: coverage
             os: ubuntu-latest
             plat: LINUX
             arch: x86_64
-            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
             exe: ''
           - name: windows-x64
             part: main
             os: windows-latest
             plat: WINDOWS
             arch: x86_64
-            bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
             exe: .exe
           - name: windows-x64 translated
             part: translated
             os: windows-latest
             plat: WINDOWS
             arch: x86_64
-            bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
             exe: .exe
           - name: macos-x64
             part: main
-            os: macos-15-intel   # the 4.1.0 bootstrap is x64-only
+            os: macos-15-intel
             plat: OSX
             arch: x86_64
-            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
           - name: macos-x64 translated
             part: translated
             os: macos-15-intel
             plat: OSX
             arch: x86_64
-            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
           - name: macos-arm64
             part: all
-            os: macos-15         # Apple Silicon; the x64 bootstrap runs under Rosetta
+            os: macos-15         # Apple Silicon
             plat: OSX
             arch: ARM64
-            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             exe: ''
           - name: linux-arm64
             part: all
             os: ubuntu-24.04-arm
             plat: LINUX
             arch: ARM64
-            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz  # x64-only: runs under qemu
             exe: ''
     defaults:
       run:
@@ -161,40 +152,16 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install make --no-progress
 
-      - name: Install Rosetta (macOS arm64)
-        if: runner.os == 'macOS' && runner.arch == 'ARM64'
-        run: /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license
-
-      - name: Install qemu for the x64 bootstrap (Linux arm64)
-        if: runner.os == 'Linux' && runner.arch == 'ARM64'
+      - name: Get the Neuphoria that builds this one
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-user-static libc6-amd64-cross > /dev/null
-          # qemu finds the x64 loader and libc here when it runs the bootstrap
-          echo "QEMU_LD_PREFIX=/usr/x86_64-linux-gnu" >> "$GITHUB_ENV"
-
-      - name: Install the 4.1.0 bootstrap
-        run: |
-          mkdir -p "$RUNNER_TEMP/eu410"
-          cd "$RUNNER_TEMP/eu410"
-          # A runner's DNS or network can drop out briefly ("Could not resolve
-          # host" failed a macOS job once). Plain --retry skips that error, so
-          # retry them all.
-          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors \
-            "$BOOTSTRAP_URL/${{ matrix.bootstrap }}"
-          case "${{ matrix.bootstrap }}" in
-            *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
-            *)     tar -xzf "${{ matrix.bootstrap }}" ;;
-          esac
-          bin=$(dirname "$(find "$PWD" -name "eui${{ matrix.exe }}" -path '*bin*' | head -1)")
-          [ "$RUNNER_OS" = Windows ] && bin=$(cygpath -m "$bin")
-          echo "EU410_BIN=$bin" >> "$GITHUB_ENV"
+          bin=$(bash packaging/bootstrap.sh "$RUNNER_TEMP/bootstrap")
+          echo "BOOTSTRAP_BIN=$bin" >> "$GITHUB_ENV"
 
       - name: Configure
         working-directory: source
         run: |
           export PATH="$PWD/zig:$PATH"
-          ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
+          ./configure --eubin "$BOOTSTRAP_BIN" --cc zig-cc --rc zig-rc \
             --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$PWD/build"
 
       - name: Build
@@ -299,7 +266,7 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
-      # Neuphoria builds itself, with no Euphoria on the machine. The neu built
+      # Neuphoria builds itself, as this commit has it. The neu built
       # above, installed in a folder of its own and found on PATH, builds the
       # interpreter and translator a second time (stage 2). Stage 1 and stage 2
       # must translate the compiler to the same C, and stage 2 must pass the
@@ -315,7 +282,7 @@ jobs:
           fi
           B1=$R/source/build; B2=$S/source/build; X=${{ matrix.exe }}
           git worktree add --detach "$S" HEAD
-          rm -rf "$RUNNER_TEMP/eu410"   # Euphoria 4.1.0: nothing may need it now
+          rm -rf "$RUNNER_TEMP/bootstrap"   # nothing may need the release now
           # The installed Neuphoria has a standard library that cannot be read:
           # a build must use the one in its own tree, or an older Neuphoria
           # would put old files in the new one.

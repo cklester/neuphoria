@@ -34,6 +34,7 @@ on:
       - source/*.h
       - source/Makefile.gnu
       - source/third_party/libffi/**
+      - packaging/bootstrap.sh
       - .github/workflows/raylib-demos.yml
   pull_request:
     paths:
@@ -54,6 +55,7 @@ on:
       - source/*.h
       - source/Makefile.gnu
       - source/third_party/libffi/**
+      - packaging/bootstrap.sh
       - .github/workflows/raylib-demos.yml
   workflow_dispatch:
 
@@ -65,7 +67,6 @@ concurrency:
 
 env:
   ZIG_VERSION: 0.17.1
-  BOOTSTRAP_URL: https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0
   RAYLIB_URL: https://github.com/raysan5/raylib/releases/download/6.2
   RAYGUI_URL: https://raw.githubusercontent.com/raysan5/raygui/5.0/src/raygui.h
   MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2
@@ -85,35 +86,30 @@ jobs:
             os: ubuntu-latest
             plat: LINUX
             arch: x86_64
-            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
             raylib: raylib-6.2_linux_amd64.tar.gz
             exe: ''
           - name: windows-x64
             os: windows-latest
             plat: WINDOWS
             arch: x86_64
-            bootstrap: euphoria-4.1.0-Windows-x64-57179171dbed.zip
             raylib: raylib-6.2_win64_mingw-w64.zip
             exe: .exe
           - name: macos-x64
             os: macos-15-intel
             plat: OSX
             arch: x86_64
-            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             raylib: raylib-6.2_macos.tar.gz
             exe: ''
           - name: macos-arm64
             os: macos-15
             plat: OSX
             arch: ARM64
-            bootstrap: euphoria-4.1.0-OSX-x64-57179171dbed.tar.gz
             raylib: raylib-6.2_macos.tar.gz   # a universal library
             exe: ''
           - name: linux-arm64
             os: ubuntu-24.04-arm
             plat: LINUX
             arch: ARM64
-            bootstrap: euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz
             raylib: raylib-6.2_linux_arm64.tar.gz
             exe: ''
     defaults:
@@ -132,36 +128,16 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install make --no-progress
 
-      - name: Install Rosetta (macOS arm64)
-        if: runner.os == 'macOS' && runner.arch == 'ARM64'
-        run: /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license
-
-      - name: Install qemu for the x64 bootstrap (Linux arm64)
-        if: runner.os == 'Linux' && runner.arch == 'ARM64'
+      - name: Get the Neuphoria that builds this one
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-user-static libc6-amd64-cross > /dev/null
-          echo "QEMU_LD_PREFIX=/usr/x86_64-linux-gnu" >> "$GITHUB_ENV"
-
-      - name: Install the 4.1.0 bootstrap
-        run: |
-          mkdir -p "$RUNNER_TEMP/eu410"
-          cd "$RUNNER_TEMP/eu410"
-          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors \
-            "$BOOTSTRAP_URL/${{ matrix.bootstrap }}"
-          case "${{ matrix.bootstrap }}" in
-            *.zip) 7z x -bd -y "${{ matrix.bootstrap }}" > /dev/null ;;
-            *)     tar -xzf "${{ matrix.bootstrap }}" ;;
-          esac
-          bin=$(dirname "$(find "$PWD" -name "eui${{ matrix.exe }}" -path '*bin*' | head -1)")
-          [ "$RUNNER_OS" = Windows ] && bin=$(cygpath -m "$bin")
-          echo "EU410_BIN=$bin" >> "$GITHUB_ENV"
+          bin=$(bash packaging/bootstrap.sh "$RUNNER_TEMP/bootstrap")
+          echo "BOOTSTRAP_BIN=$bin" >> "$GITHUB_ENV"
 
       - name: Configure
         working-directory: source
         run: |
           export PATH="$PWD/zig:$PATH"
-          ./configure --eubin "$EU410_BIN" --cc zig-cc --rc zig-rc \
+          ./configure --eubin "$BOOTSTRAP_BIN" --cc zig-cc --rc zig-rc \
             --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$PWD/build"
 
       - name: Build the interpreter
