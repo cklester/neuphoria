@@ -77,3 +77,5 @@ On a 64-bit system, a pointer or handle with its highest bit set came back from 
 ## Call-backs in eu.ex
 
 Call-backs work in `eu.ex`, the interpreter written in Euphoria, on every 64-bit system: `call_back(id)`, which crashed there when C called it, and `call_back(id, arg_types, return_type)`, which was refused. On a 32-bit system `call_back` is an error in `eu.ex`; `neu` and `neuc` are as before.
+
+`call_stack()` in `eu.ex` gives the calls of the program that it runs. It gave those of the interpreter itself.
