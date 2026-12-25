@@ -270,7 +270,12 @@ export constant
 	RIGHT_SQUARE  = -29,
 	COMMA         = -30,
 	QUESTION_MARK = -31,
-	MAP_ARROW     = -32  -- =>
+	MAP_ARROW     = -32, -- =>
+	-- the parts of $"text {value} text {value %.2f} text"
+	TEXT_START    = -33, -- $"text {
+	TEXT_FORMAT   = -34, -- %.2f
+	TEXT_PART     = -35, -- } text {
+	TEXT_END      = -36  -- } text"
 
 -- codes for classes of characters that the scanner
 -- has to process in some way
@@ -389,6 +394,10 @@ export constant token_category = {
 	{COLON, TC_PUNC},
 	{LEFT_BRACE, TC_PUNC},
 	{MAP_ARROW, TC_PUNC},
+	{TEXT_START, TC_PUNC},
+	{TEXT_FORMAT, TC_PUNC},
+	{TEXT_PART, TC_PUNC},
+	{TEXT_END, TC_PUNC},
 	{RIGHT_BRACE, TC_PUNC},
 	{LEFT_ROUND, TC_PUNC},
 	{RIGHT_ROUND, TC_PUNC},

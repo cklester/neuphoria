@@ -169,6 +169,8 @@ public constant EOF = (-1)
 -- * ##%f## ~-- print an atom as a floating-point number with a decimal point but no exponent
 -- * ##%g## ~-- print an atom as a floating-point number using whichever format seems
 --            appropriate, given the magnitude of the number
+-- * ##%v## ~-- print a value of any kind: a text as it is, and anything else as [[:print]]
+--            would. It takes no field width.
 -- * ##~%~%## ~-- print the ##'%'## character itself. This is not an actual format specifier.
 --
 -- Field widths can be added to the basic formats (for example: ## %5d, %8.2f, %10.4s##). The number

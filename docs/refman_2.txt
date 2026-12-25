@@ -190,6 +190,12 @@ When you put too many hex characters together they are split up appropriately fo
 x"656667AE"  -- 8-bit  ==> {#65,#66,#67,#AE}
 </eucode>
 
+* Using values inside the text, with ##$"..."##: see [[:Values inside a text]] e.g.
+
+<eucode>
+$"{name} is {age}"
+</eucode>
+
 **The rules for double-quote strings are:**
 # They begin and end with a double-quote character
 # They cannot contain a double-quote
@@ -377,6 +383,38 @@ strings in green.
 Note that you can use the underscore character ##'_'## inside the 
 ##\b##, ##\x##, ##\u##, and ##\U##
 values to aid readability, e.g. ##"\U8123_FEDC" ==> {2166619868}##
+
+==== Values inside a text
+
+A text that starts with ##$"## can have values in it, each between braces:
+
+<eucode>
+string name = "Ann"
+integer age = 31
+puts(1, $"{name} is {age}, and next year {age + 1}.\n")
+-- Ann is 31, and next year 32.
+</eucode>
+
+Any expression can be between the braces, also one with quotes, such as ##{ages["Ann"]}##.
+It is worked out each time that the program gets there. A text appears as it is, and
+anything else as [[:print]] would write it.
+
+A code of [[:printf]] can follow the value, for the number of decimals or the room it takes:
+
+<eucode>
+atom price = 2.5
+puts(1, $"{name %-10s} {price %8.2f}\n")
+-- Ann            2.50
+</eucode>
+
+* A brace that belongs to the text is written twice: ##$"{{}}"## is ##"{}"##. A list
+needs a blank before its own brace: ##$"{ {1, 2} }"##.
+* A list of characters that is not a text, such as ##repeat('-', 20)##, appears as the
+numbers that it has. With ##%s## it is a text: ##$"{repeat('-', 20) %s}"##.
+* The text must be on a single line. The codes with a back-slash are those of any
+double-quote string.
+
+##$"..."## is a short way to write [[:sprintf]], whose code ##%v## stands for a value of any kind.
 
 === Identifiers
 
@@ -3265,7 +3303,32 @@ increment is specified then +1 is assumed. The limit and increment values are
 established only on entering the loop, and are not affected by anything that
 happens during the execution of the loop.
 
-A **for** statement can also go through the entries of a map (see [[:std/data.e]]):
+A **for** statement can also go through the elements of a list or a text:
+>##**for** **element** **in** **list** **do**##
+>>##//statements//##
+>##end for##
+
+or, for their places too:
+>##**for** **place**, **element** **in** **list** **do**##
+>>##//statements//##
+>##end for##
+
+<eucode>
+for name in {"Ann", "Bob"} do
+    puts(1, name & "\n")
+end for
+for i, name in {"Ann", "Bob"} do
+    puts(1, $"{i}. {name}\n")    -- 1. Ann, 2. Bob
+end for
+</eucode>
+
+The names are loop variables, as above. The list is worked out once, and the loop goes
+through it as it was on entering the loop, even if the statements change it. To change the
+elements of a list, count: ##for i = 1 to length(list) do##. ##exit##, ##continue##,
+##retry## and loop labels work as they do in other loops. The word ##in## has a meaning
+only here: it can still be a name.
+
+A **for** statement can go through the entries of a map (see [[:std/data.e]]) as well:
 >##**for** **key** ~=> **value** **in** **map** **do**##
 >>##//statements//##
 >##end for##

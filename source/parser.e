@@ -1317,6 +1317,50 @@ procedure Function_call( token tok )
 	end if
 end procedure
 
+function in_format( symtab_index text )
+-- a part of a text as printf() needs it
+	sequence part = SymTab[text][S_OBJ]
+	for i = length( part ) to 1 by -1 do
+		if part[i] = '%' then
+			part = part[1..i] & part[i..$]
+		end if
+	end for
+	return part
+end function
+
+procedure Text_with_values( symtab_index first_part )
+-- Parse $"text {value} text {value %.2f} text", from after its first {. It becomes
+-- sprintf( "text %v text %.2f text", {value, value} ).
+	sequence format = in_format( first_part )
+	integer n = 0
+	token tok
+	while 1 do
+		call_proc( forward_expr, {} )
+		n += 1
+		tok = next_token()
+		if tok[T_ID] = TEXT_FORMAT then
+			format &= SymTab[tok[T_SYM]][S_OBJ]
+			tok = next_token()
+		else
+			format &= "%v"
+		end if
+		if not find( tok[T_ID], {TEXT_PART, TEXT_END} ) then
+			CompileErr( SYNTAX_ERROR__EXPECTED_TO_SEE_POSSIBLY_1_NOT_2, {"}", LexName( tok[T_ID] )} )
+		end if
+		format &= in_format( tok[T_SYM] )
+		if tok[T_ID] = TEXT_END then
+			exit
+		end if
+	end while
+	op_info1 = n
+	emit_op( RIGHT_BRACE_N )
+	symtab_index values = Pop()
+	TempKeep( values )
+	emit_opnd( NewStringSym( format, 1 ) )
+	emit_opnd( values )
+	emit_op( SPRINTF )
+end procedure
+
 procedure Factor()
 -- parse a factor in an expression
 	token tok
@@ -1416,6 +1460,9 @@ procedure Factor()
 
 		case STRING then
 			emit_opnd(tok[T_SYM])
+
+		case TEXT_START then
+			Text_with_values(tok[T_SYM])
 
 		case LEFT_ROUND then
 			call_proc(forward_expr, {})

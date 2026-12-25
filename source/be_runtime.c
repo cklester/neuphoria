@@ -5807,9 +5807,6 @@ object_ptr v_elem;
 	char *sbuff;
 	int free_sb;
 
-	if (IS_MAP(*v_elem))
-		RTFatal("a map cannot be printed with printf() or sprintf()");
-
 	c = '%';
 	flen = 0;
 	do {
@@ -5822,6 +5819,27 @@ object_ptr v_elem;
 	} while (IsDigit(c) || c == '.' || c == '-' || c == '+');
 
 	free_sb = FALSE;
+	if (c == 'v') {
+		if (flen > 1) {
+			strcpy(cstring + flen, "v");
+			RTFatal("Unknown printf format (%s)", cstring);
+		}
+		if (is_text(*v_elem))
+			c = 's';        /* a text as it is */
+		else {
+			/* anything else as print() writes it */
+			print_pretty = FALSE;
+			print_width = MAX_LONG;
+			print_file = f;
+			print_lines = MAX_LONG;
+			print_chars = print_start = print_level = 0;
+			show_ascii = FALSE;
+			rPrint(*v_elem);
+			return f_elem;
+		}
+	}
+	if (IS_MAP(*v_elem))
+		RTFatal("a map cannot be printed with printf() or sprintf(), but for %%v");
 	if (c == 's') {
 		char *sval = NewCString(*v_elem);
 		size_t bytes = strlen(sval);

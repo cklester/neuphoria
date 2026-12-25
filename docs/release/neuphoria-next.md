@@ -1,5 +1,26 @@
 # Next release
 
+## Loops through a list
+
+```
+for name in names do
+	puts(1, name & "\n")
+end for
+for i, name in names do     -- with its place
+	puts(1, $"{i}. {name}\n")
+end for
+```
+
+The list is worked out once, and the loop goes through it as it was at the start. In the interpreter these are faster than counting and reading `names[i]`: a loop that adds up whole numbers takes about a third less time. `in` can still be a name.
+
+## Values inside text
+
+`$"{name} owes {amount %.2f}"` puts values in a text. Any expression can be between the braces, and a code of `printf()` can follow it. `printf()` and `sprintf()` have a new code too, `%v`, for a value of any kind.
+
+## Faster sums in translated programs
+
+`neuc` works on plain numbers in more places: `sum += x` with an `atom sum` and an `object x` that holds a decimal is about 8 times as fast.
+
 ## call_stack() in eu.ex
 
 `call_stack()` in `eu.ex`, the interpreter written in Euphoria, gives the calls of the program that it runs. It gave those of the interpreter itself.
