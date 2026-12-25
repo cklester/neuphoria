@@ -47,10 +47,10 @@ public function slips(sequence word)
 	sequence found = {}
 	for i = 0 to length(word) do
 		sequence left = word[1 .. i], right = word[i + 1 .. $]
-		for k = 1 to length(LETTERS) do
-			found = append(found, left & LETTERS[k] & right)
+		for letter in LETTERS do
+			found = append(found, left & letter & right)
 			if length(right) then
-				found = append(found, left & LETTERS[k] & right[2 .. $])
+				found = append(found, left & letter & right[2 .. $])
 			end if
 		end for
 		if length(right) then
@@ -66,10 +66,10 @@ end function
 -- The most common of the tries and of the best so far. Of two that are as common, the
 -- first in the alphabet.
 function best_of(sequence tries, sequence best)
-	for i = 1 to length(tries) do
-		integer count = get(counts, tries[i], 0)
-		if count > best[1] or (count and count = best[1] and compare(tries[i], best[2]) < 0) then
-			best = {count, tries[i]}
+	for word in tries do
+		integer count = get(counts, word, 0)
+		if count > best[1] or (count and count = best[1] and compare(word, best[2]) < 0) then
+			best = {count, word}
 		end if
 	end for
 	return best
@@ -82,8 +82,8 @@ public function correct(sequence word)
 	end if
 	sequence near = slips(word), best = best_of(near, {0, word})
 	if best[1] = 0 then
-		for i = 1 to length(near) do
-			best = best_of(slips(near[i]), best)
+		for try_too in near do
+			best = best_of(slips(try_too), best)
 		end for
 	end if
 	return best[2]
@@ -102,8 +102,8 @@ public function correct_text(sequence text)
 		end if
 	end for
 	sequence result = ""
-	for i = 1 to length(list) do
-		result &= list[i]
+	for piece in list do
+		result &= piece
 	end for
 	return result
 end function

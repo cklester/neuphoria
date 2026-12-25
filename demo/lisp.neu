@@ -52,9 +52,9 @@ constant EXAMPLES = {
 	"(define (square x) (* x x))",
 	"(map square '(1 2 3 4 5))"}
 puts(1, "A small Lisp. For example:\n\n")
-for i = 1 to length(EXAMPLES) do
-	printf(1, "> %s\n", {EXAMPLES[i]})
-	sequence answer = show(run(EXAMPLES[i]))
+for example in EXAMPLES do
+	puts(1, $"> {example}\n")
+	sequence answer = show(run(example))
 	if length(answer) then
 		puts(1, answer & "\n")
 	end if

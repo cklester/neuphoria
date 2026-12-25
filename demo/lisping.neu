@@ -29,8 +29,8 @@ constant NO = {TRUTH, 0}, YES = {TRUTH, 1}, UNSET = {}
 enum QUOTE, IF_, COND, ELSE_, DEFINE, SET, LAMBDA_, LET, BEGIN, AND_, OR_
 sequence names = {"quote", "if", "cond", "else", "define", "set!", "lambda", "let", "begin", "and", "or"}
 map ids = {=>}
-for i = 1 to length(names) do
-	ids[names[i]] = i
+for i, name in names do
+	ids[name] = i
 end for
 sequence globals = repeat(UNSET, length(names)) -- a value for each name
 
@@ -435,7 +435,7 @@ procedure check_call(object called, sequence values)
 		elsif called[1] = BUILTIN and length(values) >= called[4] and length(values) <= called[5] then
 			return
 		elsif called[1] = LAMBDA or called[1] = BUILTIN then
-			throw(sprintf("%s cannot take %d values", {show(called), length(values)}))
+			throw($"{show(called)} cannot take {length(values)} values")
 		end if
 	end if
 	throw(show(called) & " is not a procedure")
@@ -449,8 +449,8 @@ function call_with(object called, sequence values)
 	end if
 	integer before = top, frame = new_frame(called[4], called[2], values)
 	object result = 0
-	for i = 1 to length(called[3]) do
-		result = evaluate(called[3][i], frame)
+	for step in called[3] do
+		result = evaluate(step, frame)
 	end for
 	go_back(before)
 	return result
@@ -463,8 +463,8 @@ public function run(sequence text)
 	object result = NOTHING
 	depth = 0
 	top = kept
-	for i = 1 to length(list) do
-		result = evaluate(list[i])
+	for part in list do
+		result = evaluate(part)
 	end for
 	return result
 end function
@@ -501,16 +501,16 @@ end function
 
 function do_add(sequence v)
 	atom total = 0
-	for i = 1 to length(v) do
-		total += number(v[i])
+	for x in v do
+		total += number(x)
 	end for
 	return total
 end function
 
 function do_multiply(sequence v)
 	atom total = 1
-	for i = 1 to length(v) do
-		total *= number(v[i])
+	for x in v do
+		total *= number(x)
 	end for
 	return total
 end function
@@ -643,9 +643,9 @@ end function
 
 function do_append(sequence v)
 	sequence list = {LIST}
-	for i = 1 to length(v) do
-		check_list(v[i])
-		list &= v[i][2 .. $]
+	for part in v do
+		check_list(part)
+		list &= part[2 .. $]
 	end for
 	return list
 end function

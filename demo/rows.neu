@@ -107,8 +107,8 @@ public function add_up(sequence name)
 	close(file)
 
 	sequence found = {}
-	for i = 1 to length(names) do
-		found = append(found, {names[i], lows[i], sums[i], highs[i], counts[i]})
+	for i, place in names do
+		found = append(found, {place, lows[i], sums[i], highs[i], counts[i]})
 	end for
 	return sort(found)
 end function
@@ -121,8 +121,7 @@ end function
 -- The answer as the challenge wants it: {place=lowest/average/highest, ...}
 public function answer(sequence found)
 	sequence text = "{"
-	for i = 1 to length(found) do
-		sequence row = found[i]
+	for i, row in found do
 		if i > 1 then
 			text &= ", "
 		end if

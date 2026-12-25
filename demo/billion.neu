@@ -24,12 +24,12 @@ if own_file then
 	name = wanted
 else
 	name = temp_file(, "rows")
-	printf(1, "Writing %s rows... ", {wanted})
+	puts(1, $"Writing {wanted} rows... ")
 	if not make_rows(name, to_number(wanted)) then
 		puts(1, "\nCannot write " & name & "\n")
 		abort(1)
 	end if
-	printf(1, "%.2f seconds, %.0f MB\n", {time() - started, file_length(name) / 1000000})
+	puts(1, $"{time() - started %.2f} seconds, {file_length(name) / 1000000 %.0f} MB\n")
 end if
 
 puts(1, "Reading...\n\n")
@@ -46,15 +46,14 @@ end if
 
 atom rows = 0
 puts(1, "Place              lowest  average  highest       rows\n")
-for i = 1 to length(found) do
-	sequence row = found[i]
+for row in found do
 	printf(1, "%-18s %6s   %6s   %6s %10d\n",
 		{row[1], decimal(row[2]), decimal(average(row)), decimal(row[4]), row[5]})
 	rows += row[5]
 end for
-printf(1, "\n%d rows in %.2f seconds.", {rows, seconds})
+puts(1, $"\n{rows} rows in {seconds %.2f} seconds.")
 if seconds > 0 and rows > 0 then
-	printf(1, " A billion would take %.1f minutes.", seconds / rows * 1000000000 / 60)
+	puts(1, $" A billion would take {seconds / rows * 1000000000 / 60 %.1f} minutes.")
 end if
 puts(1, "\n")
 maybe_any_key("\nPress a key to close...")

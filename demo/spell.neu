@@ -21,14 +21,14 @@ if atom(book) then
 	abort(1)
 end if
 atom started = time()
-printf(1, "Learned %d words from %s in %.2f seconds.\n\n", {learn(book), filename(cmd[3]), time() - started})
+puts(1, $"Learned {learn(book)} words from {filename(cmd[3])} in {time() - started %.2f} seconds.\n\n")
 
 constant EXAMPLES = {
 	"The Qeuen was in a furios pasion.",
 	"Alcie shuold konw teh way to teh gardn!",
 	"Curiouser and curiosr, siad the litle grl."}
-for i = 1 to length(EXAMPLES) do
-	printf(1, "  %s\n  %s\n\n", {EXAMPLES[i], correct_text(EXAMPLES[i])})
+for example in EXAMPLES do
+	puts(1, $"  {example}\n  {correct_text(example)}\n\n")
 end for
 
 puts(1, "Now you, with mistakes (an empty line stops):\n")
@@ -39,5 +39,5 @@ while 1 do
 		exit
 	end if
 	started = time()
-	printf(1, "  %s   (%.0f ms)\n", {correct_text(trim(line)), (time() - started) * 1000})
+	puts(1, $"  {correct_text(trim(line))}   ({(time() - started) * 1000 %.0f} ms)\n")
 end while
