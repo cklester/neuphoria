@@ -1,0 +1,295 @@
+-- chip8.neu: the CHIP-8, a small computer of 1977 that was always a program. Its games
+-- are a few hundred bytes. Most programming languages have a version of it by now.
+--
+--   neu chip8.neu [game | frames]
+--
+-- It comes with two games, written for this demo in the language of the machine: their
+-- texts are in the folder chip8. Drop another game on the window (a .ch8 file, or a .asm
+-- file with a program like those two) to play that.
+--
+-- The 16 keys of the machine are 1234, QWER, ASDF and ZXCV. At the right you see what the
+-- machine does: Space stops it, and N then goes on by one instruction. The machine and
+-- its assembler are in chip8_world.neu.
+--
+-- With a number of frames, it saves chip8.png after that many and stops.
+
+include std/convert.e
+include std/filesys.e
+include std/io.e
+include std/machine.e
+include std/math.e
+include std/text.e
+include raylib/raylib.e
+include made_sounds.neu
+include chip8_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+sequence wanted = ""
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+	if shot_at = 0 then
+		wanted = canonical_path(cmd[3])
+	end if
+end if
+
+constant CELL = 14, LEFT = 20, TOP = 60, RIGHT = LEFT + WIDE * CELL + 24
+constant W = RIGHT + 300, H = TOP + HIGH * CELL + 72
+InitWindow(W, H, "Neuphoria: CHIP-8")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+start_sounds(shot_at > 0)
+
+constant BACK = {22, 24, 30, 255}, SOFT = {140, 148, 166, 255}, BRIGHT = {228, 232, 240, 255},
+	LAMP = {255, 200, 80, 255}, WRONG = {255, 110, 100, 255}
+-- the colours of a point: unlit and lit
+constant COLOURS = {
+	{{16, 26, 20}, {120, 255, 150}},
+	{{30, 20, 8}, {255, 190, 70}},
+	{{14, 20, 40}, {190, 220, 255}},
+	{{155, 175, 40}, {30, 60, 30}}}
+constant SPEEDS = {120, 300, 600, 900, 1500, 3000, 6000, 30000, 120000}
+constant GAMES = {"bricks.asm", "tower.asm"}
+-- the keys of the machine as they lie on its pad, and the keys that stand for them
+constant PAD = {1, 2, 3, 12, 4, 5, 6, 13, 7, 8, 9, 14, 10, 0, 11, 15}
+constant PAD_KEYS = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_Q, KEY_W, KEY_E, KEY_R,
+	KEY_A, KEY_S, KEY_D, KEY_F, KEY_Z, KEY_X, KEY_C, KEY_V}
+constant PAD_NAMES = "1234QWERASDFZXCV"
+
+integer colour = 1, speed = 4, game = 1, stopped = 0, beeping = 0
+sequence program = {}, title = "", problem = ""
+sequence glow = repeat(0, WIDE * HIGH) -- a point that goes out fades, as on an old screen
+atom time_due = 0, steps_due = 0
+
+-- a square wave that is longer than the machine can beep
+sequence wave = repeat(0, floor(RATE * 4.5))
+for i = 1 to length(wave) do
+	wave[i] = 0.12 - 0.24 * (remainder(i, 50) < 25)
+end for
+sequence beep = sound_of(wave)
+
+-- The picture of the machine is a small texture that is drawn large.
+atom pixels = allocate(WIDE * HIGH * 4)
+sequence blank = GenImageColor(WIDE, HIGH, BLACK)
+sequence screen = LoadTextureFromImage(blank)
+UnloadImage(blank)
+
+-- Starts a game from a file. After a mistake the old one goes on.
+procedure load_game(sequence path)
+	sequence bytes = {}
+	problem = ""
+	if equal(lower(fileext(path)), "asm") then
+		object text = read_file(path)
+		if sequence(text) then
+			sequence made = assemble(text)
+			bytes = made[1]
+			problem = made[2]
+		end if
+	else
+		object data = read_file(path, BINARY_MODE)
+		if sequence(data) then
+			bytes = data
+		end if
+	end if
+	if start(bytes) then
+		program = bytes
+		title = filename(path)
+		stopped = 0
+	elsif length(problem) = 0 then
+		problem = "cannot use " & filename(path)
+	end if
+end procedure
+
+procedure load_own(integer which)
+	game = which
+	load_game(dirname(cmd[2], 1) & SLASH & "chip8" & SLASH & GAMES[which])
+end procedure
+
+procedure use_input()
+	for i = 1 to length(PAD) do
+		keys[PAD[i] + 1] = IsKeyDown(PAD_KEYS[i])
+	end for
+	if IsFileDropped() then
+		sequence dropped = LoadDroppedFiles()
+		sequence path = peek_string(peek_pointer(dropped[2]))
+		UnloadDroppedFiles(dropped)
+		load_game(path)
+	end if
+	if IsKeyPressed(KEY_TAB) then
+		load_own(1 + remainder(game, length(GAMES)))
+	elsif IsKeyPressed(KEY_BACKSPACE) then
+		integer ignored = start(program)
+	elsif IsKeyPressed(KEY_SPACE) then
+		stopped = not stopped
+	elsif IsKeyPressed(KEY_N) and stopped then
+		step()
+	elsif IsKeyPressed(KEY_UP) then
+		speed = min({speed + 1, length(SPEEDS)})
+	elsif IsKeyPressed(KEY_DOWN) then
+		speed = max({speed - 1, 1})
+	elsif IsKeyPressed(KEY_P) then
+		colour = 1 + remainder(colour, length(COLOURS))
+	elsif IsKeyPressed(KEY_M) then
+		switch_sounds()
+		beeping = 0
+		hush_beep()
+	elsif IsKeyPressed(KEY_O) then
+		original = not original
+		integer ignored = start(program)
+	end if
+end procedure
+
+procedure hush_beep()
+	if length(beep) then
+		hush(beep)
+	end if
+end procedure
+
+-- As many ticks as the time that passed, so the speed does not depend on the screen.
+procedure work()
+	time_due = min({time_due + GetFrameTime() * 60, 4})
+	while time_due >= 1 do
+		time_due -= 1
+		if not stopped then
+			tick()
+			steps_due += SPEEDS[speed] / 60
+			while steps_due >= 1 do
+				step()
+				steps_due -= 1
+			end while
+		end if
+	end while
+	integer beeps = sound > 0 and not stopped and length(trouble) = 0
+	if beeps != beeping then
+		beeping = beeps
+		if beeps then
+			play(beep)
+		else
+			hush_beep()
+		end if
+	end if
+end procedure
+
+procedure draw_picture()
+	sequence dark = COLOURS[colour][1], bright = COLOURS[colour][2]
+	for i = 1 to length(glow) do
+		if picture[i] then
+			glow[i] = 1
+		elsif glow[i] then
+			glow[i] *= 0.6
+			if glow[i] < 0.03 then
+				glow[i] = 0
+			end if
+		end if
+	end for
+	poke4(pixels, floor(dark[1] + (bright[1] - dark[1]) * glow) +
+		floor(dark[2] + (bright[2] - dark[2]) * glow) * #100 +
+		floor(dark[3] + (bright[3] - dark[3]) * glow) * #10000 + #FF000000)
+	UpdateTexture(screen, pixels)
+	DrawTextureEx(screen, {LEFT, TOP}, 0, CELL, WHITE)
+	sequence line = dark & 255
+	for x = 0 to WIDE do -- thin lines between the points
+		DrawRectangle(LEFT + x * CELL, TOP, 1, HIGH * CELL, line)
+	end for
+	for y = 0 to HIGH do
+		DrawRectangle(LEFT, TOP + y * CELL, WIDE * CELL, 1, line)
+	end for
+end procedure
+
+procedure draw_inside()
+	DrawText("Program", RIGHT, TOP, 20, LAMP)
+	for i = -3 to 5 do
+		integer address = pc + 2 * i, y = TOP + 28 + (i + 3) * 20
+		if address >= #200 and address < 4095 then
+			integer op = peek_memory(address) * 256 + peek_memory(address + 1)
+			sequence ink = SOFT
+			if i = 0 then
+				DrawRectangle(RIGHT - 4, y - 1, 264, 20, {60, 56, 36, 255})
+				ink = BRIGHT
+			end if
+			DrawText(sprintf("%03x", address), RIGHT, y, 18, ink)
+			DrawText(disassemble(op), RIGHT + 60, y, 18, ink)
+		end if
+	end for
+	DrawText("Registers", RIGHT, TOP + 220, 20, LAMP)
+	for i = 0 to 15 do
+		integer x = RIGHT + 66 * remainder(i, 4), y = TOP + 246 + 20 * floor(i / 4)
+		DrawText(sprintf("%x", i), x, y, 18, SOFT)
+		DrawText(sprintf("%d", v[i + 1]), x + 18, y, 18, BRIGHT)
+	end for
+	DrawText(sprintf("I %03x     timers %d, %d", {i_reg, delay, sound}), RIGHT, TOP + 328, 18, SOFT)
+	for i = 1 to 16 do
+		integer x = RIGHT + 66 * remainder(i - 1, 4), y = TOP + 358 + 23 * floor((i - 1) / 4)
+		sequence face = {44, 48, 60, 255}, ink = SOFT
+		if keys[PAD[i] + 1] then
+			face = LAMP
+			ink = BACK
+		end if
+		DrawRectangle(x, y, 58, 20, face)
+		DrawText(PAD_NAMES[i .. i], x + 24, y + 1, 18, ink)
+	end for
+end procedure
+
+if length(wanted) then
+	load_game(wanted)
+end if
+if length(program) = 0 then
+	sequence first_problem = problem
+	load_own(1)
+	if length(first_problem) then
+		problem = first_problem
+	end if
+end if
+if length(program) = 0 then
+	puts(2, problem & "\n")
+	abort(1)
+end if
+
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	if shot_at = 0 then
+		use_input()
+	else
+		time_due = 3 -- the picture is of a game that has gone on for a while
+	end if
+	work()
+
+	BeginDrawing()
+	ClearBackground(BACK)
+	DrawText(title, LEFT, 18, 28, BRIGHT)
+	sequence state = sprintf("%d instructions a second", SPEEDS[speed])
+	if original then
+		state &= ", rules of 1977"
+	end if
+	sequence ink = SOFT
+	if length(problem) then
+		state = problem
+		ink = WRONG
+	elsif length(trouble) then
+		state = sprintf("Stopped at %x: %s", {pc, trouble})
+		ink = WRONG
+	elsif stopped then
+		state = "Stopped. N: one instruction"
+		ink = LAMP
+	end if
+	DrawText(state, LEFT + WIDE * CELL - MeasureText(state, 20), 24, 20, ink)
+	draw_picture()
+	draw_inside()
+	DrawText("Tab: next game    Backspace: again    Space: stop    Up, Down: speed    P: colours    M: sound",
+		LEFT, H - 56, 18, SOFT)
+	DrawText("O: rules of 1977    Drop a .ch8 or .asm file here to run it", LEFT, H - 30, 18, SOFT)
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("chip8.png")
+		exit
+	end if
+end while
+free(pixels)
+UnloadTexture(screen)
+stop_sounds()
+CloseWindow()

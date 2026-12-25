@@ -1,0 +1,425 @@
+-- chip8_world.neu: the CHIP-8, a small computer of 1977 that only ever existed as a
+-- program: 4,096 bytes of memory, 16 registers, a picture of 64 by 32 points, 16 keys and
+-- a beep. chip8.neu shows it in a window.
+--
+-- One table, RULES, describes the 35 instructions as text. The assembler reads it to
+-- turn a program into numbers, and the disassembler to turn numbers into a program.
+
+include std/convert.e
+include std/data.e
+include std/sequence.e
+include std/math.e
+include std/text.e
+include std/utils.e
+
+public constant WIDE = 64, HIGH = 32
+constant FIRST = #200, FONT = #50 -- where a program and the shapes of the digits begin
+
+public sequence
+	picture = {},  -- the points, row by row: 0 or 1
+	v = {},        -- the registers V0 to VF, so V0 is v[1]
+	keys = {}      -- 1 for each of the keys 0 to F that is held down
+public integer
+	pc = 0,        -- the address of the next instruction
+	i_reg = 0,     -- the register I, an address
+	delay = 0,     -- two timers, which count down 60 times a second
+	sound = 0,     -- it beeps as long as this is not 0
+	original = 0   -- some instructions as they were in 1977, not as most games expect them
+public sequence trouble = "" -- why it stopped, if it did
+
+sequence memory = {}, stack = {}
+integer waiting = 0, chance = 1
+
+constant DIGITS = {
+	#F0, #90, #90, #90, #F0,  #20, #60, #20, #20, #70,  #F0, #10, #F0, #80, #F0,
+	#F0, #10, #F0, #10, #F0,  #90, #90, #F0, #10, #10,  #F0, #80, #F0, #10, #F0,
+	#F0, #80, #F0, #90, #F0,  #F0, #10, #20, #40, #40,  #F0, #90, #F0, #90, #F0,
+	#F0, #90, #F0, #10, #F0,  #F0, #90, #F0, #90, #90,  #E0, #90, #E0, #90, #E0,
+	#F0, #80, #80, #80, #F0,  #E0, #90, #90, #90, #E0,  #F0, #80, #F0, #80, #F0,
+	#F0, #80, #F0, #80, #80}
+
+-- The machine ------------------------------------------------------------------------------
+
+-- Puts a program in the memory and starts it. The same seed gives the same chances.
+-- Returns 0 if it does not fit.
+public function start(sequence program, integer seed = rand(65536))
+	if length(program) = 0 or length(program) > 4096 - FIRST then
+		return 0
+	end if
+	memory = repeat(0, 4096)
+	memory[FONT + 1 .. FONT + 80] = DIGITS
+	memory[FIRST + 1 .. FIRST + length(program)] = program
+	picture = repeat(0, WIDE * HIGH)
+	v = repeat(0, 16)
+	keys = repeat(0, 16)
+	stack = {}
+	pc = FIRST
+	i_reg = 0
+	delay = 0
+	sound = 0
+	waiting = 0
+	chance = seed
+	trouble = ""
+	return 1
+end function
+
+-- Draws a shape of 8 points wide by switching points. VF tells if one went out.
+procedure draw(integer left, integer top, integer rows)
+	left = and_bits(left, WIDE - 1)
+	top = and_bits(top, HIGH - 1)
+	integer hit = 0
+	for row = 0 to rows - 1 do
+		if top + row >= HIGH then
+			exit
+		end if
+		integer bits = memory[and_bits(i_reg + row, 4095) + 1]
+		integer at = (top + row) * WIDE + left + 1
+		for column = left to left + 7 do
+			if column >= WIDE or bits = 0 then
+				exit
+			end if
+			if bits >= 128 then
+				bits -= 128
+				if picture[at] then
+					picture[at] = 0
+					hit = 1
+				else
+					picture[at] = 1
+				end if
+			end if
+			bits += bits
+			at += 1
+		end for
+	end for
+	v[16] = hit
+end procedure
+
+procedure calculate(integer what, integer x, integer y)
+	integer a = v[x], b = v[y], flag = -1
+	switch what do
+		case 0 then a = b
+		case 1 then a = or_bits(a, b)
+		case 2 then a = and_bits(a, b)
+		case 3 then a = xor_bits(a, b)
+		case 4 then
+			a += b
+			flag = a > 255
+		case 5 then
+			flag = a >= b
+			a -= b
+		case 7 then
+			flag = b >= a
+			a = b - a
+		case 6, 14 then
+			if original then
+				a = b
+			end if
+			if what = 6 then
+				flag = and_bits(a, 1)
+				a = floor(a / 2)
+			else
+				flag = a > 127
+				a += a
+			end if
+		case else
+			trouble = "no such instruction"
+			return
+	end switch
+	v[x] = and_bits(a, 255)
+	if flag >= 0 then
+		v[16] = flag -- after the result, which it replaces if that is in VF
+	elsif original and what then
+		v[16] = 0
+	end if
+end procedure
+
+procedure other(integer what, integer x)
+	switch what do
+		case #07 then v[x] = delay
+		case #0A then -- a key counts when it is let go
+			if waiting and not keys[waiting] then
+				v[x] = waiting - 1
+				waiting = 0
+			else
+				if not waiting then
+					waiting = find(1, keys)
+				end if
+				pc -= 2
+			end if
+		case #15 then delay = v[x]
+		case #18 then sound = v[x]
+		case #1E then i_reg = and_bits(i_reg + v[x], #FFFF)
+		case #29 then i_reg = FONT + 5 * and_bits(v[x], 15)
+		case #33 then
+			memory[and_bits(i_reg, 4095) + 1] = floor(v[x] / 100)
+			memory[and_bits(i_reg + 1, 4095) + 1] = remainder(floor(v[x] / 10), 10)
+			memory[and_bits(i_reg + 2, 4095) + 1] = remainder(v[x], 10)
+		case #55, #65 then
+			for k = 1 to x do
+				integer at = and_bits(i_reg + k - 1, 4095) + 1
+				if what = #55 then
+					memory[at] = v[k]
+				else
+					v[k] = memory[at]
+				end if
+			end for
+			if original then
+				i_reg = and_bits(i_reg + x, #FFFF)
+			end if
+		case else
+			trouble = "no such instruction"
+	end switch
+end procedure
+
+-- Does one instruction.
+public procedure step()
+	if length(trouble) then
+		return
+	end if
+	if pc > 4094 then
+		trouble = "it ran past the end of the memory"
+		return
+	end if
+	integer high = memory[pc + 1], low = memory[pc + 2]
+	integer x = and_bits(high, 15) + 1, y = floor(low / 16) + 1
+	integer address = (x - 1) * 256 + low
+	pc += 2
+	switch floor(high / 16) do
+		case 0 then
+			if address = #0E0 then
+				picture = repeat(0, WIDE * HIGH)
+			elsif address = #0EE and length(stack) then
+				pc = stack[$]
+				stack = stack[1 .. $ - 1]
+			elsif address = #0EE then
+				trouble = "a return without a call"
+			else
+				trouble = "no such instruction"
+			end if
+		case 1 then pc = address
+		case 2 then
+			if length(stack) = 16 then
+				trouble = "too many calls inside each other"
+			else
+				stack = append(stack, pc)
+				pc = address
+			end if
+		case 3 then
+			if v[x] = low then
+				pc += 2
+			end if
+		case 4 then
+			if v[x] != low then
+				pc += 2
+			end if
+		case 5 then
+			if v[x] = v[y] then
+				pc += 2
+			end if
+		case 6 then v[x] = low
+		case 7 then v[x] = and_bits(v[x] + low, 255)
+		case 8 then calculate(and_bits(low, 15), x, y)
+		case 9 then
+			if v[x] != v[y] then
+				pc += 2
+			end if
+		case 10 then i_reg = address
+		case 11 then
+			if original then
+				pc = address + v[1]
+			else
+				pc = address + v[x]
+			end if
+		case 12 then
+			chance = remainder(chance * 75 + 74, 65537)
+			v[x] = and_bits(and_bits(chance, 255), low)
+		case 13 then draw(v[x], v[y], and_bits(low, 15))
+		case 14 then
+			integer held = keys[and_bits(v[x], 15) + 1]
+			if low != #9E and low != #A1 then
+				trouble = "no such instruction"
+			elsif held = (low = #9E) then
+				pc += 2
+			end if
+		case 15 then other(low, x)
+	end switch
+	if length(trouble) then
+		pc -= 2
+	end if
+end procedure
+
+-- Call this 60 times a second.
+public procedure tick()
+	delay -= delay > 0
+	sound -= sound > 0
+end procedure
+
+public function peek_memory(integer address)
+	return memory[and_bits(address, 4095) + 1]
+end function
+
+-- The language -----------------------------------------------------------------------------
+
+-- An instruction, and its four digits: x and y are registers, k a byte, d a digit and n an
+-- address.
+constant RULES = {
+	{"CLS", "00E0"}, {"RET", "00EE"}, {"JP n", "1nnn"}, {"CALL n", "2nnn"},
+	{"SE x y", "5xy0"}, {"SE x k", "3xkk"}, {"SNE x y", "9xy0"}, {"SNE x k", "4xkk"},
+	{"LD x DT", "Fx07"}, {"LD x K", "Fx0A"}, {"LD DT x", "Fx15"}, {"LD ST x", "Fx18"},
+	{"LD F x", "Fx29"}, {"LD B x", "Fx33"}, {"LD [I] x", "Fx55"}, {"LD x [I]", "Fx65"},
+	{"LD I n", "Annn"}, {"LD x y", "8xy0"}, {"LD x k", "6xkk"},
+	{"ADD I x", "Fx1E"}, {"ADD x y", "8xy4"}, {"ADD x k", "7xkk"},
+	{"OR x y", "8xy1"}, {"AND x y", "8xy2"}, {"XOR x y", "8xy3"}, {"SUB x y", "8xy5"},
+	{"SHR x y", "8xy6"}, {"SUBN x y", "8xy7"}, {"SHL x y", "8xyE"},
+	{"JP V0 n", "Bnnn"}, {"RND x k", "Cxkk"}, {"DRW x y d", "Dxyd"},
+	{"SKP x", "Ex9E"}, {"SKNP x", "ExA1"}}
+constant HEX = "0123456789ABCDEF"
+
+-- An instruction as text, such as "LD V3, #1F".
+public function disassemble(integer op)
+	sequence digits = sprintf("%04x", op)
+	digits = upper(digits)
+	for i = 1 to length(RULES) do
+		sequence wanted = RULES[i][2]
+		integer fits = 1
+		map part = {=>}
+		for k = 1 to 4 do
+			if find(wanted[k], "xykdn") then
+				part[wanted[k]] = get(part, wanted[k], "") & digits[k]
+			elsif wanted[k] != digits[k] then
+				fits = 0
+			end if
+		end for
+		if fits then
+			sequence words = split(RULES[i][1], " ")
+			for k = 2 to length(words) do
+				if has(part, words[k][1]) then
+					words[k] = iif(find(words[k][1], "xy"), "V", "#") & part[words[k][1]]
+				end if
+			end for
+			return trim(words[1] & ' ' & join(words[2 .. $], ", "))
+		end if
+	end for
+	return "DB #" & digits[1 .. 2] & ", #" & digits[3 .. 4]
+end function
+
+-- The value of "12", "#1F" or "%0101", or -1.
+function number_of(sequence word)
+	integer base = 10
+	if length(word) > 1 and word[1] = '#' then
+		base = 16
+	elsif length(word) > 1 and word[1] = '%' then
+		base = 2
+	end if
+	integer value = 0
+	for i = 1 + (base != 10) to length(word) do
+		integer digit = find(word[i], HEX[1 .. base]) - 1
+		if digit < 0 then
+			return -1
+		end if
+		value = value * base + digit
+	end for
+	return value
+end function
+
+-- The digits for a word where a rule has `kind`, or 0 if it does not go there.
+function digits_of(integer kind, sequence word, map labels)
+	if kind = 'x' or kind = 'y' then
+		if length(word) = 2 and word[1] = 'V' and find(word[2], HEX) then
+			return word[2 .. 2]
+		end if
+		return 0
+	end if
+	integer value = number_of(word)
+	if kind = 'n' then
+		value = get(labels, word, value)
+	end if
+	integer places = 1 + (kind = 'k') + 2 * (kind = 'n')
+	if value < 0 or value >= power(16, places) then
+		return 0
+	end if
+	return upper(sprintf("%0" & sprint(places) & "x", value))
+end function
+
+-- The two bytes of an instruction, or {} if there is none like it.
+function encode(sequence words, map labels)
+	for i = 1 to length(RULES) do
+		sequence rule = split(RULES[i][1], " "), digits = RULES[i][2]
+		if length(rule) = length(words) and equal(rule[1], words[1]) then
+			integer fits = 1
+			for k = 2 to length(rule) do
+				if length(rule[k]) = 1 and find(rule[k][1], "xykdn") then
+					object part = digits_of(rule[k][1], words[k], labels)
+					if atom(part) then
+						fits = 0
+						exit
+					end if
+					integer at = find(rule[k][1], digits)
+					digits[at .. at + length(part) - 1] = part
+				elsif not equal(rule[k], words[k]) then
+					fits = 0
+					exit
+				end if
+			end for
+			if fits then
+				return {number_of('#' & digits[1 .. 2]), number_of('#' & digits[3 .. 4])}
+			end if
+		end if
+	end for
+	return {}
+end function
+
+-- Turns a program as text into bytes. Returns {bytes, ""}, or {{}, what is wrong}.
+--   ; a remark          name:           a label
+--   name = V3           another name for a register or number
+--   DB %11110000, 5     bytes as they are
+public function assemble(sequence text)
+	map labels = {=>}, names = {=>}
+	sequence lines = split(text, '\n'), program = {} -- the number of the line, its words
+	integer address = FIRST
+	for i = 1 to length(lines) do
+		sequence line = lines[i]
+		integer remark = find(';', line)
+		if remark then
+			line = line[1 .. remark - 1]
+		end if
+		sequence words = split_any(upper(line), " ,\t\r", , 1)
+		if length(words) and words[1][$] = ':' then
+			sequence place = words[1][1 .. $ - 1]
+			if has(labels, place) then
+				return {{}, sprintf("line %d: there are two labels %s", {i, place})}
+			end if
+			labels[place] = address
+			words = words[2 .. $]
+		end if
+		if length(words) = 3 and equal(words[2], "=") then
+			names[words[1]] = get(names, words[3], words[3])
+		elsif length(words) then
+			for k = 2 to length(words) do
+				words[k] = get(names, words[k], words[k])
+			end for
+			program = append(program, {i, words})
+			address += iif(equal(words[1], "DB"), length(words) - 1, 2)
+		end if
+	end for
+	sequence bytes = {}
+	for i = 1 to length(program) do
+		sequence words = program[i][2]
+		if equal(words[1], "DB") then
+			for k = 2 to length(words) do
+				integer value = number_of(words[k])
+				if value < 0 or value > 255 then
+					return {{}, sprintf("line %d: %s is not a byte", {program[i][1], words[k]})}
+				end if
+				bytes &= value
+			end for
+		else
+			sequence two = encode(words, labels)
+			if length(two) = 0 then
+				return {{}, sprintf("line %d: %s", {program[i][1], trim(lines[program[i][1]])})}
+			end if
+			bytes &= two
+		end if
+	end for
+	return {bytes, ""}
+end function

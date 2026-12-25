@@ -21,6 +21,8 @@ that records median times per commit.
 | `b_galaxy` | The stars of `demo/raylib/galaxy.neu`, without their window: a tree built from sequences, then walked |
 | `b_birds` | The flock of `demo/raylib/birds.neu`, without its window: subscripts into a grid, floating point |
 | `b_mandelbrot` | The sums of `demo/raylib/mandelbrot.neu`: a tight loop of floating point |
+| `b_spell` | The spelling corrector of `demo/spell.neu`: maps, slices and many short strings |
+| `b_chip8` | The machine of `demo/raylib/chip8.neu`, without its window: integers, subscripts, a call for each instruction |
 
 Each benchmark warms up, times its own work with `time()` (so startup is not
 counted), and appends `name,mode,iterations,seconds,check` to the file named on

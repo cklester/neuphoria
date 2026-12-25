@@ -36,10 +36,11 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `snake.neu` | Snake for up to eight players on one screen: two at the keyboard, the others with their phones, and the computer too. Press P for a QR code that a phone's camera can read; others can join only if you allow it. The rules are in `snake_world.neu`, the server for the phones is in `snake_feed.neu`, and their page is `snake.html`. It needs raygui |
 | `meteors.neu` | fly a small ship through a field of rocks that break when you shoot them. Tab lets the computer fly. The rules are in `meteors_world.neu`, and `made_sounds.neu` calculates the sounds |
 | `quarry.neu` | a puzzle with falling slabs of two, three or five stones. Fill a row to dig it away; stones that then hang loose fall, and may fill another. Tab lets the computer play. The rules are in `quarry_world.neu` |
+| `chip8.neu` | an emulator of the CHIP-8, a small computer of 1977 that only ever existed as a program. It shows the instructions and registers while a game runs, and can go on one instruction at a time. Two games come with it, written for this demo in the machine's own language: their texts are in the folder `chip8`. Drop another game on the window (`.ch8`, or `.asm` for a text) to play that. The machine and its assembler are in `chip8_world.neu` |
 
 ## Speed
 
-The work of the four demos that calculate the most, without their windows, against the
+The work of the demos that calculate the most, without their windows, against the
 same program in Python. Seconds, so less is faster:
 
 | Work | `neu` | `neuc` | Python 3.13 | NumPy 2.5 |
@@ -48,14 +49,16 @@ same program in Python. Seconds, so less is faster:
 | `galaxy.neu`: 2,000 stars, 10 steps | 0.145 | 0.021 | 0.250 | 0.536 |
 | `birds.neu`: 2,000 birds, 60 steps | 0.411 | 0.065 | 0.772 | 4.37 |
 | `mandelbrot.neu`: 640 by 360 points | 0.183 | 0.010 | 0.331 | 0.039 |
+| `chip8.neu`: 6 million instructions | 0.250 | 0.068 | 1.19 | |
 
 These are medians of 7 runs (5 for NumPy) on one Windows PC. The Python programs are plain
 loops that do the same sums in the same order and end with the same result.
-A program made by `neuc` is the fastest in all four: it works with plain C numbers, one point at
+There is no NumPy version of the emulator, which has no arrays to work on.
+A program made by `neuc` is the fastest in all five: it works with plain C numbers, one point at
 a time, where NumPy goes through whole arrays in memory for each step. For the stars and the
 birds these NumPy versions work through every pair, the simplest way there, where the other
 three only look at what is near or group what is far, so NumPy has much more to do. The programs
-are `b_raytrace`, `b_galaxy`, `b_birds` and `b_mandelbrot` in `bench`, and CI times all but NumPy
+are `b_raytrace`, `b_galaxy`, `b_birds`, `b_mandelbrot` and `b_chip8` in `bench`, and CI times all but NumPy
 on every platform.
 
 `crypto.neu` reads the public price feed of [Bitstamp](https://www.bitstamp.net/api/),

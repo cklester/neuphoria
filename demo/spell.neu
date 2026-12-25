@@ -1,0 +1,43 @@
+-- spell.neu: corrects your spelling, with what it learned from a book.
+--
+--   neu spell.neu [file.txt]
+--
+-- Type a line with mistakes and press Enter; an empty line stops. Without a file it
+-- learns from "Alice's Adventures in Wonderland", so it only knows the words in there:
+-- give it a longer text and it knows more. How it works is in spelling.neu.
+
+include std/filesys.e
+include std/io.e
+include std/text.e
+include spelling.neu
+
+sequence cmd = command_line()
+if length(cmd) < 3 then
+	cmd = append(cmd, dirname(cmd[2], 1) & SLASH & "alice.txt")
+end if
+object book = read_file(cmd[3])
+if atom(book) then
+	puts(2, "Cannot read " & cmd[3] & "\n")
+	abort(1)
+end if
+atom started = time()
+printf(1, "Learned %d words from %s in %.2f seconds.\n\n", {learn(book), filename(cmd[3]), time() - started})
+
+constant EXAMPLES = {
+	"The Qeuen was in a furios pasion.",
+	"Alcie shuold konw teh way to teh gardn!",
+	"Curiouser and curiosr, siad the litle grl."}
+for i = 1 to length(EXAMPLES) do
+	printf(1, "  %s\n  %s\n\n", {EXAMPLES[i], correct_text(EXAMPLES[i])})
+end for
+
+puts(1, "Now you, with mistakes (an empty line stops):\n")
+while 1 do
+	puts(1, "> ")
+	object line = gets(0)
+	if atom(line) or length(trim(line)) = 0 then
+		exit
+	end if
+	started = time()
+	printf(1, "  %s   (%.0f ms)\n", {correct_text(trim(line)), (time() - started) * 1000})
+end while
