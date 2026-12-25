@@ -25,6 +25,8 @@ that records median times per commit.
 | `b_chip8` | The machine of `demo/raylib/chip8.neu`, without its window: integers, subscripts, a call for each instruction |
 | `b_lisp` | The interpreter of `demo/lisp.neu`, which runs a few small programs: sequences inside sequences, routines that call themselves |
 | `b_rows` | The adding up of `demo/billion.neu`: half a million lines of a file, a map, integers |
+| `b_spectral` | Spectral norm, from the [Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/): floating point, a call for each sum. `b_fp_nbody` is another of its problems. |
+| `b_trees` | Binary trees, also from there: making and freeing small sequences |
 
 Each benchmark warms up, times its own work with `time()` (so startup is not
 counted), and appends `name,mode,iterations,seconds,check` to the file named on
