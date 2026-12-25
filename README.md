@@ -177,7 +177,7 @@ the known list carried over from Euphoria 4.2.
   says which function answers an address, and `serve(8080)` starts it. It has forms,
   file uploads, cookies, JSON and folders of files, and serves many visitors at
   once. An error in one of your functions gives that visitor an error page, and is
-  written down; the server goes on. `neu bin/neuserve.ex folder` shows a folder in the browser with nothing to
+  written down; the server goes on. `neu bin/neuserve.neu folder` shows a folder in the browser with nothing to
   write. `demo/net/web_app.neu` is a small example.
 - **`std/sqlite.e` is new**: [SQLite](https://sqlite.org/) databases, with nothing to
   install. `sqlite_query(db, "select name from friend where age > ?", {30})` returns
@@ -203,7 +203,7 @@ the known list carried over from Euphoria 4.2.
   still test for `EUI` and `EUC` with `ifdef`, and `eu.cfg` and `EUDIR` keep their
   names. Building Neuphoria from source still works with Euphoria 4's `eui`.
 - **Binding and shrouding are gone**, with `eub`, `eubind` and `eushroud`. To make one
-  executable file from a program, translate it with `neuc`. (`bin/eubind.ex` is
+  executable file from a program, translate it with `neuc`. (`bin/neubind.neu` is
   another program, which makes bindings for C libraries.)
 - **`.neu` is a new file extension**, for programs and include files that need
   Neuphoria. `neu prog` looks for `prog.neu` first, then `prog.ex` and `prog.exw`.

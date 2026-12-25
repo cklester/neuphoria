@@ -297,7 +297,7 @@ EXPORT int call_color(int (*f)(Color4)) {
 }
 EXPORT bool call_bool(bool (*f)(int), int i) { return f(i); }
 
-/* ---- for bindings made by bin/eubind.ex from tests/lib818.h: variadic
+/* ---- for bindings made by bin/neubind.neu from tests/lib818.h: variadic
    functions, an exported variable and an array of structs ---- */
 #include <stdarg.h>
 #include <stdio.h>

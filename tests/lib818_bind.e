@@ -1,4 +1,4 @@
--- Bindings for lib818.h, made by bin/eubind.ex. Do not edit: run eubind
+-- Bindings for lib818.h, made by bin/neubind.neu. Do not edit: run neubind
 -- again instead.
 
 public include std/dll.e

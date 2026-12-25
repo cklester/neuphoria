@@ -48,7 +48,7 @@ These programs are not signed yet.
 - **Several things at once** with `std/async.e`: a download can go on while the rest of the program runs.
 - **JSON** in `std/json.e`.
 - **Graphics and games** with [raylib](https://www.raylib.com/), and buttons and lists with raygui. The Windows download includes both. See `demo/raylib`.
-- **C libraries are easier to use.** Structs can be passed by value, whole lists of numbers can be handed over at once, and `bin/eubind.ex` makes a binding from a C header.
+- **C libraries are easier to use.** Structs can be passed by value, whole lists of numbers can be handed over at once, and `bin/neubind.neu` makes a binding from a C header.
 
 ### The programs
 

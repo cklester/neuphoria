@@ -110,6 +110,7 @@ Source: "..\..\source\build\eutest.exe"; DestDir: {app}\bin\; Flags: ignoreversi
 ; Generic Tools
 Source: "cleanbranch\bin\*.bat"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
 Source: "cleanbranch\bin\*.ex"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
+Source: "cleanbranch\bin\*.neu"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
 Source: "cleanbranch\bin\*.exw"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
 
 ; Demos

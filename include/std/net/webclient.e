@@ -90,13 +90,13 @@
 -- ##file:~//## or anything else libcurl can open.
 --
 
--- std/net/curl.e is the binding, which bin/eubind.ex made from the headers of
+-- std/net/curl.e is the binding, which bin/neubind.neu made from the headers of
 -- curl 8.19.0. To make it again, for a new curl, run this from the
 -- repository's root. The target is Windows on purpose: there curl_off_t is a
 -- long long, C_LONGLONG, which is right everywhere; on Linux it is a long,
 -- which is not right on Windows. (In Git Bash set MSYS_NO_PATHCONV=1 first.)
 --
---   neu bin/eubind.ex -ns curl -optional
+--   neu bin/neubind.neu -ns curl -optional
 --     -winlib libcurl-x64.dll -winlib libcurl.dll -winlib libcurl-4.dll
 --     -maclib /opt/homebrew/opt/curl/lib/libcurl.4.dylib
 --     -maclib /usr/local/opt/curl/lib/libcurl.4.dylib

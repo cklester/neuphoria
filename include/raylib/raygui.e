@@ -1,4 +1,4 @@
--- Bindings for raygui.h, made by bin/eubind.ex. Do not edit: run eubind
+-- Bindings for raygui.h, made by bin/neubind.neu. Do not edit: run neubind
 -- again instead.
 
 namespace raygui

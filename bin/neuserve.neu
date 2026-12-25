@@ -1,7 +1,7 @@
--- neuserve.ex: shows the files in a folder to a web browser, for a web site that
+-- neuserve.neu: shows the files in a folder to a web browser, for a web site that
 -- is being made or to fetch files from another computer.
 --
---   neu neuserve.ex [folder] [port] [-all]
+--   neu neuserve.neu [folder] [port] [-all]
 --
 -- The folder is the current one if none is given, and the port 8080. With -all,
 -- other computers on the network can open it too, not only this one.
@@ -15,7 +15,7 @@ procedure usage(sequence problem)
 	if length(problem) then
 		printf(2, "%s\n\n", {problem})
 	end if
-	puts(2, "Usage: neu neuserve.ex [folder] [port] [-all]\n\n" &
+	puts(2, "Usage: neu neuserve.neu [folder] [port] [-all]\n\n" &
 		"  folder  what to show; the current folder if there is none\n" &
 		"  port    a number, 8080 if there is none\n" &
 		"  -all    let other computers on the network open it too\n")

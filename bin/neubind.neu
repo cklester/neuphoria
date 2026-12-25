@@ -1,9 +1,9 @@
--- eubind: make a Neuphoria binding for a C library from its header.
+-- neubind: make a Neuphoria binding for a C library from its header.
 --
---   neu bin/eubind.ex [options] header.h
+--   neu bin/neubind.neu [options] header.h
 --
 -- The header is read by "zig translate-c", which runs the C preprocessor
--- and works out every type; eubind turns zig's declarations into a .e file:
+-- and works out every type; neubind turns zig's declarations into a .e file:
 --
 -- * #define constants and enum values become public constants, struct
 --   literal macros (raylib's RED) included: {230, 41, 55, 255}.
@@ -140,11 +140,11 @@ sequence vars = {}           -- {name, type}
 map header_names = map:new() -- identifiers in the header's own text
 
 procedure fail(sequence msg)
-	puts(2, "eubind: " & msg & "\n")
+	puts(2, "neubind: " & msg & "\n")
 	abort(1)
 end procedure
 
--- the public names of another binding, which eubind wrote too
+-- the public names of another binding, which neubind wrote too
 procedure use_binding(sequence file)
 	object lines = read_lines(file)
 	if atom(lines) then
@@ -185,7 +185,7 @@ procedure use_binding(sequence file)
 end procedure
 
 procedure usage()
-	puts(2, "usage: neu eubind.ex [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
+	puts(2, "usage: neu neubind.neu [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
 		"       [-winlib name] [-maclib name] [-unixlib name] [-optional]\n" &
 		"       [-type name=windows,unix] [-use binding.e]\n" &
 		"       [-I dir] [-D name] [-target triple] [-zig path] [-from file] [-all]\n" &
@@ -343,8 +343,8 @@ function zig_output()
 		end if
 		return lines
 	end if
-	sequence tmp = temp_file("", "eubind-", "zig")
-	sequence err = temp_file("", "eubind-", "txt")
+	sequence tmp = temp_file("", "neubind-", "zig")
+	sequence err = temp_file("", "neubind-", "txt")
 	-- -lc: the header may include libc headers such as stdlib.h
 	sequence cmd = quote_arg(zig) & " translate-c -lc"
 	for i = 1 to length(zig_args) do
@@ -1273,7 +1273,7 @@ end function
 
 procedure write_bindings()
 	sequence base = filename(header)
-	emit("-- Bindings for " & base & ", made by bin/eubind.ex. Do not edit: run eubind")
+	emit("-- Bindings for " & base & ", made by bin/neubind.neu. Do not edit: run neubind")
 	emit("-- again instead.")
 	if length(ns) then
 		emit("")

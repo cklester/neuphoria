@@ -2,7 +2,7 @@
 
 [raylib](https://www.raylib.com) is a small C library for games and graphics:
 windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
-`include raylib/raylib.e`, made by `bin/eubind.ex` from raylib 6.2's
+`include raylib/raylib.e`, made by `bin/neubind.neu` from raylib 6.2's
 `raylib.h`. Structs are plain sequences (`RED` is `{230, 41, 55, 255}`, a
 `Vector2` is `{x, y}`), so raylib's API reads as it does in C.
 
@@ -122,22 +122,22 @@ Each demo also takes a number of frames: `neu bounce.neu 150` saves
 
 ## Making the binding again
 
-For a new raylib, run eubind on its `raylib.h` from the repository's root:
+For a new raylib, run neubind on its `raylib.h` from the repository's root:
 
 ```
-neu bin/eubind.ex -lib raylib -ns raylib -o include/raylib/raylib.e path/to/raylib.h
+neu bin/neubind.neu -lib raylib -ns raylib -o include/raylib/raylib.e path/to/raylib.h
 ```
 
-raygui's binding builds on that one, so eubind gets it with `-use`. Keep
+raygui's binding builds on that one, so neubind gets it with `-use`. Keep
 `raygui.h` in a folder without a `raylib.h`, whose names would be bound again:
 
 ```
-neu bin/eubind.ex -lib raygui -ns raygui -use include/raylib/raylib.e \
+neu bin/neubind.neu -lib raygui -ns raygui -use include/raylib/raylib.e \
     -skip RAYGUIAPI -I path/to/raylib/include \
     -o include/raylib/raygui.e path/to/raygui.h
 ```
 
-eubind runs `zig translate-c`, so zig must be on `PATH`. raylib's `PI` is
+neubind runs `zig translate-c`, so zig must be on `PATH`. raylib's `PI` is
 left out: Euphoria's `std/math.e` has it.
 
 ## Testing

@@ -1,6 +1,6 @@
 /* The libffi part of source/test818.c (lib818.dll), declared for
-   bin/eubind.ex. lib818_bind.e is made from this header by:
-     eui bin/eubind.ex -lib ./lib818.dll -o tests/lib818_bind.e tests/lib818.h
+   bin/neubind.neu. lib818_bind.e is made from this header by:
+     neu bin/neubind.neu -lib ./lib818.dll -o tests/lib818_bind.e tests/lib818.h
    t_bindgen.e tests the result, and checks that it is up to date. */
 #ifndef LIB818_H
 #define LIB818_H

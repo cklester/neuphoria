@@ -1,6 +1,6 @@
--- bin/eubind.ex: lib818_bind.e is made by it from lib818.h. This tests the
+-- bin/neubind.neu: lib818_bind.e is made by it from lib818.h. This tests the
 -- bindings against lib818.dll (source/test818.c), and, when zig is there,
--- that lib818_bind.e is what eubind makes now.
+-- that lib818_bind.e is what neubind makes now.
 include std/dll.e
 include std/machine.e
 include std/math.e
@@ -114,23 +114,23 @@ test_equal("variadic with types", "2.00", format_text("%.2f", {2}, {C_DOUBLE}))
 -- variables
 test_equal("extern variable", 42, peek_c(counter818, C_INT))
 
--- lib818_bind.e is what eubind makes from lib818.h now
+-- lib818_bind.e is what neubind makes from lib818.h now
 ifdef EUI then
 	sequence neu = command_line()
 	neu = neu[1]
 	if system_exec("zig version", 2) = 0 then
 		sequence fresh = temp_file("", "t_bindgen-", "e")
-		integer rc = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/eubind.ex -lib ./lib818.dll -o \"%s\" lib818.h",
+		integer rc = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/neubind.neu -lib ./lib818.dll -o \"%s\" lib818.h",
 			{neu, fresh}), 2)
-		test_equal("eubind runs", 0, rc)
+		test_equal("neubind runs", 0, rc)
 		object made = read_file(fresh)
 		object kept = read_file("lib818_bind.e")
 		delete_file(fresh)
 		if sequence(made) and sequence(kept) then
-			test_equal("lib818_bind.e is up to date: run eubind again", remove_all('\r', kept),
+			test_equal("lib818_bind.e is up to date: run neubind again", remove_all('\r', kept),
 				remove_all('\r', made))
 		else
-			test_fail("eubind made no lib818_bind.e")
+			test_fail("neubind made no lib818_bind.e")
 		end if
 	end if
 
@@ -154,11 +154,11 @@ pub extern fn gone_open(s: gone_sock, x: gone_late) gone_sock;
 pub extern fn gone_copy(noalias to: ?*anyopaque, noalias from: [*c]const u8) void;
 pub extern fn gone_read(f: [*c]struct_sys) c_int;
 `)
-	integer has_code = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/eubind.ex -optional " &
+	integer has_code = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/neubind.neu -optional " &
 		"-winlib gone-1.dll -maclib gone.1.dylib -unixlib gone.so.1 -lib gone.x " &
 		"-type gone_sock=C_UINTPTR,C_INT -from \"%s\" -o \"%s\" \"%s\"",
 		{neu, zig_file, e_file, h_file}), 2)
-	test_equal("eubind -optional runs", 0, has_code)
+	test_equal("neubind -optional runs", 0, has_code)
 	object text = read_file(e_file)
 	if sequence(text) then
 		text = remove_all('\r', text)
@@ -184,7 +184,7 @@ pub extern fn gone_read(f: [*c]struct_sys) c_int;
 		test_equal("a program without the library starts, and can tell", 11,
 			system_exec(sprintf("\"%s\" -batch -i ../include \"%s\"", {neu, ex_file}), 2))
 	else
-		test_fail("eubind -optional made no file")
+		test_fail("neubind -optional made no file")
 	end if
 	delete_file(h_file)
 	delete_file(zig_file)
