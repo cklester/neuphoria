@@ -1,6 +1,6 @@
 1 VERSIONINFO
-FILEVERSION 1,0,0,1
-PRODUCTVERSION 1,0,0,1
+FILEVERSION 1,0,0,2
+PRODUCTVERSION 1,0,0,2
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x4L
@@ -14,14 +14,14 @@ BEGIN
           VALUE "Comments",         "http://openeuphoria.org\0"
           VALUE "CompanyName",      "OpenEuphoria Group\0"
           VALUE "FileDescription",  VER_FILE_DESCRIPTION
-          VALUE "FileVersion",      "1.0.0-alpha.1\0"
+          VALUE "FileVersion",      "1.0.0-alpha.2\0"
           VALUE "InternalName",     VER_ORIGINAL_FILENAME
           VALUE "LegalCopyright",   "Copyright (c) 2022 by OpenEuphoria Group\0"
           VALUE "LegalTrademarks1", "\0"
           VALUE "LegalTrademarks2", "\0"
           VALUE "OriginalFilename", VER_ORIGINAL_FILENAME
           VALUE "ProductName",      VER_PRODUCT_NAME
-          VALUE "ProductVersion",   "1.0.0-alpha.1\0"
+          VALUE "ProductVersion",   "1.0.0-alpha.2\0"
         END
     END
   BLOCK "VarFileInfo"

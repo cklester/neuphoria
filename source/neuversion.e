@@ -2,4 +2,4 @@
 -- version of the language (4.2, in version.h), which programs test for.
 -- A release's tag is this with a "v" before it. Change version_info.rc too.
 
-export constant NEUPHORIA_VERSION = "1.0.0-alpha.1"
+export constant NEUPHORIA_VERSION = "1.0.0-alpha.2"
