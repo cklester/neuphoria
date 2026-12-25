@@ -4,6 +4,28 @@
 
 `call_stack()` in `eu.ex`, the interpreter written in Euphoria, gives the calls of the program that it runs. It gave those of the interpreter itself.
 
+## Variables changed through a routine that comes later
+
+A translated program could go on with the old value of a variable, without an error, after a call to a routine that changes it. It happened when the change was made by a routine or variable that comes later in the program, or in some cases is in another file:
+
+```
+integer count = 0
+procedure add()
+	set(1)
+end procedure
+procedure set(integer n)
+	count = n
+end procedure
+add()
+? count   -- a translated program showed 0
+```
+
+In `x[1][f()] = 9`, the 9 was lost when a later `f()` changed `x`. That happened in the interpreter too.
+
+## Demos
+
+`spell.neu` corrects your spelling with the words of a book. `raylib/chip8.neu` is an emulator of the CHIP-8, a small computer of 1977, with two games.
+
 ## Licences of what is built in
 
 The packages now have the licences of libffi, PCRE, SQLite, yyjson and the Unicode tables, which are built into `neu`, in the folder `licenses`. The earlier packages lacked them. If you give someone a program made by `neuc`, include those of the parts it uses.

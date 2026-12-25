@@ -437,6 +437,9 @@ procedure patch_forward_variable( token tok, integer ref )
 	
 	if fr[FR_OP] = ASSIGN then
 		SymTab[sym][S_USAGE] = or_bits( U_WRITTEN, SymTab[sym][S_USAGE] )
+		-- the routine changes this variable, which may come after it
+		SymTab[fr[FR_SUBPROG]][S_EFFECT] = or_bits( SymTab[fr[FR_SUBPROG]][S_EFFECT],
+			or_bits( E_LATER, power( 2, remainder( sym, E_SIZE ) ) ) )
 	else
 		SymTab[sym][S_USAGE] = or_bits( U_READ, SymTab[sym][S_USAGE] )
 	end if

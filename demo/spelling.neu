@@ -1,0 +1,109 @@
+-- spelling.neu: a spelling corrector that learns from a text. It works like the
+-- well-known one in Python by Peter Norvig (https://norvig.com/spell-correct.html),
+-- which was the example; this one is written from its description.
+--
+-- A word that is in the text is right. Otherwise it tries every word that is one slip
+-- away, then every word that is two slips away, and takes the one that is most common
+-- in the text. spell.neu is the program to run.
+
+include std/data.e
+include std/text.e
+include std/types.e
+
+constant LETTERS = "abcdefghijklmnopqrstuvwxyz'"
+map counts = {=>} -- how often each word is in the text
+
+-- Cuts a text into words and what is between them, in turn: the 2nd, 4th... are words.
+-- An apostrophe belongs to a word when it has a letter on both sides.
+public function pieces(sequence text)
+	sequence list = {}
+	integer start = 1, inside = 0
+	for i = 1 to length(text) do
+		integer letter = t_alpha(text[i])
+		if text[i] = '\'' and inside and i < length(text) then
+			letter = t_alpha(text[i + 1])
+		end if
+		if letter != inside then
+			list = append(list, text[start .. i - 1])
+			start = i
+			inside = letter
+		end if
+	end for
+	return append(list, text[start .. $])
+end function
+
+-- Learns the words of a text, and says how many different ones it knows now.
+public function learn(sequence text)
+	sequence list = pieces(lower(text))
+	for i = 2 to length(list) by 2 do
+		counts[list[i]] = get(counts, list[i], 0) + 1
+	end for
+	return length(counts)
+end function
+
+-- All that is one slip away from a word: a letter lost, two swapped, one wrong or one
+-- too many.
+public function slips(sequence word)
+	sequence found = {}
+	for i = 0 to length(word) do
+		sequence left = word[1 .. i], right = word[i + 1 .. $]
+		for k = 1 to length(LETTERS) do
+			found = append(found, left & LETTERS[k] & right)
+			if length(right) then
+				found = append(found, left & LETTERS[k] & right[2 .. $])
+			end if
+		end for
+		if length(right) then
+			found = append(found, left & right[2 .. $])
+		end if
+		if length(right) > 1 then
+			found = append(found, left & right[2] & right[1] & right[3 .. $])
+		end if
+	end for
+	return found
+end function
+
+-- The most common of the tries and of the best so far. Of two that are as common, the
+-- first in the alphabet.
+function best_of(sequence tries, sequence best)
+	for i = 1 to length(tries) do
+		integer count = get(counts, tries[i], 0)
+		if count > best[1] or (count and count = best[1] and compare(tries[i], best[2]) < 0) then
+			best = {count, tries[i]}
+		end if
+	end for
+	return best
+end function
+
+-- The word that was probably meant. The word itself, when nothing is like it.
+public function correct(sequence word)
+	if has(counts, word) then
+		return word
+	end if
+	sequence near = slips(word), best = best_of(near, {0, word})
+	if best[1] = 0 then
+		for i = 1 to length(near) do
+			best = best_of(slips(near[i]), best)
+		end for
+	end if
+	return best[2]
+end function
+
+-- Corrects a whole text, and leaves everything between the words as it is.
+public function correct_text(sequence text)
+	sequence list = pieces(text)
+	for i = 2 to length(list) by 2 do
+		sequence word = lower(list[i]), right = correct(word)
+		if not equal(word, right) then
+			if t_upper(list[i][1]) then
+				right[1] = upper(right[1])
+			end if
+			list[i] = right
+		end if
+	end for
+	sequence result = ""
+	for i = 1 to length(list) do
+		result &= list[i]
+	end for
+	return result
+end function

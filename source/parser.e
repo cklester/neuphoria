@@ -1148,6 +1148,9 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 		set_qualified_fwd( -1 )
 	end if
 	forward_call_recorded_name = recorded_name
+	-- it may change any variable
+	side_effect_calls = E_ALL_EFFECT
+	SymTab[CurrentSub][S_EFFECT] = or_bits( SymTab[CurrentSub][S_EFFECT], E_LATER )
 	emit_op( opcode )
 	forward_call_recorded_name = 0
 	if not TRANSLATE then
@@ -1265,7 +1268,10 @@ procedure Function_call( token tok )
 	e = SymTab[tok[T_SYM]][S_EFFECT]
 	if e then
 		-- the routine we are calling has side-effects
-		if e = E_ALL_EFFECT or tok[T_SYM] > left_sym then
+		if e >= E_LATER then
+			-- it calls a routine that comes later, which may change any variable
+			side_effect_calls = E_ALL_EFFECT
+		elsif e = E_ALL_EFFECT or tok[T_SYM] > left_sym then
 			-- it can access the LHS var (it uses indirect calls or comes later)
 			side_effect_calls = or_bits(side_effect_calls, e)
 		end if
@@ -1273,7 +1279,7 @@ procedure Function_call( token tok )
 		SymTab[CurrentSub][S_EFFECT] = or_bits(SymTab[CurrentSub][S_EFFECT], e)
 
 		if short_circuit > 0 and short_circuit_B and
-				  find(id, FUNC_TOKS) then
+				  and_bits(e, E_ALL_EFFECT) and find(id, FUNC_TOKS) then
 			Warning(219, short_circuit_warning_flag,
 				{abbreviate_path(known_files[current_file_no]), line_number,SymTab[tok[T_SYM]][S_NAME]})
 		end if

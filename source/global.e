@@ -230,6 +230,11 @@ export constant
 							 -- unspecified globals might be changed
 							 -- plus other effects
 
+-- Bit 30: the routine calls one that comes later in the program (or calls one that
+-- does), so while parsing it is not known what it may change. The translator works that
+-- out when everything has been read: see find_effects() in compile.e.
+export constant E_LATER = power(2, 30)
+
 export enum
 	FREE = 0,
 	IN_USE,

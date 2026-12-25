@@ -84,3 +84,9 @@ public procedure play(sequence sound, atom where = 0.5, atom volume = 1, atom pi
 		PlaySound(sound)
 	end if
 end procedure
+
+public procedure hush(sequence sound)
+	if ready then
+		StopSound(sound)
+	end if
+end procedure
