@@ -172,6 +172,35 @@ function on_tick(atom ih)
 	return IUP_DEFAULT
 end function
 
+ifdef OSX then
+	-- IUP 4.2.0's table takes Cmd+C and Cmd+V from every other element of its
+	-- window. This gives it back the method of the system's table, which does
+	-- not; edit_items() copies from a table instead.
+	procedure free_table_keys()
+		atom objc = open_dll("/usr/lib/libobjc.A.dylib")
+		if objc = 0 then
+			return
+		end if
+		integer named = define_c_func(objc, "objc_getClass", {C_POINTER}, C_POINTER),
+			selector = define_c_func(objc, "sel_registerName", {C_POINTER}, C_POINTER),
+			method = define_c_func(objc, "class_getInstanceMethod", {C_POINTER, C_POINTER}, C_POINTER),
+			code = define_c_func(objc, "class_getMethodImplementation", {C_POINTER, C_POINTER}, C_POINTER),
+			set_code = define_c_func(objc, "method_setImplementation", {C_POINTER, C_POINTER}, C_POINTER)
+		atom table_name = allocate_string("IupCocoaTableView"),
+			system_name = allocate_string("NSTableView"),
+			key_name = allocate_string("performKeyEquivalent:"),
+			ours = c_func(named, {table_name}),
+			system_class = c_func(named, {system_name}),
+			key_method = c_func(selector, {key_name})
+		if ours and system_class then
+			c_func(set_code, {c_func(method, {ours, key_method}), c_func(code, {system_class, key_method})})
+		end if
+		free(table_name)
+		free(system_name)
+		free(key_name)
+	end procedure
+end ifdef
+
 procedure start()
 	if started then
 		return
@@ -184,6 +213,9 @@ procedure start()
 		error:crash("gui: no window can be opened here (is there a display?)")
 	end if
 	started = 1
+	ifdef OSX then
+		free_table_keys()
+	end ifdef
 	IupSetStrGlobal("UTF8MODE", "YES")
 	IupSetStrGlobal("UTF8MODE_FILE", "YES")
 	ticker = IupTimer()
@@ -784,6 +816,13 @@ procedure edit(sequence what)
 		if handler_of(el, CHANGED) >= 0 and not equal(before, text_of(el)) then
 			call_proc(handler_of(el, CHANGED), {el})
 		end if
+		return
+	end if
+	el = IupGetFocus()
+	if equal(what, "COPY") and el and equal(map:get(kinds, el, ""), "table") then
+		atom clipboard = IupClipboard()
+		put(clipboard, "TEXT", get_attribute(el, get_attribute(el, "FOCUSCELL")))
+		IupDestroy(clipboard)
 	end if
 end procedure
 
@@ -808,7 +847,8 @@ end procedure
 
 --**
 -- makes four menu items: Cut, Copy, Paste and Select All, with their usual
--- keys. They work in the text box the user is in.
+-- keys. They work in the text box the user is in; Copy also copies the chosen
+-- cell of a table.
 --
 -- Comments:
 --   On macOS those keys do nothing without such items. If a program there does
