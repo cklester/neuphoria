@@ -110,6 +110,8 @@ constant TICK_MS = 10          -- how often jobs get their turn
 constant TICK_WORK = 0.008     -- how long they may go on then
 
 integer started = 0
+integer to_front = 1           -- to do yet: bring the program to the front
+integer has_edit_items = 0     -- edit_items() was used
 atom ticker = 0
 atom loop_task = -1            -- the task that waits in IUP's own loop
 map:map kinds = map:new()      -- element -> IUP's name for what it is
@@ -147,6 +149,14 @@ end procedure
 -- order than the opposite of how they began, so only the task that was first
 -- to wait in IUP lets others run from there.
 function on_tick(atom ih)
+	ifdef OSX then
+		if to_front and length(open_windows) then
+			-- macOS leaves a new program behind the others, and does this only
+			-- once its loop is going
+			to_front = 0
+			put(open_windows[$], "BRINGFRONT", "YES")
+		end if
+	end ifdef
 	if task_self() = loop_task then
 		atom until_ = time() + TICK_WORK, before = time(), now
 		while 1 do
@@ -548,6 +558,7 @@ public procedure set_items(atom el, sequence items)
 	for i = 1 to length(items) do
 		IupSetStrAttributeId(el, "", i, items[i])
 	end for
+	put(el, "VALUE", 0) -- macOS chooses the first by itself
 end procedure
 
 --**
@@ -755,6 +766,68 @@ public function menu_line()
 	return made(IupMenuSeparator())
 end function
 
+-- the text box the user is in, or 0
+function focused_text()
+	atom el = IupGetFocus()
+	if el and find(map:get(kinds, el, ""), {"text", "multiline"}) then
+		return el
+	end if
+	return 0
+end function
+
+-- does something with the clipboard as if the user did it in the text box
+procedure edit(sequence what)
+	atom el = focused_text()
+	if el then
+		sequence before = text_of(el)
+		put(el, "CLIPBOARD", what)
+		if handler_of(el, CHANGED) >= 0 and not equal(before, text_of(el)) then
+			call_proc(handler_of(el, CHANGED), {el})
+		end if
+	end if
+end procedure
+
+procedure on_cut(atom item)
+	edit("CUT")
+end procedure
+
+procedure on_copy(atom item)
+	edit("COPY")
+end procedure
+
+procedure on_paste(atom item)
+	edit("PASTE")
+end procedure
+
+procedure on_select_all(atom item)
+	atom el = focused_text()
+	if el then
+		select_all(el)
+	end if
+end procedure
+
+--**
+-- makes four menu items: Cut, Copy, Paste and Select All, with their usual
+-- keys. They work in the text box the user is in.
+--
+-- Comments:
+--   On macOS those keys do nothing without such items. If a program there does
+--   not use this function, [[:set_menus]] adds a menu "Edit" with them.
+--
+-- Example 1:
+-- <eucode>
+-- gui:menu("&Edit", gui:edit_items() & gui:menu_item("Clear", routine_id("clear")))
+-- </eucode>
+
+public function edit_items()
+	has_edit_items = 1
+	return {
+		menu_item("Cu&t\tCtrl+X", routine_id("on_cut")),
+		menu_item("&Copy\tCtrl+C", routine_id("on_copy")),
+		menu_item("&Paste\tCtrl+V", routine_id("on_paste")),
+		menu_item("Select &All\tCtrl+A", routine_id("on_select_all"))}
+end function
+
 --**
 -- makes a menu from its items. A menu can be an item of another one.
 
@@ -776,6 +849,16 @@ end function
 -- </eucode>
 
 public procedure set_menus(atom win, sequence menus)
+	ifdef OSX then
+		-- there the keys to copy and paste work only if a menu has them
+		if not has_edit_items then
+			integer place = 1
+			if length(menus) then
+				place = 2 -- after "File"
+			end if
+			menus = insert(menus, menu("Edit", edit_items()), place)
+		end if
+	end ifdef
 	IupSetAttributeHandle(win, "MENU", filled(IupMenu(0), menus))
 end procedure
 

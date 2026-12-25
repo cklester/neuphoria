@@ -47,6 +47,10 @@ elsifdef OSX then
 		class_named = define_c_func(objc, "objc_getClass", {C_POINTER}, C_POINTER),
 		send_0 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER}, C_POINTER),
 		send_1 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER}, C_POINTER),
+		send_2 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_INT}, C_POINTER),
+		-- a struct of two doubles goes as two doubles
+		key_event = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_DOUBLE, C_DOUBLE,
+			C_POINTER, C_DOUBLE, C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_CHAR, C_USHORT}, C_POINTER),
 		send_3 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_INT}, C_POINTER)
 	function sel(sequence name)
 		return c_func(selector, {allocate_string(name)})
@@ -125,9 +129,8 @@ export procedure press_right(atom box)
 	wait_for(after(0.3))
 end procedure
 
--- Ctrl and a letter, while the user is in box. macOS has the item of the menu
--- called menu_name chosen that is at that place, from 0.
-export procedure menu_key(atom box, integer letter, sequence menu_name, integer place)
+-- Ctrl and a letter, or Command on macOS, while the user is in box
+export procedure menu_key(atom box, integer letter)
 	gui:focus(box)
 	wait_for(after(0.2))
 	ifdef WINDOWS then
@@ -141,9 +144,14 @@ export procedure menu_key(atom box, integer letter, sequence menu_name, integer 
 		c_func(SetKeyboardState, {state})
 		free(state)
 	elsifdef OSX then
-		atom name = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string(menu_name)),
-			the_menu = send(send(send(app, "mainMenu"), "itemWithTitle:", name), "submenu")
-		send(the_menu, "performActionForItemAtIndex:", place)
+		-- the key goes through the program's own queue, with the Command key
+		integer place = find(letter, "SZYFXCVA")
+		sequence codes = {1, 6, 16, 3, 7, 8, 9, 0}
+		atom text = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string({letter + 32})),
+			event = c_func(key_event, {class("NSEvent"),
+				sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
+				10, 0, 0, #100000, 0, send(send(wid(box), "window"), "windowNumber"), 0, text, text, 0, codes[place]})
+		c_func(send_2, {app, sel("postEvent:atStart:"), event, 0})
 	elsedef
 		key("ctrl+" & (letter + 32))
 	end ifdef
@@ -175,3 +183,11 @@ export procedure press_enter(atom box)
 	end ifdef
 	wait_for(after(0.3))
 end procedure
+
+-- is the program in front of the others? Only macOS leaves that to the program.
+export function in_front()
+	ifdef OSX then
+		return and_bits(send(app, "isActive"), #FF) != 0
+	end ifdef
+	return 1
+end function

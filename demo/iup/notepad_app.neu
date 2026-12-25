@@ -104,6 +104,9 @@ end procedure
 
 -- Keeps the text for Undo. What is typed without a pause is undone together.
 procedure on_change(atom el)
+	if equal(gui:text_of(area), text_now()) then
+		return
+	end if
 	integer together = time() - changed_at < 0.7 and now_at > 1
 	changed_at = time()
 	texts = texts[1 .. now_at - together]
@@ -254,24 +257,6 @@ procedure on_redo(atom item)
 	go_back(1)
 end procedure
 
-procedure on_cut(atom item)
-	gui:copy(area, 1)
-	on_change(area)
-end procedure
-
-procedure on_copy(atom item)
-	gui:copy(area)
-end procedure
-
-procedure on_paste(atom item)
-	gui:paste(area)
-	on_change(area)
-end procedure
-
-procedure on_select_all(atom item)
-	gui:select_all(area)
-end procedure
-
 procedure on_time(atom item)
 	gui:insert_text(area, dt:format(dt:now(), "%Y-%m-%d %H:%M"))
 	on_change(area)
@@ -324,6 +309,9 @@ procedure on_caret(atom el, integer line, integer col)
 end procedure
 
 integer points = 11
+ifdef OSX then
+	points = 13 -- a point is smaller there
+end ifdef
 procedure on_larger(atom item)
 	points += 1
 	gui:set_font_size(area, points)
@@ -370,11 +358,7 @@ export procedure start(sequence name)
 		gui:menu("&Edit", {
 			item("&Undo\tCtrl+Z", "on_undo"),
 			item("&Redo\tCtrl+Y", "on_redo"),
-			gui:menu_line(),
-			item("Cu&t", "on_cut"),
-			item("&Copy", "on_copy"),
-			item("&Paste", "on_paste"),
-			item("Select &All", "on_select_all"),
+			gui:menu_line()} & gui:edit_items() & {
 			gui:menu_line(),
 			item("&Find...\tCtrl+F", "on_find"),
 			item("Find &Next\tF3", "on_find_next"),

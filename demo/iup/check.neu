@@ -1,5 +1,5 @@
 -- Checks iup/gui.e: opens a window and uses it, its menus and its dialogs by
--- itself.
+-- itself. It replaces what is on the clipboard.
 --
 --   neu check.neu [S]     keep the window up for S seconds, for a picture;
 --                         exit code 1 if something is wrong
@@ -79,7 +79,8 @@ gui:set_menus(win, {
 	gui:menu("&File", {
 		gui:menu_item("&Save\tCtrl+S", routine_id("on_save")),
 		gui:menu_line(),
-		gui:menu("&More", {gui:menu_item("Other", routine_id("on_save"))})})})
+		gui:menu("&More", {gui:menu_item("Other", routine_id("on_save"))})}),
+	gui:menu("&Edit", gui:edit_items())})
 gui:on(area, gui:CARET_MOVED, routine_id("on_caret"))
 gui:set_visible(hidden, 0)
 
@@ -108,6 +109,7 @@ end procedure
 
 procedure use_it()
 	wait_for(after(1))
+	check("the window is in front", in_front())
 	integer n = jobs_done
 	wait_for(after(1))
 	check_jobs("beside the window", n, 1)
@@ -151,8 +153,17 @@ procedure use_it()
 	gui:enable(add)
 
 	-- a key of the menu
-	menu_key(area, 'S', "File", 0)
+	menu_key(area, 'S')
 	check("a menu item is chosen", clicks = 101, clicks)
+
+	-- the keys to copy and paste, in the box the user is in
+	gui:set_text(name, "copy me")
+	menu_key(name, 'A')
+	menu_key(name, 'C')
+	gui:set_text(name, "")
+	changes = 0
+	menu_key(name, 'V')
+	check("copy and paste", equal(gui:text_of(name), "copy me") and changes >= 1, {gui:text_of(name), changes})
 
 	-- where the system has a loop of its own
 	ifdef not OSX then

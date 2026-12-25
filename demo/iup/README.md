@@ -52,6 +52,8 @@ Give `libiup` to the users of your program too, with IUP's
 - A routine that a button calls must be quick, as the windows stand still
   meanwhile. Start a job with `async()` for work that takes time. Jobs go on
   while the windows are up, also behind an open menu or dialog.
+- Put `gui:edit_items()` in the Edit menu, for Cut, Copy, Paste and Select All. On
+  macOS their keys work only if a menu has them.
 - `iup/iup.e` has all of IUP as it is in C, for what `gui.e` lacks. Never use
   its `IupSetAttribute` or `IupSetGlobal` with a text: IUP keeps the address, and the text
   is soon gone. `IupSetStrAttribute` and `IupSetStrGlobal` copy it.
