@@ -223,3 +223,6 @@
 #define L_IS_A_STRING   IS_A_STRING
 #define L_STRING_CHECK  STRING_CHECK
 #define L_MAP_AT        MAP_AT
+#define L_LIST_CHECK    LIST_CHECK
+#define L_LIST_START    LIST_START
+#define L_LIST_NEXT     LIST_NEXT

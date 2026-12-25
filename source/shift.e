@@ -184,6 +184,9 @@ procedure init_op_info()
 	op_info[MAP_HAS             ] = { FIXED_SIZE, 4, {}, {3}, {} }
 	op_info[MAP_AT              ] = { FIXED_SIZE, 4, {}, {3}, {} }
 	op_info[MAP_NEXT            ] = { FIXED_SIZE, 6, {5}, {}, {} }
+	op_info[LIST_CHECK          ] = { FIXED_SIZE, 2, {}, {}, {} }
+	op_info[LIST_START          ] = { FIXED_SIZE, 4, {3}, {}, {} }
+	op_info[LIST_NEXT           ] = { FIXED_SIZE, 5, {4}, {}, {} }
 	op_info[THROW               ] = { FIXED_SIZE, 2, {}, {}, {} }
 	op_info[TRY_BEGIN           ] = { FIXED_SIZE, 3, {1}, {}, {2} }   -- address, routine
 	op_info[TRY_END             ] = { FIXED_SIZE, 1, {}, {}, {} }

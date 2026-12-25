@@ -542,6 +542,7 @@ void MapSet(object_ptr, object, object);
 object MapFind(object, object, object);
 int MapHas(object, object);
 int MapNext(object, object_ptr, object_ptr, object_ptr);
+void NotAList(object);
 object MapOwn(object);
 object_ptr MapElement(object, object);
 void MapRemove(object_ptr, object, object, object);

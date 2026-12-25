@@ -801,6 +801,21 @@ procedure opTRY_CATCH()
 	pc += 2
 end procedure
 
+procedure opLIST_CHECK()
+	il( sprintf( "LIST_CHECK: %s", {name_or_literal(Code[pc+1])} ), 1 )
+	pc += 2
+end procedure
+
+procedure opLIST_START()
+	il( sprintf( "LIST_START: %s, %s goto %04d", names(Code[pc+1..pc+2]) & Code[pc+3] ), 3 )
+	pc += 4
+end procedure
+
+procedure opLIST_NEXT()
+	il( sprintf( "LIST_NEXT: %s, %s => %s goto %04d", names(Code[pc+1..pc+3]) & Code[pc+4] ), 4 )
+	pc += 5
+end procedure
+
 procedure opMAP_NEXT()
 	il( sprintf( "MAP_NEXT: %s, %s => %s, %s else goto %04d", names(Code[pc+1..pc+4]) & Code[pc+5] ), 5 )
 	pc += 6

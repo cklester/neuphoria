@@ -1398,6 +1398,26 @@ void code_set_pointers(intptr_t **code)
 				i += 1;
 				break;
 
+			case LIST_CHECK:
+				code[i+1] = SET_OPERAND(code[i+1]);
+				i += 2;
+				break;
+
+			case LIST_START:
+				code[i+1] = SET_OPERAND(code[i+1]);
+				code[i+2] = SET_OPERAND(code[i+2]);
+				code[i+3] = SET_JUMP(code[i+3]);
+				i += 4;
+				break;
+
+			case LIST_NEXT:
+				code[i+1] = SET_OPERAND(code[i+1]);
+				code[i+2] = SET_OPERAND(code[i+2]);
+				code[i+3] = SET_OPERAND(code[i+3]);
+				code[i+4] = SET_JUMP(code[i+4]);
+				i += 5;
+				break;
+
 			case MAP_NEXT:
 				// 5 operands follow
 				code[i+1] = SET_OPERAND(code[i+1]);
@@ -2427,7 +2447,7 @@ void do_exec(intptr_t *start_pc)
 /* 228 (previous) */
   &&L_IS_A_STRING, &&L_STRING_CHECK,
 /* 230 (previous) */
-  &&L_MAP_AT
+  &&L_MAP_AT, &&L_LIST_CHECK, &&L_LIST_START, &&L_LIST_NEXT
   };
 #endif
 	if (start_pc == NULL) {
@@ -3379,6 +3399,56 @@ void do_exec(intptr_t *start_pc)
 				DeRefx(*(object_ptr)pc[3]);
 				*(object_ptr)pc[3] = top;
 				pc += 4;
+				thread();
+				BREAK;
+
+			case L_LIST_CHECK: /* list */
+			deprintf("case L_LIST_CHECK:");
+				if (!IS_SEQUENCE(*(object_ptr)pc[1])) {
+					tpc = pc;
+					NotAList(*(object_ptr)pc[1]);
+				}
+				pc += 2;
+				thread();
+				BREAK;
+
+			case L_LIST_START: /* list, place, where its LIST_NEXT is */
+			deprintf("case L_LIST_START:");
+				if (!IS_SEQUENCE(*(object_ptr)pc[1])) {
+					tpc = pc;
+					NotAList(*(object_ptr)pc[1]);
+				}
+				*(object_ptr)pc[2] = 0;     /* nothing but integers is ever here */
+				pc = (intptr_t *)pc[3];
+				thread();
+				BREAK;
+
+			case L_LIST_NEXT: /* list, place, element, the top of the loop */
+			deprintf("case L_LIST_NEXT:");
+				top = *(object_ptr)pc[2] + 1;
+				obj_ptr = (object_ptr)SEQ_PTR(*(object_ptr)pc[1]);
+				if (top <= ((s1_ptr)obj_ptr)->length) {
+					*(object_ptr)pc[2] = top;
+					top = ((s1_ptr)obj_ptr)->base[top];
+					Ref(top);
+					obj_ptr = (object_ptr)pc[3];
+					a = *obj_ptr;
+					*obj_ptr = top;
+					if (IS_DBL_OR_SEQUENCE(a)) {
+						tpc = pc;
+						DeRefDS(a);         /* last, as this can run a clean-up routine */
+					}
+				}
+				else {
+					tpc = pc;
+					if (!packed_next((s1_ptr)obj_ptr, top, (object_ptr)pc[3])) {
+						pc += 5;
+						thread();
+						BREAK;
+					}
+					*(object_ptr)pc[2] = top;
+				}
+				pc = (intptr_t *)pc[4];
 				thread();
 				BREAK;
 

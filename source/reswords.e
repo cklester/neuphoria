@@ -241,7 +241,10 @@ export constant
 	IS_A_STRING         = 229,
 	STRING_CHECK        = 230,  -- also makes a list of characters a string
 	MAP_AT              = 231,  -- is a sequence's element at a place, if there is one, a map?
-	MAX_OPCODE          = 231
+	LIST_CHECK          = 232,  -- (Translator) the start of a loop over a list
+	LIST_START          = 233,  -- the same, and to its LIST_NEXT
+	LIST_NEXT           = 234,  -- the end of a loop over a list: to the top with the next element
+	MAX_OPCODE          = 234
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),

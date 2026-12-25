@@ -2674,6 +2674,40 @@ int packed_read(s1_ptr s, object subscript, object_ptr target)
 	return 1;
 }
 
+/* *target = s[i] for a loop that goes through s once, or 0 if s has no such element.
+   s stays packed: each element is read just once. */
+int packed_next(s1_ptr s, intptr_t i, object_ptr target)
+{
+	object old = *target;
+	double d;
+
+	if (!IS_PACKED_S1(s) || i > PACKED_LEN(s))
+		return 0;
+	if (IS_TEXT_S1(s))
+		*target = (object)text_at(s, i - 1);
+	else {
+		d = PACKED_DATA(s)[i - 1];
+		if (!PACKED_ALL_DBL(s) && whole_int(d))
+			*target = (object)(intptr_t)d;
+		else if (IS_BOXED_DBL(old) && DBL_PTR(old)->ref == 1 && DBL_PTR(old)->cleanup == 0) {
+			DBL_PTR(old)->dbl = (eudouble)d;  /* nothing else uses the old fraction */
+			return 1;
+		}
+		else
+			*target = NewDouble((eudouble)d);
+	}
+	DeRef(old);     /* last, as this can run a clean-up routine */
+	return 1;
+}
+
+/* A loop over a list was given something else */
+void NotAList(object x)
+{
+	if (IS_MAP(x))
+		RTFatal("a for loop with in goes through a list, not a map: write key => value for a map");
+	RTFatal("a for loop with in goes through a list, not an atom");
+}
+
 /* s[subscript] = v, for a sequence with one reference. Returns 0, having changed
    nothing, if v does not fit in or the subscript is wrong. */
 int packed_store(s1_ptr s, object subscript, object v)

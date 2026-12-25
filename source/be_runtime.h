@@ -159,6 +159,8 @@ object binary_op_to(int fn, object a, object b, object old);
 extern int pack_test, pack_results;
 object pack_seq(object x);
 int packed_read(s1_ptr s, object subscript, object_ptr target);
+int packed_next(s1_ptr s, intptr_t i, object_ptr target);
+void NotAList(object x);
 int packed_store(s1_ptr s, object subscript, object v);
 s1_ptr CopyToChange(s1_ptr a);
 s1_ptr new_packed_list(intptr_t n);

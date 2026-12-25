@@ -4425,6 +4425,12 @@ procedure opMAP_NEXT()
 	Label(pc) -- for retry
 end procedure
 
+procedure opLIST_CHECK()
+-- the start of a loop over a list: the loop itself is a FOR
+	c_stmt("if (!IS_SEQUENCE(@)) {\nNotAList(@);\n}\n", {Code[pc+1], Code[pc+1]})
+	pc += 2
+end procedure
+
 procedure opIS_AN_OBJECT()
 	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
 	-- check
@@ -7589,6 +7595,9 @@ export procedure init_opcodes()
 
 			case "MAP_NEXT" then
 				operation[i] = routine_id("opMAP_NEXT")
+
+			case "LIST_CHECK" then
+				operation[i] = routine_id("opLIST_CHECK")
 
 			case "THROW" then
 				operation[i] = routine_id("opTHROW")
