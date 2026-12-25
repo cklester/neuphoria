@@ -61,7 +61,8 @@ dictionaries, its text and its files. The program's own loops and sums then matt
   which of its own lists it works on.
 - **Maps:** `neu` is about as fast as Python.
 - **Files:** on Windows Neuphoria is ahead, but in the tests that GitHub runs for us Python was up to
-  1.5 times as fast on macOS and on Linux with ARM processors, and about equal on other Linux. Neuphoria takes 8 bytes for each character of a text, and Python mostly 1.
+  1.5 times as fast on macOS and on Linux with ARM processors, and about equal on
+  other Linux.
 
 ## Memory
 
