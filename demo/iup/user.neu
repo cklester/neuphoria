@@ -47,6 +47,7 @@ elsifdef OSX then
 		class_named = define_c_func(objc, "objc_getClass", {C_POINTER}, C_POINTER),
 		send_0 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER}, C_POINTER),
 		send_1 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER}, C_POINTER),
+		send_double = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER}, C_DOUBLE),
 		-- a struct of two doubles goes as two doubles
 		key_event = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_DOUBLE, C_DOUBLE,
 			C_POINTER, C_DOUBLE, C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_CHAR, C_USHORT}, C_POINTER)
@@ -77,11 +78,13 @@ elsifdef OSX then
 	constant app = send(class("NSApplication"), "sharedApplication")
 	-- a key, by its character and its place on the keyboard, through the
 	-- program's own queue; flags #100000 is the Command key
+	-- Two with the same time would count as one press.
 	procedure post_key(atom box, integer char, integer code, integer flags)
 		atom text = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string({char})),
+			now = c_func(send_double, {send(class("NSProcessInfo"), "processInfo"), sel("systemUptime")}),
 			event = c_func(key_event, {class("NSEvent"),
 				sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
-				10, 0, 0, flags, 0, send(send(wid(box), "window"), "windowNumber"), 0, text, text, 0, code})
+				10, 0, 0, flags, now, send(send(wid(box), "window"), "windowNumber"), 0, text, text, 0, code})
 		c_func(tell_2, {app, sel("postEvent:atStart:"), event, 0})
 	end procedure
 elsedef
