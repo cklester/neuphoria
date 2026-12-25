@@ -57,7 +57,7 @@ struct tcb {
 	double max_time; // maximum activation time (determines task order)
 	int runs_left;   // number of executions left in this burst
 	int runs_max;    // maximum number of executions in one burst
-	int next;        // index of next task of the same kind
+	int next;        // index of next time-share task
 	object args;     // args to call task procedure with at startup
 	
 	int mode;  // TRANSLATED_TASK or INTERPRETED_TASK
@@ -65,7 +65,13 @@ struct tcb {
 		struct interpreted_task interpreted;
 		struct translated_task translated;
 	} impl;
-	
+
+	// Where the task is in the scheduler's lists (see be_task.c)
+	int prev;        // time-share task before this one
+	int ready_next;  // the same two for the time-share tasks with runs left
+	int ready_prev;
+	int heap_at;     // place among the real-time tasks
+	double order;    // greater for a real-time task that was added later
 };
 
 extern struct tcb *tcb;

@@ -1821,6 +1821,138 @@ void fe_set_pointers()
 	EFree(fe.lit);
 }
 
+/* Each routine has a list of saved private blocks, the newest first. When a
+   routine calls itself, the return finds its block at the front.
+
+   When many tasks take turns in one routine, the block that a switch needs can
+   be anywhere in the list, and a switch must not take longer the more tasks
+   there are. So a list in which a block isn't near the front is emptied into
+   one table for all routines, by routine and task. For a routine and task, the
+   blocks in the list are always newer than those in the table, which stay in
+   their order there. */
+#define PRIVATE_NEAR 8
+#define COUNTER_TASK (-2)       // such a block has the number of a routine's blocks in the table
+static struct private_block *first_place[1];
+static struct private_block **private_table = first_place;
+static size_t private_mask = 0; // the size of the table, a power of two, minus 1
+
+static struct private_block **private_place(int routine, int task)
+{
+	return &private_table[((unsigned)routine + (unsigned)task * 0x9E3779B1u) & private_mask];
+}
+
+static struct private_block **find_in_table(symtab_ptr routine, int task, int *passed)
+// Gives the link to the newest block, or to NULL if there is none.
+{
+	int number = (int)(routine - fe.st);
+	struct private_block **link = private_place(number, task);
+
+	while (*link != NULL && ((*link)->task_number != task || (*link)->routine != number)) {
+		link = &(*link)->next;
+		++*passed;
+	}
+	return link;
+}
+
+static struct private_block *private_counter(symtab_ptr routine)
+{
+	int passed = 0;
+
+	return *find_in_table(routine, COUNTER_TASK, &passed);
+}
+
+static int in_private_table(symtab_ptr routine)
+// Does this routine have blocks in the table?
+{
+	struct private_block *counter;
+
+	if (private_mask == 0)
+		return FALSE;
+	counter = private_counter(routine);
+	return counter != NULL && counter->block[0] > 0;
+}
+
+static int move_to_table(struct private_block *list)
+// Move the blocks of a list into the table, and give their number.
+{
+	struct private_block *reversed = NULL, *next, **place;
+	int count = 0;
+
+	// the last first, since each goes to the front of its place
+	for (; list != NULL; list = next) {
+		next = list->next;
+		list->next = reversed;
+		reversed = list;
+	}
+	for (; reversed != NULL; reversed = next) {
+		next = reversed->next;
+		place = private_place(reversed->routine, reversed->task_number);
+		reversed->next = *place;
+		*place = reversed;
+		count++;
+	}
+	return count;
+}
+
+static void grow_private_table(size_t size)
+{
+	struct private_block **old = private_table;
+	size_t i, old_size = private_mask + 1;
+
+	private_table = (struct private_block **)EMalloc(size * sizeof(*private_table));
+	memset(private_table, 0, size * sizeof(*private_table));
+	private_mask = size - 1;
+	for (i = 0; i < old_size; i++)
+		move_to_table(old[i]);
+	if (old != first_place)
+		EFree((char *)old);
+}
+
+static struct private_block *take_private_block(symtab_ptr routine, int task)
+// Take out the newest block of this task, which isn't at the front of the list.
+{
+	struct private_block *p, *counter, **link;
+	int passed = 0;
+
+	link = &routine->u.subp.saved_privates;
+	while ((p = *link) != NULL && passed < PRIVATE_NEAR) {
+		if (p->task_number == task) {
+			*link = p->next;
+			return p;
+		}
+		link = &p->next;
+		passed++;
+	}
+
+	if (private_mask == 0)
+		grow_private_table(64);
+	if (p != NULL) {
+		// there are more: empty the list into the table
+		counter = private_counter(routine);
+		if (counter == NULL) {
+			counter = (struct private_block *)EMalloc(sizeof(struct private_block));
+			counter->task_number = COUNTER_TASK;
+			counter->routine = (int)(routine - fe.st);
+			counter->next = NULL;
+			counter->block[0] = 0;
+			move_to_table(counter);
+		}
+		for (p = routine->u.subp.saved_privates; p != NULL; p = p->next)
+			p->routine = (int)(routine - fe.st);
+		counter->block[0] += move_to_table(routine->u.subp.saved_privates);
+		routine->u.subp.saved_privates = NULL;
+	}
+
+	passed = 0;
+	link = find_in_table(routine, task, &passed);
+	p = *link;      // it is always there
+	*link = p->next;
+	private_counter(routine)->block[0]--;
+	if (passed > PRIVATE_NEAR && private_mask < 16 * (size_t)tcb_size)
+		grow_private_table(2 * (private_mask + 1));
+	return p;
+}
+
 static object *save_private_block(symtab_ptr routine)
 // Save block for resident task on the private list for this routine.
 // Save in last-in, first-out order.
@@ -1845,63 +1977,49 @@ static object *save_private_block(symtab_ptr routine)
 
 
 static void load_private_block(symtab_ptr routine, int task)
-// Retrieve a private block and remove it from the list for this routine.
-// We know that the block will be there, often near the start of the list.
+// Retrieve the newest private block of this routine and task, and remove it.
+// We know that there is one, often at the start of the list.
 {
 	struct private_block *p;
-	struct private_block *prev_p;
-
 	object *block;
 	symtab_ptr sym;
 
-	p = routine->u.subp.saved_privates; // won't be NULL
-	prev_p = NULL;
+	p = routine->u.subp.saved_privates;
+	if (p != NULL && p->task_number == task)
+		routine->u.subp.saved_privates = p->next;
+	else
+		p = take_private_block(routine, task);
+	block = (object *)&(p->block);
 
-	while (TRUE) {
-		if (p->task_number == task) {
-			block = (object *)&(p->block);
+	// N.B. must read temps and privates *before* freeing p
 
-			// unlink it
-			if (prev_p == NULL) {
-				routine->u.subp.saved_privates = p->next;
-			}
-			else {
-				prev_p->next = p->next;
-			}
-
-			// N.B. must read temps and privates *before* freeing p
-
-			// private vars
-			sym = routine->next;
-			while (sym != NULL && sym->scope <= S_PRIVATE) {
-				sym->obj = *block++;
-				sym = sym->next;
-			}
-
-			// temps
-			sym = routine->u.subp.temps;
-			while (sym != NULL) {
-				sym->obj = *block++;
-				sym = sym->next;
-			}
-
-			EFree((char *)p);
-			return;
-		}
-		prev_p = p;
-		p = p->next;
+	// private vars
+	sym = routine->next;
+	while (sym != NULL && sym->scope <= S_PRIVATE) {
+		sym->obj = *block++;
+		sym = sym->next;
 	}
+
+	// temps
+	sym = routine->u.subp.temps;
+	while (sym != NULL) {
+		sym->obj = *block++;
+		sym = sym->next;
+	}
+
+	EFree((char *)p);
 }
 
 int has_private_block(symtab_ptr routine, int task)
-// Is there a block for this task on the private list for this routine?
+// Is there a saved block of this routine and task?
 {
 	struct private_block *p;
+	int passed = 0;
 
 	for (p = routine->u.subp.saved_privates; p != NULL; p = p->next)
 		if (p->task_number == task)
 			return TRUE;
-	return FALSE;
+	return *find_in_table(routine, task, &passed) != NULL;
 }
 
 void restore_privates(symtab_ptr this_routine)
@@ -4218,7 +4336,7 @@ void do_exec(intptr_t *start_pc)
 				if (patch[0] != (opcode_type)i) {
 					// changing the endfor op from what it was
 					sub = (symtab_ptr)pc[-3];
-					if (sub->u.subp.saved_privates == NULL) {
+					if (sub->u.subp.saved_privates == NULL && !in_private_table(sub)) {
 						/* no one else in here, safe to change the op */
 						patch[0] = (opcode_type)i;
 					}

@@ -358,6 +358,7 @@ struct IL {
 // saved private blocks
 struct private_block {
    int task_number;            // internal task number
+   int routine;                // symbol number, set when the block is in the table
    struct private_block *next; // pointer to next block
    object block[1];            // variable-length array of saved private data
 };

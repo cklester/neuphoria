@@ -152,7 +152,31 @@ double clock_period = 0.01;  // should check this at run-time
 /*******************/
 /* Local variables */
 /*******************/
-static int rt_first, ts_first;
+/*
+ * The active tasks. They used to be in two plain lists that the scheduler
+ * walked at every switch, so a switch took longer the more tasks there were.
+ *
+ * Time-share tasks are in a list, the newest first. Those that have runs left
+ * are in a second list too, in the same order: the first of these is the next
+ * to run.
+ *
+ * Real-time tasks are in a heap: rt_heap[0] is the one with the earliest
+ * max_time and, among equals, the newest.
+ *
+ * All of these hold indexes into tcb[], which moves when it grows.
+ */
+#define NO_TASK (-1)
+#define NOT_LISTED (-2)
+static int ts_first, ts_last;
+static int ready_first, ready_last;
+static int *rt_heap = NULL;
+static int rt_count = 0, rt_room = 0;
+static double next_order = 0.0;
+
+// Where to look first for a task id: task_slot[id % its size] is an index into tcb[].
+static int *task_slot = NULL;
+static int task_slot_size = 0;      // a power of two
+
 static int clock_stopped = FALSE;
 static int id_wrap = FALSE; // have task id's wrapped around? (very rare)
 static double next_task_id = 1.0;
@@ -169,6 +193,188 @@ static void run_current_task( int task );
 /*********************/
 /* Defined functions */
 /*********************/
+
+static void unlist_task(int task)
+// a new task is in none of the lists
+{
+	tcb[task].next = tcb[task].prev = NOT_LISTED;
+	tcb[task].ready_next = tcb[task].ready_prev = NOT_LISTED;
+	tcb[task].heap_at = NOT_LISTED;
+	tcb[task].order = 0.0;
+}
+
+static void ready_append(int task)
+{
+	tcb[task].ready_next = NO_TASK;
+	tcb[task].ready_prev = ready_last;
+	if (ready_last == NO_TASK)
+		ready_first = task;
+	else
+		tcb[ready_last].ready_next = task;
+	ready_last = task;
+}
+
+static void ready_delete(int task)
+// Take a task out of the list of those with runs left (if it's there).
+{
+	int next = tcb[task].ready_next, prev = tcb[task].ready_prev;
+
+	if (next == NOT_LISTED)
+		return;
+	if (prev == NO_TASK)
+		ready_first = next;
+	else
+		tcb[prev].ready_next = next;
+	if (next == NO_TASK)
+		ready_last = prev;
+	else
+		tcb[next].ready_prev = prev;
+	tcb[task].ready_next = tcb[task].ready_prev = NOT_LISTED;
+}
+
+static void ts_insert(int task)
+// Add a task to the time-share tasks, before all the others.
+{
+	tcb[task].prev = NO_TASK;
+	tcb[task].next = ts_first;
+	if (ts_first == NO_TASK)
+		ts_last = task;
+	else
+		tcb[ts_first].prev = task;
+	ts_first = task;
+
+	if (tcb[task].runs_left > 0) {
+		tcb[task].ready_prev = NO_TASK;
+		tcb[task].ready_next = ready_first;
+		if (ready_first == NO_TASK)
+			ready_last = task;
+		else
+			tcb[ready_first].ready_prev = task;
+		ready_first = task;
+	}
+}
+
+static void ts_delete(int task)
+// Take a task out of the time-share tasks (if it's there).
+{
+	int next = tcb[task].next, prev = tcb[task].prev;
+
+	if (next == NOT_LISTED)
+		return;
+	ready_delete(task);
+	if (prev == NO_TASK)
+		ts_first = next;
+	else
+		tcb[prev].next = next;
+	if (next == NO_TASK)
+		ts_last = prev;
+	else
+		tcb[next].prev = prev;
+	tcb[task].next = tcb[task].prev = NOT_LISTED;
+}
+
+static int rt_before(int a, int b)
+// Does real-time task a go before b?
+{
+	if (tcb[a].max_time != tcb[b].max_time)
+		return tcb[a].max_time < tcb[b].max_time;
+	return tcb[a].order > tcb[b].order;
+}
+
+static void rt_place(int at, int task)
+{
+	rt_heap[at] = task;
+	tcb[task].heap_at = at;
+}
+
+static void rt_moved(int task)
+// Put a real-time task (if it's active) in its place after its max_time changed.
+{
+	int at = tcb[task].heap_at, up, down;
+
+	if (at == NOT_LISTED)
+		return;
+	while (at > 0 && rt_before(task, rt_heap[up = (at - 1) / 2])) {
+		rt_place(at, rt_heap[up]);
+		at = up;
+	}
+	while ((down = 2 * at + 1) < rt_count) {
+		if (down + 1 < rt_count && rt_before(rt_heap[down + 1], rt_heap[down]))
+			down++;
+		if (!rt_before(rt_heap[down], task))
+			break;
+		rt_place(at, rt_heap[down]);
+		at = down;
+	}
+	rt_place(at, task);
+}
+
+static void rt_insert(int task)
+// Add a task to the real-time tasks. Its max_time must be set.
+{
+	if (rt_count == rt_room) {
+		rt_room = rt_room ? 2 * rt_room : 16;
+		if (rt_heap == NULL)
+			rt_heap = (int *)EMalloc(rt_room * sizeof(int));
+		else
+			rt_heap = (int *)ERealloc((char *)rt_heap, rt_room * sizeof(int));
+	}
+	tcb[task].order = next_order;
+	next_order += 1.0;
+	rt_place(rt_count++, task);
+	rt_moved(task);
+}
+
+static void rt_delete(int task)
+// Take a task out of the real-time tasks (if it's there).
+{
+	int at = tcb[task].heap_at, last;
+
+	if (at == NOT_LISTED)
+		return;
+	tcb[task].heap_at = NOT_LISTED;
+	last = rt_heap[--rt_count];
+	if (last != task) {
+		rt_place(at, last);
+		rt_moved(last);
+	}
+}
+
+static void remember_slot(int task)
+// Note where a task is, for find_task().
+{
+	int i;
+
+	if (task_slot_size < 2 * tcb_size) {
+		if (task_slot != NULL)
+			EFree((char *)task_slot);
+		task_slot_size = task_slot_size ? 2 * task_slot_size : 16;
+		task_slot = (int *)EMalloc(task_slot_size * sizeof(int));
+		for (i = 0; i < task_slot_size; i++)
+			task_slot[i] = 0;
+		for (i = 0; i < tcb_size; i++)
+			task_slot[(int64_t)tcb[i].tid & (task_slot_size - 1)] = i;
+	}
+	task_slot[(int64_t)tcb[task].tid & (task_slot_size - 1)] = task;
+}
+
+static int find_task(double tid)
+// Find internal task number, given external task id. -1 if there is none.
+{
+	int i;
+
+	if (tid >= 0.0 && tid <= TASK_ID_MAX) {
+		i = task_slot[(int64_t)tid & (task_slot_size - 1)];
+		if (tcb[i].tid == tid)
+			return i;
+		// two ids can share a place there
+		for (i = 0; i < tcb_size; i++) {
+			if (tcb[i].tid == tid)
+				return i;
+		}
+	}
+	return -1;
+}
 
 void InitTask()
 // initialize the first (top-level) task - task id 0
@@ -187,8 +393,8 @@ void InitTask()
 	tcb[0].max_time = 1.0;
 	tcb[0].runs_left = 1;
 	tcb[0].runs_max = 1;
-	tcb[0].next = -1; // end marker
 	tcb[0].args = 0;
+	unlist_task(0);
 	
 #ifdef ERUNTIME 
 	tcb[0].mode = TRANSLATED_TASK;
@@ -228,47 +434,22 @@ void InitTask()
 
 	tcb_size = 1;
 	
-	ts_first = 0;    // this ts task only
-	rt_first = -1;   // no rt tasks
+	ts_first = ts_last = ready_first = ready_last = NO_TASK;
+	rt_count = 0;
+	ts_insert(0);    // this ts task only
+	remember_slot(0);
 	
 	current_task = 0;
-}
-
-static int task_delete(int first, int task)
-// Remove a task from a list of tasks (if it's there).
-// Return the new first element of the list.    
-{
-	int p, prev_p;
-	
-	prev_p = -1;
-	p = first;
-	while (p != -1) {
-		if (p == task) {
-			if (prev_p == -1) {
-				// it was first on list
-				return tcb[p].next;
-			}
-			else {
-				// skip around it
-				tcb[prev_p].next = tcb[p].next;
-				return first;
-			}
-		}
-		prev_p = p;
-		p = tcb[p].next;
-	}
-	// couldn't find it
-	return first;
 }
 
 void terminate_task(int task)
 // mark a task for deletion (task is the internal task number)
 {
 	if (tcb[task].type == T_REAL_TIME) {
-		rt_first = task_delete(rt_first, task);
+		rt_delete(task);
 	}
 	else {    
-		ts_first = task_delete(ts_first, task);
+		ts_delete(task);
 	}
 	tcb[task].status = ST_DEAD; // its tcb entry will be recycled later
 #ifdef _WIN32
@@ -493,6 +674,8 @@ void task_yield()
 	if (tcb[current_task].status == ST_ACTIVE) {
 		if (tcb[current_task].runs_left > 0) {
 			tcb[current_task].runs_left -= 1;
+			if (tcb[current_task].runs_left == 0)
+				ready_delete(current_task);
 		}
 		
 		if (tcb[current_task].type == T_REAL_TIME) {
@@ -522,30 +705,20 @@ void task_yield()
 				tcb[current_task].max_time = now + 
 											 tcb[current_task].max_inc;
 			}
+			rt_moved(current_task);
 		}
 	}
 	scheduler(now);
 }
 
-static int task_insert(int first, int task)
-// add a task to the appropriate list of tasks
-{   
-	tcb[task].next = first;
-	return task;
-}
-
 static int which_task(double tid)
 // find internal task number, given external task id
 {   
-	int i;
+	int i = find_task(tid);
 
-	
-	for (i = 0; i < tcb_size; i++) {
-		if (tcb[i].tid == tid) {
-			return i;
-		}
-	}
-	RTFatal("Invalid task id: %10.3g", tid);
+	if (i < 0)
+		RTFatal("Invalid task id: %10.3g", tid);
+	return i;
 }
 
 
@@ -589,11 +762,11 @@ void task_schedule(object task, object sparams)
 		//tcb[task].runs_left = repeats;  // current execution count
 		tcb[task].runs_max = repeats;   // max execution count
 		if (tcb[task].type == T_REAL_TIME) {
-			rt_first = task_delete(rt_first, task);
+			rt_delete(task);
 		}
 		if (tcb[task].type == T_REAL_TIME ||
 			tcb[task].status == ST_SUSPENDED) {
-			ts_first = task_insert(ts_first, task);
+			ts_insert(task);
 		}
 		tcb[task].type = T_TIME_SHARE;
 	}
@@ -646,11 +819,14 @@ void task_schedule(object task, object sparams)
 		tcb[task].start = now; // not exact
 			
 		if (tcb[task].type == T_TIME_SHARE) {
-			ts_first = task_delete(ts_first, task);
+			ts_delete(task);
 		}
 		if (tcb[task].type == T_TIME_SHARE ||
 			   tcb[task].status == ST_SUSPENDED) {
-			rt_first = task_insert(rt_first, task);
+			rt_insert(task);
+		}
+		else {
+			rt_moved(task);
 		}
 		tcb[task].type = T_REAL_TIME;
 	}
@@ -679,10 +855,10 @@ void task_suspend(object a)
 	tcb[task].max_time = TASK_NEVER;
 	
 	if (tcb[task].type == T_REAL_TIME) {
-		rt_first = task_delete(rt_first, task);
+		rt_delete(task);
 	}    
 	else {  
-		ts_first = task_delete(ts_first, task);
+		ts_delete(task);
 	}
 }
 
@@ -722,15 +898,13 @@ object task_status(object a)
 	}
 	r = -1;
 	
-	for (t = 0; t < tcb_size; t++) {
-		if (tcb[t].tid == tid) {
-			if (tcb[t].status == ST_ACTIVE) {
-				r = 1;
-			}
-			else if (tcb[t].status == ST_SUSPENDED) {
-				r = 0;
-			}
-			break;
+	t = find_task(tid);
+	if (t >= 0) {
+		if (tcb[t].status == ST_ACTIVE) {
+			r = 1;
+		}
+		else if (tcb[t].status == ST_SUSPENDED) {
+			r = 0;
 		}
 	}
 	
@@ -844,7 +1018,8 @@ object task_create(object r_id, object args)
 	new_entry->max_time = TASK_NEVER;
 	new_entry->runs_left = 1;
 	new_entry->runs_max = 1;
-	new_entry->next = -1; 
+	unlist_task(new_entry - tcb);
+	remember_slot(new_entry - tcb);
 	new_entry->mode = INTERPRETED_TASK;
 	
 	new_entry->args = args;
@@ -991,7 +1166,8 @@ object ctask_create(object r_id, object args)
 	new_entry->max_time = TASK_NEVER;
 	new_entry->runs_left = 1;
 	new_entry->runs_max = 1;
-	new_entry->next = -1;
+	unlist_task(new_entry - tcb);
+	remember_slot(new_entry - tcb);
 	new_entry->mode = TRANSLATED_TASK;
 	
 	new_entry->args = args;
@@ -1169,14 +1345,12 @@ static void run_current_task( int task ){
 void scheduler(double now)
 // pick the next task to run
 {
-	double earliest_time, start_time;
-	int ts_found;
-	struct tcb *tp;
+	double start_time;
 	int p;
 
 	
 	// find the task with the earliest MAX_TIME
-	earliest_task = rt_first;
+	earliest_task = rt_count > 0 ? rt_heap[0] : NO_TASK;
 	
 	if (clock_stopped || earliest_task == -1) {
 		// no real-time tasks are active
@@ -1185,18 +1359,6 @@ void scheduler(double now)
 	}
 	else {
 		// choose a real-time task
-		earliest_time = tcb[earliest_task].max_time;
-		
-		p = tcb[rt_first].next;
-		while (p != -1) {
-			tp = &tcb[p];
-			if (tp->max_time < earliest_time) {
-				earliest_task = p;
-				earliest_time = tp->max_time;
-			}
-			p = tp->next;
-		}
-		
 		// when can we start? how many runs?
 		start_time = tcb[earliest_task].min_time;
 		
@@ -1216,31 +1378,19 @@ void scheduler(double now)
 		// No real-time task is ready to run.
 		// Look for a time-share task.
 		
-		ts_found = FALSE;
-		p = ts_first;
-
-		while (p != -1) {
-			tp = &tcb[p];
-			if (tp->runs_left > 0) {
-				  earliest_task = p;
-				  ts_found = TRUE;
-				  break;
-			}
-			p = tp->next;
-		}
-		
-		if (!ts_found) {
-			// all time-share tasks are at zero, recharge them all, 
-			// and choose one to run
-			p = ts_first;
-			while (p != -1) {
-				tp = &tcb[p];
+		if (ready_first == NO_TASK) {
+			// all time-share tasks are at zero, recharge them all,
+			// and run the last of them
+			for (p = ts_first; p != NO_TASK; p = tcb[p].next) {
+				tcb[p].runs_left = tcb[p].runs_max;
+				ready_append(p);
 				earliest_task = p;
-				tcb[p].runs_left = tp->runs_max;
-				p = tp->next;
 			}
 		}
-			
+		else {
+			earliest_task = ready_first;
+		}
+
 		if (earliest_task == -1) {
 			// no tasks are active - no task will ever run again
 			// RTFatal("no task to run") ??
