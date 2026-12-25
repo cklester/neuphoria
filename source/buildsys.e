@@ -568,7 +568,17 @@ function setup_build()
 			end if
 			
 			-- input/output
-			rc_comp = compiler_prefix & "windres -DSRCDIR=\"" & adjust_for_build_file(current_dir()) & "\" [1] -O coff -o [2]"
+			if use_zig then
+				-- "-" for the options: a makefile's shell may be MSYS, which
+				-- rewrites "/fo" into a path. gnu: zig's own Windows headers,
+				-- even where Microsoft's are installed. 65001: UTF-8.
+				-- A resource file has SRCDIR outside quotes, where a path may not
+				-- have a space or a "~". So it is ".", which -i finds.
+				rc_comp = "zig rc -:auto-includes gnu -c 65001 -d SRCDIR=. -i " &
+					quote_argument(adjust_for_build_file(current_dir())) & " -fo [2] -- [1]"
+			else
+				rc_comp = compiler_prefix & "windres -DSRCDIR=\"" & adjust_for_build_file(current_dir()) & "\" [1] -O coff -o [2]"
+			end if
 			
 		case else
 			CompileErr(COMPILER_IS_UNKNOWN)
@@ -698,6 +708,11 @@ procedure write_makefile_full()
 
 	ensure_exename(settings[SETUP_EXE_EXT])
 
+	-- make's shell would drop the "\"
+	sequence
+		rc = windows_to_mingw_path(rc_file[D_ALTNAME]),
+		res = quote_argument(windows_to_mingw_path(res_file[D_ALTNAME]))
+
 	integer fh = open(output_dir & file0 & ".mak", "wb")
 
 	put(fh, "CC     = %s" & HOSTNL, { settings[SETUP_CEXE] })
@@ -711,20 +726,21 @@ procedure write_makefile_full()
 
 	put(fh, "RUNTIME_LIBRARY=%s\n", { settings[SETUP_RUNTIME_LIBRARY] } )
 	put(fh, "%s: $(%s_OBJECTS) $(RUNTIME_LIBRARY) %s " & HOSTNL, {
-		search:match_replace(" ", linker_exename(), `\ `), upper(file0), rc_file[D_ALTNAME] })
-	if length(rc_file[D_ALTNAME]) then
-		put(fh, text:format("\t" & settings[SETUP_RC_COMPILER] & HOSTNL, { rc_file[D_ALTNAME], res_file[D_ALTNAME] }))
+		search:match_replace(" ", linker_exename(), `\ `), upper(file0),
+		search:match_replace(" ", rc, `\ `) })
+	if length(rc) then
+		put(fh, text:format("\t" & settings[SETUP_RC_COMPILER] & HOSTNL, { quote_argument(rc), res }))
 	end if
 	put(fh, "\t$(LINKER) -o %s $(%s_OBJECTS) %s $(LFLAGS)" & HOSTNL, {
-		quote_argument(linker_exename()), upper(file0), iif(length(res_file[D_ALTNAME]), res_file[D_ALTNAME], "") })
+		quote_argument(linker_exename()), upper(file0), res })
 	put(fh, HOSTNL)
 	put(fh, ".PHONY: %s-clean %s-clean-all" & HOSTNL, { file0, file0 })
 	put(fh, HOSTNL)
 	put(fh, "%s-clean:" & HOSTNL, { file0 })
-	put(fh, "\trm -rf $(%s_OBJECTS) %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME] })
+	put(fh, "\trm -rf $(%s_OBJECTS) %s" & HOSTNL, { upper(file0), res })
 	put(fh, HOSTNL)
 	put(fh, "%s-clean-all: %s-clean" & HOSTNL, { file0, file0 })
-	put(fh, "\trm -rf $(%s_SOURCES) %s %s" & HOSTNL, { upper(file0), res_file[D_ALTNAME], quote_argument(linker_exename()) })
+	put(fh, "\trm -rf $(%s_SOURCES) %s %s" & HOSTNL, { upper(file0), res, quote_argument(linker_exename()) })
 	put(fh, HOSTNL)
 	put(fh, "%.o: %.c" & HOSTNL)
 	put(fh, "\t$(CC) $(CFLAGS) $*.c -o $*.o" & HOSTNL)

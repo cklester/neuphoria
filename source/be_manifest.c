@@ -2,8 +2,13 @@
 
    It asks Windows (10 version 1903 and later) for UTF-8 as the program's code
    page: file names, arguments and environment variables then have every
-   character, not only those of the computer's own code page. neu and neuc have
-   the same setting in eu.manifest.
+   character, not only those of the computer's own code page.
+
+   It also asks for version 6 of Windows' controls (buttons, tables and so on).
+   Without that a program gets version 5, which knows nothing of themes: when
+   the program follows dark mode, some of the text cannot be read.
+
+   neu and neuc have the same settings in eu.manifest.
 
    This is a resource, written out as an object file has it, so that neuc needs
    no resource compiler. Its language is 0, neutral: the linker then drops it
@@ -11,9 +16,13 @@
 
 #ifdef _WIN32
 
-#define UTF8_MANIFEST \
+#define PROGRAM_MANIFEST \
 	"<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>" \
 	"<assemblyIdentity type='win32' name='neuphoria.program' version='1.0.0.0'/>" \
+	"<dependency><dependentAssembly>" \
+	"<assemblyIdentity type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0'" \
+	" processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'/>" \
+	"</dependentAssembly></dependency>" \
 	"<application><windowsSettings>" \
 	"<activeCodePage xmlns='http://schemas.microsoft.com/SMI/2019/WindowsSettings'>UTF-8</activeCodePage>" \
 	"</windowsSettings></application></assembly>"
@@ -29,7 +38,7 @@ __asm__(
 	".section .rsrc$02,\"dr\"\n"
 	".balign 8\n"
 	"neu_manifest_text:\n"
-	".ascii \"" UTF8_MANIFEST "\"\n"
+	".ascii \"" PROGRAM_MANIFEST "\"\n"
 	"neu_manifest_end:\n"
 	".balign 8\n"
 	".text\n"

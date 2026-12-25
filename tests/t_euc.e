@@ -121,6 +121,59 @@ puts(1, one() & two())
 	end if
 	chdir(work)
 
+	ifdef WINDOWS then
+		-- resources: zig rc is enough, windres is not needed. The folder has a
+		-- space. One file is beside the .rc file, the other in this folder.
+		create_directory("re sources")
+		write_file("re sources/data.txt", "from the resource file")
+		write_file("src.txt", "from SRCDIR")
+		write_file("re sources/my res.rc", "#include <windows.h>\n1 RCDATA \"data.txt\"\n2 RCDATA SRCDIR\\src.txt\n" &
+			"STRINGTABLE BEGIN 1 \"Zoë €\" END\n")
+		write_file("res.ex", `
+include std/dll.e
+include std/machine.e
+constant
+	kernel = open_dll("kernel32.dll"),
+	user = open_dll("user32.dll"),
+	text = allocate_data(100)
+for i = 1 to 2 do
+	atom
+		info = c_func(define_c_func(kernel, "FindResourceA", {C_POINTER, C_POINTER, C_POINTER}, C_POINTER), {0, i, 10}),
+		data = c_func(define_c_func(kernel, "LoadResource", {C_POINTER, C_POINTER}, C_POINTER), {0, info}),
+		size = c_func(define_c_func(kernel, "SizeofResource", {C_POINTER, C_POINTER}, C_INT), {0, info})
+	puts(1, peek({data, size}) & "\n")
+end for
+integer n = c_func(define_c_func(user, "LoadStringA", {C_POINTER, C_UINT, C_POINTER, C_INT}, C_INT), {0, 1, text, 100})
+puts(1, peek_string(text) & "\n")
+`)
+		sequence resources = "from the resource file\nfrom SRCDIR\nZoë €\n"
+		r = translate(`-con -rc-file "re sources/my res.rc" res.ex`)
+		test_equal("neuc -rc-file", 0, r[1])
+		if r[1] then
+			puts(1, r[2] & r[3])
+		end if
+		r = run(`.\res.exe`)
+		test_equal("the program has the resources", {0, resources}, r[1..2])
+
+		r = run("make --version")
+		if r[1] = 0 then
+			delete_file("res.exe")
+			r = translate(`-con -makefile -rc-file "re sources/my res.rc" res.ex`)
+			test_equal("neuc -makefile -rc-file", 0, r[1])
+			r = run("make -f res.mak")
+			test_equal("make builds it with the resources", 0, r[1])
+			if r[1] then
+				puts(1, r[2] & r[3])
+			end if
+			r = run(`.\res.exe`)
+			test_equal("the program from the makefile has them", {0, resources}, r[1..2])
+		end if
+
+		write_file("bad.rc", "1 RCDATA \"no_such_file\"\n")
+		r = translate(`-con -o broken -rc-file bad.rc hello.ex`)
+		test_equal("neuc fails when the resource file is wrong", 1, r[1])
+	end ifdef
+
 	r = translate(`-con -o broken -extra-cflags "-DNewS1=" hello.ex`)
 	test_equal("neuc fails when the C compiler does", 1, r[1])
 	r = translate(`-con -o broken -extra-lflags no_such_file.o hello.ex`)
