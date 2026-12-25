@@ -37,7 +37,7 @@ same computer (medians of 5 runs):
 | Benchmark | `neu` | `neuc` | Python 3.13 |
 | --- | ---: | ---: | ---: |
 | `tasks`: 1,000 tasks that take turns | 0.023 | 0.048 | 0.023 |
-| `map_ops`: putting, getting and removing in maps of 100,000 | 0.185 | 0.101 | 0.147 |
+| `map_ops`: putting, getting and removing in maps of 100,000 | 0.146 | 0.101 | 0.142 |
 | `file_io`: writing and reading lines of a file | 0.316 | 0.301 | 0.398 |
 | `str_build`: building, splitting and joining text | 0.273 | 0.340 | 0.376 |
 | `raytrace`: a picture of balls | 0.186 | 0.043 | 0.288 |
@@ -55,10 +55,11 @@ same computer (medians of 5 runs):
 Python does best where most of the work is in the parts of Python that are written in C: its
 dictionaries, its text and its files. The program's own loops and sums then matter less.
 
-- **Tasks:** Python's generators are as fast as `neu`, and twice as fast as `neuc`, which gives
-  each task a stack of its own.
-- **Maps:** Python is faster than `neu`. A call to `std/map` goes through a routine written in
-  Neuphoria first.
+- **Tasks:** Python's generators are as fast as `neu`, and twice as fast as `neuc`. This is the
+  one benchmark where `neuc` is much slower than `neu`: a task of a compiled program has a real
+  stack of its own, and the system switches between those. The interpreter only has to change
+  which of its own lists it works on.
+- **Maps:** `neu` is about as fast as Python.
 - **Files:** on Windows Neuphoria is ahead, but in the tests that GitHub runs for us Python was up to
   1.5 times as fast on macOS and on Linux with ARM processors, and about equal on other Linux. Neuphoria takes 8 bytes for each character of a text, and Python mostly 1.
 

@@ -777,6 +777,10 @@ procedure opMAP_HAS()
 	binary()
 end procedure
 
+procedure opMAP_AT()
+	binary()
+end procedure
+
 procedure opTHROW()
 	il( sprintf( "THROW: %s", {name_or_literal(Code[pc+1])} ), 1 )
 	pc += 2

@@ -482,6 +482,7 @@ op_result[IS_A_SEQUENCE] = T_INTEGER
 op_result[IS_A_MAP] = T_INTEGER
 op_result[IS_A_STRING] = T_INTEGER
 op_result[MAP_HAS] = T_INTEGER
+op_result[MAP_AT] = T_INTEGER
 op_result[COMPARE] = T_INTEGER
 op_result[EQUAL] = T_INTEGER
 op_result[FIND] = T_INTEGER
@@ -657,7 +658,8 @@ end procedure
 constant
 	M_MAP = 115, -- as in std/data.e
 	DATA_HAS = 1,
-	DATA_GET = 2
+	DATA_GET = 2,
+	MAP_AT_PLACE = 11
 
 function constant_value( symtab_pointer sym )
 	if sym > 0 and SymTab[sym][S_MODE] = M_CONSTANT then
@@ -688,6 +690,10 @@ function map_opcode()
 	elsif length( Code ) > 6 and Code[$-5] = RIGHT_BRACE_N and Code[$-4] = 3
 	and equal( constant_value( Code[$-1] ), DATA_HAS ) then
 		opcode = MAP_HAS
+		n = 3
+	elsif length( Code ) > 6 and Code[$-5] = RIGHT_BRACE_N and Code[$-4] = 3
+	and equal( constant_value( Code[$-1] ), MAP_AT_PLACE ) then
+		opcode = MAP_AT
 		n = 3
 	else
 		return MACHINE_FUNC
@@ -1549,7 +1555,7 @@ export procedure emit_op(integer op)
 		if op = MACHINE_FUNC then
 			op = map_opcode()
 		end if
-		if op = MAP_GET or op = MAP_HAS then
+		if op = MAP_GET or op = MAP_HAS or op = MAP_AT then
 			-- the sequence's temporary, on the stack, now holds the result
 			c = Pop()
 			b = Pop()

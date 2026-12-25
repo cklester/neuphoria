@@ -1276,6 +1276,7 @@ void code_set_pointers(intptr_t **code)
 			case SPRINTF:
 			case MACHINE_FUNC:
 			case MAP_HAS:
+			case MAP_AT:
 			case CALL_FUNC:
 			case C_PROC:
 			case TASK_CREATE:
@@ -2424,7 +2425,9 @@ void do_exec(intptr_t *start_pc)
   &&L_MAP_GET, &&L_MAP_HAS, &&L_MAP_NEXT, &&L_THROW, &&L_TRY_BEGIN, &&L_TRY_END,
   &&L_TRY_CATCH,
 /* 228 (previous) */
-  &&L_IS_A_STRING, &&L_STRING_CHECK
+  &&L_IS_A_STRING, &&L_STRING_CHECK,
+/* 230 (previous) */
+  &&L_MAP_AT
   };
 #endif
 	if (start_pc == NULL) {
@@ -3363,6 +3366,16 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_MAP_HAS:");
 				tpc = pc;
 				top = MapHas(*(object_ptr)pc[1], *(object_ptr)pc[2]);
+				DeRefx(*(object_ptr)pc[3]);
+				*(object_ptr)pc[3] = top;
+				pc += 4;
+				thread();
+				BREAK;
+
+			case L_MAP_AT: /* sequence, place => target */
+			deprintf("case L_MAP_AT:");
+				tpc = pc;
+				top = MapAt(*(object_ptr)pc[1], *(object_ptr)pc[2]);
 				DeRefx(*(object_ptr)pc[3]);
 				*(object_ptr)pc[3] = top;
 				pc += 4;

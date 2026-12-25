@@ -26,6 +26,10 @@ In `x[1][f()] = 9`, the 9 was lost when a later `f()` changed `x`. That happened
 
 A program with many tasks switches between them much faster. A switch took longer the more tasks there were: with 1,000 of them, 1.8 millionths of a second in the interpreter. It now takes 0.04, about the same as with 10. The tasks run in the same order as before.
 
+## Maps
+
+`std/map.e` is faster in the interpreter: `get()` and `has()` take about a third less time, `put()` and `remove()` about a quarter. The errors for something that isn't a map are the same.
+
 ## Demos
 
 `spell.neu` corrects your spelling with the words of a book. `lisp.neu` is a small Lisp interpreter. `billion.neu` is the One Billion Row Challenge, with as many rows as you like. `bench/COMPARISON.md` sets programs like these beside Python, LuaJIT and C. `raylib/chip8.neu` is an emulator of the CHIP-8, a small computer of 1977, with two games.

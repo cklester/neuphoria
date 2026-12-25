@@ -241,7 +241,8 @@
 #define TRY_CATCH           228
 #define IS_A_STRING         229
 #define STRING_CHECK        230
-#define MAX_OPCODE          230
+#define MAP_AT              231
+#define MAX_OPCODE          231
 
 /* remember to update reswords.e, opnames.e,
    opnames.h, optable[], localjumptab[]

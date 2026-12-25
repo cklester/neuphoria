@@ -92,6 +92,31 @@ object MapFind(object m, object key, object otherwise);
 
 int MapHas(object m, object key);
 
+/* Has s, a sequence, an element at place, and is it a map? The type map of
+   std/map.e is this. (include/euphoria.h has the same for translated programs.) */
+static inline int MapAt(object s, object place)
+{
+	s1_ptr list;
+	intptr_t at;
+
+	if (!IS_SEQUENCE(s))
+		return 0;
+	list = SEQ_PTR(s);
+	if (IS_PACKED_S1(list))
+		return 0;       /* it has only numbers */
+	if (IS_ATOM_INT(place))
+		at = place;
+	else if (IS_ATOM_DBL(place)) {
+		double d = DBL_PTR(place)->dbl;
+		if (!(d >= 1.0 && d <= (double)list->length))
+			return 0;
+		at = (intptr_t)d;
+	}
+	else
+		return 0;
+	return at >= 1 && at <= list->length && IS_MAP(list->base[at]);
+}
+
 /* The top of a loop over m, whose row the loop has got to is *row, 0 at first. Put
    the next entry in *key and *value and return 1, or return 0 if that was all. */
 int MapNext(object m, object_ptr row, object_ptr key, object_ptr value);

@@ -240,7 +240,8 @@ export constant
 	TRY_CATCH           = 228,  -- the top of the catch part: the error goes in its variable
 	IS_A_STRING         = 229,
 	STRING_CHECK        = 230,  -- also makes a list of characters a string
-	MAX_OPCODE          = 230
+	MAP_AT              = 231,  -- is a sequence's element at a place, if there is one, a map?
+	MAX_OPCODE          = 231
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),

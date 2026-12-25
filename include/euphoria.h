@@ -703,6 +703,30 @@ extern int TraceOn;
 int check_has_console();
 void ThrowAt(object value, int line);
 
+/* Has s an element at place, and is it a map? (see source/be_map.h) */
+static inline int MapAt(object s, object place)
+{
+	s1_ptr list;
+	intptr_t at;
+
+	if (!IS_SEQUENCE(s))
+		return 0;
+	list = SEQ_PTR(s);
+	if (IS_PACKED_S1(list))
+		return 0;       /* it has only numbers */
+	if (IS_ATOM_INT(place))
+		at = place;
+	else if (IS_ATOM_DBL(place)) {
+		double d = DBL_PTR(place)->dbl;
+		if (!(d >= 1.0 && d <= (double)list->length))
+			return 0;
+		at = (intptr_t)d;
+	}
+	else
+		return 0;
+	return at >= 1 && at <= list->length && IS_MAP(list->base[at]);
+}
+
 /* does s[i] exist? (for a sequence s and an integer i) A packed sequence says it
    has length 0. */
 #define IN_RANGE(s, i) ((uintptr_t)(i) - 1 < (uintptr_t)SEQ_PTR(s)->length \

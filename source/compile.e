@@ -4400,6 +4400,17 @@ procedure opMAP_HAS()
 	pc += 4
 end procedure
 
+procedure opMAP_AT()
+-- sequence, place => target
+	CSaveStr("_0", Code[pc+3], Code[pc+1], Code[pc+2], 0)
+	c_stmt("@ = MapAt(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
+	CDeRefStr("_0")
+	target = {0, 1}
+	SetBBType(Code[pc+3], TYPE_INTEGER, target, TYPE_OBJECT, 0)
+	dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
+	pc += 4
+end procedure
+
 procedure opMAP_NEXT()
 -- the top of a loop over a map: map, row, key, value, where to go at the end
 	c_stmt("if (!MapNext(@, &@, &@, &@)) {\n", Code[pc+1..pc+4], Code[pc+3])
@@ -7572,6 +7583,9 @@ export procedure init_opcodes()
 
 			case "MAP_HAS" then
 				operation[i] = routine_id("opMAP_HAS")
+
+			case "MAP_AT" then
+				operation[i] = routine_id("opMAP_AT")
 
 			case "MAP_NEXT" then
 				operation[i] = routine_id("opMAP_NEXT")

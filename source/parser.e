@@ -1266,7 +1266,9 @@ procedure Function_call( token tok )
 	end if
 
 	e = SymTab[tok[T_SYM]][S_EFFECT]
-	if e then
+	if tok[T_SYM] and SymTab[tok[T_SYM]][S_SCOPE] = SC_PREDEF and SymTab[tok[T_SYM]][S_OPCODE] = MACHINE_FUNC then
+		-- known when its arguments are: see below
+	elsif e then
 		-- the routine we are calling has side-effects
 		if e >= E_LATER then
 			-- it calls a routine that comes later, which may change any variable
@@ -1297,6 +1299,12 @@ procedure Function_call( token tok )
 
 	if scope = SC_PREDEF then
 		emit_op(opcode)
+		if opcode = MACHINE_FUNC and Last_op() != MAP_AT then
+			-- MAP_AT only looks. The type map of std/map.e is made of it, and the
+			-- translator leaves out the calls to types without side-effects.
+			side_effect_calls = or_bits(side_effect_calls, e)
+			SymTab[CurrentSub][S_EFFECT] = or_bits(SymTab[CurrentSub][S_EFFECT], e)
+		end if
 	else
 		op_info1 = tok[T_SYM]
 -- 		emit_op(PROC)

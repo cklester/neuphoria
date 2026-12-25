@@ -687,4 +687,60 @@ m1 = map:new()
 map:nested_put( m1, {1, 2, 3, 4}, 5 )
 test_equal( "ticket 861 nested_get index", 5, map:nested_get( m1, {1, 2, 3, 4} ) )
 
+-- what is a map, and what isn't
+atom list_id = eumem:malloc({1, 2, 3})
+map:map good = map:new()
+map:put(good, 1, "one")
+object not_maps = {0, -1, 0.5, 1e300, -1e300, length(eumem:ram_space) + 1, length(eumem:ram_space) + 0.5,
+	"text", {}, {1}, {=>}, {1 => 2}, list_id}
+for i = 1 to length(not_maps) do
+	test_false(sprintf("not a map, %d", i), map:map(not_maps[i]))
+end for
+test_true("a map", map:map(good))
+test_true("a map, by its number alone", map:map(good + 0))
+test_equal("get by its number alone", "one", map:get(good + 0, 1))
+
+-- remove() of what is there and what isn't
+map:remove(good, 2)
+test_equal("a missing key removes nothing", {{1, "one"}}, map:pairs(good))
+map:remove(good, 1)
+map:remove(good, 1)
+test_equal("removed", 0, map:size(good))
+
+-- a clean-up routine that uses the map while its value is removed
+integer seen = -1
+procedure cleaned(object x)
+	seen = map:size(good)
+end procedure
+map:put(good, "a", delete_routine({1}, routine_id("cleaned")))
+map:put(good, "b", 2)
+map:remove(good, "a")
+test_equal("the map is whole when a value is cleaned up", 1, seen)
+
+ifdef EUI then
+	-- (a translated program does not check types that only look)
+	function message_of(integer what, object m)
+		try
+			switch what do
+				case 1 then map:put(m, 1, 2)
+				case 2 then map:remove(m, 1)
+				case 3 then return map:get(m, 1)
+				case 4 then return map:has(m, 1)
+			end switch
+		catch e
+			return e["message"]
+		end try
+		return "no error"
+	end function
+	for what = 1 to 4 do
+		test_equal(sprintf("not a map: the error, %d", what), "type_check failure, the_map_p is 0",
+			message_of(what, 0))
+		test_true(sprintf("a list isn't a map either, %d", what),
+			match("type_check failure, the_map_p is", message_of(what, list_id)))
+		test_true(sprintf("nor is a built-in map, %d", what),
+			match("write neu:map", message_of(what, {=>})))
+	end for
+end ifdef
+test_equal("the list is as it was", {1, 2, 3}, eumem:ram_space[list_id])
+
 test_report()

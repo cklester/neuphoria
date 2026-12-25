@@ -1865,7 +1865,8 @@ constant
 	DATA_HAS = 1,
 	DATA_GET = 2,
 	MAP_FROM_LIST = 7,
-	MAP_NEXT_ENTRY = 10
+	MAP_NEXT_ENTRY = 10,
+	MAP_AT_PLACE = 11
 
 function is_map(object x)
 	return not atom(x) and not sequence(x)
@@ -1904,6 +1905,12 @@ end procedure
 procedure opMAP_HAS()
 	target = Code[pc+3]
 	val[target] = machine_func(M_MAP, {DATA_HAS, val[Code[pc+1]], val[Code[pc+2]]})
+	pc += 4
+end procedure
+
+procedure opMAP_AT()
+	target = Code[pc+3]
+	val[target] = machine_func(M_MAP, {MAP_AT_PLACE, val[Code[pc+1]], val[Code[pc+2]]})
 	pc += 4
 end procedure
 
@@ -4838,6 +4845,9 @@ procedure run_code()
 
 			case MAP_HAS then
 				opMAP_HAS()
+
+			case MAP_AT then
+				opMAP_AT()
 
 			case THROW then
 				opTHROW()

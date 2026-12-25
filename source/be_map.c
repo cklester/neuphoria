@@ -989,7 +989,8 @@ object CopyObject(object x)
 }
 
 /* machine_func(M_MAP, {operation, map, ...}): std/data.e is made of these. (The
-   compiler has instructions for the first two: see map_opcode() in emit.e.) */
+   compiler has instructions for the first two and MAP_AT_PLACE: see map_opcode()
+   in emit.e.) */
 enum {
 	DATA_HAS = 1,            /* {map, key} */
 	DATA_GET,                /* {map, key, default} */
@@ -1000,7 +1001,8 @@ enum {
 	MAP_FROM_LIST,          /* {{key, value, ...}} */
 	MAP_CHECK_STORAGE,      /* {map}  -> 0, or what is wrong with it */
 	MAP_WITH_ROOM,          /* {size} -> an empty map with room for that many */
-	MAP_NEXT_ENTRY          /* {map, row}  -> {key, value, next row}, or 0; for eu.ex */
+	MAP_NEXT_ENTRY,         /* {map, row}  -> {key, value, next row}, or 0; for eu.ex */
+	MAP_AT_PLACE            /* {sequence, place} -> is there a map at that place? */
 };
 
 static int check_map(map_ptr m)
@@ -1073,6 +1075,8 @@ object neu_map_machine(object x)
 		DeRefDS(MAKE_SEQ(entry));
 		return ATOM_0;
 	}
+	if (arg[0] == MAP_AT_PLACE)
+		return MapAt(arg[1], arg[2]);
 	m = need_map(arg[1]);
 	switch (arg[0]) {
 		case DATA_HAS:
