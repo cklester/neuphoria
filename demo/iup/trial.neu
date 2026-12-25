@@ -151,8 +151,7 @@ dlg = IupDialog(box(IupVbox(0), {
 IupSetStrAttribute(IupGetChild(dlg, 0), "MARGIN", "10x10")
 IupSetStrAttribute(IupGetChild(dlg, 0), "GAP", "8")
 IupSetStrAttribute(dlg, "TITLE", "Neuphoria and IUP")
-IupSetStrAttribute(dlg, "RASTERSIZE", "480x360")
-IupSetStrAttribute(dlg, "SHRINK", "YES")
+IupSetStrAttribute(dlg, "RASTERSIZE", "480x") -- as high as its contents need
 
 on_event(add_button, "ACTION", routine_id("on_add"))
 on_event(name_box, "VALUECHANGED_CB", routine_id("on_change"))
@@ -255,10 +254,12 @@ check("the label changed", equal(str(IupGetAttribute(status, "TITLE")), sprintf(
 IupSetFocus(name_box)
 run(0.3)
 ifdef OSX then
-	-- the text box in use has an editor, which gets what is typed
+	-- the text box in use has an editor, which gets what is typed. A short
+	-- NSString is no address but the text itself, which may not fit an integer;
+	-- an NSMutableString is always an address.
 	atom editor = c_func(send, {c_func(send, {IupGetAttribute(name_box, "WID"), sel("window")}), sel("firstResponder")})
 	c_func(send_1, {editor, sel("insertText:"),
-		c_func(send_1, {c_func(class_named, {allocate_string("NSString")}), sel("stringWithUTF8String:"), allocate_string("A")})})
+		c_func(send_1, {c_func(class_named, {allocate_string("NSMutableString")}), sel("stringWithUTF8String:"), allocate_string("A")})})
 end ifdef
 if WHOLE_DESKTOP and not ON_MACOS then
 	IupSetStrGlobal("KEY", "65")
