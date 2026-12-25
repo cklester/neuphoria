@@ -430,16 +430,19 @@ jobs:
           fi
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
 
-      # eu.ex has its own code for tasks, errors and delete routines, and the coverage
-      # run below does not fail when a test does.
-      - name: Tasks and errors in the interpreter written in Euphoria
-        if: matrix.name == 'linux-x64'
+      # eu.ex has its own code for tasks, errors, delete routines and call-backs, and
+      # the coverage run below does not fail when a test does. arm64 too, for the
+      # call-backs.
+      - name: Tasks, errors and call-backs in the interpreter written in Euphoria
+        if: matrix.name == 'linux-x64' || matrix.name == 'linux-arm64'
         timeout-minutes: 5
         working-directory: tests
         run: |
           R=$(cd .. && pwd)
           export EUDIR=$R
-          for t in t_tasks t_async t_try t_try_finally t_server_errors t_task_error; do
+          for t in t_tasks t_async t_try t_try_finally t_server_errors t_task_error \
+                   t_callback_kinds t_callback_args t_legacy_callback t_callc t_ffi \
+                   t_pointers t_try_marks t_dep t_safe; do
             echo "$t"
             "$R/source/build/neu" -batch -i "$R/include" "$R/source/eu.ex" \
               -batch -i "$R/include" $t.e

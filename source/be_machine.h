@@ -116,6 +116,9 @@ object internal_general_call_back(
 void *neu_ffi_define(object arg_types, uintptr_t rtype, intptr_t fixed_args);
 object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 						 object arg_types, object rtype);
+object neu_ffi_numbered_call_back(uintptr_t handler, intptr_t number,
+								  int num_args, int is_proc,
+								  object arg_types, object rtype);
 object neu_ffi_define_struct(object members);
 object neu_ffi_type_info(object type);
 object neu_ffi_peek(object x);

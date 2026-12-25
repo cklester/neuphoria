@@ -2738,6 +2738,30 @@ object CallBackTyped(object x)
 							 x_ptr->base[2], x_ptr->base[3]);
 #endif
 }
+
+static object NumberedCallBack(object x)
+/* For execute.e: x is {handler, number, number of arguments, is a procedure,
+   arg_types, return_type}. handler is the routine id of a function of two
+   arguments, which gets number and the sequence of C's arguments. The rest is
+   as in call_back(), for the routine that number stands for. */
+{
+	s1_ptr x_ptr;
+	intptr_t handler;
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR_U(x)->length != 6)
+		RTFatal("a numbered call-back needs 6 values");
+	x_ptr = SEQ_PTR_U(x);
+	handler = get_int(x_ptr->base[1]);
+#ifndef ERUNTIME
+	if (handler < 0 || handler >= e_routine_next)
+		RTFatal("a numbered call-back: bad routine id");
+	handler = (intptr_t)e_routine[handler];
+#endif
+	return neu_ffi_numbered_call_back((uintptr_t)handler, get_int(x_ptr->base[2]),
+									  (int)get_int(x_ptr->base[3]),
+									  (int)get_int(x_ptr->base[4]),
+									  x_ptr->base[5], x_ptr->base[6]);
+}
 #endif
 
 object internal_general_call_back(
@@ -3289,6 +3313,9 @@ object machine(object opcode, object x)
 #ifdef EUFFI
 			case M_CALL_BACK_TYPED:
 				return CallBackTyped(x);
+
+			case M_NUMBERED_CALL_BACK:
+				return NumberedCallBack(x);
 
 			case M_DEFINE_C_STRUCT:
 				return neu_ffi_define_struct(x);

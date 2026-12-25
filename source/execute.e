@@ -40,7 +40,6 @@ include intinit.e
 include cominit.e
 include coverage.e
 
-include std/machine.e as dep
 include std/dll.e -- for sizeof in 4.0
 without inline
 -- Note: In several places we omit checking for bad arguments to
@@ -53,6 +52,8 @@ without inline
 -- Euphoria do the work.
 
 constant M_CALL_BACK = 52,
+		 M_CALL_BACK_TYPED = 107,
+		 M_NUMBERED_CALL_BACK = 123,
 		 M_CRASH_ROUTINE = 66,
 		 M_ROUTINE_INFO = 114,
 		 M_CRASH_MESSAGE = 37,
@@ -60,13 +61,9 @@ constant M_CALL_BACK = 52,
 		 M_TICK_RATE = 38,
 		 M_WARNING_FILE	= 72
 
-constant C_MY_ROUTINE = 1,
-		 C_USER_ROUTINE = 2,
-		 C_NUM_ARGS = 3
-
 object crash_msg = 0
 
-sequence call_backs, call_back_code, delete_code
+sequence call_back_code, delete_code
 symtab_index t_id, t_arglist, t_return_val,
 	call_back_routine, delete_code_routine
 
@@ -97,8 +94,15 @@ call_back_code = {CALL_FUNC,
 				  t_id,
 				  t_arglist,
 				  t_return_val,
+				  CALL_BACK_RETURN,
+				  -- and for a procedure
+				  CALL_PROC,
+				  t_id,
+				  t_arglist,
 				  CALL_BACK_RETURN
 				 }
+
+constant CALL_BACK_FUNC = 1, CALL_BACK_PROC = 6 -- where each starts
 
 SymTab[call_back_routine][S_CODE] = call_back_code
 
@@ -732,7 +736,7 @@ procedure trace_back(sequence msg)
 	close(err_file)
 end procedure
 
-integer forward_general_callback, forward_machine_callback
+integer forward_general_callback
 
 procedure call_crash_routines()
 -- call all the routines in the crash list
@@ -752,7 +756,7 @@ procedure call_crash_routines()
 	for i = length(crash_list) to 1 by -1 do
 		-- do callback to get addr
 		quit = call_func(forward_general_callback,
-						 {{0, crash_list[i], 1}, {0}})
+						 {crash_list[i], {0}})
 		if not equal(quit, 0) then
 			return -- don't call the others
 		end if
@@ -3969,38 +3973,14 @@ procedure opUPDATE_GLOBALS()
 end procedure
 
 
---            Call-backs
---
--- This uses Intel machine code developed by Matthew Lewis.
--- It allows an "infinite" number of call-back routines to be
--- created dynamically.
---
--- Note: If you happen to port Euphoria to a non-Intel machine,
--- or a system with a different calling convention,
--- Matt's machine-code call-backs won't work, but you
--- can easily create call-back routines in Euphoria, something like:
---
---    function callback_001(atom a, atom b, atom c, atom d)
---        return general_callback(call_backs[1], {a,b,c,d})
---    end function
---
--- You can get the address of the above routine using:
---
---    addr = call_back(routine_id("call_back_001"))
---
--- By creating call_back_001, call_back_002 ... you can create
--- as many call-back routines as you like, in a portable way.
--- The only problem is that you can't dynamically create new
--- call_back routines at run-time with this method. Most programs that
--- use call-backs only need a small number of them (less than 10).
--- 4-argument call-backs are quite common in Windows, so you might
--- need several of them on that system.
+function general_callback(integer id, sequence args)
+-- call the user's routine from an external source, by its routine id
+	boolean is_proc = FALSE
+	if id >= 0 and id < length(e_routine) then -- CALL_FUNC reports a bad one
+		is_proc = SymTab[e_routine[id+1]][S_TOKEN] = PROC
+	end if
 
-function general_callback(sequence rtn_def, sequence args)
--- call the user's function from an external source
--- (interface for Euphoria-coded call-backs)
-
-	val[t_id] = rtn_def[C_USER_ROUTINE]
+	val[t_id] = id
 	val[t_arglist] = args
 	atom arglist_assign = new_arg_assign()
 
@@ -4011,7 +3991,11 @@ function general_callback(sequence rtn_def, sequence args)
 	call_stack = append(call_stack, call_back_routine)
 
 	Code = call_back_code
-	pc = 1
+	if is_proc then
+		pc = CALL_BACK_PROC
+	else
+		pc = CALL_BACK_FUNC
+	end if
 
 	do_exec()
 
@@ -4025,172 +4009,41 @@ function general_callback(sequence rtn_def, sequence args)
 	-- restore
 	Code = SymTab[call_stack[$]][S_CODE]
 
+	if is_proc then
+		return 0
+	end if
 	return val[t_return_val]
 end function
 
 forward_general_callback = routine_id("general_callback")
 
-function machine_callback(atom cbx, atom ptr)
--- call the user's function from an external source
--- (interface for machine-coded call-backs)
-	sequence rtn_def, args
-
-	rtn_def = call_backs[cbx]
-	args = peek4u(ptr & call_backs[cbx][C_NUM_ARGS])
-
-	return general_callback(rtn_def, args)
-end function
-
-call_backs = {}
-
-constant cb_std = {
-	#89,#E0,                --    0: mov eax, esp
-	#83,#C0,#04,            --    2: add eax, 4
-	#50,                    --    5: push eax
-	#68,#00,#00,#00,#00,    --    6: push dword rid (7)
-	#FF,#15,#00,#00,#00,#00,--    B: call near dword ptr [pfunc] (13)
-	#C2,#00,#00,            --   11: ret bytes (18)
-	#00,#00,#00,#00},       --   14: function pointer (20)
-
-cb_cdecl= {
-	#89,#E0,                --    0: mov eax, esp
-	#83,#C0,#04,            --    2: add eax, 4
-	#50,                    --    5: push eax
-	#68,#00,#00,#00,#00,    --    6: push dword rid (7)
-	#FF,#15,#00,#00,#00,#00,--    B: call near dword ptr [pfunc] (13)
-	#83, #C4, #08,          --   11: sub esp, 8
-	#C3,#00,#00,            --   14: ret bytes
-		#00,#00,#00,#00}    --   17: function pointer (23)
-
--- osx_cdecl assembly
--- output generated by otool
-/*
-00000000	pushl	%ebp
-00000001	movl	%esp,%ebp
-00000003	subl	$0x48,%esp
-00000006	movl	$0xf001f001,0xf4(%ebp)
-0000000d	movl	0x08(%ebp),%eax
-00000010	movl	%eax,0xcc(%ebp)
-00000013	movl	0x0c(%ebp),%eax
-00000016	movl	%eax,0xd0(%ebp)
-00000019	movl	0x10(%ebp),%eax
-0000001c	movl	%eax,0xd4(%ebp)
-0000001f	movl	0x14(%ebp),%eax
-00000022	movl	%eax,0xd8(%ebp)
-00000025	movl	0x18(%ebp),%eax
-00000028	movl	%eax,0xdc(%ebp)
-0000002b	movl	0x1c(%ebp),%eax
-0000002e	movl	%eax,0xe0(%ebp)
-00000031	movl	0x20(%ebp),%eax
-00000034	movl	%eax,0xe4(%ebp)
-00000037	movl	0x24(%ebp),%eax
-0000003a	movl	%eax,0xe8(%ebp)
-0000003d	movl	0x28(%ebp),%eax
-00000040	movl	%eax,0xec(%ebp)
-00000043	leal	0xcc(%ebp),%eax
-00000046	movl	%eax,0x04(%esp)
-0000004a	movl	$0x12345678,(%esp)
-00000051	movl	0xf4(%ebp),%eax
-00000054	call	*%eax
-00000056	movl	%eax,0xf0(%ebp)
-00000059	movl	0xf0(%ebp),%eax
-0000005c	leave
-0000005d	ret
-*/
--- osx_cdecl original c code
-/*
-unsigned osx_cdecl_call_back(unsigned arg1, unsigned arg2, unsigned arg3,
-						unsigned arg4, unsigned arg5, unsigned arg6,
-						unsigned arg7, unsigned arg8, unsigned arg9)
-{
-	// a dummy where CallBack will later assign the value of general_ptr
-	// this saves us the trouble of trying to calculate the offset of
-	// the callback copy from general_ptr and stuffing that into a LEA
-	// calculation
-	unsigned ret;
-	unsigned (*f)(unsigned, unsigned)
-	= (unsigned (*)(unsigned, unsigned)) 0xF001F001;
-	unsigned j[9];
-	j[0] = arg1;
-	j[1] = arg2;
-	j[2] = arg3;
-	j[3] = arg4;
-	j[4] = arg5;
-	j[5] = arg6;
-	j[6] = arg7;
-	j[7] = arg8;
-	j[8] = arg9;
-	ret = (f)((unsigned)0x12345678,j);
-	return ret;
-}
-*/
-constant osx_cdecl =
-{#55, #89, #e5, #83, #ec, #48, #c7, #45, #f4, #01, #f0, #01, #f0, #8b, #45, #08,
-#89, #45, #cc, #8b, #45, #0c, #89, #45, #d0, #8b, #45, #10, #89, #45, #d4, #8b,
-#45, #14, #89, #45, #d8, #8b, #45, #18, #89, #45, #dc, #8b, #45, #1c, #89, #45,
-#e0, #8b, #45, #20, #89, #45, #e4, #8b, #45, #24, #89, #45, #e8, #8b, #45, #28,
-#89, #45, #ec, #8d, #45, #cc, #89, #44, #24, #04, #c7, #04, #24, #78, #56, #34,
-#12, #8b, #45, #f4, #ff, #d0, #89, #45, #f0, #8b, #45, #f0, #c9, #c3}
-
-function callback(object a)
-	return machine_func(M_CALL_BACK, a)
-end function
-procedure do_callback(integer b)
--- handle callback()
+procedure do_callback(object id, object arg_types, object return_type)
+-- handle call_back(). The run-time system cannot call the user's routine
+-- itself: its routine ids are those of this interpreter. It makes a call-back
+-- that calls general_callback() with the user's routine id and the arguments.
 	symtab_index r
-	atom asm
-	integer id, convention
-	object x
 
-	-- val[b] is:  routine id or {'+', routine_id}
-	x = val[b]
-	if atom(x) then
-		id = x
-		convention = 0
-	else
-		id = x[2]
-		convention = x[1]
+	if sequence(id) then
+		if length(id) != 2 or not equal(id[1], '+') then
+			RTFatal("call_back() argument must be routine_id, or {'+', routine_id}")
+		end if
+		id = id[2]
 	end if
-
-	if id < 0 or id >= length(e_routine) then
-		RTFatal("Invalid routine id")
+	if not integer(id) or id < 0 or id >= length(e_routine) then
+		RTFatal("call_back: bad routine id")
 	end if
 
 	r = e_routine[id+1]
-
-	if platform() = WIN32 and convention = 0 then
-		-- stdcall
-		asm = dep:allocate_protect(length(cb_std), 1, PAGE_EXECUTE_READWRITE)
-		poke( asm, cb_std )
-		poke4( asm + 7, length(call_backs) + 1 )
-		poke4( asm + 13, asm + 20 )
-		poke( asm + 18, SymTab[r][S_NUM_ARGS] * 4 )
-		poke4( asm + 20, callback( routine_id("machine_callback") ) )
-	elsif platform() = OSX then
-		asm = dep:allocate_protect(length(osx_cdecl), 1, PAGE_EXECUTE_READWRITE)
-		poke(asm, osx_cdecl)
-		-- the more complex machine code handles passing the arguments
-		-- on the stack for us, we just need to tell it the machine
-		-- callback address and the routine id
-		if match({#78, #56, #34, #12}, osx_cdecl) then
-			poke4(asm + match({#78, #56, #34, #12}, osx_cdecl) - 1,
-			length(call_backs) + 1 )
-		end if
-		if match({#01, #f0, #01, #f0}, osx_cdecl) then
-			poke4(asm + match({#01, #f0, #01, #f0}, osx_cdecl) - 1,
-			callback( ( '+' & routine_id("machine_callback") ) ) )
-		end if
-	else
-		-- cdecl
-		asm = dep:allocate_protect(length(cb_cdecl), 1, PAGE_EXECUTE_READWRITE)
-		poke( asm, cb_cdecl )
-		poke4( asm + 7, length(call_backs) + 1 )
-		poke4( asm + 13, asm + 23 )
-		poke4( asm + 23, callback( ( '+' & routine_id("machine_callback") ) ) )
+	if atom(arg_types) and SymTab[r][S_TOKEN] = PROC then
+		RTFatal("call-back routine must be a function or type")
 	end if
 
-	val[target] = asm
-	call_backs = append( call_backs, { r, id, SymTab[r][S_NUM_ARGS] })
+	ifdef BITS32 then
+		RTFatal("call_back needs a 64-bit system in the interpreter written in Euphoria")
+	end ifdef
+
+	val[target] = machine_func(M_NUMBERED_CALL_BACK, {forward_general_callback, id,
+		SymTab[r][S_NUM_ARGS], SymTab[r][S_TOKEN] = PROC, arg_types, return_type})
 end procedure
 
 procedure do_crash_routine(integer b)
@@ -4259,7 +4112,9 @@ procedure opMACHINE_FUNC()
 	-- handle CALL_BACK specially
 	if val[a] = M_CALL_BACK then
 		-- routine id's must be handled at our level
-		do_callback(b)
+		do_callback(val[b], 0, 0)
+	elsif val[a] = M_CALL_BACK_TYPED then
+		do_callback(val[b][1], val[b][2], val[b][3])
 	elsif val[a] = M_ROUTINE_INFO then
 		do_routine_info(b)
 	else

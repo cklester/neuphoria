@@ -629,6 +629,8 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 /* std/unicode.e: be_utf8.c and be_unicode.c (120 is for std/sqlite.e) */
 #define M_UTF                121
 #define M_UNICODE            122
+/* be_ffi.c: call-backs of the program that execute.e runs */
+#define M_NUMBERED_CALL_BACK 123
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

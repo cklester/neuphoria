@@ -813,6 +813,9 @@ typedef struct {
 	uintptr_t routine;   /* symtab_ptr, or routine id in translated code */
 	int legacy;          /* call_back(id): pointer-size args and result */
 	int is_proc;
+	int numbered;        /* the routine is a handler: it gets number and a
+							sequence of the arguments, and is a function */
+	intptr_t number;
 	void *code;          /* the address C calls */
 } neu_callback;
 
@@ -881,8 +884,18 @@ static void callback_handler(ffi_cif *cif, void *ret, void **cargs, void *user)
 	/* with a void return there is no result to take: translated code cannot
 	   tell a procedure from a function, and a procedure leaves junk where a
 	   function's result would be */
-	result = neu_invoke_routine(cb->routine, sig->nargs, args,
-								sig->rtype != 0 && !cb->is_proc);
+	if (cb->numbered) {
+		s1_ptr list = NewS1(sig->nargs);
+		object handler_args[2];
+		for (i = 0; i < sig->nargs; i++)
+			list->base[i + 1] = args[i];
+		handler_args[0] = int64_object(cb->number);
+		handler_args[1] = MAKE_SEQ(list);
+		result = neu_invoke_routine(cb->routine, 2, handler_args, 1);
+	}
+	else
+		result = neu_invoke_routine(cb->routine, sig->nargs, args,
+									sig->rtype != 0 && !cb->is_proc);
 	if (args != stackargs)
 		EFree((char *)args);
 
@@ -899,9 +912,11 @@ static void callback_handler(ffi_cif *cif, void *ret, void **cargs, void *user)
    routine is its symtab_ptr (or routine id when translated). With
    arg_types 0 this is the classic call_back(id): num_args pointer-size
    arguments and a pointer-size result. Otherwise arg_types and rtype give
-   the C signature, and rtype 0 means void. */
-object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
-						 object arg_types, object rtype_x)
+   the C signature, and rtype 0 means void. For a numbered call-back,
+   num_args and is_proc are those of the routine that number stands for. */
+static object make_call_back(uintptr_t routine, int num_args, int is_proc,
+							 object arg_types, object rtype_x,
+							 int numbered, intptr_t number)
 {
 	int legacy = (arg_types == 0), i, bad;
 	uintptr_t rtype;
@@ -946,7 +961,8 @@ object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 		neu_sig *s = callbacks[i]->sig;
 		int k;
 		if (callbacks[i]->routine != routine || callbacks[i]->legacy != legacy
-			|| s->nargs != num_args || s->rtype != rtype)
+			|| s->nargs != num_args || s->rtype != rtype
+			|| callbacks[i]->numbered != numbered || callbacks[i]->number != number)
 			continue;
 		for (k = 0; k < num_args; k++)
 			if (s->types[k] != type_code(SEQ_PTR_U(arg_types)->base[k + 1], "argument type"))
@@ -975,6 +991,8 @@ object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 	cb->routine = routine;
 	cb->legacy = legacy;
 	cb->is_proc = is_proc;
+	cb->numbered = numbered;
+	cb->number = number;
 	cb->code = code;
 	if (ffi_prep_closure_loc(closure, &sig->cif, callback_handler, cb, code) != FFI_OK)
 		RTFatal("call_back: libffi cannot make this call-back");
@@ -986,6 +1004,22 @@ object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
 	}
 	callbacks[callbacks_used++] = cb;
 	return make_pointer((uintptr_t)code);
+}
+
+object neu_ffi_call_back(uintptr_t routine, int num_args, int is_proc,
+						 object arg_types, object rtype)
+{
+	return make_call_back(routine, num_args, is_proc, arg_types, rtype, 0, 0);
+}
+
+/* A call-back for an interpreter written in Euphoria (execute.e), whose
+   program's routines this runtime does not know. C's call goes to handler, a
+   function of the interpreter, as handler(number, {argument, ...}). */
+object neu_ffi_numbered_call_back(uintptr_t handler, intptr_t number,
+								  int num_args, int is_proc,
+								  object arg_types, object rtype)
+{
+	return make_call_back(handler, num_args, is_proc, arg_types, rtype, 1, number);
 }
 
 #ifdef ERUNTIME
