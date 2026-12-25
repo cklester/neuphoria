@@ -181,6 +181,11 @@ platform.
   install. `sqlite_query(db, "select name from friend where age > ?", {30})` returns
   the rows as sequences or maps. SQLite is part of `neu`, and of a program made with
   `neuc` only if it uses this file. `demo/notes.neu` is a small example.
+- **`std/postgres.e` and `std/sql.e` are new**: [PostgreSQL](https://www.postgresql.org/)
+  databases, and one way to use both kinds. `sql_open("notes.db")` opens a file with
+  SQLite, `sql_open("postgres://ann@localhost/shop")` a database on a server, and the
+  rest of the program stays the same. Other tasks run while a server works. PostgreSQL
+  needs its own library, libpq, on the computer.
 - **`std/store.e` is new**: a file that works like a map. `store_put(s, "window", {800, 600})`
   keeps any value under a key, and `store_get(s, "window")` gives it back, also the next
   time the program runs.
@@ -235,11 +240,10 @@ platform.
 - C calls and call-backs through libffi, instead of hand-written assembly.
 - Compact text and lists of decimals, built-in maps, and faster memory allocation.
 - Errors that a program can catch, a string type, and text in any language.
-- SQLite, JSON, HTTPS and WebSockets, a web server, background jobs, and raylib.
+- SQLite, PostgreSQL, JSON, HTTPS and WebSockets, a web server, background jobs, and raylib.
 
 **Next, for 1.0**
 
-- PostgreSQL, and one way to use both it and SQLite.
 - A package manager.
 - Installers for Windows, macOS and Linux.
 - Zig included, so that `neuc` works with nothing else installed.

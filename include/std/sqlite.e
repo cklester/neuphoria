@@ -6,7 +6,8 @@
 -- [[https://sqlite.org/|SQLite]] keeps a whole SQL database in one file, with
 -- no server to install or start. It is part of Neuphoria, so there is nothing
 -- to download either. A program made with ##neuc## has SQLite inside it if it
--- uses this file, and only then.
+-- uses this file, and only then. [[:SQLite or PostgreSQL]] has the same functions for a
+-- database on a server too.
 --
 -- <eucode>
 -- include std/sqlite.e

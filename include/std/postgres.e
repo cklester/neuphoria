@@ -94,10 +94,9 @@
 --
 -- === Tasks
 --
--- While a statement waits for the server, other tasks run (see [[:Doing Several Things
--- at Once]]). A connection does one statement at a time, so tasks that use the same one take
--- turns. For real speed, and whenever a task has a transaction, give each task a connection of
--- its own.
+-- While a statement waits for the server, other tasks run (see [[:Asynchronous Work]]). A
+-- connection does one statement at a time, so tasks that use the same one take turns. For
+-- real speed, and whenever a task has a transaction, give each task a connection of its own.
 --
 -- If a job is cancelled while it waits for a statement, the statement is cancelled as well, and
 -- its error value has the code ##PG_CANCELLED##.

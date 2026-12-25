@@ -28,6 +28,10 @@ SQLite, which ##std/sqlite.e## uses, is in the public domain
 ([[https://sqlite.org/copyright.html]]). Nothing is asked of you for using it or
 for distributing programs that contain it.
 
+libpq, the library of PostgreSQL that ##std/postgres.e## uses, is not part of Neuphoria or
+of the programs that the translator makes. If you give it to others with your program,
+include PostgreSQL's licence ([[https://www.postgresql.org/about/licence/]]).
+
 These are built into Neuphoria too, and a program that the translator makes contains
 those it needs. They are free to use, but their licences ask that you include their
 notices when you distribute such a program. A release has the texts in its

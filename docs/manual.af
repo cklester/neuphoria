@@ -222,7 +222,10 @@ end ifdef
 ../include/std/flags.e
 ../include/std/hash.e
 ../include/std/json.e
+../include/std/sql.e
+../include/std/sqlcommon.e
 ../include/std/sqlite.e
+../include/std/postgres.e
 ../include/std/store.e
 ../include/std/store_eds.e
 ../include/std/data.e

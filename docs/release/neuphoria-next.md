@@ -1,5 +1,19 @@
 # Next release
 
+## PostgreSQL, and one way to use both databases
+
+`std/postgres.e` works with PostgreSQL databases, as `std/sqlite.e` does with SQLite files. While the server works on a query, other tasks run. `std/sql.e` has the same functions for both, and only the name says which it is:
+
+```
+include std/sql.e
+object db = sql_must(sql_open("shop.db"))     -- or "postgres://ann@localhost/shop"
+for row in sql_must(sql_query(db, "select name, age from friend where age > ?", {30})) do
+	puts(1, $"{row[1]} is {row[2]}\n")
+end for
+```
+
+PostgreSQL needs its own library, libpq, on the computer. The manual tells where to get it. `demo/notes.neu` works with either database.
+
 ## Loops through a list
 
 ```
@@ -20,6 +34,14 @@ The list is worked out once, and the loop goes through it as it was at the start
 ## Faster sums in translated programs
 
 `neuc` works on plain numbers in more places: `sum += x` with an `atom sum` and an `object x` that holds a decimal is about 8 times as fast.
+
+## x[i][j] = f() in translated programs
+
+In a translated program, `x[1][2] = f()` could store the value in another list, or lose it. It happened when `f()` was a small function that also stores to a list in a list, such as `y[1][3] = 9`.
+
+## Quotes and backslashes in arguments on Windows
+
+A program got an argument such as `say "hi"` or `C:\a folder\` broken in pieces. `command_line()` now has it as other Windows programs do. `build_commandline()` writes such arguments correctly, on every system, and `system_exec()` passes them on unchanged.
 
 ## call_stack() in eu.ex
 

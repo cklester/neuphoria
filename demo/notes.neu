@@ -1,4 +1,4 @@
--- Notes that stay: a small program that keeps its data in an SQLite database.
+-- Notes that stay: a small program that keeps its data in a database.
 --
 --   neu notes.neu add "Buy milk" shopping      add a note, with a tag if you like
 --   neu notes.neu                              list the notes
@@ -6,21 +6,28 @@
 --   neu notes.neu done 1                       delete note 1
 --   neu notes.neu tags                         count the notes of each tag
 --
--- The notes are in notes.db, in the current folder. Any program that knows
--- SQLite can open that file too.
+-- The notes are in notes.db, in the current folder. Any program that knows SQLite can open
+-- that file too. To keep them on a PostgreSQL server, put the address of a database, such as
+-- postgres://ann@localhost/notes, in the environment variable NOTES.
 
-include std/sqlite.e
+include std/datetime.e
+include std/sql.e
 
--- sqlite_must() stops the program with a message if something went wrong
-atom db = sqlite_must(sqlite_open("notes.db"))
-sqlite_must(sqlite_exec(db, """
-	create table if not exists note (
-		id   integer primary key,
-		body text not null,
-		tag  text,
-		made text default (datetime('now', 'localtime'))
-	)
-"""))
+object place = getenv("NOTES")
+if atom(place) then
+	place = "notes.db"
+end if
+
+-- sql_must() stops the program with a message if something went wrong
+object db = sql_must(sql_open(place))
+
+-- This is all that differs between the two databases
+sequence number = "integer primary key"
+if sql_kind(db) = SQL_POSTGRES then
+	number = "int generated always as identity primary key"
+end if
+sql_must(sql_exec(db,
+	$"create table if not exists note (id {number}, body text not null, tag text, made text)"))
 
 -- a tag is SQL_NULL if the note has none
 procedure show(sequence notes)
@@ -50,26 +57,27 @@ if equal(command, "add") and length(args) then
 		tag = args[2]
 	end if
 	-- the values go in separately, so a quote in a note does no harm
-	sqlite_must(sqlite_exec(db, "insert into note (body, tag) values (:body, :tag)",
-		{"body" => args[1], "tag" => tag}))
-	puts(1, $"This is note {sqlite_last_id(db)}.\n")
+	integer id = sql_must(sql_value(db,
+		"insert into note (body, tag, made) values (:body, :tag, :made) returning id",
+		{"body" => args[1], "tag" => tag, "made" => datetime:format(now(), "%Y-%m-%d %H:%M:%S")}))
+	puts(1, $"This is note {id}.\n")
 
 elsif equal(command, "list") then
-	show(sqlite_must(sqlite_query(db, "select * from note order by id", {}, SQL_MAPS)))
+	show(sql_must(sql_query(db, "select * from note order by id", {}, SQL_MAPS)))
 
 elsif equal(command, "find") and length(args) then
-	show(sqlite_must(sqlite_query(db,
-		"select * from note where instr(lower(body), lower(?)) order by id", {args[1]}, SQL_MAPS)))
+	show(sql_must(sql_query(db,
+		"select * from note where lower(body) like lower(?) order by id", {"%" & args[1] & "%"}, SQL_MAPS)))
 
 elsif equal(command, "done") and length(args) then
-	if sqlite_must(sqlite_exec(db, "delete from note where id = cast(? as integer)", {args[1]})) then
+	if sql_must(sql_exec(db, "delete from note where cast(id as text) = ?", {args[1]})) then
 		puts(1, "Done.\n")
 	else
 		puts(1, "There is no such note.\n")
 	end if
 
 elsif equal(command, "tags") then
-	sequence rows = sqlite_must(sqlite_query(db,
+	sequence rows = sql_must(sql_query(db,
 		"select coalesce(tag, '(none)'), count(*) from note group by tag order by 2 desc, 1"))
 	for row in rows do
 		puts(1, $"{row[1] %-15s} {row[2]}\n")
@@ -79,4 +87,4 @@ else
 	puts(1, "Use: notes.neu [list | add TEXT [TAG] | find WORD | done NUMBER | tags]\n")
 end if
 
-sqlite_close(db)
+sql_close(db)
