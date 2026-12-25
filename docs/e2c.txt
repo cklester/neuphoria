@@ -320,6 +320,9 @@ neuc -rc-file myapp.rc myapp.ex
 The resulting executable will contain all the resources from ##myapp.rc## compiled into 
 the executable. Please see [[:Using Resource Files]].
 
+With ##zig cc##, Zig's own resource compiler is used, so nothing else has to be installed. With
+##-gcc##, it is ##windres##.
+
 ==== -silent
 
 Do not display status messages.
@@ -461,7 +464,10 @@ A simple resource file to attach an icon to your executable file is as simple as
 myapp ICON SRCDIR\myapp.ico
 }}}
 
-Remember that SRCDIR will be expanded to your application source path.
+Remember that SRCDIR will be expanded to your application source path. You can also
+leave it out: ##myapp ICON "myapp.ico"## finds a file beside the resource file.
+
+Save the resource file as UTF-8 if it has characters beyond ASCII.
 
 A more complex resource file containing an icon and product/version information may look 
 like:
@@ -485,7 +491,7 @@ BEGIN
         BEGIN
           VALUE "Comments",         "http://myapplication.com\0"
           VALUE "CompanyName",      "John Doe Computing\0"
-          VALUE "FileDescription",  "Cool App\0
+          VALUE "FileDescription",  "Cool App\0"
           VALUE "FileVersion",      "4.0.0\0"
           VALUE "InternalName",     "coolapp.exe\0"
           VALUE "LegalCopyright",   "Copyright (c) 2022 by John Doe Computing\0"
