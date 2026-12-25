@@ -669,7 +669,8 @@ end function
 --**
 -- selects the part of a text from index ##first## to ##last##, and brings it
 -- into view. If ##last## is less than ##first##, nothing is selected and the
--- caret goes before ##first##.
+-- caret goes before ##first##. This works only while the window is shown, as do
+-- [[:caret]] and [[:selection]].
 
 public procedure select_text(atom el, integer first, integer last)
 	integer from = first - 1 -- IUP counts from 0

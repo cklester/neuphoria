@@ -25,6 +25,7 @@ integer has_bom = 0
 sequence texts = {{"", 1}}
 integer now_at = 1
 atom changed_at = 0      -- when the user last typed
+integer found_at = 0     -- the place that Find Next found last
 
 atom find_bar, status, dirty = new_event()
 export atom win, area, find_box
@@ -298,7 +299,13 @@ procedure on_find_next(atom item)
 		return
 	end if
 	sequence part = gui:selection(area)
-	integer at = match(what, text, part[2] + 1)
+	integer from = part[2] + 1
+	if from = found_at then
+		-- On Linux the last place is not selected any more, if something in the
+		-- box to find in was selected since
+		from += 1
+	end if
+	integer at = match(what, text, from)
 	if at = 0 then
 		at = match(what, text)
 	end if
@@ -306,6 +313,7 @@ procedure on_find_next(atom item)
 		gui:set_text(status, "Not found")
 		return
 	end if
+	found_at = at
 	-- the box to find in keeps the keys: Enter goes on to the next place
 	gui:select_text(area, at, at + length(what) - 1)
 	show_place()
@@ -342,8 +350,10 @@ export procedure start(sequence name)
 	gui:set_font_size(area, points)
 	find_box = gui:text_box()
 	gui:on(find_box, gui:ENTERED, routine_id("on_find_next"))
+	atom prompt = gui:static_text("Find:")
+	gui:set_attribute(prompt, "EXPAND", "NO")
 	find_bar = gui:row({
-		gui:static_text("Find:"), find_box,
+		prompt, find_box,
 		gui:button("Next", routine_id("on_find_next")),
 		gui:button("Close", routine_id("on_find_close"))})
 	status = gui:static_text("")

@@ -65,9 +65,10 @@ elsifdef OSX then
 	end procedure
 	constant app = send(class("NSApplication"), "sharedApplication")
 elsedef
-	export constant CTRL = #20000000, ALT = #40000000
-	export procedure key(atom code)
-		IupSetStrGlobal("KEY", sprintf("%d", code))
+	-- a key by its X11 name, for the window in front. IUP can send keys too, but
+	-- does so within the call: a dialog would open inside the job that sent it.
+	export procedure key(sequence name)
+		system("xdotool key --clearmodifiers " & name, 2)
 	end procedure
 end ifdef
 
@@ -79,7 +80,7 @@ export procedure press(atom button)
 	elsedef
 		gui:focus(button)
 		wait_for(after(0.3))
-		key(K_SP)
+		key("space")
 	end ifdef
 	wait_for(after(0.3))
 end procedure
@@ -95,7 +96,7 @@ export procedure type_a(atom box)
 			a = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string("A"))
 		send(editor, "insertText:", a)
 	elsedef
-		key(K_A)
+		key("A")
 	end ifdef
 	wait_for(after(0.3))
 end procedure
@@ -107,7 +108,7 @@ export procedure cancel_dialog()
 	elsifdef OSX then
 		send(app, "abortModal")
 	elsedef
-		key(K_ESC)
+		key("Escape")
 	end ifdef
 end procedure
 
@@ -119,7 +120,7 @@ export procedure press_right(atom box)
 	elsifdef OSX then
 		send(send(send(wid(box), "window"), "firstResponder"), "moveRight:", 0)
 	elsedef
-		key(K_RIGHT)
+		key("Right")
 	end ifdef
 	wait_for(after(0.3))
 end procedure
@@ -144,7 +145,7 @@ export procedure menu_key(atom box, integer letter, sequence menu_name, integer 
 			the_menu = send(send(send(app, "mainMenu"), "itemWithTitle:", name), "submenu")
 		send(the_menu, "performActionForItemAtIndex:", place)
 	elsedef
-		key(or_bits(letter + 32, CTRL))
+		key("ctrl+" & (letter + 32))
 	end ifdef
 	wait_for(after(0.3))
 end procedure
@@ -156,7 +157,7 @@ export procedure close_as_user(atom win)
 	elsifdef OSX then
 		post(app, "terminate:")
 	elsedef
-		key(or_bits(K_F4, ALT))
+		key("alt+F4")
 	end ifdef
 	wait_for(after(0.5))
 end procedure
@@ -170,7 +171,7 @@ export procedure press_enter(atom box)
 	elsifdef OSX then
 		send(send(send(wid(box), "window"), "firstResponder"), "insertNewline:", 0)
 	elsedef
-		key(K_CR)
+		key("Return")
 	end ifdef
 	wait_for(after(0.3))
 end procedure

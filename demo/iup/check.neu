@@ -4,13 +4,13 @@
 --   neu check.neu [S]     keep the window up for S seconds, for a picture;
 --                         exit code 1 if something is wrong
 --
--- On Linux it types with the real keyboard, so leave the computer alone.
+-- On Linux it needs xdotool, and types into the window in front: leave the
+-- computer alone.
 
 include std/async.e
 include std/convert.e
 include std/io.e
 include iup/gui.e
-include iup/iup.e
 include user.neu
 
 constant HELLO = "Zoë, Łódź, 日本語, 😀"
@@ -160,15 +160,15 @@ procedure use_it()
 		ifdef WINDOWS then
 			post(wid(win), WM_SYSCOMMAND, SC_KEYMENU, 'f')
 		elsedef
-			key(K_F10)
+			key("F10")
 		end ifdef
 		wait_for(after(1))
 		check_jobs("while a menu is open", n, 1)
 		ifdef WINDOWS then
 			c_func(EndMenu, {})
 		elsedef
-			key(K_ESC)
-			key(K_ESC)
+			key("Escape")
+			key("Escape")
 		end ifdef
 		wait_for(after(0.3))
 	end ifdef
