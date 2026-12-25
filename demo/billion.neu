@@ -1,0 +1,60 @@
+-- billion.neu: adds up a big file of temperatures: the lowest, average and highest for
+-- each place. It is the One Billion Row Challenge, with as many rows as you like.
+--
+--   neu billion.neu                a million rows, made for the purpose
+--   neu billion.neu 20000000       that many rows: about 14 MB of disk for each million
+--   neu billion.neu file.txt       a file of your own, with lines such as Oslo;-3.1
+--
+-- How it reads the file is in rows.neu.
+
+include std/console.e
+include std/convert.e
+include std/filesys.e
+include std/text.e
+include std/types.e
+include rows.neu
+
+sequence cmd = command_line(), name = "", wanted = "1000000"
+if length(cmd) > 2 then
+	wanted = cmd[3]
+end if
+integer own_file = not t_digit(wanted)
+atom started = time()
+if own_file then
+	name = wanted
+else
+	name = temp_file(, "rows")
+	printf(1, "Writing %s rows... ", {wanted})
+	if not make_rows(name, to_number(wanted)) then
+		puts(1, "\nCannot write " & name & "\n")
+		abort(1)
+	end if
+	printf(1, "%.2f seconds, %.0f MB\n", {time() - started, file_length(name) / 1000000})
+end if
+
+puts(1, "Reading...\n\n")
+started = time()
+object found = add_up(name)
+atom seconds = time() - started
+if not own_file then
+	delete_file(name)
+end if
+if atom(found) then
+	puts(2, "Cannot read " & name & "\n")
+	abort(1)
+end if
+
+atom rows = 0
+puts(1, "Place              lowest  average  highest       rows\n")
+for i = 1 to length(found) do
+	sequence row = found[i]
+	printf(1, "%-18s %6s   %6s   %6s %10d\n",
+		{row[1], decimal(row[2]), decimal(average(row)), decimal(row[4]), row[5]})
+	rows += row[5]
+end for
+printf(1, "\n%d rows in %.2f seconds.", {rows, seconds})
+if seconds > 0 and rows > 0 then
+	printf(1, " A billion would take %.1f minutes.", seconds / rows * 1000000000 / 60)
+end if
+puts(1, "\n")
+maybe_any_key("\nPress a key to close...")
