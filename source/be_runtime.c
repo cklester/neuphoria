@@ -6649,86 +6649,68 @@ char *get_module_name(){
 }
 #endif
 
-char **make_arg_cv(char *cmdline, int *argc, int skip_leading_dquote)
-/* Convert command line string to argc, argv.
-   If *argc is 1, then get program name from GetModuleFileName().
-   When double-clicked under Windows, cmdline will
-   typically contain double-quoted strings. */
+#ifdef _WIN32
+char **make_arg_cv(char *cmdline, int *argc)
+/* Convert the command line that WinMain() gets, which has no program name, to argc and argv.
+   The rules are those of other C programs on Windows: quotes keep spaces in an argument, \" is
+   a quote and so is "" between quotes, and backslashes are only special before a quote.
+   The arguments replace cmdline, as they are never longer. */
 {
-	int i, w, j;
+	char *from = cmdline, *to = cmdline;
 	char **argv;
+	int n = 1;
+
 	InitEMalloc();
-#ifdef _WIN32
-	if( cmdline == NULL ){
-		// Windows already did the work for us
-		*argc = __argc;
-		__argv[0] = get_module_name();
-		return __argv;
-	}
-#endif
 	argv = (char **)EMalloc((strlen(cmdline)/2+3) * sizeof(char *));
-#ifdef _WIN32
-	if (*argc == 1) {
-		argv[0] = get_module_name();
-		w = 1;
-	}
-	else
-#endif
-	   {
-		w = 0;
-	   }
-	i = 0;
+	argv[0] = get_module_name();
 	while (TRUE) {
-		/* skip white space */
-		while (cmdline[i] == ' '  ||
-			   cmdline[i] == '\t' ||
-			   cmdline[i] == '\n') {
-			i++;
-		}
-		if (cmdline[i] == '\0')
-			break;
-		if (cmdline[i] == '\"') {
-            if (skip_leading_dquote)
-                i++;
-			argv[w++] = &cmdline[i]; // start of new quoted word
-            if (!skip_leading_dquote)
-                i++;
-			while (cmdline[i] != '\"' &&
-				   cmdline[i] != '\0') {
+		int quoted = FALSE, more;
 
-				/* allow a quote after a backslash,
-				   then we copy over the backslash */
-				if (cmdline[i] == '\\' && cmdline[i+1] == '\"') {
-					/* copy the rest of the string over the backslash */
-					for (j = ++i;(cmdline[j-1] = cmdline[j]); ++j) /* do nothing */;
+		while (*from == ' ' || *from == '\t' || *from == '\n')
+			from++;
+		if (*from == '\0')
+			break;
+		argv[n++] = to;
+		while (*from != '\0' && (quoted || (*from != ' ' && *from != '\t' && *from != '\n'))) {
+			int slashes = 0;
+
+			while (*from == '\\') {
+				slashes++;
+				from++;
+			}
+			if (*from == '\"') {
+				/* two backslashes are one, and one that is left makes it an ordinary quote */
+				int i;
+				for (i = 0; i < slashes / 2; i++)
+					*to++ = '\\';
+				if (slashes % 2)
+					*to++ = '\"';
+				else if (quoted && from[1] == '\"') {
+					*to++ = '\"';
+					from++;
 				}
-				i++;
+				else
+					quoted = !quoted;
+				from++;
 			}
-            if (!skip_leading_dquote && cmdline[i] == '\"')
-                i++;
-		}
-		else {
-			argv[w++] = &cmdline[i]; // start of new unquoted word
-			i++;
-			/* move through word */
-			while (cmdline[i] != ' ' &&
-				cmdline[i] != '\t' &&
-				cmdline[i] != '\n' &&
-				cmdline[i] != '\0') {
-
-				i++;
+			else if (slashes) {
+				while (slashes--)
+					*to++ = '\\';
 			}
+			else
+				*to++ = *from++;
 		}
-		if (cmdline[i] == '\0')
+		more = *from != '\0'; /* the end marker can replace it */
+		*to++ = '\0';
+		if (!more)
 			break;
-		cmdline[i] = '\0';  // end marker for string - is this Kosher?
-				    // it's Kosher.
-		i++;
+		from++;
 	}
-	*argc = w;
-	argv[w] = NULL;  // end marker needed by spawnvp
+	*argc = n;
+	argv[n] = NULL;
 	return argv;
 }
+#endif
 
 
 void system_call(object command, object wait)
@@ -6777,8 +6759,9 @@ object system_exec_call(object command, object wait)
    Will wait for user to hit key if desired. */
 {
 #ifndef __unix
-	char **argv;
-    char *argvNDQ; // Without double-quote
+	const char *argv[3];
+	char *name, *rest;
+	char end;
 #endif
 	char *string_ptr;
 	int len, w, exit_code;
@@ -6816,23 +6799,34 @@ object system_exec_call(object command, object wait)
 		exit_code = system(string_ptr);
 		exit_code = WEXITSTATUS( exit_code );
 #else
-	argv = make_arg_cv(string_ptr, &exit_code, 0);
-	
-    argvNDQ = (char *)EMalloc(strlen(argv[0])+1);
-    if (argv[0][0] == '\"') { // Assume argument is surrounded by double-quote and remove them
-        copy_string(argvNDQ, argv[0]+1, strlen(argv[0])-1);
-    } else {
-        copy_string(argvNDQ, argv[0], strlen(argv[0])+1);
-    }
-    
-    exit_code = _spawnvp(P_WAIT, argvNDQ, (char const * const *)argv);
-    
-	#if INTPTR_MAX == INT32_MAX
-	// This causes a crash on Win64
-    EFree(argvNDQ);			// free the 'process' name
-	#endif
-	EFree((char *)argv); // free the list of arg addresses, but not the args themself.
-
+	/* Only the program's name is needed by itself. _spawnvp() puts a space between the
+	   arguments that it gets, so the rest goes to the program as it is. */
+	name = string_ptr;
+	while (*name == ' ' || *name == '\t' || *name == '\n')
+		name++;
+	end = ' ';
+	if (*name == '\"') {
+		end = '\"';
+		name++;
+	}
+	rest = name;
+	while (*rest != '\0' && *rest != end && (end == '\"' || (*rest != '\t' && *rest != '\n')))
+		rest++;
+	if (*rest != '\0')
+		*rest++ = '\0';
+	while (*rest == ' ' || *rest == '\t' || *rest == '\n')
+		rest++;
+	{
+		char *quoted = (char *)EMalloc(strlen(name) + 3);
+		quoted[0] = '\"';
+		copy_string(quoted + 1, name, strlen(name) + 1);
+		copy_string(quoted + 1 + strlen(name), "\"", 2);
+		argv[0] = quoted;
+		argv[1] = *rest ? rest : NULL;
+		argv[2] = NULL;
+		exit_code = _spawnvp(P_WAIT, name, argv);
+		EFree(quoted);
+	}
 #endif
 	if (len > TEMP_SIZE)
 		EFree(string_ptr);
