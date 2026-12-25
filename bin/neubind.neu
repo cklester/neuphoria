@@ -185,7 +185,8 @@ procedure use_binding(sequence file)
 end procedure
 
 procedure usage()
-	puts(2, "usage: neu neubind.neu [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
+	puts(2, "neubind makes bindings for C libraries: a .e file from a C header.\n\n" &
+		"usage: neu neubind.neu [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
 		"       [-winlib name] [-maclib name] [-unixlib name] [-optional]\n" &
 		"       [-type name=windows,unix] [-use binding.e]\n" &
 		"       [-I dir] [-D name] [-target triple] [-zig path] [-from file] [-all]\n" &
