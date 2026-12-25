@@ -28,6 +28,16 @@ SQLite, which ##std/sqlite.e## uses, is in the public domain
 ([[https://sqlite.org/copyright.html]]). Nothing is asked of you for using it or
 for distributing programs that contain it.
 
+These are built into Neuphoria too, and a program that the translator makes contains
+those it needs. They are free to use, but their licences ask that you include their
+notices when you distribute such a program. A release has the texts in its
+##licenses## folder:
+
+* libffi, which calls C functions
+* PCRE, for regular expressions
+* yyjson, for JSON
+* tables from the Unicode Character Database
+
 Some additional 3rd-party legal restrictions might apply when you use the
 [[:Euphoria To C Translator]].
 

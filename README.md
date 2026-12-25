@@ -150,8 +150,7 @@ platform.
   brings back long doubles.
 - **Bitwise results are signed on 64-bit.** `and_bits`, `or_bits`, `xor_bits` and
   `not_bits` return signed 64-bit values, so `not_bits(0)` is `-1`. Their old
-  unsigned results could not be held exactly in a double. 32-bit builds are
-  unchanged.
+  unsigned results could not be held exactly in a double.
 - **`std/net/http.e` is gone.** `std/net/webclient.e` takes its place. It has
   HTTPS and WebSockets (through the system's libcurl) but returns other values;
   its documentation lists the differences. A program that includes the old name
