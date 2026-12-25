@@ -1,5 +1,5 @@
--- Windows gives a program its modern controls only if the program's manifest
--- asks for them: see source/be_manifest.c and source/eu.manifest.
+-- Windows gives a program its modern controls, and does not stretch its windows
+-- on a scaled screen, only if the program's manifest asks for it: see source/be_manifest.c and source/eu.manifest.
 
 include std/dll.e
 include std/machine.e
@@ -16,6 +16,11 @@ ifdef WINDOWS then
 		c_func(define_c_func(comctl32, "DllGetVersion", {C_POINTER}, C_INT), {info}))
 	test_equal("version of the controls", 6, peek4u(info + 4))
 	free(info)
+
+	atom user32 = open_dll("user32.dll")
+	atom context = c_func(define_c_func(user32, "GetThreadDpiAwarenessContext", {}, C_POINTER), {})
+	test_true("windows are drawn at the screen's resolution (PerMonitorV2)",
+		c_func(define_c_func(user32, "AreDpiAwarenessContextsEqual", {C_POINTER, C_POINTER}, C_INT), {context, -4}))
 elsedef
 	test_pass("only for Windows")
 end ifdef

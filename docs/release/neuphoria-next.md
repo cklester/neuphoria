@@ -37,3 +37,7 @@ A program made by `neuc` now gets Windows' modern buttons, tables and other cont
 ## neuc -rc-file works without windres
 
 `neuc -rc-file` now uses Zig's resource compiler. It needed `windres`, which does not come with Zig, so it failed on a computer that had only Zig. A resource file is now read as UTF-8; if yours is in another code page, save it as UTF-8 or begin it with, for example, `#pragma code_page(1252)`.
+
+## Sharp windows on scaled screens
+
+On a Windows screen set to 150% or 200%, say, Windows stretched the windows of `neu` and of programs made by `neuc`, so they were blurry. They now draw at the screen's own resolution. GUI libraries such as IUP then make text and controls larger themselves. A program that calls Windows directly with sizes in pixels gets a smaller, sharp window there; the manual says how to scale it, or how to have it stretched as before. raylib programs do not change: raylib already did this.
