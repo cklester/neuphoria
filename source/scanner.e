@@ -1531,6 +1531,65 @@ function GetBitString()
 	return string_text
 end function
 
+-- for each $"text {value}" that the scanner is in: how many braces are open in the value
+sequence open_values = {}
+
+function text_part( integer is_first )
+-- The next part of a text that starts with $", as far as the value after it or the end
+	sequence part = ""
+	integer ch
+	while TRUE do
+		ch = getch_text()
+		switch ch do
+			case '"' then
+				if is_first then
+					return {STRING, NewStringSym( part, 1 )}
+				end if
+				open_values = open_values[1 .. $-1]
+				return {TEXT_END, NewStringSym( part, 1 )}
+
+			case '{' then
+				if getch() != '{' then
+					ungetch()
+					if is_first then
+						open_values &= 0
+						return {TEXT_START, NewStringSym( part, 1 )}
+					end if
+					return {TEXT_PART, NewStringSym( part, 1 )}
+				end if
+
+			case '}' then
+				if getch() != '}' then
+					CompileErr( A_BRACE_IN_A_TEXT_WITH_VALUES_IS_WRITTEN_TWICE )
+				end if
+
+			case '\\' then
+				ch = EscapeChar( '"' )
+
+			case '\t' then
+				CompileErr( MSG_TAB_CHARACTER_FOUND_IN_STRING__USE_T_INSTEAD )
+
+			case '\n', '\r' then
+				CompileErr( END_OF_LINE_REACHED_WITH_NO_CLOSING )
+		end switch
+		part &= ch
+	end while
+end function
+
+function text_format()
+-- the printf code after the % in {value %.2f}
+	sequence code = "%"
+	integer ch = getch()
+	while find( ch, "+-.0123456789" ) do
+		code &= ch
+		ch = getch()
+	end while
+	if not find( ch, "sdxoefg" ) then
+		CompileErr( A_PRINTF_CODE_IS_EXPECTED_AFTER_THE_PERCENT_SIGN )
+	end if
+	return {TEXT_FORMAT, NewStringSym( code & ch )}
+end function
+
 export function Scanner()
 -- The scanner main routine: returns a lexical token
 	integer ch, sp, prev_Nne
@@ -1703,9 +1762,25 @@ export function Scanner()
 			return tok
 
 		elsif class < ILLEGAL_CHAR then
+			if ch = '$' and ThisLine[bp] = '"' then
+				bp += 1
+				return text_part( TRUE )
+			elsif length( open_values ) then
+				if ch = '{' then
+					open_values[$] += 1
+				elsif ch = '}' then
+					if open_values[$] = 0 then
+						return text_part( FALSE )
+					end if
+					open_values[$] -= 1
+				end if
+			end if
 			return {class, 0}  -- brackets, punctuation, eof, illegal char etc.
 
 		elsif class = ILLEGAL_CHAR then
+			if ch = '%' and length( open_values ) and open_values[$] = 0 then
+				return text_format()
+			end if
 			if ch >= 128 then
 				-- show the whole character
 				sequence found = utf8_char(ThisLine, bp - 1)
@@ -1714,6 +1789,9 @@ export function Scanner()
 			CompileErr(ILLEGAL_CHARACTER_IN_SOURCE)
 
 		elsif class = NEWLINE then
+			if length( open_values ) then
+				CompileErr( END_OF_LINE_REACHED_WITH_NO_CLOSING )
+			end if
 			if start_include then
 				IncludePush()
 			else

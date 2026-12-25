@@ -69,7 +69,8 @@ constant
 	KEYS = 3,
 	VALUES = 4,
 	PAIRS = 5,
-	WITH_ROOM = 9
+	WITH_ROOM = 9,
+	MAP_AT_PLACE = 11
 
 
 --****
@@ -101,15 +102,14 @@ public enum
 --   </eucode>
 
 public type map( object m )
-	if atom( m ) then
-		if m >= 1 then
-			if m <= length( eumem:ram_space ) then
-				return eu:map( eumem:ram_space[m] )
-			end if
-		end if
-	end if
-	return 0
+	return machine_func( M_MAP, { MAP_AT_PLACE, eumem:ram_space, m } )
 end type
+
+-- put() and remove() do what the type does themselves, without type_check, because
+-- a call to a type takes a good part of their time. If it isn't a map, this gives
+-- the usual error. (Translated programs don't call types that only look.)
+procedure not_a_map( map the_map_p )
+end procedure
 
 --****
 -- === Routines
@@ -431,7 +431,13 @@ end function
 --		[[:remove]], [[:has]],  [[:nested_put]]
 --
 
+without type_check
 public procedure put( map the_map_p, object key, object val, object op = PUT, object deprecated = 0 )
+	ifdef not EUC then
+		if not machine_func( M_MAP, { MAP_AT_PLACE, eumem:ram_space, the_map_p } ) then
+			not_a_map( the_map_p )
+		end if
+	end ifdef
 	object old
 
 	if equal( op, PUT ) then
@@ -476,6 +482,7 @@ public procedure put( map the_map_p, object key, object val, object op = PUT, ob
 		end switch
 	end if
 end procedure
+with type_check
 
 
 --**
@@ -551,18 +558,23 @@ end procedure
 --
 -- See Also:
 --		[[:clear]], [[:has]]
+without type_check
 public procedure remove( map the_map_p, object key )
+	ifdef not EUC then
+		if not machine_func( M_MAP, { MAP_AT_PLACE, eumem:ram_space, the_map_p } ) then
+			not_a_map( the_map_p )
+		end if
+	end ifdef
 	object entries = eumem:ram_space[the_map_p]
-	if machine_func( M_MAP, { HAS, entries, key } ) then
-		-- This keeps the value until the end: if it has a clean-up routine, that
-		-- must not run while the map is out of its place.
-		object old = entries[key]
-		-- With entries as its only reference, the map is changed in place.
-		eumem:ram_space[the_map_p] = 0
-		entries = eu:remove( entries, key )
-		eumem:ram_space[the_map_p] = entries
-	end if
+	-- This keeps the value until the end: if it has a clean-up routine, that
+	-- must not run while the map is out of its place.
+	object old = machine_func( M_MAP, { GET, entries, key, 0 } )
+	-- With entries as its only reference, the map is changed in place.
+	eumem:ram_space[the_map_p] = 0
+	entries = eu:remove( entries, key )
+	eumem:ram_space[the_map_p] = entries
 end procedure
+with type_check
 
 --**
 -- removes all entries in a map.

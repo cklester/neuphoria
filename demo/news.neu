@@ -97,8 +97,8 @@ if text_rows(43) then end if
 printf(1, `Looking for lines containing "%s"`, { search_phrase })
 
 sequence jobs = {}
-for i = 1 to length(URLs) do
-	jobs = append(jobs, async(routine_id("search_url"), { i, URLs[i], search_phrase }))
+for i, url in URLs do
+	jobs = append(jobs, async(routine_id("search_url"), { i, url, search_phrase }))
 end for
 wait_all(jobs)
 

@@ -66,7 +66,7 @@ struct symtab_entry {
 			// for subprograms only: 
 			intptr_t *code;          // start of proc/func/type 
 			struct symtab_entry *temps;  // pointer to list of temps, or NULL 
-			struct private_block *saved_privates;  // pointer to list of private blocks 
+			struct private_block *saved_privates;  // list of the newest private blocks (see be_execute.c)
 			struct symtab_entry *block; // the scope for the routine
 			int *linetab;       // line table for traceback 
 			unsigned firstline; // global line number of start of routine 

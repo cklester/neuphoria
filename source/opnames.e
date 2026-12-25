@@ -239,5 +239,9 @@ export constant opnames = {
 	"TRY_CATCH",
 	"IS_A_STRING",
 	"STRING_CHECK",
+	"MAP_AT",
+	"LIST_CHECK",
+	"LIST_START",
+	"LIST_NEXT",
 	$
 }

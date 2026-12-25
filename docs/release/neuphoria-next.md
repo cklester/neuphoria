@@ -1,5 +1,26 @@
 # Next release
 
+## Loops through a list
+
+```
+for name in names do
+	puts(1, name & "\n")
+end for
+for i, name in names do     -- with its place
+	puts(1, $"{i}. {name}\n")
+end for
+```
+
+The list is worked out once, and the loop goes through it as it was at the start. In the interpreter these are faster than counting and reading `names[i]`: a loop that adds up whole numbers takes about a third less time. `in` can still be a name.
+
+## Values inside text
+
+`$"{name} owes {amount %.2f}"` puts values in a text. Any expression can be between the braces, and a code of `printf()` can follow it. `printf()` and `sprintf()` have a new code too, `%v`, for a value of any kind.
+
+## Faster sums in translated programs
+
+`neuc` works on plain numbers in more places: `sum += x` with an `atom sum` and an `object x` that holds a decimal is about 8 times as fast.
+
 ## call_stack() in eu.ex
 
 `call_stack()` in `eu.ex`, the interpreter written in Euphoria, gives the calls of the program that it runs. It gave those of the interpreter itself.
@@ -28,9 +49,17 @@ In `x[1][f()] = 9`, the 9 was lost when a later `f()` changed `x`. That happened
 
 It is experimental: its routines may change, or it may be replaced. Try it and say what is missing, but do not build on it yet. It needs IUP, which does not come with Neuphoria; `demo/iup/README.md` says how to get it. `iup/iup.e` has all of IUP as it is in C.
 
+## Many tasks
+
+A program with many tasks switches between them much faster. A switch took longer the more tasks there were: with 1,000 of them, 1.8 millionths of a second in the interpreter. It now takes 0.04, about the same as with 10. The tasks run in the same order as before.
+
+## Maps
+
+`std/map.e` is faster in the interpreter: `get()` and `has()` take about a third less time, `put()` and `remove()` about a quarter. The errors for something that isn't a map are the same.
+
 ## Demos
 
-`spell.neu` corrects your spelling with the words of a book. `raylib/chip8.neu` is an emulator of the CHIP-8, a small computer of 1977, with two games.
+`spell.neu` corrects your spelling with the words of a book. `lisp.neu` is a small Lisp interpreter. `billion.neu` is the One Billion Row Challenge, with as many rows as you like. `bench/COMPARISON.md` sets programs like these beside Python, LuaJIT and C. `raylib/chip8.neu` is an emulator of the CHIP-8, a small computer of 1977, with two games.
 
 ## Licences of what is built in
 

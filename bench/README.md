@@ -23,6 +23,10 @@ that records median times per commit.
 | `b_mandelbrot` | The sums of `demo/raylib/mandelbrot.neu`: a tight loop of floating point |
 | `b_spell` | The spelling corrector of `demo/spell.neu`: maps, slices and many short strings |
 | `b_chip8` | The machine of `demo/raylib/chip8.neu`, without its window: integers, subscripts, a call for each instruction |
+| `b_lisp` | The interpreter of `demo/lisp.neu`, which runs a few small programs: sequences inside sequences, routines that call themselves |
+| `b_rows` | The adding up of `demo/billion.neu`: half a million lines of a file, a map, integers |
+| `b_spectral` | Spectral norm, from the [Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/): floating point, a call for each sum. `b_fp_nbody` is another of its problems. |
+| `b_trees` | Binary trees, also from there: making and freeing small sequences |
 
 Each benchmark warms up, times its own work with `time()` (so startup is not
 counted), and appends `name,mode,iterations,seconds,check` to the file named on
@@ -81,8 +85,11 @@ same loops, with lists, dicts, generators (for `b_tasks`) and `ctypes` (for
 `b_c_calls`), not with NumPy or other C extensions: this compares the two
 languages, not their libraries.
 
-For the last four, where many would reach for NumPy, `python/np_*.py` do the same with it.
+For `b_raytrace`, `b_galaxy`, `b_birds` and `b_mandelbrot`, where many would reach for NumPy, `python/np_*.py` do the same with it.
 `run.ex` and CI do not run them; run them by hand with a Python that has NumPy. `demo/raylib/README.md` has the times.
+
+[COMPARISON.md](COMPARISON.md) sets seven of them beside Python, LuaJIT and C, and shows where Python wins. `python/compare.py`
+makes its tables; the Lua and C programs are in `lua` and `c`, and CI does not run them.
 
 ### Calls into a C library
 

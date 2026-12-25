@@ -1,0 +1,131 @@
+-- rows.neu: reads a big file of temperatures and adds it up, as in the One Billion Row
+-- Challenge (https://github.com/gunnarmorling/1brc), a contest that began in Java. Each
+-- line has a place and a temperature with one decimal:
+--
+--   Oslo;-3.1
+--
+-- billion.neu is the program to run.
+
+include std/data.e
+include std/sort.e
+
+-- Places, and about how warm it is there on average, in tenths of a degree.
+constant PLACES = {
+	{"Accra", 264}, {"Anchorage", 28}, {"Athens", 192}, {"Auckland", 152}, {"Baghdad", 228},
+	{"Bangkok", 286}, {"Beijing", 129}, {"Berlin", 103}, {"Bogota", 135}, {"Buenos Aires", 178},
+	{"Cairo", 214}, {"Cape Town", 162}, {"Casablanca", 178}, {"Chicago", 98}, {"Dakar", 240},
+	{"Darwin", 276}, {"Denver", 104}, {"Dubai", 269}, {"Dublin", 98}, {"Edinburgh", 93},
+	{"Fairbanks", -23}, {"Hanoi", 236}, {"Havana", 252}, {"Helsinki", 59}, {"Hong Kong", 233},
+	{"Honolulu", 254}, {"Istanbul", 139}, {"Jakarta", 267}, {"Johannesburg", 155}, {"Kathmandu", 183},
+	{"Khartoum", 299}, {"Kyiv", 84}, {"La Paz", 237}, {"Lagos", 268}, {"Lima", 192},
+	{"Lisbon", 175}, {"London", 113}, {"Los Angeles", 186}, {"Madrid", 150}, {"Manila", 284},
+	{"Melbourne", 151}, {"Mexico City", 175}, {"Montreal", 68}, {"Moscow", 58}, {"Mumbai", 271},
+	{"Nairobi", 178}, {"New Orleans", 207}, {"New York City", 129}, {"Nuuk", -14}, {"Oslo", 57},
+	{"Paris", 123}, {"Perth", 187}, {"Prague", 84}, {"Quito", 156}, {"Reykjavik", 43},
+	{"Rome", 152}, {"San Francisco", 146}, {"Santiago", 143}, {"Seoul", 125}, {"Singapore", 270},
+	{"Stockholm", 66}, {"Sydney", 177}, {"Tehran", 170}, {"Tokyo", 154}, {"Toronto", 94},
+	{"Ulaanbaatar", -4}, {"Vancouver", 104}, {"Vienna", 104}, {"Warsaw", 85}, {"Yakutsk", -88}}
+
+-- The next of a row of numbers that look random, but are the same each time.
+function after(atom number)
+	return remainder(number * 16807, 2147483647)
+end function
+
+-- Tenths as a number with one decimal: -31 is -3.1.
+public function decimal(integer tenths)
+	if tenths < 0 then
+		return "-" & decimal(-tenths)
+	end if
+	return sprintf("%d.%d", {floor(tenths / 10), remainder(tenths, 10)})
+end function
+
+-- Writes a file with so many rows. Gives 0 when that is not possible.
+public function make_rows(sequence name, atom rows)
+	integer file = open(name, "wb")
+	if file = -1 then
+		return 0
+	end if
+	atom number = 2026
+	for i = 1 to rows do
+		number = after(number)
+		sequence place = PLACES[remainder(number, length(PLACES)) + 1]
+		number = after(number)
+		puts(file, place[1] & ';' & decimal(place[2] + remainder(number, 301) - 150) & '\n')
+	end for
+	close(file)
+	return 1
+end function
+
+-- Reads a file, and gives {place, lowest, sum, highest, count} for each place, by name;
+-- the temperatures in tenths. An atom when the file cannot be read.
+public function add_up(sequence name)
+	integer file = open(name, "rb")
+	if file = -1 then
+		return -1
+	end if
+	map index = {=>} -- where each place is in the lists below
+	sequence names = {}, lows = {}, sums = {}, highs = {}, counts = {}
+	while 1 do
+		object line = gets(file)
+		if atom(line) then
+			exit
+		end if
+		integer split = find(';', line)
+		if split = 0 or length(line) - split < 4 then -- not a row
+			continue
+		end if
+		sequence place = line[1 .. split - 1]
+		integer tenths = 0
+		for i = split + 1 to length(line) do
+			if line[i] >= '0' then
+				tenths = tenths * 10 + line[i] - '0'
+			end if
+		end for
+		if line[split + 1] = '-' then
+			tenths = -tenths
+		end if
+
+		integer at = get(index, place, 0)
+		if at = 0 then
+			names = append(names, place)
+			lows &= tenths
+			sums &= tenths
+			highs &= tenths
+			counts &= 1
+			index[place] = length(names)
+		else
+			if tenths < lows[at] then
+				lows[at] = tenths
+			end if
+			if tenths > highs[at] then
+				highs[at] = tenths
+			end if
+			sums[at] += tenths
+			counts[at] += 1
+		end if
+	end while
+	close(file)
+
+	sequence found = {}
+	for i, place in names do
+		found = append(found, {place, lows[i], sums[i], highs[i], counts[i]})
+	end for
+	return sort(found)
+end function
+
+-- The average, rounded to a tenth.
+public function average(sequence row)
+	return floor((2 * row[3] + row[5]) / (2 * row[5]))
+end function
+
+-- The answer as the challenge wants it: {place=lowest/average/highest, ...}
+public function answer(sequence found)
+	sequence text = "{"
+	for i, row in found do
+		if i > 1 then
+			text &= ", "
+		end if
+		text &= row[1] & "=" & decimal(row[2]) & "/" & decimal(average(row)) & "/" & decimal(row[4])
+	end for
+	return text & "}"
+end function

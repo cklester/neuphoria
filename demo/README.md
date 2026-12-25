@@ -25,7 +25,7 @@ Its first lines say what is different.
 
 ## Demos that need Neuphoria
 
-Three short programs read a whole book. It is *Alice's Adventures in Wonderland*
+The first three of these short programs read a whole book. It is *Alice's Adventures in Wonderland*
 by Lewis Carroll, in `alice.txt`; give them another text file to read that one.
 The text comes from [Project Gutenberg](https://www.gutenberg.org/ebooks/11),
 without the parts around the story, and is in the public domain in the United
@@ -36,6 +36,11 @@ States and most other countries.
 | `words.neu` | Counts the words of a book and ranks them, in about 20 lines. |
 | `markov.neu` | Writes nonsense in the style of a book: each word is one that followed the last two somewhere in it. |
 | `spell.neu` | Corrects your spelling with the words of a book, as Peter Norvig's [well-known short program in Python](https://norvig.com/spell-correct.html) does. The corrector is in `spelling.neu`. |
+| `lisp.neu` | A small Lisp, close to Scheme, that you can type into or give a file; `lisp.scm` has examples. It covers about the same as Peter Norvig's [well-known one in Python](https://norvig.com/lispy.html). The interpreter is in `lisping.neu`. |
+| `billion.neu` | The [One Billion Row Challenge](https://github.com/gunnarmorling/1brc): the lowest, average and highest temperature of each place in a big file. It makes a file of a million rows, or as many as you ask for. The reading is in `rows.neu`. |
+
+[The comparison](https://github.com/cklester/neuphoria/blob/main/bench/COMPARISON.md) has the speed of `spell.neu`, `lisp.neu`, `billion.neu` and
+other programs beside the same ones in Python, Lua and C.
 
 These five used to be `.ex` demos. They read Web pages, which Euphoria 4.x
 does with its HTTP client, `std/net/http.e`. That client only speaks plain

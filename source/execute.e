@@ -1865,7 +1865,8 @@ constant
 	DATA_HAS = 1,
 	DATA_GET = 2,
 	MAP_FROM_LIST = 7,
-	MAP_NEXT_ENTRY = 10
+	MAP_NEXT_ENTRY = 10,
+	MAP_AT_PLACE = 11
 
 function is_map(object x)
 	return not atom(x) and not sequence(x)
@@ -1907,6 +1908,12 @@ procedure opMAP_HAS()
 	pc += 4
 end procedure
 
+procedure opMAP_AT()
+	target = Code[pc+3]
+	val[target] = machine_func(M_MAP, {MAP_AT_PLACE, val[Code[pc+1]], val[Code[pc+2]]})
+	pc += 4
+end procedure
+
 procedure opMAP_NEXT()
 	object found
 	if not is_map(val[Code[pc+1]]) then
@@ -1920,6 +1927,34 @@ procedure opMAP_NEXT()
 		val[Code[pc+4]] = found[2]
 		val[Code[pc+2]] = found[3]
 		pc += 6
+	end if
+end procedure
+
+procedure opLIST_CHECK()
+	object list = val[Code[pc+1]]
+	if atom(list) then
+		RTFatal("a for loop with in goes through a list, not an atom")
+	elsif is_map(list) then
+		RTFatal("a for loop with in goes through a list, not a map: write key => value for a map")
+	end if
+	pc += 2
+end procedure
+
+procedure opLIST_START()
+	integer start = pc
+	opLIST_CHECK()
+	val[Code[start+2]] = 0
+	pc = Code[start+3]
+end procedure
+
+procedure opLIST_NEXT()
+	integer place = val[Code[pc+2]] + 1
+	if place > length(val[Code[pc+1]]) then
+		pc += 5
+	else
+		val[Code[pc+2]] = place
+		val[Code[pc+3]] = val[Code[pc+1]][place]
+		pc = Code[pc+4]
 	end if
 end procedure
 
@@ -4839,6 +4874,9 @@ procedure run_code()
 			case MAP_HAS then
 				opMAP_HAS()
 
+			case MAP_AT then
+				opMAP_AT()
+
 			case THROW then
 				opTHROW()
 
@@ -4850,6 +4888,15 @@ procedure run_code()
 
 			case TRY_CATCH then
 				opTRY_CATCH()
+
+			case LIST_CHECK then
+				opLIST_CHECK()
+
+			case LIST_START then
+				opLIST_START()
+
+			case LIST_NEXT then
+				opLIST_NEXT()
 
 			case MAP_NEXT then
 				opMAP_NEXT()

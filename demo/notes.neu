@@ -24,11 +24,10 @@ sqlite_must(sqlite_exec(db, """
 
 -- a tag is SQL_NULL if the note has none
 procedure show(sequence notes)
-	for i = 1 to length(notes) do
-		map note = notes[i]
-		printf(1, "%3d  %s  %s", {note["id"], note["made"], note["body"]})
+	for note in notes do
+		puts(1, $"{note["id"] %3d}  {note["made"]}  {note["body"]}")
 		if not equal(note["tag"], SQL_NULL) then
-			printf(1, "  [%s]", {note["tag"]})
+			puts(1, $"  [{note["tag"]}]")
 		end if
 		puts(1, '\n')
 	end for
@@ -53,7 +52,7 @@ if equal(command, "add") and length(args) then
 	-- the values go in separately, so a quote in a note does no harm
 	sqlite_must(sqlite_exec(db, "insert into note (body, tag) values (:body, :tag)",
 		{"body" => args[1], "tag" => tag}))
-	printf(1, "This is note %d.\n", sqlite_last_id(db))
+	puts(1, $"This is note {sqlite_last_id(db)}.\n")
 
 elsif equal(command, "list") then
 	show(sqlite_must(sqlite_query(db, "select * from note order by id", {}, SQL_MAPS)))
@@ -72,8 +71,8 @@ elsif equal(command, "done") and length(args) then
 elsif equal(command, "tags") then
 	sequence rows = sqlite_must(sqlite_query(db,
 		"select coalesce(tag, '(none)'), count(*) from note group by tag order by 2 desc, 1"))
-	for i = 1 to length(rows) do
-		printf(1, "%-15s %d\n", rows[i])
+	for row in rows do
+		puts(1, $"{row[1] %-15s} {row[2]}\n")
 	end for
 
 else

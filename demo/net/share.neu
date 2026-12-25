@@ -15,8 +15,8 @@ include std/sort.e
 public function file_beside(sequence name)
 	sequence cmd = command_line()
 	sequence places = {dirname(cmd[2]) & SLASH & name, name}
-	for i = 1 to length(places) do
-		object text = read_file(places[i])
+	for place in places do
+		object text = read_file(place)
 		if sequence(text) then
 			return text
 		end if
@@ -83,9 +83,9 @@ public function useful_addresses(sequence list)
 	end for
 	ranked = sort(ranked)
 	sequence found = {}
-	for i = 1 to length(ranked) do
-		if not find(ranked[i][3], found) then
-			found = append(found, ranked[i][3])
+	for one in ranked do
+		if not find(one[3], found) then
+			found = append(found, one[3])
 		end if
 	end for
 	return found

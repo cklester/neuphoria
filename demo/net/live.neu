@@ -96,15 +96,15 @@ if used = 0 then
 	puts(2, "The page cannot be served: is there a network?\n")
 	abort(1)
 end if
-printf(1, "The page is at http://127.0.0.1:%d (Ctrl+C stops the program)\n", used)
+puts(1, $"The page is at http://127.0.0.1:{used} (Ctrl+C stops the program)\n")
 if shared then
 	sequence list = addresses()
-	for i = 1 to length(list) do
-		printf(1, "From another computer or a phone: http://%s:%d\n", {list[i], used})
+	for address in list do
+		puts(1, $"From another computer or a phone: http://{address}:{used}\n")
 	end for
 end if
 if port = 0 then
-	open_browser(sprintf("http://127.0.0.1:%d", used))
+	open_browser($"http://127.0.0.1:{used}")
 end if
 
 atom told = time(), points_then = 0

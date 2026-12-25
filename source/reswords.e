@@ -240,7 +240,11 @@ export constant
 	TRY_CATCH           = 228,  -- the top of the catch part: the error goes in its variable
 	IS_A_STRING         = 229,
 	STRING_CHECK        = 230,  -- also makes a list of characters a string
-	MAX_OPCODE          = 230
+	MAP_AT              = 231,  -- is a sequence's element at a place, if there is one, a map?
+	LIST_CHECK          = 232,  -- (Translator) the start of a loop over a list
+	LIST_START          = 233,  -- the same, and to its LIST_NEXT
+	LIST_NEXT           = 234,  -- the end of a loop over a list: to the top with the next element
+	MAX_OPCODE          = 234
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),
@@ -266,7 +270,12 @@ export constant
 	RIGHT_SQUARE  = -29,
 	COMMA         = -30,
 	QUESTION_MARK = -31,
-	MAP_ARROW     = -32  -- =>
+	MAP_ARROW     = -32, -- =>
+	-- the parts of $"text {value} text {value %.2f} text"
+	TEXT_START    = -33, -- $"text {
+	TEXT_FORMAT   = -34, -- %.2f
+	TEXT_PART     = -35, -- } text {
+	TEXT_END      = -36  -- } text"
 
 -- codes for classes of characters that the scanner
 -- has to process in some way
@@ -385,6 +394,10 @@ export constant token_category = {
 	{COLON, TC_PUNC},
 	{LEFT_BRACE, TC_PUNC},
 	{MAP_ARROW, TC_PUNC},
+	{TEXT_START, TC_PUNC},
+	{TEXT_FORMAT, TC_PUNC},
+	{TEXT_PART, TC_PUNC},
+	{TEXT_END, TC_PUNC},
 	{RIGHT_BRACE, TC_PUNC},
 	{LEFT_ROUND, TC_PUNC},
 	{RIGHT_ROUND, TC_PUNC},

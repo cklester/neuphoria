@@ -1266,7 +1266,9 @@ procedure Function_call( token tok )
 	end if
 
 	e = SymTab[tok[T_SYM]][S_EFFECT]
-	if e then
+	if tok[T_SYM] and SymTab[tok[T_SYM]][S_SCOPE] = SC_PREDEF and SymTab[tok[T_SYM]][S_OPCODE] = MACHINE_FUNC then
+		-- known when its arguments are: see below
+	elsif e then
 		-- the routine we are calling has side-effects
 		if e >= E_LATER then
 			-- it calls a routine that comes later, which may change any variable
@@ -1297,6 +1299,12 @@ procedure Function_call( token tok )
 
 	if scope = SC_PREDEF then
 		emit_op(opcode)
+		if opcode = MACHINE_FUNC and Last_op() != MAP_AT then
+			-- MAP_AT only looks. The type map of std/map.e is made of it, and the
+			-- translator leaves out the calls to types without side-effects.
+			side_effect_calls = or_bits(side_effect_calls, e)
+			SymTab[CurrentSub][S_EFFECT] = or_bits(SymTab[CurrentSub][S_EFFECT], e)
+		end if
 	else
 		op_info1 = tok[T_SYM]
 -- 		emit_op(PROC)
@@ -1307,6 +1315,50 @@ procedure Function_call( token tok )
 			end if
 		end if
 	end if
+end procedure
+
+function in_format( symtab_index text )
+-- a part of a text as printf() needs it
+	sequence part = SymTab[text][S_OBJ]
+	for i = length( part ) to 1 by -1 do
+		if part[i] = '%' then
+			part = part[1..i] & part[i..$]
+		end if
+	end for
+	return part
+end function
+
+procedure Text_with_values( symtab_index first_part )
+-- Parse $"text {value} text {value %.2f} text", from after its first {. It becomes
+-- sprintf( "text %v text %.2f text", {value, value} ).
+	sequence format = in_format( first_part )
+	integer n = 0
+	token tok
+	while 1 do
+		call_proc( forward_expr, {} )
+		n += 1
+		tok = next_token()
+		if tok[T_ID] = TEXT_FORMAT then
+			format &= SymTab[tok[T_SYM]][S_OBJ]
+			tok = next_token()
+		else
+			format &= "%v"
+		end if
+		if not find( tok[T_ID], {TEXT_PART, TEXT_END} ) then
+			CompileErr( SYNTAX_ERROR__EXPECTED_TO_SEE_POSSIBLY_1_NOT_2, {"}", LexName( tok[T_ID] )} )
+		end if
+		format &= in_format( tok[T_SYM] )
+		if tok[T_ID] = TEXT_END then
+			exit
+		end if
+	end while
+	op_info1 = n
+	emit_op( RIGHT_BRACE_N )
+	symtab_index values = Pop()
+	TempKeep( values )
+	emit_opnd( NewStringSym( format, 1 ) )
+	emit_opnd( values )
+	emit_op( SPRINTF )
 end procedure
 
 procedure Factor()
@@ -1408,6 +1460,9 @@ procedure Factor()
 
 		case STRING then
 			emit_opnd(tok[T_SYM])
+
+		case TEXT_START then
+			Text_with_values(tok[T_SYM])
 
 		case LEFT_ROUND then
 			call_proc(forward_expr, {})
@@ -3419,7 +3474,7 @@ function SetPrivateScope(symtab_index s, symtab_index type_sym, integer n)
 end function
 
 function new_loop_var( symtab_index sym )
--- one of the two variables that a program names in a loop over a map
+-- a variable that a program names in a loop over a map or a list
 	if CurrentSub = TopLevelSub then
 		DefinedYet( sym )
 		if SymTab[sym][S_SCOPE] != SC_UNDEFINED then
@@ -3441,21 +3496,50 @@ function new_loop_var( symtab_index sym )
 	return sym
 end function
 
-function hidden_var( sequence name )
+function hidden_var( sequence name, symtab_index type_sym = object_type )
 -- a variable that the program cannot refer to
 	symtab_index sym
 	if not TRANSLATE then
 		name = " " & name -- the space keeps it out of ex.err
 	end if
 	if CurrentSub = TopLevelSub then
-		sym = NewEntry( name, 0, SC_LOCAL, VARIABLE, NBUCKETS + 1, 0, object_type )
+		sym = NewEntry( name, 0, SC_LOCAL, VARIABLE, NBUCKETS + 1, 0, type_sym )
 	else
-		sym = NewEntry( name, param_num, SC_PRIVATE, VARIABLE, NBUCKETS + 1, 0, object_type )
+		sym = NewEntry( name, param_num, SC_PRIVATE, VARIABLE, NBUCKETS + 1, 0, type_sym )
 		param_num += 1
+	end if
+	if TRANSLATE then
+		SymTab[sym][S_GTYPE] = CompileType( type_sym )
 	end if
 	SymTab[sym][S_USAGE] = U_USED
 	Block_var( sym )
 	return sym
+end function
+
+function is_in( token tok )
+-- "in" is not a reserved word: programs may use it as a name
+	if not find( tok[T_ID], ADDR_TOKS ) then
+		return FALSE
+	end if
+	return equal( SymTab[tok[T_SYM]][S_NAME], "in" )
+end function
+
+procedure match_in( token tok )
+	if not is_in( tok ) then
+		CompileErr( SYNTAX_ERROR__EXPECTED_TO_SEE_POSSIBLY_1_NOT_2, {"in", LexName( tok[T_ID] )} )
+	end if
+end procedure
+
+function second_loop_name( token first )
+-- the name after the => or the comma in a for statement
+	token second = next_token()
+	if not find( second[T_ID], ADDR_TOKS ) then
+		CompileErr( A_LOOP_VARIABLE_NAME_IS_EXPECTED_HERE )
+	end if
+	if equal( SymTab[first[T_SYM]][S_NAME], SymTab[second[T_SYM]][S_NAME] ) then
+		CompileErr( ATTEMPT_TO_REDEFINE_1, {SymTab[second[T_SYM]][S_NAME]} )
+	end if
+	return second
 end function
 
 procedure Map_loop( token key_var )
@@ -3464,23 +3548,12 @@ procedure Map_loop( token key_var )
 -- The loop goes through the map as it was at the start: a hidden variable keeps
 -- that, and another says how far the loop is. The variables are in a block of
 -- their own, around the loop's, because the loop's is left with each round.
-	token value_var, tok
+	token value_var
 	symtab_index map_sym, row_sym, key_sym, value_sym
 	integer top, end_addr, exit_base, next_base
 
-	value_var = next_token()
-	if not find( value_var[T_ID], ADDR_TOKS ) then
-		CompileErr( A_LOOP_VARIABLE_NAME_IS_EXPECTED_HERE )
-	end if
-	if equal( SymTab[key_var[T_SYM]][S_NAME], SymTab[value_var[T_SYM]][S_NAME] ) then
-		CompileErr( ATTEMPT_TO_REDEFINE_1, {SymTab[value_var[T_SYM]][S_NAME]} )
-	end if
-
-	-- "in" is not a reserved word: programs may use it as a name
-	tok = next_token()
-	if not find( tok[T_ID], ADDR_TOKS ) or not equal( SymTab[tok[T_SYM]][S_NAME], "in" ) then
-		CompileErr( SYNTAX_ERROR__EXPECTED_TO_SEE_POSSIBLY_1_NOT_2, {"in", LexName( tok[T_ID] )} )
-	end if
+	value_var = second_loop_name( key_var )
+	match_in( next_token() )
 
 	Start_block( EXIT_BLOCK, "map loop" )
 	map_sym = hidden_var( "loop_map" )
@@ -3557,65 +3630,34 @@ procedure Map_loop( token key_var )
 	SymTab[value_sym][S_SCOPE] = scope
 end procedure
 
-procedure For_statement()
--- Parse a for statement
-	integer bp1, bp2
-	integer exit_base,next_base,end_op
-	token tok, loop_var
-	symtab_index loop_var_sym
-	sequence save_syms
-
-	loop_var = next_token()
-	if not find(loop_var[T_ID], ADDR_TOKS) then
-		CompileErr(A_LOOP_VARIABLE_NAME_IS_EXPECTED_HERE)
-	end if
-
-
-	tok = next_token()
-	if tok[T_ID] = MAP_ARROW then
-		Map_loop( loop_var )
-		return
-	end if
-	putback( tok )
-
-	Start_block( FOR )
-	tok_match(EQUALS)
-	exit_base = length(exit_list)
-	next_base = length(continue_list)
-	Expr()
-	tok_match(TO)
-	exit_base = length(exit_list)
-	Expr()
-	tok = next_token()
-	if tok[T_ID] = BY then
-		Expr()
-		end_op = ENDFOR_GENERAL -- will be set at runtime by FOR op
-								-- loop var might not be integer
-	else
-		emit_opnd(NewIntSym(1))
-		putback(tok)
-		end_op = ENDFOR_INT_UP1
-	end if
-
-	loop_var_sym = loop_var[T_SYM]
+function counting_var( symtab_index sym )
+-- the variable of a for loop that counts
 	if CurrentSub = TopLevelSub then
-		DefinedYet(loop_var_sym)
-		if SymTab[loop_var_sym][S_SCOPE] = SC_PREDEF then
+		DefinedYet(sym)
+		if SymTab[sym][S_SCOPE] = SC_PREDEF then
 			-- the built-in keeps its own symbol
-			integer hashval = SymTab[loop_var_sym][S_HASHVAL]
-			loop_var_sym = NewEntry(SymTab[loop_var_sym][S_NAME], 0, SC_GLOOP_VAR,
+			integer hashval = SymTab[sym][S_HASHVAL]
+			sym = NewEntry(SymTab[sym][S_NAME], 0, SC_GLOOP_VAR,
 									VARIABLE, hashval, buckets[hashval], object_type)
-			buckets[hashval] = loop_var_sym
+			buckets[hashval] = sym
 		end if
-		SymTab[loop_var_sym][S_SCOPE] = SC_GLOOP_VAR
-		SymTab[loop_var_sym][S_VTYPE] = object_type
+		SymTab[sym][S_SCOPE] = SC_GLOOP_VAR
+		SymTab[sym][S_VTYPE] = object_type
 	else
-		loop_var_sym = SetPrivateScope(loop_var_sym, object_type, param_num)
+		sym = SetPrivateScope(sym, object_type, param_num)
 		param_num += 1
-		SymTab[loop_var_sym][S_SCOPE] = SC_LOOP_VAR
+		SymTab[sym][S_SCOPE] = SC_LOOP_VAR
 		Pop_block_var()
 	end if
-	SymTab[loop_var_sym][S_USAGE] = or_bits(SymTab[loop_var_sym][S_USAGE], U_USED)
+	SymTab[sym][S_USAGE] = or_bits(SymTab[sym][S_USAGE], U_USED)
+	return sym
+end function
+
+function counting_top( symtab_index loop_var_sym )
+-- The top of a loop that counts: its start, limit and step are operands. Returns what
+-- counting_end() needs.
+	integer bp1, bp2
+	sequence save_syms
 
 	op_info1 = loop_var_sym
 	emit_op(FOR)
@@ -3645,8 +3687,12 @@ procedure For_statement()
 			emit_addr(loop_var_sym)
 		end if
 	end if
+	return {bp1, bp2, save_syms}
+end function
 
-	Statement_list()
+procedure counting_end( symtab_index loop_var_sym, sequence top, integer end_op,
+		integer next_base, integer exit_base )
+-- the end of a loop that counts, from its end for
 	tok_match(END)
 	tok_match(FOR, END)
 
@@ -3654,10 +3700,10 @@ procedure For_statement()
 
 	StartSourceLine(TRUE, TRANSLATE)
 	op_info1 = loop_var_sym
-	op_info2 = bp2 + 1
+	op_info2 = top[2] + 1
 	PatchNList(next_base)
 	emit_op(end_op)
-	backpatch(bp1, length(Code)+1)
+	backpatch(top[1], length(Code)+1)
 	if not TRANSLATE then
 		if OpTrace then
 			emit_op(ERASE_SYMBOL)
@@ -3668,9 +3714,179 @@ procedure For_statement()
 	Hide(loop_var_sym)
 	exit_loop(exit_base)
 	for i = 1 to 3 do
-		emit_temp( save_syms[i], NEW_REFERENCE )
+		emit_temp( top[3][i], NEW_REFERENCE )
 	end for
 	flush_temps()
+end procedure
+
+procedure List_loop( token place_var, token tok )
+-- Parse for element in list do ... end for, or for place, element in list do, from after
+-- the comma or the in, which is tok
+--
+-- As in Map_loop(), a hidden variable keeps the list as it was at the start. The
+-- interpreter has instructions for this loop. The Translator makes one that counts, as
+-- a program would, so all that it does for those is done for this one too.
+	token element_var = place_var
+	symtab_index list_sym, place_sym, element_sym
+	integer has_place = tok[T_ID] = COMMA
+	integer exit_base, next_base
+
+	if has_place then
+		element_var = second_loop_name( place_var )
+		tok = next_token()
+	end if
+	match_in( tok )
+
+	Start_block( EXIT_BLOCK, "list loop" )
+	list_sym = hidden_var( "loop_list", sequence_type )
+	emit_opnd( list_sym )
+	Expr()
+	emit_op( ASSIGN )
+	flush_temps()
+
+	if TRANSLATE then
+		emit_op( LIST_CHECK )
+		emit_addr( list_sym )
+		element_sym = new_loop_var( element_var[T_SYM] )
+		Start_block( FOR )
+		if has_place then
+			place_sym = counting_var( place_var[T_SYM] )
+		else
+			place_sym = hidden_var( "loop_place" )
+			Pop_block_var()
+			SymTab[place_sym][S_SCOPE] = SC_LOOP_VAR
+			if CurrentSub = TopLevelSub then
+				SymTab[place_sym][S_SCOPE] = SC_GLOOP_VAR
+			end if
+		end if
+		exit_base = length( exit_list )
+		next_base = length( continue_list )
+		emit_opnd( NewIntSym( 1 ) )
+		emit_opnd( list_sym )
+		emit_op( LENGTH )
+		emit_opnd( NewIntSym( 1 ) )
+		sequence top = counting_top( place_sym )
+		emit_opnd( element_sym )
+		emit_opnd( list_sym )
+		emit_opnd( place_sym )
+		emit_op( RHS_SUBS )
+		emit_op( ASSIGN )
+		flush_temps()
+		Statement_list()
+		counting_end( place_sym, top, ENDFOR_INT_UP1, next_base, exit_base )
+
+	else
+		if has_place then
+			place_sym = new_loop_var( place_var[T_SYM] )
+			SymTab[place_sym][S_VTYPE] = integer_type
+		else
+			place_sym = hidden_var( "loop_place", integer_type )
+		end if
+		element_sym = new_loop_var( element_var[T_SYM] )
+		Start_block( FOR )
+		exit_base = length( exit_list )
+		next_base = length( continue_list )
+		emit_op( LIST_START )
+		emit_addr( list_sym )
+		emit_addr( place_sym )
+		integer start_addr = length( Code ) + 1
+		emit_forward_addr()
+		if finish_block_header( FOR ) then
+			CompileErr( ENTRY_IS_NOT_SUPPORTED_IN_FOR_LOOPS )
+		end if
+		integer body = length( Code ) + 1
+		entry_addr &= 0
+		retry_addr &= body
+		continue_addr &= 0
+		loop_stack &= FOR
+		if OpTrace then
+			if has_place then
+				emit_op( DISPLAY_VAR )
+				emit_addr( place_sym )
+			end if
+			emit_op( DISPLAY_VAR )
+			emit_addr( element_sym )
+		end if
+
+		Statement_list()
+		tok_match( END )
+		tok_match( FOR, END )
+		End_block( FOR )
+
+		StartSourceLine( TRUE )
+		PatchNList( next_base )
+		backpatch( start_addr, length( Code ) + 1 )
+		emit_op( LIST_NEXT )
+		emit_addr( list_sym )
+		emit_addr( place_sym )
+		emit_addr( element_sym )
+		emit_addr( body )
+		exit_loop( exit_base )
+		if OpTrace then
+			if has_place then
+				emit_op( ERASE_SYMBOL )
+				emit_addr( place_sym )
+			end if
+			emit_op( ERASE_SYMBOL )
+			emit_addr( element_sym )
+		end if
+	end if
+	End_block( EXIT_BLOCK )
+
+	-- from here on they are like any other variable
+	integer scope = SC_PRIVATE
+	if CurrentSub = TopLevelSub then
+		scope = SC_LOCAL
+	end if
+	SymTab[element_sym][S_SCOPE] = scope
+	if has_place and not TRANSLATE then
+		SymTab[place_sym][S_SCOPE] = scope
+	end if
+end procedure
+
+procedure For_statement()
+-- Parse a for statement
+	integer exit_base, next_base, end_op
+	token tok, loop_var
+	symtab_index loop_var_sym
+
+	loop_var = next_token()
+	if not find(loop_var[T_ID], ADDR_TOKS) then
+		CompileErr(A_LOOP_VARIABLE_NAME_IS_EXPECTED_HERE)
+	end if
+
+	tok = next_token()
+	if tok[T_ID] = MAP_ARROW then
+		Map_loop( loop_var )
+		return
+	elsif tok[T_ID] = COMMA or is_in( tok ) then
+		List_loop( loop_var, tok )
+		return
+	end if
+	putback( tok )
+
+	Start_block( FOR )
+	tok_match(EQUALS)
+	next_base = length(continue_list)
+	Expr()
+	tok_match(TO)
+	exit_base = length(exit_list)
+	Expr()
+	tok = next_token()
+	if tok[T_ID] = BY then
+		Expr()
+		end_op = ENDFOR_GENERAL -- will be set at runtime by FOR op
+								-- loop var might not be integer
+	else
+		emit_opnd(NewIntSym(1))
+		putback(tok)
+		end_op = ENDFOR_INT_UP1
+	end if
+
+	loop_var_sym = counting_var( loop_var[T_SYM] )
+	sequence top = counting_top( loop_var_sym )
+	Statement_list()
+	counting_end( loop_var_sym, top, end_op, next_base, exit_base )
 end procedure
 
 export function CompileType(symtab_index type_ptr)

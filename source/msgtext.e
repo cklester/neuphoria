@@ -383,6 +383,8 @@ public type enum message_index
     BUILDDIR_IS_UNDEFINED,
 	NUMBER_IS_TOO_SMALL,
 	NUMBER_IS_TOO_BIG,
+	A_BRACE_IN_A_TEXT_WITH_VALUES_IS_WRITTEN_TWICE,
+	A_PRINTF_CODE_IS_EXPECTED_AFTER_THE_PERCENT_SIGN,
     $
 end type
 
@@ -699,6 +701,8 @@ constant StdErrMsgs = {
     { TEST_SYNTAX_ONLY_DO_NOT_EXECUTE              , "Test syntax only, do not execute" },
     { THERE_IS_NO_WATCOM_INSTALATION_UNDER_SPECIFIED_WATOM_PATH_1, "There is no watcom instalation under specified Watom Path [1]" },
     { THE_BUILTIN_1_IN_2_OVERRIDES_THE_GLOBALPUBLIC_1_IN3, "The built-in [1]() in [2] overrides the global/public [1]() in:[3]" },
+    { A_BRACE_IN_A_TEXT_WITH_VALUES_IS_WRITTEN_TWICE, `in a text that starts with $", a brace that is not around a value is written twice: }}` },
+    { A_PRINTF_CODE_IS_EXPECTED_AFTER_THE_PERCENT_SIGN, "a code of printf() is expected after the %, such as d, 05d or .2f" },
     { THE_CHARACTER_1_CAN_ONLY_BE_IN_TEXT          , "the character [1] can only be in text and comments: names have the letters A to Z, digits and _" },
     { THE_ENTRY_STATEMENT_CAN_NOT_BE_USED_IN_A_FOR_BLOCK, "the entry statement can not be used in a 'for' block" },
     { THE_ENTRY_STATEMENT_MUST_APPEAR_AT_MOST_ONCE_INSIDE_A_LOOP, "the entry statement must appear at most once inside a loop" },

@@ -423,6 +423,11 @@ export procedure FindUnboxed(symtab_index sub, integer has_delete)
 		elsif find(op, UNARY_ARITH) or find(op, FLOORS) then
 			fast = atomish(code[pc+1])
 		end if
+		if not fast and (find(op, BINARY_ARITH) or find(op, UNARY_ARITH)) then
+			-- With a sequence it would make a sequence, and the program would be wrong:
+			-- UNBOX() finds that out.
+			fast = atomish(code[pc + places[2]])
+		end if
 		if fast then
 			map:put(fast_ops, pc, 1)
 		end if

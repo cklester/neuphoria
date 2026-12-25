@@ -28,16 +28,16 @@ atom started = time()
 map counts = {=>}
 integer total = 0
 sequence words = split_any(lower(book), " \t\r\n.,;:!?\"()[]*_-", , 1)
-for i = 1 to length(words) do
-	sequence word = trim(words[i], "'")
+for found in words do
+	sequence word = trim(found, "'")
 	if length(word) then
 		counts[word] = get(counts, word, 0) + 1
 		total += 1
 	end if
 end for
 sequence ranked = sort_columns(pairs(counts), {-2, 1}) -- the most frequent first
-printf(1, "%s: %d words, %d of them different, counted in %.2f seconds\n\n",
-	{filename(cmd[3]), total, length(counts), time() - started})
+puts(1, $"{filename(cmd[3])}: {total} words, {length(counts)} of them different, " &
+	$"counted in {time() - started %.2f} seconds\n\n")
 
 for i = 1 to min({20, length(ranked)}) do
 	sequence bar = repeat('#', ceil(40 * ranked[i][2] / ranked[1][2]))

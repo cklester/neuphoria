@@ -1,0 +1,758 @@
+-- lisping.neu: a small Lisp, close to Scheme. It covers about the same as the
+-- well-known one in Python by Peter Norvig (https://norvig.com/lispy.html), which was
+-- the example, but this one is written from scratch. lisp.neu is the program to run.
+--
+-- A program is read into values, and then the values are evaluated: a Lisp program is
+-- a list like any other. A number is an atom here; anything else is a sequence that
+-- starts with its kind:
+--
+--   {SYMBOL, id}                       a name; id is its place in names
+--   {LIST, item, item...}
+--   {TEXT, "characters"}
+--   {TRUTH, 0 or 1}                    #f or #t
+--   {LAMBDA, ids, body, frame}         a procedure written in Lisp
+--   {BUILTIN, name, its routine_id, least, most}   one written here, and how many values it takes
+--   {NOTHING}                          what define gives
+
+include std/convert.e
+include std/data.e
+include std/math.e
+include std/search.e
+include std/text.e
+include std/utils.e
+
+enum SYMBOL, LIST, TEXT, TRUTH, LAMBDA, BUILTIN, NOTHING_KIND
+public constant NOTHING = {NOTHING_KIND}
+constant NO = {TRUTH, 0}, YES = {TRUTH, 1}, UNSET = {}
+
+-- The names seen so far. The special forms come first, so their ids are these.
+enum QUOTE, IF_, COND, ELSE_, DEFINE, SET, LAMBDA_, LET, BEGIN, AND_, OR_
+sequence names = {"quote", "if", "cond", "else", "define", "set!", "lambda", "let", "begin", "and", "or"}
+map ids = {=>}
+for i, name in names do
+	ids[name] = i
+end for
+sequence globals = repeat(UNSET, length(names)) -- a value for each name
+
+-- A call puts its variables in a frame: {the frame around it, ids, values}. The place of
+-- a frame can be used again after the call, unless a procedure was made in there, which
+-- may need it later. All up to `kept` stay.
+enum OUTER, IDS, VALUES
+sequence frames = {}
+integer top = 0, kept = 0
+
+constant DEEPEST = 5000
+integer depth = 0
+
+function id_of(sequence name)
+	if not has(ids, name) then
+		names = append(names, name)
+		globals = append(globals, UNSET)
+		ids[name] = length(names)
+	end if
+	return ids[name]
+end function
+
+----------------------------------------------------------------------- reading
+
+sequence source = ""
+integer at = 1
+
+-- The next character that is not space or in a comment; 0 at the end.
+function peek_next()
+	integer comment = 0
+	while at <= length(source) do
+		if source[at] = ';' then
+			comment = 1
+		elsif source[at] = '\n' then
+			comment = 0
+		elsif not comment and source[at] > ' ' then
+			return source[at]
+		end if
+		at += 1
+	end while
+	return 0
+end function
+
+function read_text()
+	sequence text = ""
+	at += 1
+	while at <= length(source) and source[at] != '"' do
+		if source[at] = '\\' and at < length(source) then
+			at += 1
+			text &= iif(source[at] = 'n', '\n', source[at])
+		else
+			text &= source[at]
+		end if
+		at += 1
+	end while
+	if at > length(source) then
+		throw("a \" is missing")
+	end if
+	at += 1
+	return {TEXT, text}
+end function
+
+function read_word()
+	integer start = at
+	while at <= length(source) and source[at] > ' ' and not find(source[at], "()';\"") do
+		at += 1
+	end while
+	sequence word = source[start .. at - 1]
+	if equal(word, "#t") then
+		return YES
+	elsif equal(word, "#f") then
+		return NO
+	elsif word[$] >= '0' and word[$] <= '9' then
+		sequence number = to_number(word, 1) -- {the number, where it went wrong}
+		if number[2] = 0 then
+			return number[1]
+		end if
+	end if
+	return {SYMBOL, id_of(word)}
+end function
+
+function read_one()
+	switch peek_next() do
+		case '(' then
+			sequence list = {LIST}
+			at += 1
+			while peek_next() != ')' do
+				if at > length(source) then
+					throw("a ) is missing")
+				end if
+				list = append(list, read_one())
+			end while
+			at += 1
+			return list
+		case ')' then
+			throw("a ) too many")
+		case '\'' then
+			at += 1
+			return {LIST, {SYMBOL, QUOTE}, read_one()}
+		case '"' then
+			return read_text()
+		case 0 then
+			throw("something is missing at the end")
+		case else
+			return read_word()
+	end switch
+end function
+
+-- All the values in a text.
+public function read_program(sequence text)
+	sequence list = {}
+	source = text
+	at = 1
+	while peek_next() do
+		list = append(list, read_one())
+	end while
+	return list
+end function
+
+-- A value as text, the way you would type it. With plain on, a text has no quotes.
+public function show(object x, integer plain = 0)
+	if atom(x) then
+		if x = floor(x) and abs(x) < power(2, 53) then
+			return sprintf("%d", x)
+		end if
+		return sprintf("%.15g", x)
+	end if
+	switch x[1] do
+		case SYMBOL then
+			return names[x[2]]
+		case TEXT then
+			if plain then
+				return x[2]
+			end if
+			return '"' & match_replace("\n", escape(x[2], "\\\""), "\\n") & '"'
+		case TRUTH then
+			return iif(x[2], "#t", "#f")
+		case LIST then
+			sequence text = "("
+			for i = 2 to length(x) do
+				if i > 2 then
+					text &= ' '
+				end if
+				text &= show(x[i], plain)
+			end for
+			return text & ')'
+		case LAMBDA then
+			return "#<procedure>"
+		case BUILTIN then
+			return "#<procedure " & x[2] & ">"
+	end switch
+	return ""
+end function
+
+-------------------------------------------------------------------- evaluating
+
+function value_of(integer id, integer frame)
+	while frame do
+		integer place = find(id, frames[frame][IDS])
+		if place then
+			return frames[frame][VALUES][place]
+		end if
+		frame = frames[frame][OUTER]
+	end while
+	if equal(globals[id], UNSET) then
+		throw(names[id] & " has no value")
+	end if
+	return globals[id]
+end function
+
+procedure define(integer id, object value, integer frame)
+	if frame = 0 then
+		globals[id] = value
+		return
+	end if
+	integer place = find(id, frames[frame][IDS])
+	if place then
+		frames[frame][VALUES][place] = value
+	else
+		frames[frame][IDS] = append(frames[frame][IDS], id)
+		frames[frame][VALUES] = append(frames[frame][VALUES], value)
+	end if
+end procedure
+
+-- Gives a variable that is there already another value.
+procedure change(integer id, object value, integer frame)
+	while frame do
+		if find(id, frames[frame][IDS]) then
+			exit
+		end if
+		frame = frames[frame][OUTER]
+	end while
+	if frame = 0 and equal(globals[id], UNSET) then
+		throw(names[id] & " has no value")
+	end if
+	define(id, value, frame)
+end procedure
+
+-- Puts the variables of a call in a frame of their own.
+function new_frame(integer outer, sequence its_ids, sequence values)
+	top += 1
+	if top > length(frames) then
+		frames = append(frames, 0)
+	end if
+	frames[top] = {outer, its_ids, values}
+	return top
+end function
+
+-- Lets go of the frames after this one, apart from those that are kept.
+procedure go_back(integer frame)
+	if frame < kept then
+		top = kept
+	else
+		top = frame
+	end if
+end procedure
+
+-- The ids of the names from place first in a list.
+function ids_in(object list, integer first)
+	sequence found = {}
+	check_list(list)
+	for i = first to length(list) do
+		found &= id_in(list[i])
+	end for
+	return found
+end function
+
+function id_in(object x)
+	if atom(x) or x[1] != SYMBOL then
+		throw(show(x) & " is not a name")
+	end if
+	return x[2]
+end function
+
+procedure check_list(object x)
+	if atom(x) or x[1] != LIST then
+		throw(show(x) & " is not a list")
+	end if
+end procedure
+
+procedure check_length(sequence x, integer least, integer most = least)
+	if length(x) <= least or length(x) > most + 1 then
+		throw(show(x) & " has the wrong number of parts")
+	end if
+end procedure
+
+function make_lambda(sequence its_ids, sequence body, integer frame)
+	if length(body) = 0 then
+		throw("a procedure needs something to do")
+	end if
+	if frame > kept then
+		kept = frame
+	end if
+	return {LAMBDA, its_ids, body, frame}
+end function
+
+function is_true(object x)
+	return not equal(x, NO)
+end function
+
+-- The value of an expression.
+public function evaluate(object x, integer frame = 0)
+	if atom(x) then
+		return x
+	elsif x[1] = SYMBOL then
+		return value_of(x[2], frame)
+	elsif x[1] = LIST then
+		return evaluate_list(x, frame)
+	end if
+	return x
+end function
+
+-- The value of a list: a special form or a call. The last thing that a procedure does
+-- goes round the loop here instead of calling this routine again, so a procedure can
+-- repeat itself without end.
+function evaluate_list(object x, integer frame)
+	integer before = top
+	object result = NOTHING
+	depth += 1
+	if depth > DEEPEST then
+		throw("too many calls inside each other")
+	end if
+	while 1 label "again" do
+		if atom(x) or x[1] != LIST then
+			result = evaluate(x, frame)
+			exit
+		elsif length(x) = 1 then
+			throw("() has nothing to call")
+		end if
+
+		sequence body = {} -- what to do next, in turn
+		integer form = 0
+		if sequence(x[2]) and x[2][1] = SYMBOL then
+			form = x[2][2]
+		end if
+		switch form do
+			case QUOTE then
+				check_length(x, 2)
+				result = x[3]
+				exit
+			case IF_ then
+				check_length(x, 3, 4)
+				if is_true(evaluate(x[3], frame)) then
+					x = x[4]
+				elsif length(x) = 5 then
+					x = x[5]
+				else
+					exit
+				end if
+				continue
+			case COND then
+				for i = 3 to length(x) do
+					check_list(x[i])
+					check_length(x[i], 2, length(x[i]))
+					if equal(x[i][2], {SYMBOL, ELSE_}) or is_true(evaluate(x[i][2], frame)) then
+						body = x[i][3 .. $]
+						exit
+					end if
+				end for
+				if length(body) = 0 then
+					exit
+				end if
+			case DEFINE then
+				check_length(x, 2, length(x))
+				if sequence(x[3]) and x[3][1] = LIST then -- (define (name parameters) body)
+					sequence its_ids = ids_in(x[3], 2)
+					if length(its_ids) = 0 then
+						throw("define needs a name")
+					end if
+					define(its_ids[1], make_lambda(its_ids[2 .. $], x[4 .. $], frame), frame)
+				else
+					check_length(x, 3)
+					define(id_in(x[3]), evaluate(x[4], frame), frame)
+				end if
+				exit
+			case SET then
+				check_length(x, 3)
+				change(id_in(x[3]), evaluate(x[4], frame), frame)
+				exit
+			case LAMBDA_ then
+				check_length(x, 3, length(x))
+				result = make_lambda(ids_in(x[3], 2), x[4 .. $], frame)
+				exit
+			case LET then
+				check_length(x, 3, length(x))
+				check_list(x[3])
+				sequence its_ids = {}, values = {}
+				for i = 2 to length(x[3]) do
+					check_list(x[3][i])
+					check_length(x[3][i], 2)
+					its_ids &= id_in(x[3][i][2])
+					values = append(values, evaluate(x[3][i][3], frame))
+				end for
+				body = x[4 .. $]
+				frame = new_frame(frame, its_ids, values)
+			case BEGIN then
+				check_length(x, 2, length(x))
+				body = x[3 .. $]
+			case AND_, OR_ then
+				result = truth(form = AND_)
+				if length(x) = 2 then
+					exit
+				end if
+				for i = 3 to length(x) - 1 do
+					result = evaluate(x[i], frame)
+					if is_true(result) = (form = OR_) then
+						exit "again"
+					end if
+				end for
+				x = x[$]
+				continue
+			case else
+				object called = evaluate(x[2], frame)
+				sequence values = x[3 .. $]
+				for i = 1 to length(values) do
+					values[i] = evaluate(values[i], frame)
+				end for
+				check_call(called, values)
+				if called[1] = BUILTIN then
+					result = call_func(called[3], {values})
+					exit
+				end if
+				go_back(before) -- the frame of this call is not needed any more
+				frame = new_frame(called[4], called[2], values)
+				body = called[3]
+		end switch
+
+		for i = 1 to length(body) - 1 do
+			evaluate(body[i], frame)
+		end for
+		x = body[$]
+	end while
+	depth -= 1
+	go_back(before)
+	return result
+end function
+
+procedure check_call(object called, sequence values)
+	if sequence(called) then
+		if called[1] = LAMBDA and length(values) = length(called[2]) then
+			return
+		elsif called[1] = BUILTIN and length(values) >= called[4] and length(values) <= called[5] then
+			return
+		elsif called[1] = LAMBDA or called[1] = BUILTIN then
+			throw($"{show(called)} cannot take {length(values)} values")
+		end if
+	end if
+	throw(show(called) & " is not a procedure")
+end procedure
+
+-- Calls a procedure from here.
+function call_with(object called, sequence values)
+	check_call(called, values)
+	if called[1] = BUILTIN then
+		return call_func(called[3], {values})
+	end if
+	integer before = top, frame = new_frame(called[4], called[2], values)
+	object result = 0
+	for step in called[3] do
+		result = evaluate(step, frame)
+	end for
+	go_back(before)
+	return result
+end function
+
+-- Runs a program, and gives what its last expression gave. After an error, the next
+-- program starts afresh, with the global names that are there.
+public function run(sequence text)
+	sequence list = read_program(text)
+	object result = NOTHING
+	depth = 0
+	top = kept
+	for part in list do
+		result = evaluate(part)
+	end for
+	return result
+end function
+
+---------------------------------------------------- the procedures that come with it
+
+function number(object x)
+	if sequence(x) then
+		throw(show(x) & " is not a number")
+	end if
+	return x
+end function
+
+procedure check_division(sequence v)
+	number(v[1])
+	if number(v[2]) = 0 then
+		throw("cannot divide by 0")
+	end if
+end procedure
+
+function truth(integer yes)
+	if yes then
+		return YES
+	end if
+	return NO
+end function
+
+function is_kind(object x, integer kind)
+	if atom(x) then
+		return 0
+	end if
+	return x[1] = kind
+end function
+
+function do_add(sequence v)
+	atom total = 0
+	for x in v do
+		total += number(x)
+	end for
+	return total
+end function
+
+function do_multiply(sequence v)
+	atom total = 1
+	for x in v do
+		total *= number(x)
+	end for
+	return total
+end function
+
+function do_subtract(sequence v)
+	atom total = number(v[1])
+	if length(v) = 1 then
+		return -total
+	end if
+	for i = 2 to length(v) do
+		total -= number(v[i])
+	end for
+	return total
+end function
+
+function do_divide(sequence v)
+	atom total = number(v[1])
+	for i = 2 to length(v) do
+		if number(v[i]) = 0 then
+			throw("cannot divide by 0")
+		end if
+		total /= v[i]
+	end for
+	return total
+end function
+
+function do_quotient(sequence v)
+	check_division(v)
+	return trunc(v[1] / v[2])
+end function
+
+function do_remainder(sequence v)
+	check_division(v)
+	return remainder(v[1], v[2])
+end function
+
+function do_modulo(sequence v)
+	check_division(v)
+	return mod(v[1], v[2])
+end function
+
+function do_same(sequence v)
+	return truth(number(v[1]) = number(v[2]))
+end function
+
+function do_less(sequence v)
+	return truth(number(v[1]) < number(v[2]))
+end function
+
+function do_more(sequence v)
+	return truth(number(v[1]) > number(v[2]))
+end function
+
+function do_at_most(sequence v)
+	return truth(number(v[1]) <= number(v[2]))
+end function
+
+function do_at_least(sequence v)
+	return truth(number(v[1]) >= number(v[2]))
+end function
+
+function do_abs(sequence v)
+	return abs(number(v[1]))
+end function
+
+function do_max(sequence v)
+	atom most = number(v[1])
+	for i = 2 to length(v) do
+		if number(v[i]) > most then
+			most = v[i]
+		end if
+	end for
+	return most
+end function
+
+function do_min(sequence v)
+	atom least = number(v[1])
+	for i = 2 to length(v) do
+		if number(v[i]) < least then
+			least = v[i]
+		end if
+	end for
+	return least
+end function
+
+function do_sqrt(sequence v)
+	if number(v[1]) < 0 then
+		throw("a number below 0 has no square root")
+	end if
+	return sqrt(v[1])
+end function
+
+function do_floor(sequence v)
+	return floor(number(v[1]))
+end function
+
+function do_equal(sequence v)
+	return truth(equal(v[1], v[2]))
+end function
+
+function do_not(sequence v)
+	return truth(equal(v[1], NO))
+end function
+
+function do_list(sequence v)
+	return LIST & v
+end function
+
+function do_cons(sequence v)
+	check_list(v[2])
+	return {LIST, v[1]} & v[2][2 .. $]
+end function
+
+procedure check_not_empty(object x)
+	check_list(x)
+	if length(x) = 1 then
+		throw("the list is empty")
+	end if
+end procedure
+
+function do_car(sequence v)
+	check_not_empty(v[1])
+	return v[1][2]
+end function
+
+function do_cdr(sequence v)
+	check_not_empty(v[1])
+	return LIST & v[1][3 .. $]
+end function
+
+function do_append(sequence v)
+	sequence list = {LIST}
+	for part in v do
+		check_list(part)
+		list &= part[2 .. $]
+	end for
+	return list
+end function
+
+function do_length(sequence v)
+	check_list(v[1])
+	return length(v[1]) - 1
+end function
+
+function do_map(sequence v)
+	check_list(v[2])
+	sequence list = v[2]
+	for i = 2 to length(list) do
+		list[i] = call_with(v[1], {list[i]})
+	end for
+	return list
+end function
+
+function do_filter(sequence v)
+	check_list(v[2])
+	sequence list = {LIST}
+	for i = 2 to length(v[2]) do
+		if is_true(call_with(v[1], {v[2][i]})) then
+			list = append(list, v[2][i])
+		end if
+	end for
+	return list
+end function
+
+function do_apply(sequence v)
+	check_list(v[2])
+	return call_with(v[1], v[2][2 .. $])
+end function
+
+function do_is_null(sequence v)
+	return truth(equal(v[1], {LIST}))
+end function
+
+function do_is_list(sequence v)
+	return truth(is_kind(v[1], LIST))
+end function
+
+function do_is_number(sequence v)
+	return truth(atom(v[1]))
+end function
+
+function do_is_symbol(sequence v)
+	return truth(is_kind(v[1], SYMBOL))
+end function
+
+function do_is_string(sequence v)
+	return truth(is_kind(v[1], TEXT))
+end function
+
+function do_is_procedure(sequence v)
+	return truth(is_kind(v[1], LAMBDA) or is_kind(v[1], BUILTIN))
+end function
+
+function do_display(sequence v)
+	puts(1, show(v[1], 1))
+	return NOTHING
+end function
+
+function do_newline(sequence v)
+	puts(1, "\n")
+	return NOTHING
+end function
+
+constant ANY = 1000000
+procedure add_builtin(sequence name, integer id, integer least, integer most = least)
+	globals[id_of(name)] = {BUILTIN, name, id, least, most}
+end procedure
+
+add_builtin("+", routine_id("do_add"), 0, ANY)
+add_builtin("*", routine_id("do_multiply"), 0, ANY)
+add_builtin("-", routine_id("do_subtract"), 1, ANY)
+add_builtin("/", routine_id("do_divide"), 2, ANY)
+add_builtin("quotient", routine_id("do_quotient"), 2)
+add_builtin("remainder", routine_id("do_remainder"), 2)
+add_builtin("modulo", routine_id("do_modulo"), 2)
+add_builtin("=", routine_id("do_same"), 2)
+add_builtin("<", routine_id("do_less"), 2)
+add_builtin(">", routine_id("do_more"), 2)
+add_builtin("<=", routine_id("do_at_most"), 2)
+add_builtin(">=", routine_id("do_at_least"), 2)
+add_builtin("abs", routine_id("do_abs"), 1)
+add_builtin("max", routine_id("do_max"), 1, ANY)
+add_builtin("min", routine_id("do_min"), 1, ANY)
+add_builtin("sqrt", routine_id("do_sqrt"), 1)
+add_builtin("floor", routine_id("do_floor"), 1)
+add_builtin("eq?", routine_id("do_equal"), 2)
+add_builtin("equal?", routine_id("do_equal"), 2)
+add_builtin("not", routine_id("do_not"), 1)
+add_builtin("list", routine_id("do_list"), 0, ANY)
+add_builtin("cons", routine_id("do_cons"), 2)
+add_builtin("car", routine_id("do_car"), 1)
+add_builtin("cdr", routine_id("do_cdr"), 1)
+add_builtin("append", routine_id("do_append"), 0, ANY)
+add_builtin("length", routine_id("do_length"), 1)
+add_builtin("map", routine_id("do_map"), 2)
+add_builtin("filter", routine_id("do_filter"), 2)
+add_builtin("apply", routine_id("do_apply"), 2)
+add_builtin("null?", routine_id("do_is_null"), 1)
+add_builtin("list?", routine_id("do_is_list"), 1)
+add_builtin("number?", routine_id("do_is_number"), 1)
+add_builtin("symbol?", routine_id("do_is_symbol"), 1)
+add_builtin("string?", routine_id("do_is_string"), 1)
+add_builtin("procedure?", routine_id("do_is_procedure"), 1)
+add_builtin("display", routine_id("do_display"), 1)
+add_builtin("newline", routine_id("do_newline"), 0)

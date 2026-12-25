@@ -196,6 +196,8 @@ platform.
   `{72,105}`, but `?` and `print` show text in quotes. Text takes far less memory.
 - **Maps are built in**: `map ages = {"Ann" => 31, "Bo" => 27}`, and
   `for name => age in ages do` goes through one. `std/data.e` helps with nested data.
+- **Loops go through lists**: `for name in names do`, or `for i, name in names do`.
+- **Values go inside text**: `$"{name} owes {amount %.2f}"`.
 - **`std/json.e` is new**: it reads and writes JSON.
 - **C libraries are easier to use.** Calls and call-backs go through
   [libffi](https://sourceware.org/libffi/), so structs can be passed by value.
@@ -247,8 +249,7 @@ platform.
 
 **Later**
 
-- Structs with named fields, anonymous functions and closures, and values inside
-  strings, such as `$"Total: {n}"`.
+- Structs with named fields, and anonymous functions and closures.
 - A translator that writes cleaner, modern C.
 - More compact layouts inside the interpreter, such as for its symbol table.
 - Programs that use several processor cores.

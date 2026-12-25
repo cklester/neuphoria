@@ -1,0 +1,6 @@
+tests/t_c_list_loop_type.e:7
+a for loop with in goes through a list, not a map: write key => value for a map 
+
+
+Public & Export & Global & Local Variables
+

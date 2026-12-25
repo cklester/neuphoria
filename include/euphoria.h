@@ -542,6 +542,7 @@ void MapSet(object_ptr, object, object);
 object MapFind(object, object, object);
 int MapHas(object, object);
 int MapNext(object, object_ptr, object_ptr, object_ptr);
+void NotAList(object);
 object MapOwn(object);
 object_ptr MapElement(object, object);
 void MapRemove(object_ptr, object, object, object);
@@ -664,7 +665,7 @@ struct tcb {
 	double max_time; // maximum activation time (determines task order)
 	int runs_left;   // number of executions left in this burst
 	int runs_max;    // maximum number of executions in one burst
-	int next;        // index of next task of the same kind
+	int next;        // index of next time-share task
 	object args;     // args to call task procedure with at startup
 	
 	int mode;  // TRANSLATED_TASK or INTERPRETED_TASK
@@ -672,7 +673,13 @@ struct tcb {
 		struct interpreted_task interpreted;
 		struct translated_task translated;
 	} impl;
-	
+
+	// Where the task is in the scheduler's lists (see be_task.c)
+	int prev;        // time-share task before this one
+	int ready_next;  // the same two for the time-share tasks with runs left
+	int ready_prev;
+	int heap_at;     // place among the real-time tasks
+	double order;    // greater for a real-time task that was added later
 };
 
 extern struct tcb *tcb;
@@ -696,6 +703,30 @@ extern int in_from_keyb;
 extern int TraceOn;
 int check_has_console();
 void ThrowAt(object value, int line);
+
+/* Has s an element at place, and is it a map? (see source/be_map.h) */
+static inline int MapAt(object s, object place)
+{
+	s1_ptr list;
+	intptr_t at;
+
+	if (!IS_SEQUENCE(s))
+		return 0;
+	list = SEQ_PTR(s);
+	if (IS_PACKED_S1(list))
+		return 0;       /* it has only numbers */
+	if (IS_ATOM_INT(place))
+		at = place;
+	else if (IS_ATOM_DBL(place)) {
+		double d = DBL_PTR(place)->dbl;
+		if (!(d >= 1.0 && d <= (double)list->length))
+			return 0;
+		at = (intptr_t)d;
+	}
+	else
+		return 0;
+	return at >= 1 && at <= list->length && IS_MAP(list->base[at]);
+}
 
 /* does s[i] exist? (for a sequence s and an integer i) A packed sequence says it
    has length 0. */
