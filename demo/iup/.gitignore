@@ -1,0 +1,5 @@
+# put here to run the trial
+libiup.*
+libiup*.gz
+*.png
+*.exe

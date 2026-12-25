@@ -1,0 +1,271 @@
+-- trial.neu: does IUP work from Neuphoria? One window with a text box, a
+-- button, a table, a progress bar and a timer.
+--
+--   neu trial.neu            use it by hand
+--   neu trial.neu -test [S]  test it, keeping the window up for S seconds
+--                            (for a screenshot); exit code 1 if a check fails
+
+include std/async.e
+include std/convert.e
+include std/dll.e
+include std/io.e
+include std/machine.e
+include std/text.e
+include iup/iup.e
+
+-- text of the C string at p
+function str(atom p)
+	if p = 0 then
+		return ""
+	end if
+	return peek_string(p)
+end function
+
+-- A call-back for the event called name of ih, with the types IUP itself
+-- gives for it: "ii" are two ints, "s" is a string, and so on.
+procedure on_event(atom ih, sequence name, integer rid)
+	sequence format = str(IupGetClassCallbackFormat(str(IupGetClassName(ih)), name))
+	sequence types = {C_POINTER}
+	for i = 1 to length(format) do
+		switch format[i] do
+			case 'i' then types = append(types, C_INT)
+			case 'f' then types = append(types, C_FLOAT)
+			case 'd' then types = append(types, C_DOUBLE)
+			case '=' then exit
+			case else types = append(types, C_POINTER)
+		end switch
+	end for
+	IupSetCallback(ih, name, call_back(rid, types, C_INT))
+end procedure
+
+function box(atom b, sequence children)
+	for i = 1 to length(children) do
+		IupAppend(b, children[i])
+	end for
+	return b
+end function
+
+-- {12, 34} from "12,34"
+function split_pair(sequence text, integer separator)
+	integer at = find(separator, text)
+	return {to_number(text[1..at-1]), to_number(text[at+1..$])}
+end function
+
+-- checks
+integer failed = 0
+procedure check(sequence what, integer ok, object detail = "")
+	if ok then
+		printf(1, "ok      %s\n", {what})
+	else
+		printf(1, "FAILED  %s\n", {what})
+		if not equal(detail, "") then
+			puts(1, "        ")
+			? detail
+		end if
+		failed = 1
+	end if
+end procedure
+
+sequence cmd = command_line()
+integer testing = length(cmd) >= 3 and equal(cmd[3], "-test")
+atom hold = 1
+if length(cmd) >= 4 then
+	hold = to_number(cmd[4])
+end if
+
+constant HELLO = "Zoë, Łódź, 日本語, 😀"
+
+integer clicks = 0, ticks = 0, jobs_done = 0, changes = 0, entered_line = 0
+atom name_box, add_button, people, bar, status, timer, dlg
+
+procedure add_person(sequence name)
+	integer n = IupGetInt(people, "NUMLIN") + 1
+	IupSetInt(people, "NUMLIN", n)
+	IupSetStrAttributeId2(people, "", n, 1, name)
+	IupSetStrAttributeId2(people, "", n, 2, sprintf("%d", length(name)))
+end procedure
+
+function on_add(atom ih)
+	clicks += 1
+	add_person(str(IupGetAttribute(name_box, "VALUE")))
+	IupSetStrAttribute(status, "TITLE", sprintf("Added %d", clicks))
+	return IUP_DEFAULT
+end function
+
+function on_change(atom ih)
+	changes += 1
+	return IUP_DEFAULT
+end function
+
+function on_enter_cell(atom ih, integer line, integer col)
+	entered_line = line
+	return IUP_DEFAULT
+end function
+
+function on_tick(atom ih)
+	ticks += 1
+	IupSetDouble(bar, "VALUE", remainder(ticks, 50) / 50)
+	return IUP_DEFAULT
+end function
+
+function on_close(atom ih)
+	return IUP_CLOSE
+end function
+
+-- a job that goes on while the window is open
+procedure background()
+	while 1 do
+		wait_for(after(0.02))
+		jobs_done += 1
+	end while
+end procedure
+
+if IupOpen(0, 0) = IUP_ERROR then
+	puts(1, "IupOpen failed (no display?)\n")
+	abort(1)
+end if
+IupSetStrGlobal("UTF8MODE", "YES")
+printf(1, "IUP %s, driver %s, %s %s\n", {str(IupVersion()), str(IupGetGlobal("DRIVER")),
+	str(IupGetGlobal("SYSTEM")), str(IupGetGlobal("SYSTEMVERSION"))})
+
+name_box = IupText()
+IupSetStrAttribute(name_box, "EXPAND", "HORIZONTAL")
+IupSetStrAttribute(name_box, "VALUE", HELLO)
+add_button = IupButton("Add")
+status = IupLabel("Type a name, then press Add")
+IupSetStrAttribute(status, "EXPAND", "HORIZONTAL")
+bar = IupProgressBar()
+IupSetStrAttribute(bar, "EXPAND", "HORIZONTAL")
+
+people = IupTable()
+IupSetInt(people, "NUMCOL", 2)
+IupSetInt(people, "NUMLIN", 0)
+IupSetStrAttribute(people, "EXPAND", "YES")
+IupSetStrAttributeId(people, "TITLE", 1, "Name")
+IupSetStrAttributeId(people, "TITLE", 2, "Length")
+IupSetIntId(people, "WIDTH", 1, 220)
+
+dlg = IupDialog(box(IupVbox(0), {
+	box(IupHbox(0), {name_box, add_button}),
+	people, bar, status}))
+IupSetStrAttribute(IupGetChild(dlg, 0), "MARGIN", "10x10")
+IupSetStrAttribute(IupGetChild(dlg, 0), "GAP", "8")
+IupSetStrAttribute(dlg, "TITLE", "Neuphoria and IUP")
+IupSetStrAttribute(dlg, "RASTERSIZE", "480x360")
+
+on_event(add_button, "ACTION", routine_id("on_add"))
+on_event(name_box, "VALUECHANGED_CB", routine_id("on_change"))
+on_event(people, "ENTERITEM_CB", routine_id("on_enter_cell"))
+on_event(dlg, "CLOSE_CB", routine_id("on_close"))
+
+timer = IupTimer()
+IupSetInt(timer, "TIME", 100)
+on_event(timer, "ACTION_CB", routine_id("on_tick"))
+
+IupShowXY(dlg, IUP_CENTER, IUP_CENTER)
+IupSetStrAttribute(timer, "RUN", "YES")
+atom job = async(routine_id("background"))
+
+-- IUP and Neuphoria's jobs take turns for that many seconds, or until the
+-- window is closed. The result is 1 if it was closed.
+function run(atom seconds)
+	atom stop_at = time() + seconds
+	while time() < stop_at do
+		if IupLoopStep() = IUP_CLOSE then
+			return 1
+		end if
+		wait_for(after(0.005))
+	end while
+	return 0
+end function
+
+if not testing then
+	run(1e9)
+	IupClose()
+	abort(0)
+end if
+
+run(1)
+integer t0 = ticks, j0 = jobs_done
+run(2)
+check("timer and jobs both go on (" & sprintf("%d ticks, %d jobs in 2 s)", {ticks - t0, jobs_done - j0}),
+	ticks - t0 >= 10 and jobs_done - j0 >= 30)
+
+check("text comes back as it was set", equal(str(IupGetAttribute(name_box, "VALUE")), HELLO),
+	str(IupGetAttribute(name_box, "VALUE")))
+
+-- Press the button and type a letter. IUP's MOUSEBUTTON and KEY act on the
+-- whole desktop, whatever window is in front, so they are only for a machine
+-- where nobody works (TRIAL_DESKTOP=1, set in CI). Elsewhere, on Windows, the
+-- messages go to the trial's own controls.
+constant WHOLE_DESKTOP = equal(getenv("TRIAL_DESKTOP"), "1")
+ifdef WINDOWS then
+	constant SendMessage = define_c_func(open_dll("user32.dll"), "SendMessageW",
+		{C_POINTER, C_UINT, C_POINTER, C_POINTER}, C_POINTER)
+	constant BM_CLICK = #F5, WM_CHAR = #102
+end ifdef
+sequence pos = str(IupGetAttribute(add_button, "SCREENPOSITION")),
+	size = str(IupGetAttribute(add_button, "RASTERSIZE"))
+if WHOLE_DESKTOP then
+	sequence p = split_pair(pos, ','), s = split_pair(size, 'x')
+	integer x = p[1] + floor(s[1] / 2), y = p[2] + floor(s[2] / 2)
+	IupSetStrGlobal("CURSORPOS", sprintf("%dx%d", {x, y}))
+	run(0.2)
+	IupSetStrGlobal("MOUSEBUTTON", sprintf("%dx%d 1 1", {x, y}))
+	run(0.2)
+	IupSetStrGlobal("MOUSEBUTTON", sprintf("%dx%d 1 0", {x, y}))
+else
+	ifdef WINDOWS then
+		c_func(SendMessage, {IupGetAttribute(add_button, "WID"), BM_CLICK, 0, 0})
+	end ifdef
+end if
+run(0.5)
+check("a mouse click runs the button's routine", clicks = 1, {clicks, pos, size})
+if clicks = 0 then
+	on_add(add_button)
+end if
+
+check("the table has the row", IupGetInt(people, "NUMLIN") = 1 and
+	equal(str(IupGetAttributeId2(people, "", 1, 1)), HELLO), str(IupGetAttributeId2(people, "", 1, 1)))
+for i = 1 to 5 do
+	add_person(sprintf("Person %d", i))
+end for
+check("the label changed", equal(str(IupGetAttribute(status, "TITLE")), sprintf("Added %d", clicks + (clicks = 0))),
+	str(IupGetAttribute(status, "TITLE")))
+
+-- type a letter
+IupSetFocus(name_box)
+run(0.3)
+if WHOLE_DESKTOP then
+	IupSetStrGlobal("KEY", "65")
+else
+	ifdef WINDOWS then
+		c_func(SendMessage, {IupGetAttribute(name_box, "WID"), WM_CHAR, 'A', 0})
+	end ifdef
+end if
+run(0.5)
+check("a typed key runs the text box's routine", changes >= 1, {changes, str(IupGetAttribute(name_box, "VALUE"))})
+
+puts(1, "window up\n")
+flush(1)
+run(hold)
+
+-- IUP's own loop, ended from a call-back; jobs do not run in it by themselves
+function on_tick_close(atom ih)
+	ticks += 1
+	if ticks >= 5 then
+		return IUP_CLOSE
+	end if
+	return IUP_DEFAULT
+end function
+ticks = 0
+on_event(timer, "ACTION_CB", routine_id("on_tick_close"))
+IupMainLoop()
+check("IupMainLoop ends from a call-back", ticks >= 5, ticks)
+
+cancel(job)
+IupDestroy(timer)
+IupDestroy(dlg)
+IupClose()
+puts(1, "closed\n")
+abort(failed)

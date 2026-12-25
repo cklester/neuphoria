@@ -1,0 +1,157 @@
+name: IUP trial
+
+# Opens the window of demo/iup/trial.neu on each platform, under neu and as a
+# program made by neuc, and uses it. The pictures of the window are uploaded.
+# The IUP libraries are the ready-made ones of gen2brain's fork, by SHA-256.
+#
+# The setup and build steps follow neuphoria.yml's; keep them in step.
+
+on:
+  push:
+    branches: [neuphoria-iup-trial]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.17.1
+  IUP_URL: https://raw.githubusercontent.com/gen2brain/iup-go/iup/v0.42.0/iup/libs
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  trial:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x64, os: ubuntu-latest, plat: LINUX, arch: x86_64, exe: '',
+             iup: linux_amd64/libiup.so, sha: 2615f7e174c4046d237c93dee6a92c20a0b0a476281e6c147771b09ee3d0ce17}
+          - {name: linux-arm64, os: ubuntu-24.04-arm, plat: LINUX, arch: ARM64, exe: '',
+             iup: linux_arm64/libiup.so, sha: 049fbb295d11a3c62632f9ea0bd39e94404b1ce5deca2bee6ad9f3f5a90b7bd4}
+          - {name: macos-arm64, os: macos-15, plat: OSX, arch: ARM64, exe: '',
+             iup: darwin_arm64/libiup.dylib, sha: 443c62b8cf3962ed08e59ce9561fe260b8f6f7d3264cd0fe01bc53ce76eee1d0}
+          - {name: macos-x64, os: macos-15-intel, plat: OSX, arch: x86_64, exe: '',
+             iup: darwin_amd64/libiup.dylib, sha: 39fc0244f0abe329634f760f9fd951dd9c534aab2d9b47441266371364d29a9c}
+          - {name: windows-x64, os: windows-latest, plat: WINDOWS, arch: x86_64, exe: .exe,
+             iup: windows_amd64/libiup.dll, sha: b4e7cc490cc4ed656bd4a97d5b446c212843e0e19565a8cb95c12d47cb1ab006}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Install make (Windows)
+        if: runner.os == 'Windows'
+        run: choco install make --no-progress
+
+      - name: Get the Neuphoria that builds this one
+        run: |
+          bin=$(bash packaging/bootstrap.sh "$RUNNER_TEMP/bootstrap")
+          echo "BOOTSTRAP_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Configure and build
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH"
+          ./configure --eubin "$BOOTSTRAP_BIN" --cc zig-cc --rc zig-rc \
+            --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$PWD/build"
+          make -j4 HOSTCC=zig-cc interpreter translator library
+
+      - name: Install IUP
+        working-directory: demo/iup
+        run: |
+          f=$(basename "${{ matrix.iup }}")
+          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors "$IUP_URL/${{ matrix.iup }}.gz"
+          if command -v sha256sum > /dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
+          [ "$($sum < "$f.gz" | cut -c1-64)" = ${{ matrix.sha }} ]
+          gunzip "$f.gz"
+          case "$RUNNER_OS" in
+            Linux)
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq libgtk-3-0 xvfb xauth openbox imagemagick fonts-noto-cjk \
+                fonts-noto-color-emoji > /dev/null
+              sudo cp "$f" /usr/local/lib/ && sudo ldconfig
+              ldd "$f" | grep "not found" || true ;;
+            macOS)
+              sudo mkdir -p /usr/local/lib && sudo cp "$f" /usr/local/lib/
+              otool -L "$f" ;;
+          esac
+
+      - name: Translate it with neuc
+        run: |
+          R=$PWD; if [ "$RUNNER_OS" = Windows ]; then R=$(cygpath -m "$R"); fi
+          export EUDIR=$R PATH="$PWD/source/zig:$PATH"
+          cd demo/iup
+          "$R/source/build/neuc${{ matrix.exe }}" -batch -con -lib "$R/source/build/eu.a" \
+            -com "$R" -i "$R/include" -build-dir "$R/trial-c" -o "$R/demo/iup/trial${{ matrix.exe }}" trial.neu
+          ls -l
+
+      - name: Use the window
+        working-directory: demo/iup
+        run: |
+          cat > "$RUNNER_TEMP/use.sh" <<'END'
+          export TRIAL_DESKTOP=1
+          failed=0
+          mkdir -p shots
+          if [ "$RUNNER_OS" = Linux ]; then openbox & sleep 1; fi
+          picture() {
+            case "$RUNNER_OS" in
+              Linux)   import -window root "shots/$1.png" ;;
+              macOS)   screencapture -x "shots/$1.png" ;;
+              Windows) pwsh -NoProfile -File shot.ps1 "$PWD/shots/$1.png" ;;
+            esac
+          }
+          use() {
+            name=$1; shift
+            echo "== $name"
+            rm -f log
+            "$@" -test 8 > log 2>&1 < /dev/null &
+            pid=$!
+            for i in $(seq 60); do
+              grep -q "window up" log && { sleep 1; picture "$name"; break; }
+              kill -0 $pid 2> /dev/null || break
+              sleep 0.5
+            done
+            # a program that hangs is stopped
+            ( sleep 40; kill -9 $pid 2> /dev/null ) & killer=$!
+            wait $pid; code=$?
+            kill $killer 2> /dev/null
+            cat log; [ -f ex.err ] && cat ex.err && rm -f ex.err
+            echo "exit $code"
+            [ $code = 0 ] || failed=1
+          }
+          use neu "$NEU" -batch -i "$INC" trial.neu
+          use neuc ./trial$EXE
+          exit $failed
+          END
+          export EXE=${{ matrix.exe }} NEU=$GITHUB_WORKSPACE/source/build/neu${{ matrix.exe }}
+          export INC=$GITHUB_WORKSPACE/include
+          if [ "$RUNNER_OS" = Windows ]; then INC=$(cygpath -m "$INC"); fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 800x600x24" bash "$RUNNER_TEMP/use.sh"
+          else
+            bash "$RUNNER_TEMP/use.sh"
+          fi
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: iup-trial-${{ matrix.name }}
+          path: demo/iup/shots
+          if-no-files-found: ignore
+
+      - name: Drop the zig cache of an unfinished run
+        if: failure() || cancelled()
+        run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }
