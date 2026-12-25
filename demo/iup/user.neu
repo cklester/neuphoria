@@ -47,11 +47,9 @@ elsifdef OSX then
 		class_named = define_c_func(objc, "objc_getClass", {C_POINTER}, C_POINTER),
 		send_0 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER}, C_POINTER),
 		send_1 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER}, C_POINTER),
-		send_2 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_INT}, C_POINTER),
 		-- a struct of two doubles goes as two doubles
 		key_event = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_DOUBLE, C_DOUBLE,
-			C_POINTER, C_DOUBLE, C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_CHAR, C_USHORT}, C_POINTER),
-		send_3 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_INT}, C_POINTER)
+			C_POINTER, C_DOUBLE, C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_CHAR, C_USHORT}, C_POINTER)
 	function sel(sequence name)
 		return c_func(selector, {allocate_string(name)})
 	end function
@@ -64,10 +62,28 @@ elsifdef OSX then
 		end if
 		return c_func(send_0, {obj, sel(name)})
 	end function
+	-- for one whose result is nothing, a BOOL or not wanted: what is left in the
+	-- register then need not be a pointer
+	constant
+		tell_1 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER}, C_CHAR),
+		tell_2 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_INT}, C_CHAR),
+		tell_3 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_INT}, C_CHAR)
+	function tell(atom obj, sequence name, atom arg = 0)
+		return c_func(tell_1, {obj, sel(name), arg})
+	end function
 	export procedure post(atom obj, sequence name)
-		c_func(send_3, {obj, sel("performSelectorOnMainThread:withObject:waitUntilDone:"), sel(name), 0, 0})
+		c_func(tell_3, {obj, sel("performSelectorOnMainThread:withObject:waitUntilDone:"), sel(name), 0, 0})
 	end procedure
 	constant app = send(class("NSApplication"), "sharedApplication")
+	-- a key, by its character and its place on the keyboard, through the
+	-- program's own queue; flags #100000 is the Command key
+	procedure post_key(atom box, integer char, integer code, integer flags)
+		atom text = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string({char})),
+			event = c_func(key_event, {class("NSEvent"),
+				sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
+				10, 0, 0, flags, 0, send(send(wid(box), "window"), "windowNumber"), 0, text, text, 0, code})
+		c_func(tell_2, {app, sel("postEvent:atStart:"), event, 0})
+	end procedure
 elsedef
 	-- a key by its X11 name, for the window in front. IUP can send keys too, but
 	-- does so within the call: a dialog would open inside the job that sent it.
@@ -98,7 +114,7 @@ export procedure type_a(atom box)
 		-- an NSString this short is no address, but an NSMutableString is
 		atom editor = send(send(wid(box), "window"), "firstResponder"),
 			a = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string("A"))
-		send(editor, "insertText:", a)
+		tell(editor, "insertText:", a)
 	elsedef
 		key("A")
 	end ifdef
@@ -110,7 +126,7 @@ export procedure cancel_dialog()
 	ifdef WINDOWS then
 		post(c_func(GetActiveWindow, {}), WM_COMMAND, IDCANCEL)
 	elsifdef OSX then
-		send(app, "abortModal")
+		tell(app, "abortModal")
 	elsedef
 		key("Escape")
 	end ifdef
@@ -122,7 +138,7 @@ export procedure press_right(atom box)
 	ifdef WINDOWS then
 		post(wid(box), WM_KEYDOWN, #27)
 	elsifdef OSX then
-		send(send(send(wid(box), "window"), "firstResponder"), "moveRight:", 0)
+		tell(send(send(wid(box), "window"), "firstResponder"), "moveRight:")
 	elsedef
 		key("Right")
 	end ifdef
@@ -144,14 +160,8 @@ export procedure menu_key(atom box, integer letter)
 		c_func(SetKeyboardState, {state})
 		free(state)
 	elsifdef OSX then
-		-- the key goes through the program's own queue, with the Command key
-		integer place = find(letter, "SZYFXCVA")
 		sequence codes = {1, 6, 16, 3, 7, 8, 9, 0}
-		atom text = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string({letter + 32})),
-			event = c_func(key_event, {class("NSEvent"),
-				sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
-				10, 0, 0, #100000, 0, send(send(wid(box), "window"), "windowNumber"), 0, text, text, 0, codes[place]})
-		c_func(send_2, {app, sel("postEvent:atStart:"), event, 0})
+		post_key(box, letter + 32, codes[find(letter, "SZYFXCVA")], #100000)
 	elsedef
 		key("ctrl+" & (letter + 32))
 	end ifdef
@@ -177,7 +187,7 @@ export procedure press_enter(atom box)
 	ifdef WINDOWS then
 		post(wid(box), WM_KEYDOWN, #0D)
 	elsifdef OSX then
-		send(send(send(wid(box), "window"), "firstResponder"), "insertNewline:", 0)
+		post_key(box, 13, 36, 0)
 	elsedef
 		key("Return")
 	end ifdef
@@ -187,7 +197,7 @@ end procedure
 -- is the program in front of the others? Only macOS leaves that to the program.
 export function in_front()
 	ifdef OSX then
-		return and_bits(send(app, "isActive"), #FF) != 0
+		return tell(app, "isActive") != 0
 	end ifdef
 	return 1
 end function

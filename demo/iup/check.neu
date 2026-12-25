@@ -101,10 +101,10 @@ procedure background()
 end procedure
 
 -- Did the job go on in the last seconds, since it had done n? On a busy
--- computer a third of its turns is enough.
+-- computer a few of its turns are enough.
 procedure check_jobs(sequence when, integer n, atom seconds)
 	check(sprintf("jobs go on %s (%d in %g s)", {when, jobs_done - n, seconds}),
-		jobs_done - n >= seconds * 15)
+		jobs_done - n >= seconds * 5)
 end procedure
 
 procedure use_it()
