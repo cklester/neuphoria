@@ -170,6 +170,14 @@ jobs:
           export PATH="$PWD/zig:$PATH"
           make -j4 HOSTCC=zig-cc interpreter translator library testaux
 
+      # Made by packaging/postgres.sh, as Homebrew has none for these Macs.
+      - name: Keep the PostgreSQL that is built for Intel Macs
+        if: matrix.os == 'macos-15-intel'
+        uses: actions/cache@v6
+        with:
+          path: /usr/local/opt/postgresql@17
+          key: postgresql-macos-x64-${{ hashFiles('packaging/postgres.sh') }}
+
       # t_postgres.e and t_sql.e use it. Without it they test little, so it must start.
       - name: Start a PostgreSQL server
         timeout-minutes: 15
