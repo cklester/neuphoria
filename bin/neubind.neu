@@ -6,7 +6,9 @@
 -- and works out every type; neubind turns zig's declarations into a .e file:
 --
 -- * #define constants and enum values become public constants, struct
---   literal macros (raylib's RED) included: {230, 41, 55, 255}.
+--   literal macros (raylib's RED) included: {230, 41, 55, 255}. A constant
+--   may use a macro with arguments, as #define K_CTRL_S CTRL(K_S) does; the
+--   macro itself is not bound.
 -- * structs become define_c_struct() types, under their typedef names.
 -- * functions become public functions and procedures that call
 --   c_func()/c_proc(). Structs are passed and returned as sequences; a
@@ -61,7 +63,8 @@
 --                -type curl_socket_t=C_UINTPTR,C_INT
 --   -I DIR, -D NAME[=VALUE], -target TRIPLE
 --                passed to zig translate-c
---   -zig PATH    the zig to run (default: zig)
+--   -zig PATH    the zig to run (default: the one that comes with a release,
+--                or else the one on PATH)
 --   -from FILE   read zig translate-c's output from FILE; do not run zig
 --   -all         bind every name, the system headers' too
 
@@ -128,7 +131,7 @@ enum ARG, RESULT, FIELD, CB_ARG, CB_RESULT
 -- options
 sequence header = "", out_file = "", libs = {}, win_libs = {}, mac_libs = {},
 	unix_libs = {}, ns = "", prefixes = {}, address_only = {},
-	zig_args = {}, zig = "zig", from_file = ""
+	zig_args = {}, zig = "", from_file = ""
 integer bind_all = 0, optional = 0, bind_members = 0
 
 -- other bindings: the files to include, and the names they have
@@ -144,6 +147,7 @@ sequence alias_order = {}
 map type_codes = map:new()   -- name -> {on Windows, elsewhere}, from -type
 map consts = map:new()       -- name -> zig expression text
 sequence const_order = {}
+map macros = map:new()       -- a macro with arguments -> {{name}, zig expression text}
 sequence fns = {}            -- {name, params {{name, type}}, variadic, result}
 sequence vars = {}           -- {name, type}
 map header_names = map:new() -- identifiers in the header's own text
@@ -348,6 +352,19 @@ function quote_arg(sequence s)
 	return s
 end function
 
+-- the zig of a release is in the folder zig beside bin, where neubind is
+function default_zig()
+	sequence cl = command_line()
+	sequence path = canonical_path(dirname(cl[2]) & SLASH & ".." & SLASH & "zig" & SLASH & "zig")
+	ifdef WINDOWS then
+		path &= ".exe"
+	end ifdef
+	if file_exists(path) then
+		return path
+	end if
+	return "zig"
+end function
+
 function zig_output()
 	if length(from_file) then
 		object lines = read_lines(from_file)
@@ -355,6 +372,9 @@ function zig_output()
 			fail("cannot read " & from_file)
 		end if
 		return lines
+	end if
+	if length(zig) = 0 then
+		zig = default_zig()
 	end if
 	sequence tmp = temp_file("", "neubind-", "zig")
 	sequence err = temp_file("", "neubind-", "txt")
@@ -364,6 +384,12 @@ function zig_output()
 		cmd &= " " & quote_arg(zig_args[i])
 	end for
 	cmd &= " " & quote_arg(header) & " > " & quote_arg(tmp) & " 2> " & quote_arg(err)
+	ifdef WINDOWS then
+		-- cmd removes the first and the last quote of a command that begins with one
+		if cmd[1] = '"' then
+			cmd = '"' & cmd & '"'
+		end if
+	end ifdef
 	system(cmd, 2)
 	object lines = read_lines(tmp)
 	object msg = read_file(err)
@@ -623,6 +649,30 @@ procedure parse_zig(sequence lines)
 			if k and ends(";", rest) then
 				vars = append(vars, {zig_name(rest[1 .. k - 1]), trim(rest[k + 2 .. $ - 1])})
 			end if
+		elsif begins("pub inline fn ", line) and line[$] = '{' then
+			-- a macro with arguments: "_ = &x;" for each, and "return ...;"
+			sequence rest = line[15 .. $], result = ""
+			integer p = find('(', rest)
+			integer e = closing(rest, p)
+			integer plain = p and e
+			while i < length(lines) and not equal(lines[i + 1], "}") do
+				i += 1
+				sequence s = trim(lines[i])
+				if begins("return ", s) and ends(";", s) and length(result) = 0 then
+					result = s[8 .. $ - 1]
+				elsif not begins("_ = &", s) then
+					plain = 0
+				end if
+			end while
+			i += 1
+			if plain and length(result) then
+				sequence pv = parse_params(rest[p + 1 .. e - 1])
+				sequence names = {}
+				for j = 1 to length(pv[1]) do
+					names = append(names, zig_name(pv[1][j][1]))
+				end for
+				map:put(macros, zig_name(rest[1 .. p - 1]), {names, result})
+			end if
 		elsif length(line) and line[$] = '{' then
 			while i <= length(lines) and not find(lines[i], {"}", "};"}) do
 				i += 1
@@ -871,6 +921,29 @@ procedure ex_skip_arg()
 	end while
 end procedure
 
+-- the arguments of the macro being worked out
+sequence ex_names = {}, ex_values = {}
+
+-- the value of zig expression text: {1 if it has one, value}
+function text_value(sequence text, sequence names, sequence values)
+	sequence save_s = ex_s, save_names = ex_names, save_values = ex_values
+	integer save_p = ex_p, save_ok = ex_ok
+	ex_s = text
+	ex_p = 1
+	ex_ok = 1
+	ex_names = names
+	ex_values = values
+	object v = ex_expr()
+	ex_space()
+	integer ok = ex_ok and ex_p > length(ex_s)
+	ex_s = save_s
+	ex_p = save_p
+	ex_ok = save_ok
+	ex_names = save_names
+	ex_values = save_values
+	return {ok, v}
+end function
+
 function const_value(sequence name)
 	if map:has(const_values, name) then
 		return {1, map:get(const_values, name)}
@@ -879,22 +952,12 @@ function const_value(sequence name)
 		return {0, 0}
 	end if
 	map:put(const_busy, name, 1)
-	sequence save_s = ex_s
-	integer save_p = ex_p, save_ok = ex_ok
-	ex_s = map:get(consts, name)
-	ex_p = 1
-	ex_ok = 1
-	object v = ex_expr()
-	ex_space()
-	integer ok = ex_ok and ex_p > length(ex_s)
-	ex_s = save_s
-	ex_p = save_p
-	ex_ok = save_ok
+	sequence cv = text_value(map:get(consts, name), {}, {})
 	map:remove(const_busy, name)
-	if ok then
-		map:put(const_values, name, v)
+	if cv[1] then
+		map:put(const_values, name, cv[2])
 	end if
-	return {ok, v}
+	return cv
 end function
 
 function ex_number()
@@ -941,27 +1004,33 @@ function ex_number()
 	return v[2]
 end function
 
+-- the character at ex_p, which may be an escape; ex_p goes to its last one
+function ex_char()
+	integer c = ex_s[ex_p]
+	if c != '\\' or ex_p = length(ex_s) then
+		return c
+	end if
+	ex_p += 1
+	c = ex_s[ex_p]
+	switch c do
+		case 'n' then c = '\n'
+		case 't' then c = '\t'
+		case 'r' then c = '\r'
+		case 'x' then
+			c = 0
+			for j = 1 to 2 do
+				ex_p += 1
+				c = c * 16 + find(lower(ex_s[ex_p]), "0123456789abcdef") - 1
+			end for
+	end switch
+	return c
+end function
+
 function ex_string()
 	sequence r = ""
 	ex_p += 1
 	while ex_p <= length(ex_s) and ex_s[ex_p] != '"' do
-		integer c = ex_s[ex_p]
-		if c = '\\' and ex_p < length(ex_s) then
-			ex_p += 1
-			c = ex_s[ex_p]
-			switch c do
-				case 'n' then c = '\n'
-				case 't' then c = '\t'
-				case 'r' then c = '\r'
-				case 'x' then
-					c = 0
-					for j = 1 to 2 do
-						ex_p += 1
-						c = c * 16 + find(lower(ex_s[ex_p]), "0123456789abcdef") - 1
-					end for
-			end switch
-		end if
-		r &= c
+		r &= ex_char()
 		ex_p += 1
 	end while
 	ex_p += 1
@@ -1039,6 +1108,29 @@ function ex_call(sequence fname)
 	return v
 end function
 
+-- a macro with arguments, after its "("
+function ex_macro(sequence name)
+	sequence macro = map:get(macros, name), values = {}
+	if not ex_take(")") then
+		while ex_ok do
+			values = append(values, ex_expr())
+			if ex_take(")") then
+				exit
+			end if
+			ex_expect(",")
+		end while
+	end if
+	if not ex_ok or length(values) != length(macro[1]) then
+		ex_ok = 0
+		return 0
+	end if
+	sequence mv = text_value(macro[2], macro[1], values)
+	if not mv[1] then
+		ex_ok = 0
+	end if
+	return mv[2]
+end function
+
 function ex_primary()
 	ex_space()
 	if ex_p > length(ex_s) then
@@ -1055,17 +1147,7 @@ function ex_primary()
 		return ex_string()
 	elsif c = '\'' then
 		ex_p += 1
-		integer ch = ex_s[ex_p]
-		if ch = '\\' then
-			ex_p += 1
-			ch = ex_s[ex_p]
-			switch ch do
-				case 'n' then ch = '\n'
-				case 't' then ch = '\t'
-				case 'r' then ch = '\r'
-				case '0' then ch = 0
-			end switch
-		end if
+		integer ch = ex_char()
 		ex_p += 1
 		ex_expect("'")
 		return ch
@@ -1088,7 +1170,14 @@ function ex_primary()
 			end if
 		end while
 		sequence word = ex_s[s .. ex_p - 1]
+		integer at = find(word, ex_names)
+		if at then
+			return ex_values[at]
+		end if
 		if ex_take("(") then
+			if map:has(macros, word) then
+				return ex_macro(word)
+			end if
 			sequence fname = word
 			integer dot = rfind('.', fname)
 			if dot then

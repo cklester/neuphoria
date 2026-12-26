@@ -240,7 +240,8 @@ neu bin/neubind.neu -lib box3d -ns box3d -members -prefix b3 -prefix B3 \
     -I path/to/box3d/include -o include/box3d/box3d.e path/to/box3d/include/box3d/box3d.h
 ```
 
-neubind runs `zig translate-c`, so zig must be on `PATH`. raylib's `PI` is
+neubind runs `zig translate-c`, with the Zig that comes with Neuphoria, or else the
+one on `PATH`. raylib's `PI` is
 left out: Euphoria's `std/math.e` has it.
 
 ## Testing

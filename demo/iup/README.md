@@ -57,3 +57,18 @@ Give `libiup` to the users of your program too, with IUP's
 - `iup/iup.e` has all of IUP as it is in C, for what `gui.e` lacks. Never use
   its `IupSetAttribute` or `IupSetGlobal` with a text: IUP keeps the address, and the text
   is soon gone. `IupSetStrAttribute` and `IupSetStrGlobal` copy it.
+- `iup/iup.e` has the keys too: `K_cS` is Ctrl+S, `K_sHOME` is Shift+Home. In a
+  call-back such as `K_ANY`, give the key's type as `C_UINT`. As a `C_INT`, a key with
+  Win or Cmd, such as `K_yS`, comes as a negative number and is not equal to it.
+
+## Making the binding again
+
+For a new IUP, run neubind on its `iup.h` from the repository's root (in Git Bash,
+with `MSYS_NO_PATHCONV=1`):
+
+```
+neu bin/neubind.neu -optional -winlib libiup.dll -winlib iup.dll \
+    -maclib libiup.dylib -maclib /opt/homebrew/lib/libiup.dylib \
+    -maclib /usr/local/lib/libiup.dylib -unixlib libiup.so.4 -unixlib libiup.so \
+    -I path/to/iup/include -o include/iup/iup.e path/to/iup/include/iup.h
+```

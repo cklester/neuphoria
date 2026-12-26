@@ -12,7 +12,8 @@
 # Build interpreter, translator and library first, as README.md shows. The
 # files come from the working tree, but only those that git tracks. The zip is
 # then unpacked into a folder with a space in its name and tried out there.
-# It needs zig on PATH, to build raygui, Box2D and Box3D and to try neuc.
+# It needs zig on PATH, from Zig's own download: it goes into the zip, whole, and
+# builds raygui, Box2D and Box3D.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here=$root/packaging/win32
@@ -38,7 +39,7 @@ case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . 
 for f in neu.exe neuw.exe neuc.exe eu.a; do
 	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator and library first"
 done
-zig=$(command -v zig) || die "zig is not on PATH: raygui, Box2D and Box3D are built with it"
+. "$root/packaging/zig.sh"
 # Windows' own tar writes and reads zip files; Git's does not.
 ziptar=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe
 [ -x "$ziptar" ] || die "$ziptar is missing (it comes with Windows 10 and later)"
@@ -65,6 +66,7 @@ cat > "$stage/bin/eu.cfg" <<'CFG'
 -lib $CFGDIR/eu.a
 CFG
 bash "$root/packaging/licences.sh" "$stage"
+add_zig "$stage"
 
 # --- the libraries ---
 lib= lib_version= sha256= source= urls=() dlls=() licences=()
@@ -193,9 +195,9 @@ b3DestroyHull(hull)
 puts(1, "ok\n")
 EX
 windows=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")
-run() { # a command, with none of this machine's Euphoria or library folders
+run() { # a command, with none of this machine's Euphoria, zig or library folders
 	(cd "$try/elsewhere" && env -u EUINC -u EUCOMPILEDIR EUDIR='C:\no\such\folder' \
-		PATH="$windows/System32:$windows:$(dirname "$zig")" "$@")
+		PATH="$windows/System32:$windows" "$@")
 }
 expect_ok() { # WHAT COMMAND...
 	local what=$1 answer; shift
@@ -214,6 +216,10 @@ expect_ok "neu with libcurl, raylib, raygui, Box2D and Box3D" "$bin/neu.exe" -ba
 run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
 expect_ok "a program made by neuc" "$try/elsewhere/check.exe"
+echo '#define FIVE 5' > "$try/elsewhere/small.h"
+run "$bin/neu.exe" -batch "$bin/neubind.neu" -o small.e small.h > "$try/neubind.log" 2>&1 < /dev/null && grep -q 'FIVE = 5' "$try/elsewhere/small.e" ||
+	{ cat "$try/neubind.log"; rm -f "$zip"; die "neubind failed, so there is no release"; }
+echo "tried neubind: ok"
 # -l: the temporary folder may be named in short form (RUNNER~1), which
 # PowerShell writes out in full
 expect_ok "file-types" "$windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$here/test-file-types.ps1")" "$(cygpath -w -l "$bin")"

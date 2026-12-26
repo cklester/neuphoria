@@ -49,6 +49,10 @@ In `x[1][f()] = 9`, the 9 was lost when a later `f()` changed `x`. That happened
 
 It is experimental: its routines may change, or it may be replaced. Try it and say what is missing, but do not build on it yet. It needs IUP, which does not come with Neuphoria; `demo/iup/README.md` says how to get it. `iup/iup.e` has all of IUP as it is in C.
 
+## neubind and macros with arguments
+
+`bin/neubind.neu` binds a constant that is made with a macro that has arguments, such as `#define K_CTRL_S CTRL(K_S)`, and a character written as `'\b'`. It left them out.
+
 ## Many tasks
 
 A program with many tasks switches between them much faster. A switch took longer the more tasks there were: with 1,000 of them, 1.8 millionths of a second in the interpreter. It now takes 0.04, about the same as with 10. The tasks run in the same order as before.
@@ -83,6 +87,10 @@ raylib's binding has them: `DrawLineStrip({{0, 0}, {50, 80}, {100, 20}}, 3, RED)
 ## The largest 64-bit number goes to C as it was
 
 A C `uint64_t` with all its bits set, often a mask that means "everything", is read as 2 to the power 64, because a Neuphoria number cannot hold it exactly. Given back to C it lost all bits but one. It now arrives with all of them set.
+
+## Zig is included
+
+`neuc` makes programs with nothing else installed. Every download has Zig 0.17.1 in the folder `zig`, and `neuc` uses that one, even if another is on your `PATH`. The downloads are larger for it. The first program takes longer to make, while Zig prepares its libraries. `neubind.neu` uses the included Zig too.
 
 ## Licences of what is built in
 

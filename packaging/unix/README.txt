@@ -29,14 +29,16 @@ include/    the standard library
 demo/       example programs
 tutorial/   short programs that teach the language
 licenses/   the licences of the libraries built into neu
+zig/        Zig, the C compiler that neuc uses, with its own licences
 
 Making programs that run on their own
 -------------------------------------
 
     bin/neuc myprogram.ex
 
-neuc needs Zig 0.17 or later on your PATH, which is not in this folder:
-https://ziglang.org/download/
+It uses Zig, which comes with Neuphoria in the folder zig, so there is nothing
+else to install. The first program takes longer to make, while Zig prepares its
+libraries.
 
 On Linux, neuc needs glibc 2.31 or later (Debian 11, Ubuntu 20.04, RHEL 9). A
 program it makes runs on systems as new as the one it was made on, or newer.

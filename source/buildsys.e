@@ -376,6 +376,57 @@ function adjust_for_build_file(sequence long_path)
 end function
 
 --**
+-- The zig that comes with a release, in the folder zig beside bin, or "" when
+-- there is none.
+function included_zig()
+	sequence path = filesys:canonical_path(get_eudir() & SLASH & "zig" & SLASH & "zig")
+	ifdef WINDOWS then
+		path &= ".exe"
+	end ifdef
+	if file_exists(path) then
+		return path
+	end if
+	return ""
+end function
+
+--**
+-- The command that runs zig: the included one, or else the one on PATH.
+function zig_command()
+	sequence path = included_zig()
+	if length(path) then
+		return quote_argument(adjust_for_build_file(path))
+	end if
+	return "zig"
+end function
+
+--**
+-- The first program takes longer, because zig builds its C library then. Say so,
+-- or neuc seems to hang. zig keeps what it builds in this folder.
+procedure explain_first_build()
+	object cache = getenv("ZIG_GLOBAL_CACHE_DIR")
+	if atom(cache) then
+		ifdef WINDOWS then
+			cache = getenv("LOCALAPPDATA")
+		elsedef
+			cache = getenv("XDG_CACHE_HOME")
+			if atom(cache) then
+				cache = getenv("HOME")
+				if sequence(cache) then
+					cache &= "/.cache"
+				end if
+			end if
+		end ifdef
+		if atom(cache) then
+			return
+		end if
+		cache &= SLASH & "zig"
+	end if
+	if not file_exists(cache) then
+		puts(1, "The first program takes longer, while Zig prepares its libraries\n")
+	end if
+end procedure
+
+--**
 -- Setup the build environment. This includes things such as the
 -- compiler/linker executable, c flags, linker flags, debug settings,
 -- etc...
@@ -487,7 +538,7 @@ function setup_build()
 				-- Without -mcpu, zig cc builds for the CPU it runs on, and the
 				-- program crashes on an older one. The link needs it too: zig
 				-- builds its C library then. -extra-cflags -mcpu=native undoes it.
-				c_exe = "zig cc -mcpu=baseline"
+				c_exe = zig_command() & " cc -mcpu=baseline"
 				l_exe = c_exe
 			else
 				c_exe = compiler_prefix & "gcc"
@@ -574,7 +625,7 @@ function setup_build()
 				-- even where Microsoft's are installed. 65001: UTF-8.
 				-- A resource file has SRCDIR outside quotes, where a path may not
 				-- have a space or a "~". So it is ".", which -i finds.
-				rc_comp = "zig rc -:auto-includes gnu -c 65001 -d SRCDIR=. -i " &
+				rc_comp = zig_command() & " rc -:auto-includes gnu -c 65001 -d SRCDIR=. -i " &
 					quote_argument(adjust_for_build_file(current_dir())) & " -fo [2] -- [1]"
 			else
 				rc_comp = compiler_prefix & "windres -DSRCDIR=\"" & adjust_for_build_file(current_dir()) & "\" [1] -O coff -o [2]"
@@ -777,6 +828,9 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 
 	if not link_only and not silent then
 		ShowMsg(1, COMPILING_WITH_1, {iif(use_zig, "zig cc", "GCC")})
+		if use_zig then
+			explain_first_build()
+		end if
 	end if
 
 	if sequence(output_dir) and length(output_dir) > 0 then
