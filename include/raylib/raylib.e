@@ -407,6 +407,176 @@ public constant
 	RenderTexture2D = RenderTexture,
 	Camera = Camera3D
 
+-- the number of each struct's members, to get or set one in a sequence
+public constant
+	Vector2_x = 1,
+	Vector2_y = 2,
+	Vector3_x = 1,
+	Vector3_y = 2,
+	Vector3_z = 3,
+	Vector4_x = 1,
+	Vector4_y = 2,
+	Vector4_z = 3,
+	Vector4_w = 4,
+	Matrix_m0 = 1,
+	Matrix_m4 = 2,
+	Matrix_m8 = 3,
+	Matrix_m12 = 4,
+	Matrix_m1 = 5,
+	Matrix_m5 = 6,
+	Matrix_m9 = 7,
+	Matrix_m13 = 8,
+	Matrix_m2 = 9,
+	Matrix_m6 = 10,
+	Matrix_m10 = 11,
+	Matrix_m14 = 12,
+	Matrix_m3 = 13,
+	Matrix_m7 = 14,
+	Matrix_m11 = 15,
+	Matrix_m15 = 16,
+	Color_r = 1,
+	Color_g = 2,
+	Color_b = 3,
+	Color_a = 4,
+	Rectangle_x = 1,
+	Rectangle_y = 2,
+	Rectangle_width = 3,
+	Rectangle_height = 4,
+	Image_data = 1,
+	Image_width = 2,
+	Image_height = 3,
+	Image_mipmaps = 4,
+	Image_format = 5,
+	Texture_id = 1,
+	Texture_width = 2,
+	Texture_height = 3,
+	Texture_mipmaps = 4,
+	Texture_format = 5,
+	RenderTexture_id = 1,
+	RenderTexture_texture = 2,
+	RenderTexture_depth = 3,
+	NPatchInfo_source = 1,
+	NPatchInfo_left = 2,
+	NPatchInfo_top = 3,
+	NPatchInfo_right = 4,
+	NPatchInfo_bottom = 5,
+	NPatchInfo_layout = 6,
+	GlyphInfo_value = 1,
+	GlyphInfo_offsetX = 2,
+	GlyphInfo_offsetY = 3,
+	GlyphInfo_advanceX = 4,
+	GlyphInfo_image = 5,
+	Font_baseSize = 1,
+	Font_glyphCount = 2,
+	Font_glyphPadding = 3,
+	Font_texture = 4,
+	Font_recs = 5,
+	Font_glyphs = 6,
+	Camera3D_position = 1,
+	Camera3D_target = 2,
+	Camera3D_up = 3,
+	Camera3D_fovy = 4,
+	Camera3D_projection = 5,
+	Camera2D_offset = 1,
+	Camera2D_target = 2,
+	Camera2D_rotation = 3,
+	Camera2D_zoom = 4,
+	Mesh_vertexCount = 1,
+	Mesh_triangleCount = 2,
+	Mesh_vertices = 3,
+	Mesh_texcoords = 4,
+	Mesh_texcoords2 = 5,
+	Mesh_normals = 6,
+	Mesh_tangents = 7,
+	Mesh_colors = 8,
+	Mesh_indices = 9,
+	Mesh_boneCount = 10,
+	Mesh_boneIndices = 11,
+	Mesh_boneWeights = 12,
+	Mesh_animVertices = 13,
+	Mesh_animNormals = 14,
+	Mesh_vaoId = 15,
+	Mesh_vboId = 16,
+	Shader_id = 1,
+	Shader_locs = 2,
+	MaterialMap_texture = 1,
+	MaterialMap_color = 2,
+	MaterialMap_value = 3,
+	Material_shader = 1,
+	Material_maps = 2,
+	Material_params = 3,
+	Transform_translation = 1,
+	Transform_rotation = 2,
+	Transform_scale = 3,
+	BoneInfo_name = 1,
+	BoneInfo_parent = 2,
+	ModelSkeleton_boneCount = 1,
+	ModelSkeleton_bones = 2,
+	ModelSkeleton_bindPose = 3,
+	Model_transform = 1,
+	Model_meshCount = 2,
+	Model_materialCount = 3,
+	Model_meshes = 4,
+	Model_materials = 5,
+	Model_meshMaterial = 6,
+	Model_skeleton = 7,
+	Model_currentPose = 8,
+	Model_boneMatrices = 9,
+	ModelAnimation_name = 1,
+	ModelAnimation_boneCount = 2,
+	ModelAnimation_keyframeCount = 3,
+	ModelAnimation_keyframePoses = 4,
+	Ray_position = 1,
+	Ray_direction = 2,
+	RayCollision_hit = 1,
+	RayCollision_distance = 2,
+	RayCollision_point = 3,
+	RayCollision_normal = 4,
+	BoundingBox_min = 1,
+	BoundingBox_max = 2,
+	Wave_frameCount = 1,
+	Wave_sampleRate = 2,
+	Wave_sampleSize = 3,
+	Wave_channels = 4,
+	Wave_data = 5,
+	AudioStream_buffer = 1,
+	AudioStream_processor = 2,
+	AudioStream_sampleRate = 3,
+	AudioStream_sampleSize = 4,
+	AudioStream_channels = 5,
+	Sound_stream = 1,
+	Sound_frameCount = 2,
+	Music_stream = 1,
+	Music_frameCount = 2,
+	Music_looping = 3,
+	Music_ctxType = 4,
+	Music_ctxData = 5,
+	VrDeviceInfo_hResolution = 1,
+	VrDeviceInfo_vResolution = 2,
+	VrDeviceInfo_hScreenSize = 3,
+	VrDeviceInfo_vScreenSize = 4,
+	VrDeviceInfo_eyeToScreenDistance = 5,
+	VrDeviceInfo_lensSeparationDistance = 6,
+	VrDeviceInfo_interpupillaryDistance = 7,
+	VrDeviceInfo_lensDistortionValues = 8,
+	VrDeviceInfo_chromaAbCorrection = 9,
+	VrStereoConfig_projection = 1,
+	VrStereoConfig_viewOffset = 2,
+	VrStereoConfig_leftLensCenter = 3,
+	VrStereoConfig_rightLensCenter = 4,
+	VrStereoConfig_leftScreenCenter = 5,
+	VrStereoConfig_rightScreenCenter = 6,
+	VrStereoConfig_scale = 7,
+	VrStereoConfig_scaleIn = 8,
+	FilePathList_count = 1,
+	FilePathList_paths = 2,
+	AutomationEvent_frame = 1,
+	AutomationEvent_type = 2,
+	AutomationEvent_params = 3,
+	AutomationEventList_capacity = 1,
+	AutomationEventList_count = 2,
+	AutomationEventList_events = 3
+
 -- a TraceLogCallback call-back that calls the routine rid
 public function TraceLogCallback(integer rid)
 	return call_back(rid, {C_INT, C_STRING, C_POINTER}, 0)
@@ -435,6 +605,26 @@ end function
 -- a AudioCallback call-back that calls the routine rid
 public function AudioCallback(integer rid)
 	return call_back(rid, {C_POINTER, C_UINT}, 0)
+end function
+
+-- For a struct that C reads through a pointer: x is a struct, a list of them, or
+-- an address. Going into the first element depth times ends at a number for a
+-- struct, and one level above it for a list.
+function structs_(object x, integer depth)
+	if atom(x) or length(x) = 0 then
+		return x
+	end if
+	object first = x
+	for i = 1 to depth do
+		if atom(first) or length(first) = 0 then
+			return {x}
+		end if
+		first = first[1]
+	end for
+	if atom(first) then
+		return {x}
+	end if
+	return x
 end function
 
 -- A variadic function is defined again for each list of argument types.
@@ -1616,9 +1806,9 @@ public procedure DrawLineEx(sequence startPos, sequence endPos, atom thick, sequ
 	c_proc(DrawLineEx_, {startPos, endPos, thick, color})
 end procedure
 
-constant DrawLineStrip_ = define_c_proc(lib_, "DrawLineStrip", {C_POINTER, C_INT, Color})
-public procedure DrawLineStrip(atom points, atom pointCount, sequence color)
-	c_proc(DrawLineStrip_, {points, pointCount, color})
+constant DrawLineStrip_ = define_c_proc(lib_, "DrawLineStrip", {{Vector2}, C_INT, Color})
+public procedure DrawLineStrip(object points, atom pointCount, sequence color)
+	c_proc(DrawLineStrip_, {structs_(points, 1), pointCount, color})
 end procedure
 
 constant DrawLineBezier_ = define_c_proc(lib_, "DrawLineBezier", {Vector2, Vector2, C_FLOAT, Color})
@@ -1651,14 +1841,14 @@ public procedure DrawTriangleLinesEx(sequence v1, sequence v2, sequence v3, atom
 	c_proc(DrawTriangleLinesEx_, {v1, v2, v3, thick, color})
 end procedure
 
-constant DrawTriangleFan_ = define_c_proc(lib_, "DrawTriangleFan", {C_POINTER, C_INT, Color})
-public procedure DrawTriangleFan(atom points, atom pointCount, sequence color)
-	c_proc(DrawTriangleFan_, {points, pointCount, color})
+constant DrawTriangleFan_ = define_c_proc(lib_, "DrawTriangleFan", {{Vector2}, C_INT, Color})
+public procedure DrawTriangleFan(object points, atom pointCount, sequence color)
+	c_proc(DrawTriangleFan_, {structs_(points, 1), pointCount, color})
 end procedure
 
-constant DrawTriangleStrip_ = define_c_proc(lib_, "DrawTriangleStrip", {C_POINTER, C_INT, Color})
-public procedure DrawTriangleStrip(atom points, atom pointCount, sequence color)
-	c_proc(DrawTriangleStrip_, {points, pointCount, color})
+constant DrawTriangleStrip_ = define_c_proc(lib_, "DrawTriangleStrip", {{Vector2}, C_INT, Color})
+public procedure DrawTriangleStrip(object points, atom pointCount, sequence color)
+	c_proc(DrawTriangleStrip_, {structs_(points, 1), pointCount, color})
 end procedure
 
 constant DrawRectangle_ = define_c_proc(lib_, "DrawRectangle", {C_INT, C_INT, C_INT, C_INT, Color})
@@ -1821,29 +2011,29 @@ public procedure DrawRingLinesEx(sequence center, atom innerRadius, atom outerRa
 	c_proc(DrawRingLinesEx_, {center, innerRadius, outerRadius, startAngle, endAngle, segments, thick, color})
 end procedure
 
-constant DrawSplineLinear_ = define_c_proc(lib_, "DrawSplineLinear", {C_POINTER, C_INT, C_FLOAT, Color})
-public procedure DrawSplineLinear(atom points, atom pointCount, atom thick, sequence color)
-	c_proc(DrawSplineLinear_, {points, pointCount, thick, color})
+constant DrawSplineLinear_ = define_c_proc(lib_, "DrawSplineLinear", {{Vector2}, C_INT, C_FLOAT, Color})
+public procedure DrawSplineLinear(object points, atom pointCount, atom thick, sequence color)
+	c_proc(DrawSplineLinear_, {structs_(points, 1), pointCount, thick, color})
 end procedure
 
-constant DrawSplineBasis_ = define_c_proc(lib_, "DrawSplineBasis", {C_POINTER, C_INT, C_FLOAT, Color})
-public procedure DrawSplineBasis(atom points, atom pointCount, atom thick, sequence color)
-	c_proc(DrawSplineBasis_, {points, pointCount, thick, color})
+constant DrawSplineBasis_ = define_c_proc(lib_, "DrawSplineBasis", {{Vector2}, C_INT, C_FLOAT, Color})
+public procedure DrawSplineBasis(object points, atom pointCount, atom thick, sequence color)
+	c_proc(DrawSplineBasis_, {structs_(points, 1), pointCount, thick, color})
 end procedure
 
-constant DrawSplineCatmullRom_ = define_c_proc(lib_, "DrawSplineCatmullRom", {C_POINTER, C_INT, C_FLOAT, Color})
-public procedure DrawSplineCatmullRom(atom points, atom pointCount, atom thick, sequence color)
-	c_proc(DrawSplineCatmullRom_, {points, pointCount, thick, color})
+constant DrawSplineCatmullRom_ = define_c_proc(lib_, "DrawSplineCatmullRom", {{Vector2}, C_INT, C_FLOAT, Color})
+public procedure DrawSplineCatmullRom(object points, atom pointCount, atom thick, sequence color)
+	c_proc(DrawSplineCatmullRom_, {structs_(points, 1), pointCount, thick, color})
 end procedure
 
-constant DrawSplineBezierQuadratic_ = define_c_proc(lib_, "DrawSplineBezierQuadratic", {C_POINTER, C_INT, C_FLOAT, Color})
-public procedure DrawSplineBezierQuadratic(atom points, atom pointCount, atom thick, sequence color)
-	c_proc(DrawSplineBezierQuadratic_, {points, pointCount, thick, color})
+constant DrawSplineBezierQuadratic_ = define_c_proc(lib_, "DrawSplineBezierQuadratic", {{Vector2}, C_INT, C_FLOAT, Color})
+public procedure DrawSplineBezierQuadratic(object points, atom pointCount, atom thick, sequence color)
+	c_proc(DrawSplineBezierQuadratic_, {structs_(points, 1), pointCount, thick, color})
 end procedure
 
-constant DrawSplineBezierCubic_ = define_c_proc(lib_, "DrawSplineBezierCubic", {C_POINTER, C_INT, C_FLOAT, Color})
-public procedure DrawSplineBezierCubic(atom points, atom pointCount, atom thick, sequence color)
-	c_proc(DrawSplineBezierCubic_, {points, pointCount, thick, color})
+constant DrawSplineBezierCubic_ = define_c_proc(lib_, "DrawSplineBezierCubic", {{Vector2}, C_INT, C_FLOAT, Color})
+public procedure DrawSplineBezierCubic(object points, atom pointCount, atom thick, sequence color)
+	c_proc(DrawSplineBezierCubic_, {structs_(points, 1), pointCount, thick, color})
 end procedure
 
 constant DrawSplineSegmentLinear_ = define_c_proc(lib_, "DrawSplineSegmentLinear", {Vector2, Vector2, C_FLOAT, Color})
@@ -1936,9 +2126,9 @@ public function CheckCollisionPointLine(sequence point, sequence p1, sequence p2
 	return c_func(CheckCollisionPointLine_, {point, p1, p2, threshold})
 end function
 
-constant CheckCollisionPointPoly_ = define_c_func(lib_, "CheckCollisionPointPoly", {Vector2, C_POINTER, C_INT}, C_BOOL8)
-public function CheckCollisionPointPoly(sequence point, atom points, atom pointCount)
-	return c_func(CheckCollisionPointPoly_, {point, points, pointCount})
+constant CheckCollisionPointPoly_ = define_c_func(lib_, "CheckCollisionPointPoly", {Vector2, {Vector2}, C_INT}, C_BOOL8)
+public function CheckCollisionPointPoly(sequence point, object points, atom pointCount)
+	return c_func(CheckCollisionPointPoly_, {point, structs_(points, 1), pointCount})
 end function
 
 constant CheckCollisionLines_ = define_c_func(lib_, "CheckCollisionLines", {Vector2, Vector2, Vector2, Vector2, C_POINTER}, C_BOOL8)
@@ -2266,9 +2456,9 @@ public procedure ImageDrawLineEx(atom dst, sequence start, sequence end_, atom t
 	c_proc(ImageDrawLineEx_, {dst, start, end_, thick, color})
 end procedure
 
-constant ImageDrawLineStrip_ = define_c_proc(lib_, "ImageDrawLineStrip", {C_POINTER, C_POINTER, C_INT, Color})
-public procedure ImageDrawLineStrip(atom dst, atom points, atom pointCount, sequence color)
-	c_proc(ImageDrawLineStrip_, {dst, points, pointCount, color})
+constant ImageDrawLineStrip_ = define_c_proc(lib_, "ImageDrawLineStrip", {C_POINTER, {Vector2}, C_INT, Color})
+public procedure ImageDrawLineStrip(atom dst, object points, atom pointCount, sequence color)
+	c_proc(ImageDrawLineStrip_, {dst, structs_(points, 1), pointCount, color})
 end procedure
 
 constant ImageDrawTriangle_ = define_c_proc(lib_, "ImageDrawTriangle", {C_POINTER, Vector2, Vector2, Vector2, Color})
@@ -2286,14 +2476,14 @@ public procedure ImageDrawTriangleLines(atom dst, sequence v1, sequence v2, sequ
 	c_proc(ImageDrawTriangleLines_, {dst, v1, v2, v3, color})
 end procedure
 
-constant ImageDrawTriangleFan_ = define_c_proc(lib_, "ImageDrawTriangleFan", {C_POINTER, C_POINTER, C_INT, Color})
-public procedure ImageDrawTriangleFan(atom dst, atom points, atom pointCount, sequence color)
-	c_proc(ImageDrawTriangleFan_, {dst, points, pointCount, color})
+constant ImageDrawTriangleFan_ = define_c_proc(lib_, "ImageDrawTriangleFan", {C_POINTER, {Vector2}, C_INT, Color})
+public procedure ImageDrawTriangleFan(atom dst, object points, atom pointCount, sequence color)
+	c_proc(ImageDrawTriangleFan_, {dst, structs_(points, 1), pointCount, color})
 end procedure
 
-constant ImageDrawTriangleStrip_ = define_c_proc(lib_, "ImageDrawTriangleStrip", {C_POINTER, C_POINTER, C_INT, Color})
-public procedure ImageDrawTriangleStrip(atom dst, atom points, atom pointCount, sequence color)
-	c_proc(ImageDrawTriangleStrip_, {dst, points, pointCount, color})
+constant ImageDrawTriangleStrip_ = define_c_proc(lib_, "ImageDrawTriangleStrip", {C_POINTER, {Vector2}, C_INT, Color})
+public procedure ImageDrawTriangleStrip(atom dst, object points, atom pointCount, sequence color)
+	c_proc(ImageDrawTriangleStrip_, {dst, structs_(points, 1), pointCount, color})
 end procedure
 
 constant ImageDrawRectangle_ = define_c_proc(lib_, "ImageDrawRectangle", {C_POINTER, C_INT, C_INT, C_INT, C_INT, Color})
@@ -2611,9 +2801,9 @@ public function LoadFontData(object fileData, atom dataSize, atom fontSize, atom
 	return c_func(LoadFontData_, {fileData, dataSize, fontSize, codepoints, codepointCount, type_, glyphCount})
 end function
 
-constant GenImageFontAtlas_ = define_c_func(lib_, "GenImageFontAtlas", {C_POINTER, C_POINTER, C_INT, C_INT, C_INT, C_INT}, Image)
-public function GenImageFontAtlas(atom glyphs, atom glyphRecs, atom glyphCount, atom fontSize, atom padding, atom packMethod)
-	return c_func(GenImageFontAtlas_, {glyphs, glyphRecs, glyphCount, fontSize, padding, packMethod})
+constant GenImageFontAtlas_ = define_c_func(lib_, "GenImageFontAtlas", {{GlyphInfo}, C_POINTER, C_INT, C_INT, C_INT, C_INT}, Image)
+public function GenImageFontAtlas(object glyphs, atom glyphRecs, atom glyphCount, atom fontSize, atom padding, atom packMethod)
+	return c_func(GenImageFontAtlas_, {structs_(glyphs, 1), glyphRecs, glyphCount, fontSize, padding, packMethod})
 end function
 
 constant UnloadFontData_ = define_c_proc(lib_, "UnloadFontData", {C_POINTER, C_INT})
@@ -2890,9 +3080,9 @@ public procedure DrawTriangle3D(sequence v1, sequence v2, sequence v3, sequence 
 	c_proc(DrawTriangle3D_, {v1, v2, v3, color})
 end procedure
 
-constant DrawTriangleStrip3D_ = define_c_proc(lib_, "DrawTriangleStrip3D", {C_POINTER, C_INT, Color})
-public procedure DrawTriangleStrip3D(atom points, atom pointCount, sequence color)
-	c_proc(DrawTriangleStrip3D_, {points, pointCount, color})
+constant DrawTriangleStrip3D_ = define_c_proc(lib_, "DrawTriangleStrip3D", {{Vector3}, C_INT, Color})
+public procedure DrawTriangleStrip3D(object points, atom pointCount, sequence color)
+	c_proc(DrawTriangleStrip3D_, {structs_(points, 1), pointCount, color})
 end procedure
 
 constant DrawCube_ = define_c_proc(lib_, "DrawCube", {Vector3, C_FLOAT, C_FLOAT, C_FLOAT, Color})
@@ -3060,9 +3250,9 @@ public procedure DrawMesh(sequence mesh, sequence material, sequence transform)
 	c_proc(DrawMesh_, {mesh, material, transform})
 end procedure
 
-constant DrawMeshInstanced_ = define_c_proc(lib_, "DrawMeshInstanced", {Mesh, Material, C_POINTER, C_INT})
-public procedure DrawMeshInstanced(sequence mesh, sequence material, atom transforms, atom instances)
-	c_proc(DrawMeshInstanced_, {mesh, material, transforms, instances})
+constant DrawMeshInstanced_ = define_c_proc(lib_, "DrawMeshInstanced", {Mesh, Material, {Matrix}, C_INT})
+public procedure DrawMeshInstanced(sequence mesh, sequence material, object transforms, atom instances)
+	c_proc(DrawMeshInstanced_, {mesh, material, structs_(transforms, 1), instances})
 end procedure
 
 constant GetMeshBoundingBox_ = define_c_func(lib_, "GetMeshBoundingBox", {Mesh}, BoundingBox)

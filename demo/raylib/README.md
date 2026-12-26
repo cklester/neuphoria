@@ -169,7 +169,7 @@ Each demo also takes a number of frames: `neu bounce.neu 150` saves
 For a new raylib, run neubind on its `raylib.h` from the repository's root:
 
 ```
-neu bin/neubind.neu -lib raylib -ns raylib -o include/raylib/raylib.e path/to/raylib.h
+neu bin/neubind.neu -lib raylib -ns raylib -members -o include/raylib/raylib.e path/to/raylib.h
 ```
 
 raygui's binding builds on that one, so neubind gets it with `-use`. Keep
@@ -181,7 +181,7 @@ neu bin/neubind.neu -lib raygui -ns raygui -use include/raylib/raylib.e \
     -o include/raylib/raygui.e path/to/raygui.h
 ```
 
-Box2D's binding also has the places of the members of its structs:
+`-members` binds the places of the members of each struct. For Box2D:
 
 ```
 neu bin/neubind.neu -lib box2d -ns box2d -members -prefix b2 -prefix B2 \

@@ -15,6 +15,11 @@ test_equal("two Rectangles in, one out", {5, 5, 5, 5}, GetCollisionRec({0, 0, 10
 test_equal("Vector2 and floats in", 1, CheckCollisionPointCircle({1, 1}, {0, 0}, 2))
 test_equal("Vector2s and a float in, Vector2 out", {2, 4}, GetSplinePointLinear({0, 0}, {4, 8}, 0.5))
 
+-- a list of structs, for a pointer to them
+constant TRIANGLE = {{0, 0}, {10, 0}, {0, 10}}
+test_equal("a list of Vector2", {1, 0}, {CheckCollisionPointPoly({2, 2}, TRIANGLE, 3),
+	CheckCollisionPointPoly({8, 8}, TRIANGLE, 3)})
+
 -- bools
 test_equal("bool true", 1, CheckCollisionRecs({0, 0, 10, 10}, {5, 5, 10, 10}))
 test_equal("bool false", 0, CheckCollisionRecs({0, 0, 10, 10}, {20, 20, 5, 5}))
@@ -27,7 +32,7 @@ test_equal("variadic, typed", "3.00", TextFormat("%.2f", {3}, {C_DOUBLE}))
 
 -- an Image struct (with a pointer to its pixels) out, then back in
 sequence img = GenImageColor(4, 3, ORANGE)
-test_equal("Image size", {4, 3}, img[2 .. 3])
+test_equal("Image size", {4, 3}, {img[Image_width], img[Image_height]})
 test_equal("Image in, Color out", ORANGE, GetImageColor(img, 2, 1))
 UnloadImage(img)
 

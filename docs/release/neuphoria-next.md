@@ -67,6 +67,8 @@ A program with many tasks switches between them much faster. A switch took longe
 
 A binding that you made before works as it did. Run neubind again to get these.
 
+raylib's binding has them: `DrawLineStrip({{0, 0}, {50, 80}, {100, 20}}, 3, RED)` draws a line through three points, where you had to put them in memory first, and `image[Image_width]` is an image's width. Programs that pass an address still work.
+
 ## The largest 64-bit number goes to C as it was
 
 A C `uint64_t` with all its bits set, often a mask that means "everything", is read as 2 to the power 64, because a Neuphoria number cannot hold it exactly. Given back to C it lost all bits but one. It now arrives with all of them set.

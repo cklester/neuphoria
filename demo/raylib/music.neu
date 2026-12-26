@@ -161,7 +161,6 @@ procedure listen(atom seconds, atom passed)
 	beat += (low - beat) * min({1, passed * 14})
 end procedure
 
-atom points = allocate(sizeof(Vector2) * (PART / 4))
 procedure draw_wave(atom middle, atom high, sequence colour)
 	-- begin where the wave goes up through 0, so that it stands still
 	integer first = 1
@@ -171,12 +170,10 @@ procedure draw_wave(atom middle, atom high, sequence colour)
 			exit
 		end if
 	end for
-	sequence xy = repeat(0, PART / 2)
+	sequence points = repeat(0, PART / 4)
 	for i = 1 to PART / 4 do
-		xy[2 * i - 1] = (i - 1) * W / (PART / 4 - 1)
-		xy[2 * i] = middle - high * part[first + 2 * i - 2]
+		points[i] = {(i - 1) * W / (PART / 4 - 1), middle - high * part[first + 2 * i - 2]}
 	end for
-	poke_c(points, {C_FLOAT}, xy)
 	DrawLineStrip(points, PART / 4, colour)
 end procedure
 
@@ -309,6 +306,5 @@ while not WindowShouldClose() do
 	end if
 end while
 stop_music()
-free(points)
 CloseAudioDevice()
 CloseWindow()
