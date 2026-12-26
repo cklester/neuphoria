@@ -843,6 +843,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 					
 					if check_result then
 						replace_code( {}, check_pc, check_pc+1 )
+						backpatches -= 2 -- the ops there moved
 						
 					else
 						-- TODO: make this more descriptive!
@@ -855,6 +856,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 					or (op = SEQUENCE_CHECK and SymTab[sym][S_VTYPE] = sequence_type )
 					or (op = ATOM_CHECK and find( SymTab[sym][S_VTYPE], {integer_type, atom_type} ) ) then
 						replace_code( {}, check_pc, check_pc+1 )
+						backpatches -= 2 -- the ops there moved
 						
 					else
 						check_pc += 2

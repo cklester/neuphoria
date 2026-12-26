@@ -834,6 +834,11 @@ export procedure emit_op(integer op)
 
 		source = Pop()
 		target = Pop()
+		if assignable and not inlined and Code[$] != source then
+			-- That was about something else: patching a forward call, for one, can
+			-- leave assignable set. The end of Code belongs to another statement.
+			assignable = FALSE
+		end if
 		if assignable then
 
 			if inlined then
