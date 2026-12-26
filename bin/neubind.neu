@@ -10,12 +10,14 @@
 -- * structs become define_c_struct() types, under their typedef names.
 -- * functions become public functions and procedures that call
 --   c_func()/c_proc(). Structs are passed and returned as sequences; a
---   "const char *" argument takes a sequence (or an address).
+--   "const char *" argument takes a sequence (or an address). A "const T *"
+--   argument, where T is a struct, takes a struct, a list of them, or an address.
 -- * a typedef of a function pointer becomes a function that takes a
 --   routine id and returns a call-back address of that type.
 -- * a variadic function takes its variable arguments as a sequence; each
 --   integer goes as an int, any other atom as a double, a sequence as a
 --   string, unless you pass their types too.
+-- * a "static const" struct becomes a constant.
 -- * an extern variable becomes a constant holding its address.
 --
 -- Only names that appear in the header itself are bound, not the ones
@@ -41,6 +43,9 @@
 --   -prefix P    bind only names that start with P (more than once: any)
 --   -skip NAME   do not bind NAME (more than once for more). NULL, TRUE,
 --                FALSE and PI are left out anyway: Euphoria has them.
+--   -members     bind the number of each member of each struct too, so that
+--                def[b2BodyDef_position] = {0, 4} sets the member "position" of
+--                a b2BodyDef
 --   -use FILE    a binding made before, for a header that this one builds on.
 --                Its names are not bound again; the new file includes it.
 --                For a FILE in a folder called include, that is by its path
@@ -120,7 +125,7 @@ enum ARG, RESULT, FIELD, CB_ARG, CB_RESULT
 sequence header = "", out_file = "", libs = {}, win_libs = {}, mac_libs = {},
 	unix_libs = {}, ns = "", prefixes = {},
 	zig_args = {}, zig = "zig", from_file = ""
-integer bind_all = 0, optional = 0
+integer bind_all = 0, optional = 0, bind_members = 0
 
 -- other bindings: the files to include, and the names they have
 sequence uses = {}
@@ -187,7 +192,7 @@ end procedure
 procedure usage()
 	puts(2, "neubind makes bindings for C libraries: a .e file from a C header.\n\n" &
 		"usage: neu neubind.neu [-o out.e] [-lib name] [-ns name] [-prefix p] [-skip name]\n" &
-		"       [-winlib name] [-maclib name] [-unixlib name] [-optional]\n" &
+		"       [-winlib name] [-maclib name] [-unixlib name] [-optional] [-members]\n" &
 		"       [-type name=windows,unix] [-use binding.e]\n" &
 		"       [-I dir] [-D name] [-target triple] [-zig path] [-from file] [-all]\n" &
 		"       header.h\n")
@@ -233,6 +238,8 @@ procedure parse_args()
 			bind_all = 1
 		elsif equal(a, "-optional") then
 			optional = 1
+		elsif equal(a, "-members") then
+			bind_members = 1
 		elsif length(a) and a[1] = '-' then
 			usage()
 		elsif length(header) = 0 then
@@ -567,10 +574,18 @@ procedure parse_zig(sequence lines)
 				map:put(records, name, {kind, fields})
 				record_order = append(record_order, name)
 			elsif ends("{", rhs) then
-				-- a declaration we do not bind; skip its body
+				-- with a type, a struct's value: b2Vec2{ .x = 0, .y = 0, }.
+				-- Else a declaration we do not bind
+				sequence body = rhs
+				i += 1
 				while i <= length(lines) and not find(lines[i], {"}", "};"}) do
+					body &= " " & trim(lines[i])
 					i += 1
 				end while
+				if colon then
+					map:put(consts, name, body & " }")
+					const_order = append(const_order, name)
+				end if
 			elsif ends(";", rhs) then
 				rhs = trim(rhs[1 .. $ - 1])
 				if begins("@compileError", rhs) then
@@ -699,6 +714,26 @@ function is_char_type(sequence t)
 	return find(resolve(t), {"u8", "c_char", "i8"})
 end function
 
+-- how deep a value of a type is: 0 for a number, 1 for a struct whose first
+-- member is a number, 2 for one that starts with such a struct
+function type_depth(sequence t)
+	t = resolve(trim(t))
+	if begins("[", t) and not begins("[*", t) then
+		-- an array of arrays is one array to define_c_struct()
+		while begins("[", t) and not begins("[*", t) do
+			t = resolve(t[find(']', t) + 1 .. $])
+		end while
+		return 1 + type_depth(t)
+	end if
+	if map:has(records, t) then
+		sequence r = map:get(records, t)
+		if length(r[2]) then
+			return 1 + type_depth(r[2][1][2])
+		end if
+	end if
+	return 0
+end function
+
 -- {code, kind}: the C type code (as Euphoria text) and what Euphoria passes
 -- for it: "atom", "sequence", "object", "void", or "?" with the reason
 function ctype(sequence t, integer use)
@@ -732,6 +767,17 @@ function ctype(sequence t, integer use)
 		if begins("const ", inner) and is_char_type(inner[7 .. $])
 				and find(use, {ARG, RESULT, CB_ARG}) then
 			return {"C_STRING", "object"}
+		end if
+		if use = ARG and begins("const ", inner) then
+			-- a struct that C only reads
+			inner = resolve(trim(inner[7 .. $]))
+			sequence r = map:get(records, inner, {0})
+			if equal(r[1], 's') then
+				sequence en = map:get(record_eu, inner)
+				if wanted(en) or map:has(used_names, en) then
+					return {"{" & eu_name(en) & "}", "object", type_depth(inner)}
+				end if
+			end if
 		end if
 		return {"C_POINTER", "atom"}
 	end if
@@ -935,6 +981,25 @@ function ex_list()
 	return items
 end function
 
+-- a struct's value, after its "{": .x = 0.0, .y = 0.0, }
+function ex_struct(sequence type_name)
+	sequence fields = map:get(records, resolve(type_name))
+	fields = fields[2]
+	sequence items = {}
+	for i = 1 to length(fields) do
+		-- zig writes every member, in order
+		ex_expect("." & fields[i][1])
+		ex_expect("=")
+		items = append(items, ex_expr())
+		integer comma = ex_take(",")
+		if not ex_ok then
+			return items
+		end if
+	end for
+	ex_expect("}")
+	return items
+end function
+
 function ex_call(sequence fname)
 	object v = 0
 	if find(fname, {"as", "cast", "zeroInit", "promoteIntLiteral"}) then
@@ -1032,6 +1097,9 @@ function ex_primary()
 			return 1
 		elsif find(word, {"false", "null"}) then
 			return 0
+		end if
+		if map:has(records, resolve(word)) and ex_take("{") then
+			return ex_struct(word)
 		end if
 		sequence cv = const_value(word)
 		if not cv[1] then
@@ -1255,7 +1323,7 @@ end function
 
 -- The Euphoria parameter list, and the names to pass, for C parameters.
 function eu_params(sequence params, integer use)
-	sequence decl = {}, names = {}, codes = {}
+	sequence decl = {}, names = {}, codes = {}, passed = {}
 	for i = 1 to length(params) do
 		sequence ct = ctype(params[i][2], use)
 		if ct[2][1] = '?' then
@@ -1268,8 +1336,12 @@ function eu_params(sequence params, integer use)
 		names = append(names, n)
 		decl = append(decl, ct[2] & " " & n)
 		codes = append(codes, ct[1])
+		if length(ct) = 3 then
+			n = sprintf("structs_(%s, %d)", {n, ct[3]})
+		end if
+		passed = append(passed, n)
 	end for
-	return {1, decl, names, codes}
+	return {1, decl, passed, codes}
 end function
 
 procedure write_bindings()
@@ -1404,7 +1476,7 @@ procedure write_bindings()
 	end for
 
 	-- structs, and typedefs of them, in the header's order
-	sequence type_lines = {}
+	sequence type_lines = {}, member_lines = {}
 	map done = map:new()
 	sequence order = {}
 	for i = 1 to length(record_order) do
@@ -1452,6 +1524,9 @@ procedure write_bindings()
 				type_lines = append(type_lines, sprintf("\t%s = define_c_struct({%s})",
 					{eu_name(en), join(members, ", ")}))
 				map:put(done, n, 1)
+				for j = 1 to length(r[2]) do
+					member_lines = append(member_lines, sprintf("\t%s_%s = %d", {en, r[2][j][1], j}))
+				end for
 			else
 				map:put(records, n, {'o', {}})
 			end if
@@ -1471,6 +1546,15 @@ procedure write_bindings()
 			type_lines[i] &= ","
 		end for
 		out &= type_lines
+	end if
+	if bind_members and length(member_lines) then
+		emit("")
+		emit("-- the number of each struct's members, to get or set one in a sequence")
+		emit("public constant")
+		for i = 1 to length(member_lines) - 1 do
+			member_lines[i] &= ","
+		end for
+		out &= member_lines
 	end if
 
 	-- call-back types
@@ -1498,7 +1582,7 @@ procedure write_bindings()
 	end for
 
 	-- functions
-	integer any_variadic = 0
+	integer any_variadic = 0, any_structs = 0
 	sequence fn_lines = {}
 	for i = 1 to length(fns) do
 		sequence f = fns[i]
@@ -1517,6 +1601,9 @@ procedure write_bindings()
 		end if
 		sequence en = eu_name(n)
 		sequence decl = p[2], args = join(p[3], ", ")
+		if match("structs_(", args) then
+			any_structs = 1
+		end if
 		integer is_proc = equal(r[2], "void")
 		fn_lines = append(fn_lines, "")
 		if f[3] then
@@ -1551,6 +1638,28 @@ procedure write_bindings()
 			fn_lines = append(fn_lines, "end function")
 		end if
 	end for
+	if any_structs then
+		emit("")
+		emit("-- For a struct that C reads through a pointer: x is a struct, a list of them, or")
+		emit("-- an address. Going into the first element depth times ends at a number for a")
+		emit("-- struct, and one level above it for a list.")
+		emit("function structs_(object x, integer depth)")
+		emit("\tif atom(x) or length(x) = 0 then")
+		emit("\t\treturn x")
+		emit("\tend if")
+		emit("\tobject first = x")
+		emit("\tfor i = 1 to depth do")
+		emit("\t\tif atom(first) or length(first) = 0 then")
+		emit("\t\t\treturn {x}")
+		emit("\t\tend if")
+		emit("\t\tfirst = first[1]")
+		emit("\tend for")
+		emit("\tif atom(first) then")
+		emit("\t\treturn {x}")
+		emit("\tend if")
+		emit("\treturn x")
+		emit("end function")
+	end if
 	if any_variadic then
 		emit("")
 		emit("-- A variadic function is defined again for each list of argument types.")

@@ -14,6 +14,8 @@ public constant
 	SHAPE_CIRCLE = 10,
 	SHAPE_SQUARE = 11,
 	SHAPE_LAST = 16,
+	vec2_ones = {1, 1},
+	sprite_red = {{3, 4}, {230, 41, 55, 255}},
 	LIB818_VERSION = 3,
 	LIB818_SCALE = 2.5,
 	LIB818_NAME = "lib818",
@@ -35,6 +37,36 @@ public constant
 	Named = define_c_struct({{"name", C_UCHAR, 8}, {"id", C_INT}}),
 	Sprite = define_c_struct({{"pos", Vec2}, {"color", Color4}}),
 	Poly = define_c_struct({{"pts", Vec2, 3}, {"n", C_INT}})
+
+-- the number of each struct's members, to get or set one in a sequence
+public constant
+	Vec2_x = 1,
+	Vec2_y = 2,
+	Vec3_x = 1,
+	Vec3_y = 2,
+	Vec3_z = 3,
+	Rect_x = 1,
+	Rect_y = 2,
+	Rect_w = 3,
+	Rect_h = 4,
+	Color4_r = 1,
+	Color4_g = 2,
+	Color4_b = 3,
+	Color4_a = 4,
+	IntDouble_i = 1,
+	IntDouble_d = 2,
+	Cam3_position = 1,
+	Cam3_target = 2,
+	Cam3_up = 3,
+	Cam3_fovy = 4,
+	Cam3_projection = 5,
+	Mat4_m = 1,
+	Named_name = 1,
+	Named_id = 2,
+	Sprite_pos = 1,
+	Sprite_color = 2,
+	Poly_pts = 1,
+	Poly_n = 2
 
 -- a DDIFunc call-back that calls the routine rid
 public function DDIFunc(integer rid)
@@ -59,6 +91,26 @@ end function
 -- a BoolFunc call-back that calls the routine rid
 public function BoolFunc(integer rid)
 	return call_back(rid, {C_INT}, C_BOOL8)
+end function
+
+-- For a struct that C reads through a pointer: x is a struct, a list of them, or
+-- an address. Going into the first element depth times ends at a number for a
+-- struct, and one level above it for a list.
+function structs_(object x, integer depth)
+	if atom(x) or length(x) = 0 then
+		return x
+	end if
+	object first = x
+	for i = 1 to depth do
+		if atom(first) or length(first) = 0 then
+			return {x}
+		end if
+		first = first[1]
+	end for
+	if atom(first) then
+		return {x}
+	end if
+	return x
 end function
 
 -- A variadic function is defined again for each list of argument types.
@@ -164,6 +216,21 @@ end function
 constant poly_sum_ = define_c_func(lib_, "poly_sum", {Poly}, C_FLOAT)
 public function poly_sum(sequence p)
 	return c_func(poly_sum_, {p})
+end function
+
+constant poly_sum_at_ = define_c_func(lib_, "poly_sum_at", {{Poly}}, C_FLOAT)
+public function poly_sum_at(object p)
+	return c_func(poly_sum_at_, {structs_(p, 3)})
+end function
+
+constant sum_vec2s_ = define_c_func(lib_, "sum_vec2s", {{Vec2}, C_INT}, Vec2)
+public function sum_vec2s(object p, atom n)
+	return c_func(sum_vec2s_, {structs_(p, 1), n})
+end function
+
+constant named_len_at_ = define_c_func(lib_, "named_len_at", {{Named}}, C_INT)
+public function named_len_at(object p)
+	return c_func(named_len_at_, {structs_(p, 2)})
 end function
 
 constant bool_not_ = define_c_func(lib_, "bool_not", {C_BOOL8}, C_BOOL8)

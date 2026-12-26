@@ -67,6 +67,23 @@ test_true("struct in a struct", near({{3, 2}, {1, 2, 3, 7}},
 test_true("struct after nine floats", near(45 + 10 + 200,
 	many_then_vec2(1, 2, 3, 4, 5, 6, 7, 8, 9, {1, 2})))
 test_true("array of structs", near(21, poly_sum({{{1, 2}, {3, 4}, {5, 6}}, 3})))
+
+-- a struct that C reads through a pointer: one, a list, or an address
+constant poly = {{{1, 2}, {3, 4}, {5, 6}}, 3}
+test_equal("const struct *", 21, poly_sum_at(poly))
+test_equal("const struct *, a list of one", 21, poly_sum_at({poly}))
+atom poly_mem = allocate(sizeof(Poly), 1)
+poke_c(poly_mem, Poly, poly)
+test_equal("const struct *, an address", 21, poly_sum_at(poly_mem))
+test_equal("const struct *, NULL", -1, poly_sum_at(0))
+test_equal("const struct *, a list", {4, 6}, sum_vec2s({{1, 2}, {3, 4}}, 2))
+test_equal("const struct *, a struct", {1, 2}, sum_vec2s({1, 2}, 1))
+test_equal("const struct * that starts with a text", {305, 5},
+	{named_len_at({"abc", 5}), named_len_at({"", 5})})
+test_equal("const struct * that starts with a text, a list", {305, 5},
+	{named_len_at({{"abc", 5}}), named_len_at({{"", 5}})})
+test_equal("static const structs", {{1, 1}, {{3, 4}, {230, 41, 55, 255}}}, {vec2_ones, sprite_red})
+test_equal("the numbers of members", {1, 2, 2}, {Sprite_pos, Sprite_color, Poly_n})
 test_equal("bool", {0, 1}, {bool_not(1), bool_not(0)})
 test_equal("bool result", {1, 0}, {bool_is_positive(5), bool_is_positive(-5)})
 test_equal("long", -1, long_minus_one())
@@ -120,7 +137,7 @@ ifdef EUI then
 	neu = neu[1]
 	if system_exec("zig version", 2) = 0 then
 		sequence fresh = temp_file("", "t_bindgen-", "e")
-		integer rc = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/neubind.neu -lib ./lib818.dll -o \"%s\" lib818.h",
+		integer rc = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/neubind.neu -members -lib ./lib818.dll -o \"%s\" lib818.h",
 			{neu, fresh}), 2)
 		test_equal("neubind runs", 0, rc)
 		object made = read_file(fresh)

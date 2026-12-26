@@ -51,6 +51,11 @@ Sprite sprite_shift(Sprite s, float dx);
 float many_then_vec2(float a, float b, float c, float d, float e, float f,
                      float g, float h, float i, Vec2 v);
 float poly_sum(Poly p);
+float poly_sum_at(const Poly *p);
+Vec2 sum_vec2s(const Vec2 *p, int n);
+int named_len_at(const Named *p);
+static const Vec2 vec2_ones = { 1.0f, 1.0f };
+static const Sprite sprite_red = { { 3.0f, 4.0f }, { 230, 41, 55, 255 } };
 
 bool bool_not(bool b);
 bool bool_is_positive(int i);
