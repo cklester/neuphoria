@@ -22,6 +22,7 @@ A program can have 5000 source files instead of 256.
 
 - `neu`: a small function with a `switch` over names of an `enum` worked for only one of the calls to it. Others stopped with "duplicate values in a switch", or gave a wrong answer.
 - `neu`: the first assignment after an `include` could change a value of the included file instead, if that file called a function before its place, with a default argument that has to be worked out.
+- On Linux, macOS and BSD, `move_file()` to a file that is not there yet stopped the program now and then, with "a pointer from C does not fit an integer". `http_download()` uses it too.
 
 ## Archives and SHA-256
 
