@@ -49,6 +49,10 @@ In `x[1][f()] = 9`, the 9 was lost when a later `f()` changed `x`. That happened
 
 It is experimental: its routines may change, or it may be replaced. Try it and say what is missing, but do not build on it yet. It needs IUP, which does not come with Neuphoria; `demo/iup/README.md` says how to get it. `iup/iup.e` has all of IUP as it is in C.
 
+## neubind and macros with arguments
+
+`bin/neubind.neu` binds a constant that is made with a macro that has arguments, such as `#define K_CTRL_S CTRL(K_S)`, and a character written as `'\b'`. It left them out.
+
 ## Many tasks
 
 A program with many tasks switches between them much faster. A switch took longer the more tasks there were: with 1,000 of them, 1.8 millionths of a second in the interpreter. It now takes 0.04, about the same as with 10. The tasks run in the same order as before.

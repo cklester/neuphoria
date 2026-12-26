@@ -185,6 +185,7 @@ public constant
 	K_bar = 124,
 	K_braceright = 125,
 	K_tilde = 126,
+	K_BS = 8,
 	K_TAB = 9,
 	K_LF = 10,
 	K_CR = 13,
@@ -271,6 +272,316 @@ public constant
 	K_Ccedilla = #00C7,
 	K_acute = #00B4,
 	K_diaeresis = #00A8,
+	K_sHOME = 268500816,
+	K_sUP = 268500818,
+	K_sPGUP = 268500821,
+	K_sLEFT = 268500817,
+	K_sMIDDLE = 268500747,
+	K_sRIGHT = 268500819,
+	K_sEND = 268500823,
+	K_sDOWN = 268500820,
+	K_sPGDN = 268500822,
+	K_sINS = 268500835,
+	K_sDEL = 268500991,
+	K_sSP = 268435488,
+	K_sTAB = 268435465,
+	K_sCR = 268435469,
+	K_sBS = 268435464,
+	K_sPAUSE = 268500755,
+	K_sESC = 268500763,
+	K_sCLEAR = 268500946,
+	K_sF1 = 268500926,
+	K_sF2 = 268500927,
+	K_sF3 = 268500928,
+	K_sF4 = 268500929,
+	K_sF5 = 268500930,
+	K_sF6 = 268500931,
+	K_sF7 = 268500932,
+	K_sF8 = 268500933,
+	K_sF9 = 268500934,
+	K_sF10 = 268500935,
+	K_sF11 = 268500936,
+	K_sF12 = 268500937,
+	K_sF13 = 268500938,
+	K_sF14 = 268500939,
+	K_sF15 = 268500940,
+	K_sF16 = 268500941,
+	K_sF17 = 268500942,
+	K_sF18 = 268500943,
+	K_sF19 = 268500944,
+	K_sF20 = 268500945,
+	K_sPrint = 268500833,
+	K_sMenu = 268500839,
+	K_cHOME = 536936272,
+	K_cUP = 536936274,
+	K_cPGUP = 536936277,
+	K_cLEFT = 536936273,
+	K_cMIDDLE = 536936203,
+	K_cRIGHT = 536936275,
+	K_cEND = 536936279,
+	K_cDOWN = 536936276,
+	K_cPGDN = 536936278,
+	K_cINS = 536936291,
+	K_cDEL = 536936447,
+	K_cSP = 536870944,
+	K_cTAB = 536870921,
+	K_cCR = 536870925,
+	K_cBS = 536870920,
+	K_cPAUSE = 536936211,
+	K_cESC = 536936219,
+	K_cCLEAR = 536936402,
+	K_cCcedilla = 536871111,
+	K_cF1 = 536936382,
+	K_cF2 = 536936383,
+	K_cF3 = 536936384,
+	K_cF4 = 536936385,
+	K_cF5 = 536936386,
+	K_cF6 = 536936387,
+	K_cF7 = 536936388,
+	K_cF8 = 536936389,
+	K_cF9 = 536936390,
+	K_cF10 = 536936391,
+	K_cF11 = 536936392,
+	K_cF12 = 536936393,
+	K_cF13 = 536936394,
+	K_cF14 = 536936395,
+	K_cF15 = 536936396,
+	K_cF16 = 536936397,
+	K_cF17 = 536936398,
+	K_cF18 = 536936399,
+	K_cF19 = 536936400,
+	K_cF20 = 536936401,
+	K_cPrint = 536936289,
+	K_cMenu = 536936295,
+	K_mHOME = 1073807184,
+	K_mUP = 1073807186,
+	K_mPGUP = 1073807189,
+	K_mLEFT = 1073807185,
+	K_mMIDDLE = 1073807115,
+	K_mRIGHT = 1073807187,
+	K_mEND = 1073807191,
+	K_mDOWN = 1073807188,
+	K_mPGDN = 1073807190,
+	K_mINS = 1073807203,
+	K_mDEL = 1073807359,
+	K_mSP = 1073741856,
+	K_mTAB = 1073741833,
+	K_mCR = 1073741837,
+	K_mBS = 1073741832,
+	K_mPAUSE = 1073807123,
+	K_mESC = 1073807131,
+	K_mCLEAR = 1073807314,
+	K_mCcedilla = 1073742023,
+	K_mF1 = 1073807294,
+	K_mF2 = 1073807295,
+	K_mF3 = 1073807296,
+	K_mF4 = 1073807297,
+	K_mF5 = 1073807298,
+	K_mF6 = 1073807299,
+	K_mF7 = 1073807300,
+	K_mF8 = 1073807301,
+	K_mF9 = 1073807302,
+	K_mF10 = 1073807303,
+	K_mF11 = 1073807304,
+	K_mF12 = 1073807305,
+	K_mF13 = 1073807306,
+	K_mF14 = 1073807307,
+	K_mF15 = 1073807308,
+	K_mF16 = 1073807309,
+	K_mF17 = 1073807310,
+	K_mF18 = 1073807311,
+	K_mF19 = 1073807312,
+	K_mF20 = 1073807313,
+	K_mPrint = 1073807201,
+	K_mMenu = 1073807207,
+	K_yHOME = 2147549008,
+	K_yUP = 2147549010,
+	K_yPGUP = 2147549013,
+	K_yLEFT = 2147549009,
+	K_yMIDDLE = 2147548939,
+	K_yRIGHT = 2147549011,
+	K_yEND = 2147549015,
+	K_yDOWN = 2147549012,
+	K_yPGDN = 2147549014,
+	K_yINS = 2147549027,
+	K_yDEL = 2147549183,
+	K_ySP = 2147483680,
+	K_yTAB = 2147483657,
+	K_yCR = 2147483661,
+	K_yBS = 2147483656,
+	K_yPAUSE = 2147548947,
+	K_yESC = 2147548955,
+	K_yCLEAR = 2147549138,
+	K_yCcedilla = 2147483847,
+	K_yF1 = 2147549118,
+	K_yF2 = 2147549119,
+	K_yF3 = 2147549120,
+	K_yF4 = 2147549121,
+	K_yF5 = 2147549122,
+	K_yF6 = 2147549123,
+	K_yF7 = 2147549124,
+	K_yF8 = 2147549125,
+	K_yF9 = 2147549126,
+	K_yF10 = 2147549127,
+	K_yF11 = 2147549128,
+	K_yF12 = 2147549129,
+	K_yF13 = 2147549130,
+	K_yF14 = 2147549131,
+	K_yF15 = 2147549132,
+	K_yF16 = 2147549133,
+	K_yF17 = 2147549134,
+	K_yF18 = 2147549135,
+	K_yF19 = 2147549136,
+	K_yF20 = 2147549137,
+	K_yPrint = 2147549025,
+	K_yMenu = 2147549031,
+	K_sPlus = 268435499,
+	K_sComma = 268435500,
+	K_sMinus = 268435501,
+	K_sPeriod = 268435502,
+	K_sSlash = 268435503,
+	K_sAsterisk = 268435498,
+	K_cA = 536870977,
+	K_cB = 536870978,
+	K_cC = 536870979,
+	K_cD = 536870980,
+	K_cE = 536870981,
+	K_cF = 536870982,
+	K_cG = 536870983,
+	K_cH = 536870984,
+	K_cI = 536870985,
+	K_cJ = 536870986,
+	K_cK = 536870987,
+	K_cL = 536870988,
+	K_cM = 536870989,
+	K_cN = 536870990,
+	K_cO = 536870991,
+	K_cP = 536870992,
+	K_cQ = 536870993,
+	K_cR = 536870994,
+	K_cS = 536870995,
+	K_cT = 536870996,
+	K_cU = 536870997,
+	K_cV = 536870998,
+	K_cW = 536870999,
+	K_cX = 536871000,
+	K_cY = 536871001,
+	K_cZ = 536871002,
+	K_c1 = 536870961,
+	K_c2 = 536870962,
+	K_c3 = 536870963,
+	K_c4 = 536870964,
+	K_c5 = 536870965,
+	K_c6 = 536870966,
+	K_c7 = 536870967,
+	K_c8 = 536870968,
+	K_c9 = 536870969,
+	K_c0 = 536870960,
+	K_cPlus = 536870955,
+	K_cComma = 536870956,
+	K_cMinus = 536870957,
+	K_cPeriod = 536870958,
+	K_cSlash = 536870959,
+	K_cSemicolon = 536870971,
+	K_cEqual = 536870973,
+	K_cBracketleft = 536871003,
+	K_cBracketright = 536871005,
+	K_cBackslash = 536871004,
+	K_cAsterisk = 536870954,
+	K_mA = 1073741889,
+	K_mB = 1073741890,
+	K_mC = 1073741891,
+	K_mD = 1073741892,
+	K_mE = 1073741893,
+	K_mF = 1073741894,
+	K_mG = 1073741895,
+	K_mH = 1073741896,
+	K_mI = 1073741897,
+	K_mJ = 1073741898,
+	K_mK = 1073741899,
+	K_mL = 1073741900,
+	K_mM = 1073741901,
+	K_mN = 1073741902,
+	K_mO = 1073741903,
+	K_mP = 1073741904,
+	K_mQ = 1073741905,
+	K_mR = 1073741906,
+	K_mS = 1073741907,
+	K_mT = 1073741908,
+	K_mU = 1073741909,
+	K_mV = 1073741910,
+	K_mW = 1073741911,
+	K_mX = 1073741912,
+	K_mY = 1073741913,
+	K_mZ = 1073741914,
+	K_m1 = 1073741873,
+	K_m2 = 1073741874,
+	K_m3 = 1073741875,
+	K_m4 = 1073741876,
+	K_m5 = 1073741877,
+	K_m6 = 1073741878,
+	K_m7 = 1073741879,
+	K_m8 = 1073741880,
+	K_m9 = 1073741881,
+	K_m0 = 1073741872,
+	K_mPlus = 1073741867,
+	K_mComma = 1073741868,
+	K_mMinus = 1073741869,
+	K_mPeriod = 1073741870,
+	K_mSlash = 1073741871,
+	K_mSemicolon = 1073741883,
+	K_mEqual = 1073741885,
+	K_mBracketleft = 1073741915,
+	K_mBracketright = 1073741917,
+	K_mBackslash = 1073741916,
+	K_mAsterisk = 1073741866,
+	K_yA = 2147483713,
+	K_yB = 2147483714,
+	K_yC = 2147483715,
+	K_yD = 2147483716,
+	K_yE = 2147483717,
+	K_yF = 2147483718,
+	K_yG = 2147483719,
+	K_yH = 2147483720,
+	K_yI = 2147483721,
+	K_yJ = 2147483722,
+	K_yK = 2147483723,
+	K_yL = 2147483724,
+	K_yM = 2147483725,
+	K_yN = 2147483726,
+	K_yO = 2147483727,
+	K_yP = 2147483728,
+	K_yQ = 2147483729,
+	K_yR = 2147483730,
+	K_yS = 2147483731,
+	K_yT = 2147483732,
+	K_yU = 2147483733,
+	K_yV = 2147483734,
+	K_yW = 2147483735,
+	K_yX = 2147483736,
+	K_yY = 2147483737,
+	K_yZ = 2147483738,
+	K_y1 = 2147483697,
+	K_y2 = 2147483698,
+	K_y3 = 2147483699,
+	K_y4 = 2147483700,
+	K_y5 = 2147483701,
+	K_y6 = 2147483702,
+	K_y7 = 2147483703,
+	K_y8 = 2147483704,
+	K_y9 = 2147483705,
+	K_y0 = 2147483696,
+	K_yPlus = 2147483691,
+	K_yComma = 2147483692,
+	K_yMinus = 2147483693,
+	K_yPeriod = 2147483694,
+	K_ySlash = 2147483695,
+	K_ySemicolon = 2147483707,
+	K_yEqual = 2147483709,
+	K_yBracketleft = 2147483739,
+	K_yBracketright = 2147483741,
+	K_yBackslash = 2147483740,
+	K_yAsterisk = 2147483690,
 	IUP_NAME = "IUP - Portable User Interface",
 	IUP_DESCRIPTION = "Multi-platform Toolkit for Building Graphical User Interfaces",
 	IUP_COPYRIGHT = "Copyright (C) 1994-2025 Tecgraf/PUC-Rio, 2022-2026 gen2brain",
@@ -1593,315 +1904,4 @@ public function IupClassInfoDialog(atom parent)
 end function
 
 -- Not bound:
---   K_BS: not a constant expression: '\x08'
 --   isxkey: not a constant expression: iup_isXkey
---   K_sHOME: not a constant expression: iup_XkeyShift(K_HOME)
---   K_sUP: not a constant expression: iup_XkeyShift(K_UP)
---   K_sPGUP: not a constant expression: iup_XkeyShift(K_PGUP)
---   K_sLEFT: not a constant expression: iup_XkeyShift(K_LEFT)
---   K_sMIDDLE: not a constant expression: iup_XkeyShift(K_MIDDLE)
---   K_sRIGHT: not a constant expression: iup_XkeyShift(K_RIGHT)
---   K_sEND: not a constant expression: iup_XkeyShift(K_END)
---   K_sDOWN: not a constant expression: iup_XkeyShift(K_DOWN)
---   K_sPGDN: not a constant expression: iup_XkeyShift(K_PGDN)
---   K_sINS: not a constant expression: iup_XkeyShift(K_INS)
---   K_sDEL: not a constant expression: iup_XkeyShift(K_DEL)
---   K_sSP: not a constant expression: iup_XkeyShift(K_SP)
---   K_sTAB: not a constant expression: iup_XkeyShift(K_TAB)
---   K_sCR: not a constant expression: iup_XkeyShift(K_CR)
---   K_sBS: not a constant expression: iup_XkeyShift(K_BS)
---   K_sPAUSE: not a constant expression: iup_XkeyShift(K_PAUSE)
---   K_sESC: not a constant expression: iup_XkeyShift(K_ESC)
---   K_sCLEAR: not a constant expression: iup_XkeyShift(K_CLEAR)
---   K_sF1: not a constant expression: iup_XkeyShift(K_F1)
---   K_sF2: not a constant expression: iup_XkeyShift(K_F2)
---   K_sF3: not a constant expression: iup_XkeyShift(K_F3)
---   K_sF4: not a constant expression: iup_XkeyShift(K_F4)
---   K_sF5: not a constant expression: iup_XkeyShift(K_F5)
---   K_sF6: not a constant expression: iup_XkeyShift(K_F6)
---   K_sF7: not a constant expression: iup_XkeyShift(K_F7)
---   K_sF8: not a constant expression: iup_XkeyShift(K_F8)
---   K_sF9: not a constant expression: iup_XkeyShift(K_F9)
---   K_sF10: not a constant expression: iup_XkeyShift(K_F10)
---   K_sF11: not a constant expression: iup_XkeyShift(K_F11)
---   K_sF12: not a constant expression: iup_XkeyShift(K_F12)
---   K_sF13: not a constant expression: iup_XkeyShift(K_F13)
---   K_sF14: not a constant expression: iup_XkeyShift(K_F14)
---   K_sF15: not a constant expression: iup_XkeyShift(K_F15)
---   K_sF16: not a constant expression: iup_XkeyShift(K_F16)
---   K_sF17: not a constant expression: iup_XkeyShift(K_F17)
---   K_sF18: not a constant expression: iup_XkeyShift(K_F18)
---   K_sF19: not a constant expression: iup_XkeyShift(K_F19)
---   K_sF20: not a constant expression: iup_XkeyShift(K_F20)
---   K_sPrint: not a constant expression: iup_XkeyShift(K_Print)
---   K_sMenu: not a constant expression: iup_XkeyShift(K_Menu)
---   K_cHOME: not a constant expression: iup_XkeyCtrl(K_HOME)
---   K_cUP: not a constant expression: iup_XkeyCtrl(K_UP)
---   K_cPGUP: not a constant expression: iup_XkeyCtrl(K_PGUP)
---   K_cLEFT: not a constant expression: iup_XkeyCtrl(K_LEFT)
---   K_cMIDDLE: not a constant expression: iup_XkeyCtrl(K_MIDDLE)
---   K_cRIGHT: not a constant expression: iup_XkeyCtrl(K_RIGHT)
---   K_cEND: not a constant expression: iup_XkeyCtrl(K_END)
---   K_cDOWN: not a constant expression: iup_XkeyCtrl(K_DOWN)
---   K_cPGDN: not a constant expression: iup_XkeyCtrl(K_PGDN)
---   K_cINS: not a constant expression: iup_XkeyCtrl(K_INS)
---   K_cDEL: not a constant expression: iup_XkeyCtrl(K_DEL)
---   K_cSP: not a constant expression: iup_XkeyCtrl(K_SP)
---   K_cTAB: not a constant expression: iup_XkeyCtrl(K_TAB)
---   K_cCR: not a constant expression: iup_XkeyCtrl(K_CR)
---   K_cBS: not a constant expression: iup_XkeyCtrl(K_BS)
---   K_cPAUSE: not a constant expression: iup_XkeyCtrl(K_PAUSE)
---   K_cESC: not a constant expression: iup_XkeyCtrl(K_ESC)
---   K_cCLEAR: not a constant expression: iup_XkeyCtrl(K_CLEAR)
---   K_cCcedilla: not a constant expression: iup_XkeyCtrl(K_Ccedilla)
---   K_cF1: not a constant expression: iup_XkeyCtrl(K_F1)
---   K_cF2: not a constant expression: iup_XkeyCtrl(K_F2)
---   K_cF3: not a constant expression: iup_XkeyCtrl(K_F3)
---   K_cF4: not a constant expression: iup_XkeyCtrl(K_F4)
---   K_cF5: not a constant expression: iup_XkeyCtrl(K_F5)
---   K_cF6: not a constant expression: iup_XkeyCtrl(K_F6)
---   K_cF7: not a constant expression: iup_XkeyCtrl(K_F7)
---   K_cF8: not a constant expression: iup_XkeyCtrl(K_F8)
---   K_cF9: not a constant expression: iup_XkeyCtrl(K_F9)
---   K_cF10: not a constant expression: iup_XkeyCtrl(K_F10)
---   K_cF11: not a constant expression: iup_XkeyCtrl(K_F11)
---   K_cF12: not a constant expression: iup_XkeyCtrl(K_F12)
---   K_cF13: not a constant expression: iup_XkeyCtrl(K_F13)
---   K_cF14: not a constant expression: iup_XkeyCtrl(K_F14)
---   K_cF15: not a constant expression: iup_XkeyCtrl(K_F15)
---   K_cF16: not a constant expression: iup_XkeyCtrl(K_F16)
---   K_cF17: not a constant expression: iup_XkeyCtrl(K_F17)
---   K_cF18: not a constant expression: iup_XkeyCtrl(K_F18)
---   K_cF19: not a constant expression: iup_XkeyCtrl(K_F19)
---   K_cF20: not a constant expression: iup_XkeyCtrl(K_F20)
---   K_cPrint: not a constant expression: iup_XkeyCtrl(K_Print)
---   K_cMenu: not a constant expression: iup_XkeyCtrl(K_Menu)
---   K_mHOME: not a constant expression: iup_XkeyAlt(K_HOME)
---   K_mUP: not a constant expression: iup_XkeyAlt(K_UP)
---   K_mPGUP: not a constant expression: iup_XkeyAlt(K_PGUP)
---   K_mLEFT: not a constant expression: iup_XkeyAlt(K_LEFT)
---   K_mMIDDLE: not a constant expression: iup_XkeyAlt(K_MIDDLE)
---   K_mRIGHT: not a constant expression: iup_XkeyAlt(K_RIGHT)
---   K_mEND: not a constant expression: iup_XkeyAlt(K_END)
---   K_mDOWN: not a constant expression: iup_XkeyAlt(K_DOWN)
---   K_mPGDN: not a constant expression: iup_XkeyAlt(K_PGDN)
---   K_mINS: not a constant expression: iup_XkeyAlt(K_INS)
---   K_mDEL: not a constant expression: iup_XkeyAlt(K_DEL)
---   K_mSP: not a constant expression: iup_XkeyAlt(K_SP)
---   K_mTAB: not a constant expression: iup_XkeyAlt(K_TAB)
---   K_mCR: not a constant expression: iup_XkeyAlt(K_CR)
---   K_mBS: not a constant expression: iup_XkeyAlt(K_BS)
---   K_mPAUSE: not a constant expression: iup_XkeyAlt(K_PAUSE)
---   K_mESC: not a constant expression: iup_XkeyAlt(K_ESC)
---   K_mCLEAR: not a constant expression: iup_XkeyAlt(K_CLEAR)
---   K_mCcedilla: not a constant expression: iup_XkeyAlt(K_Ccedilla)
---   K_mF1: not a constant expression: iup_XkeyAlt(K_F1)
---   K_mF2: not a constant expression: iup_XkeyAlt(K_F2)
---   K_mF3: not a constant expression: iup_XkeyAlt(K_F3)
---   K_mF4: not a constant expression: iup_XkeyAlt(K_F4)
---   K_mF5: not a constant expression: iup_XkeyAlt(K_F5)
---   K_mF6: not a constant expression: iup_XkeyAlt(K_F6)
---   K_mF7: not a constant expression: iup_XkeyAlt(K_F7)
---   K_mF8: not a constant expression: iup_XkeyAlt(K_F8)
---   K_mF9: not a constant expression: iup_XkeyAlt(K_F9)
---   K_mF10: not a constant expression: iup_XkeyAlt(K_F10)
---   K_mF11: not a constant expression: iup_XkeyAlt(K_F11)
---   K_mF12: not a constant expression: iup_XkeyAlt(K_F12)
---   K_mF13: not a constant expression: iup_XkeyAlt(K_F13)
---   K_mF14: not a constant expression: iup_XkeyAlt(K_F14)
---   K_mF15: not a constant expression: iup_XkeyAlt(K_F15)
---   K_mF16: not a constant expression: iup_XkeyAlt(K_F16)
---   K_mF17: not a constant expression: iup_XkeyAlt(K_F17)
---   K_mF18: not a constant expression: iup_XkeyAlt(K_F18)
---   K_mF19: not a constant expression: iup_XkeyAlt(K_F19)
---   K_mF20: not a constant expression: iup_XkeyAlt(K_F20)
---   K_mPrint: not a constant expression: iup_XkeyAlt(K_Print)
---   K_mMenu: not a constant expression: iup_XkeyAlt(K_Menu)
---   K_yHOME: not a constant expression: iup_XkeySys(K_HOME)
---   K_yUP: not a constant expression: iup_XkeySys(K_UP)
---   K_yPGUP: not a constant expression: iup_XkeySys(K_PGUP)
---   K_yLEFT: not a constant expression: iup_XkeySys(K_LEFT)
---   K_yMIDDLE: not a constant expression: iup_XkeySys(K_MIDDLE)
---   K_yRIGHT: not a constant expression: iup_XkeySys(K_RIGHT)
---   K_yEND: not a constant expression: iup_XkeySys(K_END)
---   K_yDOWN: not a constant expression: iup_XkeySys(K_DOWN)
---   K_yPGDN: not a constant expression: iup_XkeySys(K_PGDN)
---   K_yINS: not a constant expression: iup_XkeySys(K_INS)
---   K_yDEL: not a constant expression: iup_XkeySys(K_DEL)
---   K_ySP: not a constant expression: iup_XkeySys(K_SP)
---   K_yTAB: not a constant expression: iup_XkeySys(K_TAB)
---   K_yCR: not a constant expression: iup_XkeySys(K_CR)
---   K_yBS: not a constant expression: iup_XkeySys(K_BS)
---   K_yPAUSE: not a constant expression: iup_XkeySys(K_PAUSE)
---   K_yESC: not a constant expression: iup_XkeySys(K_ESC)
---   K_yCLEAR: not a constant expression: iup_XkeySys(K_CLEAR)
---   K_yCcedilla: not a constant expression: iup_XkeySys(K_Ccedilla)
---   K_yF1: not a constant expression: iup_XkeySys(K_F1)
---   K_yF2: not a constant expression: iup_XkeySys(K_F2)
---   K_yF3: not a constant expression: iup_XkeySys(K_F3)
---   K_yF4: not a constant expression: iup_XkeySys(K_F4)
---   K_yF5: not a constant expression: iup_XkeySys(K_F5)
---   K_yF6: not a constant expression: iup_XkeySys(K_F6)
---   K_yF7: not a constant expression: iup_XkeySys(K_F7)
---   K_yF8: not a constant expression: iup_XkeySys(K_F8)
---   K_yF9: not a constant expression: iup_XkeySys(K_F9)
---   K_yF10: not a constant expression: iup_XkeySys(K_F10)
---   K_yF11: not a constant expression: iup_XkeySys(K_F11)
---   K_yF12: not a constant expression: iup_XkeySys(K_F12)
---   K_yF13: not a constant expression: iup_XkeySys(K_F13)
---   K_yF14: not a constant expression: iup_XkeySys(K_F14)
---   K_yF15: not a constant expression: iup_XkeySys(K_F15)
---   K_yF16: not a constant expression: iup_XkeySys(K_F16)
---   K_yF17: not a constant expression: iup_XkeySys(K_F17)
---   K_yF18: not a constant expression: iup_XkeySys(K_F18)
---   K_yF19: not a constant expression: iup_XkeySys(K_F19)
---   K_yF20: not a constant expression: iup_XkeySys(K_F20)
---   K_yPrint: not a constant expression: iup_XkeySys(K_Print)
---   K_yMenu: not a constant expression: iup_XkeySys(K_Menu)
---   K_sPlus: not a constant expression: iup_XkeyShift(K_plus)
---   K_sComma: not a constant expression: iup_XkeyShift(K_comma)
---   K_sMinus: not a constant expression: iup_XkeyShift(K_minus)
---   K_sPeriod: not a constant expression: iup_XkeyShift(K_period)
---   K_sSlash: not a constant expression: iup_XkeyShift(K_slash)
---   K_sAsterisk: not a constant expression: iup_XkeyShift(K_asterisk)
---   K_cA: not a constant expression: iup_XkeyCtrl(K_A)
---   K_cB: not a constant expression: iup_XkeyCtrl(K_B)
---   K_cC: not a constant expression: iup_XkeyCtrl(K_C)
---   K_cD: not a constant expression: iup_XkeyCtrl(K_D)
---   K_cE: not a constant expression: iup_XkeyCtrl(K_E)
---   K_cF: not a constant expression: iup_XkeyCtrl(K_F)
---   K_cG: not a constant expression: iup_XkeyCtrl(K_G)
---   K_cH: not a constant expression: iup_XkeyCtrl(K_H)
---   K_cI: not a constant expression: iup_XkeyCtrl(K_I)
---   K_cJ: not a constant expression: iup_XkeyCtrl(K_J)
---   K_cK: not a constant expression: iup_XkeyCtrl(K_K)
---   K_cL: not a constant expression: iup_XkeyCtrl(K_L)
---   K_cM: not a constant expression: iup_XkeyCtrl(K_M)
---   K_cN: not a constant expression: iup_XkeyCtrl(K_N)
---   K_cO: not a constant expression: iup_XkeyCtrl(K_O)
---   K_cP: not a constant expression: iup_XkeyCtrl(K_P)
---   K_cQ: not a constant expression: iup_XkeyCtrl(K_Q)
---   K_cR: not a constant expression: iup_XkeyCtrl(K_R)
---   K_cS: not a constant expression: iup_XkeyCtrl(K_S)
---   K_cT: not a constant expression: iup_XkeyCtrl(K_T)
---   K_cU: not a constant expression: iup_XkeyCtrl(K_U)
---   K_cV: not a constant expression: iup_XkeyCtrl(K_V)
---   K_cW: not a constant expression: iup_XkeyCtrl(K_W)
---   K_cX: not a constant expression: iup_XkeyCtrl(K_X)
---   K_cY: not a constant expression: iup_XkeyCtrl(K_Y)
---   K_cZ: not a constant expression: iup_XkeyCtrl(K_Z)
---   K_c1: not a constant expression: iup_XkeyCtrl(K_1)
---   K_c2: not a constant expression: iup_XkeyCtrl(K_2)
---   K_c3: not a constant expression: iup_XkeyCtrl(K_3)
---   K_c4: not a constant expression: iup_XkeyCtrl(K_4)
---   K_c5: not a constant expression: iup_XkeyCtrl(K_5)
---   K_c6: not a constant expression: iup_XkeyCtrl(K_6)
---   K_c7: not a constant expression: iup_XkeyCtrl(K_7)
---   K_c8: not a constant expression: iup_XkeyCtrl(K_8)
---   K_c9: not a constant expression: iup_XkeyCtrl(K_9)
---   K_c0: not a constant expression: iup_XkeyCtrl(K_0)
---   K_cPlus: not a constant expression: iup_XkeyCtrl(K_plus)
---   K_cComma: not a constant expression: iup_XkeyCtrl(K_comma)
---   K_cMinus: not a constant expression: iup_XkeyCtrl(K_minus)
---   K_cPeriod: not a constant expression: iup_XkeyCtrl(K_period)
---   K_cSlash: not a constant expression: iup_XkeyCtrl(K_slash)
---   K_cSemicolon: not a constant expression: iup_XkeyCtrl(K_semicolon)
---   K_cEqual: not a constant expression: iup_XkeyCtrl(K_equal)
---   K_cBracketleft: not a constant expression: iup_XkeyCtrl(K_bracketleft)
---   K_cBracketright: not a constant expression: iup_XkeyCtrl(K_bracketright)
---   K_cBackslash: not a constant expression: iup_XkeyCtrl(K_backslash)
---   K_cAsterisk: not a constant expression: iup_XkeyCtrl(K_asterisk)
---   K_mA: not a constant expression: iup_XkeyAlt(K_A)
---   K_mB: not a constant expression: iup_XkeyAlt(K_B)
---   K_mC: not a constant expression: iup_XkeyAlt(K_C)
---   K_mD: not a constant expression: iup_XkeyAlt(K_D)
---   K_mE: not a constant expression: iup_XkeyAlt(K_E)
---   K_mF: not a constant expression: iup_XkeyAlt(K_F)
---   K_mG: not a constant expression: iup_XkeyAlt(K_G)
---   K_mH: not a constant expression: iup_XkeyAlt(K_H)
---   K_mI: not a constant expression: iup_XkeyAlt(K_I)
---   K_mJ: not a constant expression: iup_XkeyAlt(K_J)
---   K_mK: not a constant expression: iup_XkeyAlt(K_K)
---   K_mL: not a constant expression: iup_XkeyAlt(K_L)
---   K_mM: not a constant expression: iup_XkeyAlt(K_M)
---   K_mN: not a constant expression: iup_XkeyAlt(K_N)
---   K_mO: not a constant expression: iup_XkeyAlt(K_O)
---   K_mP: not a constant expression: iup_XkeyAlt(K_P)
---   K_mQ: not a constant expression: iup_XkeyAlt(K_Q)
---   K_mR: not a constant expression: iup_XkeyAlt(K_R)
---   K_mS: not a constant expression: iup_XkeyAlt(K_S)
---   K_mT: not a constant expression: iup_XkeyAlt(K_T)
---   K_mU: not a constant expression: iup_XkeyAlt(K_U)
---   K_mV: not a constant expression: iup_XkeyAlt(K_V)
---   K_mW: not a constant expression: iup_XkeyAlt(K_W)
---   K_mX: not a constant expression: iup_XkeyAlt(K_X)
---   K_mY: not a constant expression: iup_XkeyAlt(K_Y)
---   K_mZ: not a constant expression: iup_XkeyAlt(K_Z)
---   K_m1: not a constant expression: iup_XkeyAlt(K_1)
---   K_m2: not a constant expression: iup_XkeyAlt(K_2)
---   K_m3: not a constant expression: iup_XkeyAlt(K_3)
---   K_m4: not a constant expression: iup_XkeyAlt(K_4)
---   K_m5: not a constant expression: iup_XkeyAlt(K_5)
---   K_m6: not a constant expression: iup_XkeyAlt(K_6)
---   K_m7: not a constant expression: iup_XkeyAlt(K_7)
---   K_m8: not a constant expression: iup_XkeyAlt(K_8)
---   K_m9: not a constant expression: iup_XkeyAlt(K_9)
---   K_m0: not a constant expression: iup_XkeyAlt(K_0)
---   K_mPlus: not a constant expression: iup_XkeyAlt(K_plus)
---   K_mComma: not a constant expression: iup_XkeyAlt(K_comma)
---   K_mMinus: not a constant expression: iup_XkeyAlt(K_minus)
---   K_mPeriod: not a constant expression: iup_XkeyAlt(K_period)
---   K_mSlash: not a constant expression: iup_XkeyAlt(K_slash)
---   K_mSemicolon: not a constant expression: iup_XkeyAlt(K_semicolon)
---   K_mEqual: not a constant expression: iup_XkeyAlt(K_equal)
---   K_mBracketleft: not a constant expression: iup_XkeyAlt(K_bracketleft)
---   K_mBracketright: not a constant expression: iup_XkeyAlt(K_bracketright)
---   K_mBackslash: not a constant expression: iup_XkeyAlt(K_backslash)
---   K_mAsterisk: not a constant expression: iup_XkeyAlt(K_asterisk)
---   K_yA: not a constant expression: iup_XkeySys(K_A)
---   K_yB: not a constant expression: iup_XkeySys(K_B)
---   K_yC: not a constant expression: iup_XkeySys(K_C)
---   K_yD: not a constant expression: iup_XkeySys(K_D)
---   K_yE: not a constant expression: iup_XkeySys(K_E)
---   K_yF: not a constant expression: iup_XkeySys(K_F)
---   K_yG: not a constant expression: iup_XkeySys(K_G)
---   K_yH: not a constant expression: iup_XkeySys(K_H)
---   K_yI: not a constant expression: iup_XkeySys(K_I)
---   K_yJ: not a constant expression: iup_XkeySys(K_J)
---   K_yK: not a constant expression: iup_XkeySys(K_K)
---   K_yL: not a constant expression: iup_XkeySys(K_L)
---   K_yM: not a constant expression: iup_XkeySys(K_M)
---   K_yN: not a constant expression: iup_XkeySys(K_N)
---   K_yO: not a constant expression: iup_XkeySys(K_O)
---   K_yP: not a constant expression: iup_XkeySys(K_P)
---   K_yQ: not a constant expression: iup_XkeySys(K_Q)
---   K_yR: not a constant expression: iup_XkeySys(K_R)
---   K_yS: not a constant expression: iup_XkeySys(K_S)
---   K_yT: not a constant expression: iup_XkeySys(K_T)
---   K_yU: not a constant expression: iup_XkeySys(K_U)
---   K_yV: not a constant expression: iup_XkeySys(K_V)
---   K_yW: not a constant expression: iup_XkeySys(K_W)
---   K_yX: not a constant expression: iup_XkeySys(K_X)
---   K_yY: not a constant expression: iup_XkeySys(K_Y)
---   K_yZ: not a constant expression: iup_XkeySys(K_Z)
---   K_y1: not a constant expression: iup_XkeySys(K_1)
---   K_y2: not a constant expression: iup_XkeySys(K_2)
---   K_y3: not a constant expression: iup_XkeySys(K_3)
---   K_y4: not a constant expression: iup_XkeySys(K_4)
---   K_y5: not a constant expression: iup_XkeySys(K_5)
---   K_y6: not a constant expression: iup_XkeySys(K_6)
---   K_y7: not a constant expression: iup_XkeySys(K_7)
---   K_y8: not a constant expression: iup_XkeySys(K_8)
---   K_y9: not a constant expression: iup_XkeySys(K_9)
---   K_y0: not a constant expression: iup_XkeySys(K_0)
---   K_yPlus: not a constant expression: iup_XkeySys(K_plus)
---   K_yComma: not a constant expression: iup_XkeySys(K_comma)
---   K_yMinus: not a constant expression: iup_XkeySys(K_minus)
---   K_yPeriod: not a constant expression: iup_XkeySys(K_period)
---   K_ySlash: not a constant expression: iup_XkeySys(K_slash)
---   K_ySemicolon: not a constant expression: iup_XkeySys(K_semicolon)
---   K_yEqual: not a constant expression: iup_XkeySys(K_equal)
---   K_yBracketleft: not a constant expression: iup_XkeySys(K_bracketleft)
---   K_yBracketright: not a constant expression: iup_XkeySys(K_bracketright)
---   K_yBackslash: not a constant expression: iup_XkeySys(K_backslash)
---   K_yAsterisk: not a constant expression: iup_XkeySys(K_asterisk)
