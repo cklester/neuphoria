@@ -163,10 +163,15 @@ static void temps_free(temp_list *tl)
 }
 
 /* A number as a 64-bit integer: a fraction is dropped, and a value above
-   the signed range keeps its unsigned bits. */
+   the signed range keeps its unsigned bits. A double cannot hold UINT64_MAX:
+   it becomes 2^64, one more, so 2^64 becomes UINT64_MAX here. That is how "all
+   bits set", in a struct from C, gets back to C. */
 static int64_t int_of_dbl(eudouble d)
 {
-	if (d > (eudouble)INT64_MAX && d <= (eudouble)UINT64_MAX)
+	const eudouble two64 = (eudouble)18446744073709551616.0;
+	if (d == two64)
+		return (int64_t)UINT64_MAX;
+	if (d >= (eudouble)INT64_MAX && d < two64)
 		return (int64_t)(uint64_t)d;
 	if (d >= (eudouble)INT64_MIN && d <= (eudouble)INT64_MAX)
 		return (int64_t)d;

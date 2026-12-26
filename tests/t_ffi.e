@@ -276,6 +276,21 @@ poke_c(big, {C_FLOAT}, {1, 2})
 test_equal("a list from memory in an expression", {{1.5}, {3, 5}},
 	{peek_c(big, {C_DOUBLE, 0}) & 1.5, peek_c(big, {C_FLOAT, 2}) * 2 + 1})
 
+-- all 64 bits set is more than a double can hold: it is read as 2^64, and must
+-- go back to C as it was
+constant
+	all_bits = define_c_func(lib818, "+all_bits", {C_UINT64}, C_INT),
+	same_bits = define_c_func(lib818, "+same_bits", {C_UINT64}, C_UINT64),
+	Mask = define_c_struct({C_UINT64})
+atom most = c_func(same_bits, {-1})
+test_equal("the largest uint64", power(2, 64), most)
+test_equal("the largest uint64 back to C", 1, c_func(all_bits, {most}))
+test_equal("2^63 to C", power(2, 63), c_func(same_bits, {power(2, 63)}))
+poke_c(big, Mask, {most})
+test_equal("the largest uint64 in a struct", repeat(255, 8), peek({big, 8}))
+poke_c(big, {C_UINT64}, {most, 1.5})
+test_equal("the largest uint64 in a list", repeat(255, 8), peek({big, 8}))
+
 -- C changes its copy, not the sequence
 sequence before = numbers(100, 2), same = before
 test_equal("C may change the array", before[$] * 2, c_func(double_in_place, {before, 100}))

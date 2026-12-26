@@ -320,6 +320,11 @@ EXPORT int sum_ints(int n, ...) {
 	va_end(ap);
 	return s;
 }
+EXPORT float poly_sum_at(const Poly *p) { return p ? poly_sum(*p) : -1; }
+EXPORT int named_len_at(const Named *p) { return p ? named_len(*p) : -1; }
+EXPORT unsigned long long same_bits(unsigned long long x) { return x; }
+EXPORT int all_bits(unsigned long long x) { return x == ~0ULL; }
+
 EXPORT const char *format_text(const char *fmt, ...) {
 	static char buf[256];
 	va_list ap;
