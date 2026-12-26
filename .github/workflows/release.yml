@@ -27,6 +27,7 @@ on:
       - packaging/unix/release.sh
       - packaging/win32/release.sh
       - packaging/win32/libraries.txt
+      - packaging/zig.sh
       - packaging/test-build.sh
       - packaging/bootstrap.sh
       - source/neuversion.e
@@ -170,10 +171,9 @@ jobs:
           mkdir "$RUNNER_TEMP/old"
           tar -xzf "${{ steps.package.outputs.file }}" -C "$RUNNER_TEMP/old" --strip-components 1
           echo 'puts(1, "hello\n")' > "$RUNNER_TEMP/old/hello.ex"
-          zig=$(dirname "$(readlink -f "$(command -v zig)")")
           try() { # DEBIAN-VERSION SCRIPT
-            docker run --rm -v "$RUNNER_TEMP/old:/neuphoria:ro" -v "$zig:/zig:ro" "debian:$1" \
-              sh -ec 'cd /tmp; export PATH="/neuphoria/bin:/zig:$PATH"; '"$2"
+            docker run --rm -v "$RUNNER_TEMP/old:/neuphoria:ro" "debian:$1" \
+              sh -ec 'cd /tmp; export PATH="/neuphoria/bin:$PATH"; '"$2"
           }
           try 10 'neu --version; [ "$(neu -batch /neuphoria/hello.ex)" = hello ]; echo "neu works"'
           try 11 '[ "$(neu -batch /neuphoria/hello.ex)" = hello ]; echo "neu works"

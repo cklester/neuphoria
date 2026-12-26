@@ -111,6 +111,10 @@ In `x[1][f()] = 9`, the 9 was lost when a later `f()` changed `x`. That happened
 
 It is experimental: its routines may change, or it may be replaced. Try it and say what is missing, but do not build on it yet. It needs IUP, which does not come with Neuphoria; `demo/iup/README.md` says how to get it. `iup/iup.e` has all of IUP as it is in C.
 
+## neubind and macros with arguments
+
+`bin/neubind.neu` binds a constant that is made with a macro that has arguments, such as `#define K_CTRL_S CTRL(K_S)`, and a character written as `'\b'`. It left them out.
+
 ## Many tasks
 
 A program with many tasks switches between them much faster. A switch took longer the more tasks there were: with 1,000 of them, 1.8 millionths of a second in the interpreter. It now takes 0.04, about the same as with 10. The tasks run in the same order as before.
@@ -122,6 +126,10 @@ A program with many tasks switches between them much faster. A switch took longe
 ## Demos
 
 `spell.neu` corrects your spelling with the words of a book. `lisp.neu` is a small Lisp interpreter. `billion.neu` is the One Billion Row Challenge, with as many rows as you like. `bench/COMPARISON.md` sets programs like these beside Python, LuaJIT and C. `raylib/chip8.neu` is an emulator of the CHIP-8, a small computer of 1977, with two games.
+
+## Zig is included
+
+`neuc` makes programs with nothing else installed. Every download has Zig 0.17.1 in the folder `zig`, and `neuc` uses that one, even if another is on your `PATH`. The downloads are larger for it. The first program takes longer to make, while Zig prepares its libraries. `neubind.neu` uses the included Zig too.
 
 ## Licences of what is built in
 

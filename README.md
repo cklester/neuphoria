@@ -127,10 +127,11 @@ raylib (graphics) and raygui (buttons and lists) next to `neu.exe`:
 packaging/win32/release.sh --version 1.0.0
 ```
 
-It needs Zig on `PATH`. It downloads the libraries listed in
+It needs Zig on `PATH`, unpacked from Zig's own download. It downloads the libraries listed in
 [`packaging/win32/libraries.txt`](packaging/win32/libraries.txt), checks their
 SHA-256, and tries the zip out before it reports success. The zip lands in
-`source/build/release`. Zig itself is not in it, so `neuc` needs Zig installed.
+`source/build/release`. That Zig goes into it whole, so
+`neuc` works with nothing else installed.
 
 In the zip, `file-types.cmd` lets Windows open `.neu`, `.ex` and `.exw` programs
 with that folder's Neuphoria when they are double-clicked. It leaves `.ex` and
@@ -266,11 +267,11 @@ platform.
 - Compact text and lists of decimals, built-in maps, and faster memory allocation.
 - Errors that a program can catch, a string type, and text in any language.
 - SQLite, PostgreSQL, JSON, HTTPS and WebSockets, a web server, background jobs, and raylib.
+- Zig in every download, so that `neuc` works with nothing else installed.
 
 **Next, for 1.0**
 
 - Installers for Windows, macOS and Linux.
-- Zig included, so that `neuc` works with nothing else installed.
 
 **Later**
 

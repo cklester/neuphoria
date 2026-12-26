@@ -13,6 +13,14 @@
 #define LIB818_FLAG_A 0x01
 #define LIB818_FLAG_B (LIB818_FLAG_A << 4)
 #define LIB818_MASK (LIB818_FLAG_A | LIB818_FLAG_B | 0x100)
+#define LIB818_KEY 's'
+#define LIB818_BACKSPACE '\b'
+#define LIB818_CTRL(key) ((key) | 0x20000000)
+#define LIB818_ALT(key) ((key) | 0x40000000)
+#define LIB818_BLEND(LIB818_KEY, by) (LIB818_KEY * 10 + by)
+#define LIB818_CTRL_KEY LIB818_CTRL(LIB818_KEY)
+#define LIB818_CTRL_ALT_KEY LIB818_CTRL(LIB818_ALT(LIB818_KEY))
+#define LIB818_BLENDED LIB818_BLEND(2, LIB818_VERSION)
 
 typedef struct { float x, y; } Vec2;
 typedef struct { float x, y, z; } Vec3;

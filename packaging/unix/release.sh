@@ -11,7 +11,8 @@
 # use, build with ZIG_TARGET set as .github/workflows/release.yml does: without
 # it, the programs need a system as new as this one. The files come from the
 # working tree, but only those that git tracks. The result is then unpacked into
-# a folder with a space in its name and tried out there, which needs zig on PATH.
+# a folder with a space in its name and tried out there. It needs zig on PATH,
+# from Zig's own download: it goes into the .tar.gz, whole.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 build=$root/source/build
@@ -45,7 +46,7 @@ case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . 
 for f in neu neuc neupkg eu.a euso.a; do
 	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator, library, shared-library and neupkg first"
 done
-zig=$(command -v zig) || die "zig is not on PATH: neuc is tried out with it"
+. "$root/packaging/zig.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -59,6 +60,7 @@ export COPYFILE_DISABLE=1   # or macOS tar adds a ._ file for each file
 cp "$build"/{neu,neuc,neupkg,eu.a,euso.a} "$stage/bin/"
 cp "$root/packaging/unix/README.txt" "$stage/"
 bash "$root/packaging/licences.sh" "$stage"
+add_zig "$stage"
 cat > "$stage/bin/eu.cfg" <<'CFG'
 -- $CFGDIR is the folder this file is in, so the release works from any folder.
 [all]
@@ -80,8 +82,8 @@ mkdir -p "$try/elsewhere"
 tar -xzf "$package" -C "$try"
 bin=$try/$name/bin
 fail() { rm -f "$package"; die "$*, so there is no release"; }
-run() { # a command, with none of this machine's Euphoria settings
-	(cd "$try/elsewhere" && env -i HOME="$HOME" PATH="$(dirname "$zig"):/usr/bin:/bin" EUDIR=/no/such/folder "$@")
+run() { # a command, with none of this machine's Euphoria settings, and no zig
+	(cd "$try/elsewhere" && env -i HOME="$HOME" PATH=/usr/bin:/bin EUDIR=/no/such/folder "$@")
 }
 expect_ok() { # WHAT COMMAND...
 	local what=$1 answer; shift
@@ -128,5 +130,10 @@ translate check.ex
 expect_ok "a program made by neuc" ./check
 translate -dll -o lib.so lib.ex
 expect_ok "a shared library made by neuc" "$bin/neu" -batch use.ex
+
+echo '#define FIVE 5' > "$try/elsewhere/small.h"
+run "$bin/neu" -batch "$bin/neubind.neu" -o small.e small.h > "$try/neubind.log" 2>&1 < /dev/null && grep -q 'FIVE = 5' "$try/elsewhere/small.e" ||
+	{ cat "$try/neubind.log"; fail "neubind failed"; }
+echo "tried neubind: ok"
 
 echo "made $package ($(( $(wc -c < "$package") / 1024 )) KB)"
