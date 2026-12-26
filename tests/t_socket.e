@@ -149,7 +149,13 @@ procedure not_waiting()
 	sequence much = repeat('x', 30_000_000)
 	integer sent = sock:send(b, much, 0, 1)
 	test_true("sends what there is room for", sent > 0 and sent < length(much))
-	test_equal("no more room", 0, sock:send(b, much, 0, sent + 1))
+	-- The system can make more room while this runs, as macOS does, so go on until it is full
+	integer more = sent
+	while more > 0 and sent < length(much) do
+		more = sock:send(b, much, 0, sent + 1)
+		sent += more
+	end while
+	test_equal("no more room", 0, more)
 
 	test_equal("shutdown", sock:OK, sock:shutdown(a, sock:SD_SEND))
 	test_equal("poll: the end", 1, length(sock:poll({b}, {POLL_READ}, 5)) / 2)
