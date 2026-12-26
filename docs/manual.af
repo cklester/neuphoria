@@ -238,6 +238,9 @@ end ifdef
 ../include/std/net/server.e
 ../include/std/net/url.e
 
+# Windows and Buttons (Experimental)
+../include/iup/gui.e
+
 # Low Level Routines
 ../include/std/dll.e
 ../include/std/error.e

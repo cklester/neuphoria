@@ -8,6 +8,9 @@
    Without that a program gets version 5, which knows nothing of themes: when
    the program follows dark mode, some of the text cannot be read.
 
+   Last, it says that the program draws at the screen's own resolution. Without
+   that, Windows stretches its windows on a scaled screen, and they are blurry.
+
    neu and neuc have the same settings in eu.manifest.
 
    This is a resource, written out as an object file has it, so that neuc needs
@@ -25,6 +28,7 @@
 	"</dependentAssembly></dependency>" \
 	"<application><windowsSettings>" \
 	"<activeCodePage xmlns='http://schemas.microsoft.com/SMI/2019/WindowsSettings'>UTF-8</activeCodePage>" \
+	"<dpiAwareness xmlns='http://schemas.microsoft.com/SMI/2016/WindowsSettings'>PerMonitorV2, PerMonitor</dpiAwareness>" \
 	"</windowsSettings></application></assembly>"
 
 __asm__(
