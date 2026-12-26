@@ -1,5 +1,27 @@
 # Next release
 
+## Packages: the groundwork
+
+`include` finds the files of packages in the folder `neu_packages` of a project, which is a folder with a file `neu.json` in it. That works from any folder, in `neu` and `neuc`. `open_dll()` finds their C libraries, and those next to a program that `neuc` made, on every system. The program that fetches packages, `neupkg`, comes next.
+
+A program can have 5000 source files instead of 256.
+
+## Archives and SHA-256
+
+`std/archive.e` unpacks `.zip`, `.tar.gz` and `.tar` files. It refuses names and links that lead out of the folder:
+
+```
+include std/archive.e
+object done = unpack_archive("letters.zip", "letters")
+if archive_is_error(done) then
+	puts(1, done[2] & "\n")
+end if
+```
+
+`std/hash.e` has `sha256()` and `sha256_file()`, to check that a download is what it should be. `hash(x, SHA256)` works now; it always gave 0 before.
+
+**What may need a change:** `MD5` is gone from `std/hash.e`. It never worked, and always gave 0. On Linux and macOS, `open_dll("libx.so")` now takes a library next to the program before one of the system.
+
 ## PostgreSQL, and one way to use both databases
 
 `std/postgres.e` works with PostgreSQL databases, as `std/sqlite.e` does with SQLite files. While the server works on a query, other tasks run. `std/sql.e` has the same functions for both, and only the name says which it is:

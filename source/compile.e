@@ -8881,7 +8881,7 @@ procedure BackEnd(atom ignore)
 
 	for i = 1 to length(include_matrix) do
 		c_stmt0( sprintf( "_02[%d] = \"", i ) )
-		escape_string( i & include_matrix[i] )
+		escape_string( 0 & include_matrix[i] ) -- (the first is not used)
 		c_puts( "\";\n" )
 	end for
 	

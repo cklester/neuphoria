@@ -168,8 +168,12 @@ constant M_OPEN_DLL  = 50,
 --   1_024 characters.
 --
 -- Comments:
---   ##file_name## can be a relative or an absolute file name. Most operating systems will use
---   the normal search path for locating non-relative files.
+--   ##file_name## can be a relative or an absolute file name. A name without a folder is
+--   looked for in these places, in this order:
+--   # the C libraries of the project's packages, in ##neu_packages/.libraries##, if the
+--     interpreter runs a program that belongs to a project (see [[:include statement]])
+--   # the folder of the program file: the one that the translator made, or the interpreter
+--   # where the system looks for libraries
 --
 --   ##file_name## can be a list of file names to try. On different Linux platforms especially,
 --   the filename will not always be the same. For instance, you may wish to try opening

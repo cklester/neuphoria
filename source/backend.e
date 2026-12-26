@@ -86,7 +86,7 @@ procedure BackEnd(integer ignore)
 
 			if length(eentry) >= S_NAME and sequence(eentry[S_NAME]) then
 				-- temps and literals have no NAME field
-				poke(addr + ST_FILE_NO, eentry[S_FILE_NO])
+				poke2(addr + ST_FILE_NO, eentry[S_FILE_NO])
 				poke4(addr + ST_TOKEN, eentry[S_TOKEN])
 				string_size += length(eentry[S_NAME])+1
 			end if
@@ -194,9 +194,8 @@ procedure BackEnd(integer ignore)
 		
 		sequence started_file = repeat( 0, length( known_files ) )
 		for j = 1 to repcount do
-			poke2(addr + SL_LINE, eentry[LINE])  -- hits 4,5,6,7 
-											  -- 7 should be 0 unless 16 million
-			poke(addr + SL_FILE_NO, eentry[LOCAL_FILE_NO])
+			poke4(addr + SL_LINE, eentry[LINE])
+			poke2(addr + SL_FILE_NO, eentry[LOCAL_FILE_NO])
 			if eentry[SRC] then
 				poke_pointer(addr, all_source[1+floor(eentry[SRC]/SOURCE_CHUNK)]
 					+ remainder(eentry[SRC], SOURCE_CHUNK)) -- store actual address
@@ -291,7 +290,7 @@ function alloc_include_matrix()
 	
 	for i = 1 to length( include_matrix ) do
 		atom include_array = allocate( 1 + length( include_matrix ) )
-		poke( include_array, i & include_matrix[i] )
+		poke( include_array, 0 & include_matrix[i] ) -- (the first is not used)
 		poke_pointer( include_node, include_array )
 		
 		include_node += sizeof( C_POINTER )

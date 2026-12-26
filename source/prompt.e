@@ -40,7 +40,7 @@ include parser.e
 include execute.e
 
 function global_state()
-	return {SymTab, known_files, known_files_hash, finished_files, file_include_depend,
+	return {SymTab, known_files, known_files_paths, finished_files, file_include_depend,
 		file_include, include_matrix, indirect_include, file_public, file_include_by,
 		file_public_by,
 		current_file_no, line_number, fwd_line_number, putback_fwd_line_number,
@@ -55,7 +55,7 @@ function global_state()
 end function
 
 procedure set_global_state(sequence state)
-	{SymTab, known_files, known_files_hash, finished_files, file_include_depend,
+	{SymTab, known_files, known_files_paths, finished_files, file_include_depend,
 		file_include, include_matrix, indirect_include, file_public, file_include_by,
 		file_public_by,
 		current_file_no, line_number, fwd_line_number, putback_fwd_line_number,

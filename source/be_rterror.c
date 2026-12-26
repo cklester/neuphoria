@@ -245,7 +245,7 @@ static int prev_file_no = -1;
  * file.
  */
 static int get_prev_multiline( long i ){
-	char file_no;
+	int file_no;
 
 	file_no = slist[i].file_no;
 	for( --i; i > 0; --i ){

@@ -543,6 +543,52 @@ export function ScanPath(sequence file_name,sequence env,integer flag)
 	return -1
 end function
 
+-- A project is a folder with this file in it, and whatever is inside that folder.
+-- neupkg puts the packages of a project in the folder PACKAGES next to the file.
+constant PROJECT_FILE = "neu.json", PACKAGES = "neu_packages"
+
+object packages_cache = 0
+
+export function packages_folder()
+-- The folder with the packages of the project that the main program belongs to,
+-- with a slash at the end, or "" if there is none.
+	sequence folder, above
+	if sequence(packages_cache) then
+		return packages_cache
+	end if
+	packages_cache = ""
+	folder = strip_file_from_path(canonical_path(main_path))
+	while length(folder) do
+		above = strip_file_from_path(folder[1..$-1])
+		-- A package has a neu.json too, but uses the packages of its project
+		if not equal(folder, above & PACKAGES & SLASH)
+		and not ends(SLASH & PACKAGES & SLASH, above)
+		and file_exists(folder & PROJECT_FILE) then
+			if file_type(folder & PACKAGES) = FILETYPE_DIRECTORY then
+				packages_cache = folder & PACKAGES & SLASH
+			end if
+			exit
+		end if
+		folder = above
+	end while
+	return packages_cache
+end function
+
+export function is_package_file(sequence name)
+-- Whether an included file may come from a package. The standard library never does.
+	integer slash = 0
+	if length(packages_folder()) = 0 then
+		return 0
+	end if
+	for i = 1 to length(name) do
+		if find(name[i], "/\\") then
+			slash = i
+			exit
+		end if
+	end for
+	return slash > 1 and not find(lower(name[1..slash-1]), {"std", "euphoria", ".", ".."})
+end function
+
 sequence include_Paths = {}
 
 export function Include_paths()
@@ -556,6 +602,9 @@ export function Include_paths()
 	end if
 
 	include_Paths = append(config_inc_paths, current_dir())
+	if length(packages_folder()) then
+		include_Paths = prepend(include_Paths, packages_folder())
+	end if
 	num_var = find("EUINC", cache_vars)
 	inc_path = getenv("EUINC")
 	if atom(inc_path) then

@@ -4196,6 +4196,11 @@ the file relative to the following directories, in the following order:
   contains the include statement that is being processed.
 # The directory containing the main file given on the interpreter or
   translator ~-- see [[:command_line]].
+# The packages of the project, if the main file belongs to one. The project is the nearest
+  folder, from that of the main file upwards, with a file ##neu.json## in it, and its
+  packages are in the folder ##neu_packages## beside that. ##include csv/csv.e## is the file
+  ##csv.e## of the package ##csv##. Names that start with ##std/## or ##euphoria/## are
+  never looked for there.
 # If you've defined an environment variable named ##EUINC##, Euphoria will
   check each directory listed in ##EUINC## (from left to right).
   ##EUINC## should be a list of directories, separated by semicolons

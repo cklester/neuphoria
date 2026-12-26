@@ -653,6 +653,7 @@ int NumberOpen()
 	return op;
 }
 
+#include "be_bytes.h"
 #include "be_text.h"
 
 /* packed sequences, handled as they are (defined further on) */
@@ -3652,115 +3653,6 @@ if( !IS_ATOM_INT( X ) && IS_ATOM( X ) ){ \
 	}\
 }\
 
-object calc_MD5(object a)
-{
-#if 0
-// TODO: MD5 Unimplemented!
-	object lTempResult;
-	long lSLen;
-	int tfi;
-	union TF
-	{
-		double ieee_double;
-		unsigned char tfc[8];
-	} tf;
-
-	object_ptr ap;
-	object av;
-
-
-	IS_DOUBLE_AN_INTEGER(a)
-	if (IS_ATOM_INT(a)) {
-	}
-	else if (IS_ATOM_DBL(a)) {
-		tf.ieee_double = (DBL_PTR(a)->dbl);
-		for(tfi = 0; tfi < 8; tfi++)
-		{
-		}
-	}
-	else { // input is a sequence
-		lSLen = SEQ_PTR_U(a)->length;
-		ap = SEQ_PTR_U(a)->base;
-		while (lSLen > 0) {
-			av = *(++ap);
-			if (av == NOVALUE) {
-				break;  // we hit the end marker
-			}
-
-			if (IS_ATOM_INT(av)) {
-			}
-			else if (IS_ATOM_DBL(av)) {
-				tf.ieee_double = (DBL_PTR(av)->dbl);
-				for(tfi = 0; tfi < 8; tfi++)
-				{
-				}
-			}
-			else {
-				lTempResult = calc_MD5(av);
-			}
-			lSLen--;
-		}
-	}
-#endif
-	return a ^ a;
-}
-
-object calc_SHA256(object a)
-{
-#if 0
-// TODO: SHA256 Unimplemented!
-	object lTempResult;
-	long lSLen;
-	int tfi;
-	union TF
-	{
-		double ieee_double;
-		unsigned char tfc[8];
-	} tf;
-
-	object_ptr ap;
-	object av;
-
-
-	IS_DOUBLE_AN_INTEGER(a)
-	if (IS_ATOM_INT(a)) {
-	}
-	else if (IS_ATOM_DBL(a)) {
-		tf.ieee_double = (DBL_PTR(a)->dbl);
-		for(tfi = 0; tfi < 8; tfi++)
-		{
-		}
-	}
-	else { // input is a sequence
-		lSLen = SEQ_PTR_U(a)->length;
-		ap = SEQ_PTR_U(a)->base;
-		while (lSLen > 0) {
-			av = *(++ap);
-			if (av == NOVALUE) {
-				break;  // we hit the end marker
-			}
-
-			IS_DOUBLE_AN_INTEGER(av)
-			if (IS_ATOM_INT(av)) {
-			}
-			else if (IS_ATOM_DBL(av)) {
-				tf.ieee_double = (DBL_PTR(av)->dbl);
-				for(tfi = 0; tfi < 8; tfi++)
-				{
-				}
-			}
-			else {
-				lTempResult = calc_SHA256(av);
-			}
-			lSLen--;
-		}
-	}
-#endif
-	return a ^ a;
-}
-
-
-
 unsigned int calc_adler32(object a)
 {
 
@@ -4116,7 +4008,6 @@ object calc_hash(object a, object b)
 /* calculate the hash value of object a.
    b influences the style of hash calculated.
    b ==> -1 SHA256
-   b ==> -2 MD5
    b ==> -3 Fletcher-32
    b ==> -4 Adler-32
    b ==> -5 Hsieh-32
@@ -4162,11 +4053,8 @@ object calc_hash(object a, object b)
 		if (b == -3)
 			return make_atom32(calc_fletcher32(a));
 
-		if (b == -2)
-			return calc_MD5(a);
-
 		if (b == -1)
-			return calc_SHA256(a);
+			return neu_sha256(a);
 
 		if (b < 0)
 			RTFatal("second argument of hash() must not be a negative integer.");

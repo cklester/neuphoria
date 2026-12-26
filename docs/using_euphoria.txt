@@ -566,6 +566,7 @@ The case of the switches is ignored, so ##-I## and ##-i## are equivalent.
 
 * Included files are searched for in all included paths, in the following order:
 ## The current path
+## The packages of the project that the program belongs to: see [[:include statement]]
 ## Paths specified in a ##-I## command line switch, which can also come from any
    configuration files found.
 ## Paths listed in the ##EUINC## environment variable, in the order in which 

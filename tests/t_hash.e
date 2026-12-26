@@ -3,10 +3,10 @@ include std/unittest.e
 include std/hash.e
 include std/io.e
 constant s = "Euphoria Programming Language brought to you by Rapid Deployment Software"
-constant hashalgo = {-9.123, HSIEH30, HSIEH32, ADLER32, FLETCHER32, MD5, SHA256, 0, 0.5, 1, 2, 9, 9.123, #3FFFFFFF, "abc", "abb", ""}
+constant hashalgo = {-9.123, HSIEH30, HSIEH32, ADLER32, FLETCHER32, 0, 0.5, 1, 2, 9, 9.123, #3FFFFFFF, "abc", "abb", ""}
 
 constant hashalgo_name = {
-	"-9.123", "HSIEH30", "HSIEH32", "ADLER32", "FLETCHER32", "MD5", "SHA256", "0", "0.5", "1", "2", "9", 
+	"-9.123", "HSIEH30", "HSIEH32", "ADLER32", "FLETCHER32", "0", "0.5", "1", "2", "9",
 	"9.123", "#3FFFFFFF", `"abc"`, `"abb"`, `""`}
 
 constant expected = {
@@ -15,8 +15,6 @@ constant expected = {
 {#3C0D29F1,#B99D68D8,#B53F7BDB,#3C0D29F0,#6D67AA1D,#27DC0C95,#2F451A8C,#04975F5F,#ABE977C9,#60FD495F,#42A636FF,#D197B438,#F3660E8B,#00000000,#E5E9967B}, -- (HSIEH32)
 {#F7D71B77,#00460046,#E5861F90,#F7D71B78,#00460046,#00620062,#00630063,#0C1802CE,#14D00483,#12460440,#209000AB,#009D009D,#0C98034E,#00000001,#30FD0A1E}, -- (ADLER32)
 {#543F7601,#45014501,#991D2072,#543F7602,#00460046,#00620062,#00630063,#EAB31DB2,#B895C0C5,#FC2B0042,#FFE58A01,#FFFFFFBC,#6AB39DB2,#00000001,#489B1012}, -- (FLECTHER32)
-{#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000}, -- (MD5)
-{#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000,#00000000}, -- (SHA256)
 {#9298160C,#362C50CA,#39C1BE55,#DC04A126,#41D79A79,#A9D74D94,#89E134AB,#5E53AF98,#B8E15EA0,#F162824B,#69D46578,#C2838048,#1C5AEDA9,#F3D1A620,#3B0A32D1}, -- (0)
 {#A2C54F29,#68326E84,#6AC6820C,#1547B095,#1FD7DDDB,#9FD72DDF,#BFE155DF,#CA5A6BD3,#86E154C6,#D072D4DA,#695DFC86,#5C83D4C2,#CA5AEBD3,#F3A3D14E,#3A8BEBB9}, -- (0.5)
 {#54F0C740,#19206EE7,#68155604,#01D8C0F6,#96D7DDEA,#16D72DEE,#36E155EE,#435A6BE2,#0FE154F7,#5972D4EB,#9F6874EF,#D583D4F3,#435AEBE2,#F3A3E0C5,#C206DFA7}, -- (1)
@@ -55,7 +53,7 @@ for i = 1 to length(hashalgo) do
 		ifdef SHOWHASH then
     		writef(1, "#[Xz:8],", hash(test_data[x], hashalgo[i]))
     	elsedef
-    		test_equal(sprintf("hash test# %d hashalgo=%d [%s]",{x,i, hashalgo_name[i]}), 
+    		test_equal(sprintf("hash test# %d hashalgo=%d [%s]",{x,i, hashalgo_name[i]}),
 				expected[i][x], hash(test_data[x], hashalgo[i]) )
     	end ifdef
     end for
@@ -65,24 +63,21 @@ for i = 1 to length(hashalgo) do
 end for
 
 for i = 1 to length(hashalgo) do
-		
+
 	test_equal( sprintf("%d: hashing integer vs equivalent double", i),
 		hash( 5, hashalgo[i] ),
 		hash( 5.5 - 0.5, hashalgo[i] )
 		)
-	
+
 	test_equal( sprintf("%d: hashing integer vs equivalent double int a sequence", i),
 		hash( {1, 5}, hashalgo[i] ),
 		hash( {1, 5.5 - 0.5}, hashalgo[i] )
 		)
-	
-	if not equal( hashalgo[i], MD5) and not equal( hashalgo[i], SHA256 ) then
-		-- MD5 and SHA256 don't do anything with atoms, so this test would falsely fail
-		test_not_equal( sprintf("%d: hashing integer vs almost equivalent double", i),
-			hash( 5, hashalgo[i] ),
-			hash( 5.5 - 0.49, hashalgo[i] )
-			)
-	end if
+
+	test_not_equal( sprintf("%d: hashing integer vs almost equivalent double", i),
+		hash( 5, hashalgo[i] ),
+		hash( 5.5 - 0.49, hashalgo[i] )
+		)
 end for
 
 -- maps
@@ -91,7 +86,7 @@ map m2 = {"k" => 2.5, 1 => "one"}
 map m3 = {"k" => 2.5, 1 => "two"}
 for i = -6 to 3 do
 	if i = -1 or i = -2 then
-		continue -- (these two do not exist yet)
+		continue -- (there is no -2, and SHA256 is for bytes: see t_archive.e)
 	end if
 	test_equal( sprintf( "equal maps %d", i ), hash( m1, i ), hash( m2, i ) )
 	test_not_equal( sprintf( "other maps %d", i ), hash( m1, i ), hash( m3, i ) )

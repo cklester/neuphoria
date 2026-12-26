@@ -50,6 +50,11 @@
 #include "be_coverage.h"
 #include "be_syncolor.h"
 #include "be_debug.h"
+#include "be_bytes.h"
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #ifdef __linux__
 #include <malloc.h>
@@ -2061,6 +2066,86 @@ DLL_PTR_TYPE *open_dll_list = NULL;
 int open_dll_size = 0;
 int open_dll_count = 0;
 
+/* Where open_dll() looks before the system does: the libraries of the packages
+   of the project that neu runs a program of (see pathopen.e), or NULL */
+static char *library_folder = NULL;
+
+/* machine_proc(M_LIBRARY_FOLDER, folder): the folder ends with a slash */
+static void set_library_folder(object x)
+{
+	size_t size = (size_t)SEQ_LEN(x) * 4 + 1;
+	if (library_folder != NULL)
+		EFree(library_folder);
+	library_folder = EMalloc(size);
+	MakeCString(library_folder, x, size);
+}
+
+/* The folder of the program file, with a slash at its end, or NULL */
+static char *program_folder(void)
+{
+	static char folder[4096];
+	static int asked = 0;
+	char *end;
+	if (!asked) {
+		asked = 1;
+#if defined(_WIN32)
+		DWORD n = GetModuleFileNameA(NULL, folder, sizeof(folder));
+		if (n == 0 || n >= sizeof(folder))
+			folder[0] = 0;
+#elif defined(__APPLE__)
+		char given[4096];
+		uint32_t n = sizeof(given);
+		if (_NSGetExecutablePath(given, &n) != 0 || realpath(given, folder) == NULL)
+			folder[0] = 0;
+#else
+		ssize_t n = readlink("/proc/self/exe", folder, sizeof(folder) - 1);
+		folder[n > 0 ? n : 0] = 0;
+#endif
+		for (end = folder + strlen(folder); end > folder && end[-1] != '/' && end[-1] != '\\'; end--)
+			;
+		*end = 0;
+	}
+	return folder[0] ? folder : NULL;
+}
+
+/* Opens name in folder. On Windows, that is also where the library's own
+   libraries are looked for. */
+static DLL_PTR_TYPE open_in_folder(const char *folder, const char *name)
+{
+	DLL_PTR_TYPE lib;
+	size_t size = strlen(folder) + strlen(name) + 1;
+	char *path = EMalloc(size);
+	snprintf(path, size, "%s%s", folder, name);
+#ifdef _WIN32
+	lib = LoadLibraryExA(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+#else
+	lib = dlopen(path, RTLD_LAZY | RTLD_GLOBAL);
+#endif
+	EFree(path);
+	return lib;
+}
+
+/* A name without a folder is looked for in the project's packages, next to the
+   program, and then where the system has its libraries. */
+static DLL_PTR_TYPE open_library(const char *name)
+{
+	DLL_PTR_TYPE lib = NULL;
+	if (name[0] != 0 && strpbrk(name, "/\\:") == NULL) {
+		char *folder = program_folder();
+		if (library_folder != NULL)
+			lib = open_in_folder(library_folder, name);
+		if (lib == NULL && folder != NULL)
+			lib = open_in_folder(folder, name);
+	}
+	if (lib != NULL)
+		return lib;
+#ifdef _WIN32
+	return LoadLibraryA(name);
+#else
+	return dlopen(name, RTLD_LAZY | RTLD_GLOBAL);
+#endif
+}
+
 object OpenDll(object x)
 {
 
@@ -2083,15 +2168,8 @@ object OpenDll(object x)
 			"  The name started with \"%s\".", dll_string);
 		RTFatal(message);
 	}
-#ifdef _WIN32
 	share_pool();
-	lib = (HINSTANCE)LoadLibrary(dll_string);
-#else
-	// Linux
-
-	share_pool();
-	lib = dlopen(dll_string, RTLD_LAZY | RTLD_GLOBAL);
-#endif
+	lib = open_library(dll_string);
 	// add to dll list so we can close it at end of execution
 	if (lib != NULL) {
 		if (open_dll_count >= open_dll_size) {
@@ -3302,6 +3380,10 @@ object machine(object opcode, object x)
 				return OpenDll(x);
 				break;
 
+			case M_LIBRARY_FOLDER:
+				set_library_folder(x);
+				return ATOM_1;
+
 			case M_DEFINE_C:
 				return DefineC(x);
 				break;
@@ -3347,6 +3429,12 @@ object machine(object opcode, object x)
 #endif
 			case M_JSON_PARSE:
 				return neu_json_parse(x);
+
+			case M_INFLATE:
+				return neu_inflate(x);
+
+			case M_CRC32:
+				return neu_crc32(x);
 
 			case M_JSON_TEXT:
 				return neu_json_text(x);

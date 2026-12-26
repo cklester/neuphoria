@@ -48,8 +48,8 @@ HTTPS and WebSockets (std/net/webclient.e) use the system's libcurl, which macOS
 and nearly every Linux have. The demos in demo/raylib need raylib, and some need
 raygui: demo/raylib/README.md says how to get them.
 
-libffi, PCRE, SQLite, yyjson and tables from Unicode are built into neu, and a
-program that neuc made contains those it needs. When you give such a program to
+libffi, miniz, PCRE, SQLite, yyjson and tables from Unicode are built into neu, and
+a program that neuc made contains those it needs. When you give such a program to
 someone, add their licences from the licenses folder.
 
 If you also have Euphoria

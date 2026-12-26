@@ -204,6 +204,10 @@ platform.
 - **Loops go through lists**: `for name in names do`, or `for i, name in names do`.
 - **Values go inside text**: `$"{name} owes {amount %.2f}"`.
 - **`std/json.e` is new**: it reads and writes JSON.
+- **`std/archive.e` is new**: it unpacks `.zip` and `.tar.gz` files. `std/hash.e` has
+  `sha256()`; its `MD5`, which never worked, is gone.
+- **`open_dll()` looks next to the program first**, on every system, for a library
+  whose name has no folder.
 - **C libraries are easier to use.** Calls and call-backs go through
   [libffi](https://sourceware.org/libffi/), so structs can be passed by value.
   `bin/neubind.neu` makes a binding from a C header. Bindings for

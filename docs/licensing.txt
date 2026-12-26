@@ -40,6 +40,7 @@ notices when you distribute such a program. A release has the texts in its
 * libffi, which calls C functions
 * PCRE, for regular expressions
 * yyjson, for JSON
+* miniz, which decompresses archives
 * tables from the Unicode Character Database
 
 Some additional 3rd-party legal restrictions might apply when you use the

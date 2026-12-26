@@ -44,8 +44,8 @@ Programs run by neu find these on their own. A program that neuc made needs
 the ones it uses next to its own .exe, so copy them along when you give the
 program to someone.
 
-libffi, PCRE, SQLite, yyjson and tables from Unicode are built into neu, and a
-program that neuc made contains those it needs. When you give such a program to
+libffi, miniz, PCRE, SQLite, yyjson and tables from Unicode are built into neu, and
+a program that neuc made contains those it needs. When you give such a program to
 someone, add their licences from the licenses folder.
 
 Making .exe files
