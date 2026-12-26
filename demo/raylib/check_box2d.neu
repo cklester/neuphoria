@@ -195,8 +195,9 @@ test_true("an explosion", moved_blocks(start) > 20)
 integer count = length(things)
 topple:drop_blocks(20, {0, 20})
 test_equal("more blocks", count + 20, length(things))
+atom high = places[$][1][2]
 run(60)
-test_true("they fall", places[$][1][2] < 19)
+test_true("they fall", places[$][1][2] < high - 1)
 
 -- The same start gives the same end, to the last bit, also on another kind of computer:
 -- CI compares these numbers on every platform

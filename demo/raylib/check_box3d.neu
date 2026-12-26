@@ -240,8 +240,9 @@ test_true("a cannon ball", moved_blocks(start) > 5)
 integer count = length(things)
 tumble:drop_blocks(20, {0, 30, 0})
 test_equal("more blocks", count + 20, length(things))
+atom high = places[$][1][2]
 run(60)
-test_true("they fall", places[$][1][2] < 36)
+test_true("they fall", places[$][1][2] < high - 1)
 
 -- The same start gives the same end, to the last bit, with any number of threads and also on
 -- another kind of computer: CI compares these numbers on every platform
