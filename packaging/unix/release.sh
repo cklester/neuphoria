@@ -42,8 +42,8 @@ mkdir -p "${out:=$root/source/build/release}"
 build=$(cd "$build" && pwd) out=$(cd "$out" && pwd)
 [ -n "$version" ] || version=dev-$(date +%Y%m%d)-$(git -C "$root" describe --always --dirty --exclude '*')
 case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . _ and -" ;; esac
-for f in neu neuc eu.a euso.a; do
-	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator, library and shared-library first"
+for f in neu neuc neupkg eu.a euso.a; do
+	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator, library, shared-library and neupkg first"
 done
 zig=$(command -v zig) || die "zig is not on PATH: neuc is tried out with it"
 
@@ -56,7 +56,7 @@ mkdir -p "$stage/bin"
 export COPYFILE_DISABLE=1   # or macOS tar adds a ._ file for each file
 
 (cd "$root" && git ls-files -z bin demo include tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
-cp "$build"/{neu,neuc,eu.a,euso.a} "$stage/bin/"
+cp "$build"/{neu,neuc,neupkg,eu.a,euso.a} "$stage/bin/"
 cp "$root/packaging/unix/README.txt" "$stage/"
 bash "$root/packaging/licences.sh" "$stage"
 cat > "$stage/bin/eu.cfg" <<'CFG'
@@ -115,10 +115,14 @@ end if
 EX
 case $version in
 	[0-9]*)
-		for p in neu neuc; do
+		for p in neu neuc neupkg; do
 			run "$bin/$p" --version 2>&1 | grep -qF " v$version " || fail "$p --version does not say $version"
 		done ;;
 esac
+run "$bin/neupkg" new ok > "$try/neupkg.log" 2>&1 || { cat "$try/neupkg.log"; fail "neupkg new failed"; }
+answer=$(run "$bin/neu" -batch ok/ok.neu 2>&1) || true
+[ "$answer" = "Hello from ok!" ] || fail "the project that neupkg made failed: $answer"
+echo "tried neupkg: ok"
 expect_ok "neu with libcurl" "$bin/neu" -batch check.ex
 translate check.ex
 expect_ok "a program made by neuc" ./check

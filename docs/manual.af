@@ -71,6 +71,7 @@ end ifdef
 :<<LEVELTOC level=1 depth=4>>
 
 ../docs/using_euphoria.txt
+../docs/packages.txt
 
 ########
 :%%output=langref_index

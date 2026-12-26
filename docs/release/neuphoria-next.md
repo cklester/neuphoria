@@ -1,10 +1,27 @@
 # Next release
 
-## Packages: the groundwork
+## Packages
 
-`include` finds the files of packages in the folder `neu_packages` of a project, which is a folder with a file `neu.json` in it. That works from any folder, in `neu` and `neuc`. `open_dll()` finds their C libraries, and those next to a program that `neuc` made, on every system. The program that fetches packages, `neupkg`, comes next.
+`neupkg` is a new program that gets packages for a project from GitHub, GitLab and Codeberg:
+
+```
+neupkg new my-game
+cd my-game
+neupkg add ann/csv
+```
+
+It writes the exact versions and a checksum of each to `neu.lock`, and never runs anything from a package. `docs/packages.txt` is the manual, and tells how to make a package.
+
+`include` finds the files of packages in the folder `neu_packages` of a project, which is a folder with a file `neu.json` in it. That works from any folder, in `neu` and `neuc`. `open_dll()` finds their C libraries, and those next to a program that `neuc` made, on every system.
+
+A package can also bring a C library, which `neuc` copies next to the program that it makes.
 
 A program can have 5000 source files instead of 256.
+
+## Errors that are gone
+
+- `neu`: a small function with a `switch` over names of an `enum` worked for only one of the calls to it. Others stopped with "duplicate values in a switch", or gave a wrong answer.
+- `neu`: the first assignment after an `include` could change a value of the included file instead, if that file called a function before its place, with a default argument that has to be worked out.
 
 ## Archives and SHA-256
 

@@ -19,6 +19,7 @@ include c_out.e
 include error.e
 include global.e
 include platform.e
+include pathopen.e
 include reswords.e
 include msgtext.e
 include std/math.e as math
@@ -765,6 +766,31 @@ end procedure
 -- Build the translated code directly from this process. If the compiler or the
 -- linker fails, this ends the translator with exit status 1.
 
+-- Puts the C libraries of the project's packages next to the program, where open_dll()
+-- looks for them. neupkg gets those of the system that it runs on.
+procedure copy_libraries()
+	sequence folder = packages_folder()
+	if length(folder) = 0 or IWINDOWS != TWINDOWS or IOSX != TOSX or ILINUX != TLINUX then
+		return
+	end if
+	folder &= ".libraries"
+	object files = dir(folder)
+	if atom(files) then
+		return
+	end if
+	sequence target = dirname(canonical_path(linker_exename()))
+	for i = 1 to length(files) do
+		if find('d', files[i][D_ATTRIBUTES]) then
+			continue
+		end if
+		if not copy_file(folder & SLASH & files[i][D_NAME], target & SLASH & files[i][D_NAME], 1) then
+			printf(2, "Could not copy %s to %s\n", {folder & SLASH & files[i][D_NAME], target})
+		elsif not silent then
+			printf(1, "Copied %s, which has to stay next to the program\n", {files[i][D_NAME]})
+		end if
+	end for
+end procedure
+
 export procedure build_direct(integer link_only=0, sequence the_file0="")
 	if length(the_file0) then
 		program_name = filebase(the_file0)
@@ -908,6 +934,7 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 		
 		goto "build_direct_cleanup"
 	end if
+	copy_libraries()
 	
 label "build_direct_cleanup"
 	if one_command and not keep_files then

@@ -24,7 +24,8 @@ download came through a Web browser. This allows them, for this folder only:
 What is in it
 -------------
 
-bin/        neu (the interpreter), neuc (the translator), and tools
+bin/        neu (the interpreter), neuc (the translator), neupkg (which gets
+            packages), and tools
 include/    the standard library
 demo/       example programs
 tutorial/   short programs that teach the language

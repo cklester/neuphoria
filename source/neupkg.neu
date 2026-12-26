@@ -1,0 +1,1510 @@
+-- neupkg: gets the packages that a project uses.
+--
+--   neupkg new [name]              make a project, or make this folder one
+--   neupkg add ADDRESS [VERSION]   add a package
+--   neupkg install                 get all packages, as neu.lock has them
+--   neupkg update [name]           move to newer versions
+--   neupkg remove NAME             remove a package
+--   neupkg list                    show the packages
+--   neupkg check                   see whether a package was changed here
+--
+-- A project is a folder with the file neu.json in it. Its packages go to the folder
+-- neu_packages, where neu and neuc find them (source/pathopen.e). The versions, and the
+-- SHA-256 of what is in each, are written to neu.lock.
+--
+-- A package is a public git repository with a neu.json. Its versions are its tags, such
+-- as v1.2.0. No git is needed here: tags and files come over HTTPS.
+--
+-- Nothing that comes from a package is ever run by this program.
+--
+-- The environment variable NEUPKG_MIRROR is an address to ask instead of the hosts. The
+-- tests use it. github.com/ann/csv is then MIRROR/github.com/ann/csv.
+-- NEUPKG_CACHE is the folder that keeps what was downloaded.
+--
+-- docs/packages.txt is the manual, and tests/t_neupkg.e the test.
+
+include std/archive.e
+include std/cmdline.e
+include std/convert.e
+include std/data.e as data
+include std/filesys.e
+include std/hash.e
+include std/io.e
+include std/json.e
+include std/net/webclient.e
+include std/os.e
+include std/search.e
+include std/seqops.e
+include std/sequence.e
+include std/sort.e
+include std/text.e
+include std/types.e
+include std/unicode.e
+include neuversion.e
+
+constant
+	PROJECT_FILE = "neu.json",
+	LOCK_FILE = "neu.lock",
+	PACKAGES = "neu_packages",
+	LIBRARIES = ".libraries",
+	INSTALLED = ".installed.json",
+	MOST_BYTES = 256 * 1024 * 1024 -- in one package, unpacked
+
+sequence project = "" -- its folder, without a slash at the end
+integer force = 0
+
+-- "csv needs", "csv and tab need"
+function need(sequence names)
+	if length(names) = 1 then
+		return names[1] & " needs"
+	end if
+	return join(names, " and ") & " need"
+end function
+
+-- Text from a package or a server, without characters that could do something to the
+-- console
+function plain(sequence s)
+	sequence result = ""
+	for c in s do
+		if c >= 32 and c != 127 and not (c >= #80 and c < #A0) then
+			result &= c
+		end if
+	end for
+	return result
+end function
+
+procedure say(sequence s)
+	puts(1, plain(s) & "\n")
+end procedure
+
+procedure stop(sequence s)
+	flush(1)
+	puts(2, "neupkg: ")
+	for line in split(s, '\n') do
+		puts(2, plain(line) & "\n")
+	end for
+	abort(1)
+end procedure
+
+procedure warn(sequence s)
+	puts(2, "Note: " & plain(s) & "\n")
+end procedure
+
+function in_folder(sequence folder, sequence name)
+	return folder & SLASH & match_replace("/", name, {SLASH})
+end function
+
+--
+-- Versions
+--
+
+constant PRE = 4 -- the part after "-", such as "beta.2", or ""
+
+-- {1, 2, 0, ""} from "v1.2.0", "1.2" or "1.2.0-beta", or 0 if it is not a version
+function parse_version(sequence s)
+	if length(s) and s[1] = 'v' then
+		s = s[2..$]
+	end if
+	integer plus = find('+', s)
+	if plus then
+		s = s[1..plus-1]
+	end if
+	sequence pre = ""
+	integer dash = find('-', s)
+	if dash then
+		pre = s[dash+1..$]
+		s = s[1..dash-1]
+		if length(pre) = 0 then
+			return 0
+		end if
+		for c in pre do
+			if not (t_alnum(c) and c < 128) and not find(c, ".-") then
+				return 0
+			end if
+		end for
+	end if
+	sequence parts = split(s, '.'), v = {}
+	if length(parts) > 3 then
+		return 0
+	end if
+	for part in parts do
+		if length(part) = 0 or length(part) > 9 then
+			return 0
+		end if
+		integer n = 0
+		for c in part do
+			if c < '0' or c > '9' then
+				return 0
+			end if
+			n = n * 10 + c - '0'
+		end for
+		v &= n
+	end for
+	return append(v & repeat(0, 3 - length(v)), pre)
+end function
+
+function version_text(sequence v)
+	sequence s = sprintf("%d.%d.%d", v[1..3])
+	if length(v[PRE]) then
+		s &= "-" & v[PRE]
+	end if
+	return s
+end function
+
+function is_number(sequence s)
+	for c in s do
+		if c < '0' or c > '9' then
+			return 0
+		end if
+	end for
+	return length(s) > 0
+end function
+
+-- As semver.org orders them: 1.0.0-alpha < 1.0.0-alpha.2 < 1.0.0-beta < 1.0.0
+function compare_versions(sequence a, sequence b)
+	integer c = compare(a[1..3], b[1..3])
+	if c or equal(a[PRE], b[PRE]) then
+		return c
+	elsif length(a[PRE]) = 0 then
+		return 1
+	elsif length(b[PRE]) = 0 then
+		return -1
+	end if
+	sequence x = split(a[PRE], '.'), y = split(b[PRE], '.')
+	for i, part in x do
+		if i > length(y) then
+			return 1
+		end if
+		integer n = is_number(part), m = is_number(y[i])
+		if n and m then
+			c = compare(length(trim_head(part, "0")), length(trim_head(y[i], "0")))
+			if c = 0 then
+				c = compare(trim_head(part, "0"), trim_head(y[i], "0"))
+			end if
+		elsif n != m then
+			c = m - n -- a number comes before a word
+		else
+			c = compare(part, y[i])
+		end if
+		if c then
+			return c
+		end if
+	end for
+	return -(length(x) < length(y))
+end function
+
+-- Versions with the same line can take each other's place: 1.2.0 and 1.4.1, but not
+-- 2.0.0. Before 1.0 the second number has that meaning.
+function version_line(sequence v)
+	if v[1] then
+		return v[1..1]
+	elsif v[2] then
+		return v[1..2]
+	end if
+	return v[1..3]
+end function
+
+--
+-- Names and addresses
+--
+
+function is_name(object s)
+	if not sequence(s) or length(s) = 0 or length(s) > 64 or not is_safe_name(s) then
+		return 0
+	end if
+	for i, c in s do
+		if not ((c >= 'a' and c <= 'z') or (i > 1 and ((c >= '0' and c <= '9') or find(c, "_-")))) then
+			return 0
+		end if
+	end for
+	return not find(s, {"std", "euphoria"})
+end function
+
+constant NAME_RULE = "A name has lower-case letters, digits, _ and -, and starts with a letter."
+
+constant HOSTS = {"github.com", "gitlab.com", "codeberg.org"}
+
+-- "github.com/ann/csv" from that, "ann/csv" or "https://github.com/ann/csv.git"; or 0
+function parse_address(sequence s)
+	for start in {"https://", "http://"} do
+		if begins(start, s) then
+			s = s[length(start)+1..$]
+		end if
+	end for
+	s = trim_tail(s, "/")
+	if ends(".git", s) then
+		s = s[1..$-4]
+	end if
+	sequence parts = split(s, '/')
+	if length(parts) = 2 and not find('.', parts[1]) then
+		parts = prepend(parts, "github.com")
+	end if
+	if length(parts) < 3 then
+		return 0
+	end if
+	parts[1] = lower(parts[1])
+	if not find(parts[1], HOSTS) or (length(parts) > 3 and not equal(parts[1], "gitlab.com")) then
+		return 0
+	end if
+	for part in parts do
+		if length(part) = 0 or find(part[1], ".-") then
+			return 0
+		end if
+		for c in part do
+			if c > 127 or not (t_alnum(c) or find(c, "._-")) then
+				return 0
+			end if
+		end for
+	end for
+	return lower(join(parts, "/")) -- none of the hosts tells upper from lower case
+end function
+
+--
+-- Files
+--
+
+function is_type(object x, sequence kind)
+	return equal(json_type(x), kind)
+end function
+
+function read_json(sequence path, sequence name)
+	object text = read_file(path, TEXT_MODE)
+	if atom(text) then
+		stop("cannot read " & name)
+	end if
+	object x = json_parse(text)
+	if json_is_error(x) then
+		stop(name & " is not right: " & x[3])
+	elsif not is_type(x, "object") then
+		stop(name & " is not right: it has to start with {")
+	end if
+	return x
+end function
+
+-- Writes a file so that it is either the old or the new one, whatever happens
+procedure save(sequence path, sequence text)
+	sequence part = path & ".part"
+	if write_file(part, text, TEXT_MODE) != 1 or not move_file(part, path, 1) then
+		stop("cannot write " & path)
+	end if
+end procedure
+
+procedure make_folder(sequence path)
+	if file_type(path) != FILETYPE_DIRECTORY and not create_directory(path, 0t755) then
+		stop("cannot make the folder " & path)
+	end if
+end procedure
+
+procedure delete_folder(sequence path)
+	if file_type(path) = FILETYPE_DIRECTORY and not remove_directory(path, 1) then
+		stop("cannot delete " & path & ". Is a program using it?")
+	end if
+end procedure
+
+function cache_folder()
+	object folder = getenv("NEUPKG_CACHE")
+	if sequence(folder) and length(folder) then
+		return canonical_path(folder)
+	end if
+	ifdef WINDOWS then
+		folder = getenv("LOCALAPPDATA")
+		if sequence(folder) then
+			return folder & `\neupkg`
+		end if
+	elsedef
+		folder = getenv("XDG_CACHE_HOME")
+		if sequence(folder) and length(folder) then
+			return folder & "/neupkg"
+		end if
+		folder = getenv("HOME")
+		if sequence(folder) then
+			ifdef OSX then
+				return folder & "/Library/Caches/neupkg"
+			elsedef
+				return folder & "/.cache/neupkg"
+			end ifdef
+		end if
+	end ifdef
+	stop("there is no folder for downloads: set NEUPKG_CACHE to one")
+	return ""
+end function
+
+-- The SHA-256 of all files of a package: that of a list of their names, in order, and
+-- the SHA-256 of each. An archive can change while the files in it stay the same.
+function files_sum(sequence files) -- {{name, bytes}, ...}
+	sequence lines = ""
+	files = sort(files)
+	for f in files do
+		lines &= sha256(f[2]) & "  " & utf8_encode(f[1]) & "\n"
+	end for
+	return sha256(lines)
+end function
+
+function files_in(sequence folder, sequence above = "")
+	sequence found = {}
+	object list = dir(folder)
+	if atom(list) then
+		return found
+	end if
+	for item in list do
+		sequence name = item[D_NAME], path = folder & SLASH & name
+		if find(name, {".", ".."}) then
+			continue
+		end if
+		if find('d', item[D_ATTRIBUTES]) then
+			found &= files_in(path, above & name & "/")
+		else
+			object bytes = read_file(path, BINARY_MODE)
+			if atom(bytes) then
+				stop("cannot read " & path)
+			end if
+			found = append(found, {above & name, bytes})
+		end if
+	end for
+	return found
+end function
+
+--
+-- The network
+--
+
+function base_address()
+	object mirror = getenv("NEUPKG_MIRROR")
+	if sequence(mirror) and length(mirror) then
+		return trim_tail(mirror, "/") & "/"
+	end if
+	return "https://"
+end function
+
+procedure need_web()
+	if not web_available() then
+		ifdef WINDOWS then
+			stop("libcurl-x64.dll is missing. It comes with Neuphoria, in the bin folder.")
+		elsifdef OSX then
+			stop("libcurl is missing")
+		elsedef
+			stop("libcurl is missing. On Debian and Ubuntu: sudo apt install libcurl4")
+		end ifdef
+	end if
+end procedure
+
+map tags_of = {=>} -- address => {{version, commit}, ...}, the highest first
+
+function by_version(sequence a, sequence b)
+	return -compare_versions(a[1], b[1])
+end function
+
+function is_commit(object s)
+	if not sequence(s) or not find(length(s), {40, 64}) then
+		return 0
+	end if
+	for c in s do
+		if not find(c, "0123456789abcdef") then
+			return 0
+		end if
+	end for
+	return 1
+end function
+
+-- Asks the host for the tags, as git does (gitprotocol-http). Each line starts with
+-- its length, as four hexadecimal digits.
+function get_tags(sequence address)
+	if data:has(tags_of, address) then
+		return tags_of[address]
+	end if
+	need_web()
+	sequence r = http_get(base_address() & address & ".git/info/refs?service=git-upload-pack", {}, 60)
+	if is_error(r) then
+		stop("cannot reach " & address & ": " & r[2])
+	elsif find(r[HTTP_STATUS], {401, 403, 404}) then
+		stop("there is no public repository " & address)
+	elsif r[HTTP_STATUS] != 200 then
+		stop(sprintf("%s answered with status %d", {address, r[HTTP_STATUS]}))
+	end if
+	sequence body = bytes_to_text(r[HTTP_BODY])
+	map found = {=>} -- the text of a version => {version, commit}
+	integer p = 1
+	while p + 3 <= length(body) do
+		object size = hex_number(body[p..p+3])
+		if size < 0 or p + size - 1 > length(body) then
+			stop(address & " did not answer as a git repository does")
+		elsif size <= 4 then
+			p += 4
+			continue
+		end if
+		sequence line = trim_tail(body[p+4..p+size-1], "\n")
+		p += size
+		integer space = find(' ', line)
+		if space = 0 or not match("refs/tags/", line) = space + 1 then
+			continue
+		end if
+		sequence commit = line[1..space-1], tag = line[space+11..$]
+		integer zero = find(0, tag)
+		if zero then
+			tag = tag[1..zero-1]
+		end if
+		-- a tag with a message is a thing of its own; the commit is in a second line
+		integer second = ends("^{}", tag)
+		if second then
+			tag = tag[1..$-3]
+		end if
+		object v = parse_version(tag)
+		if atom(v) or not is_commit(commit) then
+			continue
+		end if
+		sequence key = version_text(v)
+		if second or not data:has(found, key) or tag[1] = 'v' then
+			found[key] = {v, commit}
+		end if
+	end while
+	tags_of[address] = custom_sort(routine_id("by_version"), data:values(found))
+	return tags_of[address]
+end function
+
+function hex_number(sequence s)
+	integer n = 0
+	for c in lower(s) do
+		integer digit = find(c, "0123456789abcdef")
+		if digit = 0 then
+			return -1
+		end if
+		n = n * 16 + digit - 1
+	end for
+	return n
+end function
+
+function find_commit(sequence address, sequence version)
+	for t in get_tags(address) do
+		if compare_versions(t[1], version) = 0 then
+			return t[2]
+		end if
+	end for
+	stop(sprintf("%s has no version %s. It has %s", {address, version_text(version), some_versions(address)}))
+	return ""
+end function
+
+function some_versions(sequence address)
+	sequence names = {}
+	for t in get_tags(address) do
+		names = append(names, version_text(t[1]))
+	end for
+	if length(names) = 0 then
+		return "none: its author has to add a tag such as v1.0.0"
+	elsif length(names) > 8 then
+		names = append(names[1..8], "older ones")
+	end if
+	return join(names, ", ")
+end function
+
+-- The highest version: any, or in the same line as another. One that is not finished,
+-- such as 2.0.0-beta, is only for those who ask for it.
+function newest(sequence address, object like = 0)
+	for t in get_tags(address) do
+		if length(t[1][PRE]) = 0 and (atom(like) or equal(version_line(t[1]), version_line(like))) then
+			return t[1]
+		end if
+	end for
+	return 0
+end function
+
+procedure download(sequence url, sequence path)
+	need_web()
+	make_folder(dirname(path))
+	sequence r = http_download(url, path, -1, {}, 900)
+	if is_error(r) then
+		stop("cannot download " & url & ": " & r[2])
+	elsif r[HTTP_STATUS] != 200 then
+		stop(sprintf("cannot download %s: status %d", {url, r[HTTP_STATUS]}))
+	end if
+end procedure
+
+-- Where a host has the files of a commit
+function archive_address(sequence address, sequence commit)
+	sequence path = "/archive/"
+	if begins("gitlab.com/", address) then
+		path = "/-/archive/"
+	end if
+	return base_address() & address & path & commit & ".tar.gz"
+end function
+
+-- The files of a package: {{name, bytes, mode}, ...}
+function get_files(sequence address, sequence commit)
+	sequence path = in_folder(cache_folder(), address & "/" & commit & ".tar.gz")
+	object entries = 0
+	for attempt = 1 to 2 do
+		integer fresh = not file_exists(path)
+		if fresh then
+			say("Downloading " & address)
+			download(archive_address(address, commit), path)
+		end if
+		entries = read_archive(read_file(path, BINARY_MODE), MOST_BYTES)
+		if not archive_is_error(entries) then
+			exit
+		end if
+		integer ignored = delete_file(path)
+		if fresh then
+			stop(sprintf("the files of %s cannot be unpacked: %s", {address, entries[2]}))
+		end if
+	end for
+
+	-- all of it is in one folder, named after the commit
+	sequence files = {}
+	map seen = {=>}
+	for e in entries do
+		sequence name = e[ENTRY_NAME]
+		if not is_safe_name(name) then
+			stop(sprintf(`%s has a file with a name that is not safe: "%s"`, {address, name}))
+		end if
+		integer slash = find('/', name)
+		name = name[slash+1..$]
+		if e[ENTRY_KIND] = ENTRY_FOLDER then
+			continue
+		elsif e[ENTRY_KIND] != ENTRY_FILE then
+			stop(sprintf(`%s has "%s", which is a link or not an ordinary file. Packages cannot have those.`,
+				{address, name}))
+		elsif slash = 0 then
+			stop("the files of " & address & " are not in one folder")
+		elsif data:has(seen, lower(name)) then
+			stop(sprintf(`%s has two files named "%s", which not every system can have`, {address, name}))
+		end if
+		seen[lower(name)] = 1
+		files = append(files, {name, e[ENTRY_DATA], e[ENTRY_MODE]})
+	end for
+	return files
+end function
+
+--
+-- What neu.json says
+--
+
+-- {{address, version}, ...} from the "packages" of a neu.json
+function packages_of(object json, sequence where)
+	object list = json_get(json, "packages", 0)
+	if atom(list) then
+		return {}
+	elsif not is_type(list, "object") then
+		stop(where & `: "packages" has to be {"ADDRESS": "VERSION", ...}`)
+	end if
+	sequence result = {}
+	for key in json_keys(list) do
+		object address = parse_address(key), value = json_get(list, {key}), v = 0
+		if atom(address) then
+			stop(sprintf(`%s: "%s" is not the address of a package, such as github.com/ann/csv`, {where, key}))
+		end if
+		if is_type(value, "string") then
+			v = parse_version(value)
+		end if
+		if atom(v) then
+			stop(sprintf(`%s: %s needs a version, such as "1.2.0"`, {where, key}))
+		end if
+		result = append(result, {address, v})
+	end for
+	return result
+end function
+
+procedure check_neuphoria(object json, sequence who)
+	object wanted = json_get(json, "neuphoria", 0)
+	if atom(wanted) then
+		return
+	end if
+	object v = 0
+	if is_type(wanted, "string") then
+		v = parse_version(wanted)
+	end if
+	if atom(v) then
+		stop(who & `: "neuphoria" has to be a version, such as "1.0"`)
+	end if
+	sequence mine = parse_version(NEUPHORIA_VERSION)
+	-- 1.0.0-alpha.3 has what 1.0 will have, as far as it is done
+	if compare(mine[1..3], v[1..3]) < 0 or (length(v[PRE]) and compare_versions(mine, v) < 0) then
+		stop(sprintf("%s needs Neuphoria %s, and this is %s.\nhttps://github.com/cklester/neuphoria/releases has the newest.",
+			{who, version_text(v), NEUPHORIA_VERSION}))
+	end if
+end procedure
+
+--
+-- Which versions
+--
+
+-- A package: what is known about one version of it
+enum P_ADDRESS, P_VERSION, P_NAME, P_COMMIT, P_SUM, P_NEEDS, P_FILES, P_JSON
+
+map
+	known = {=>},   -- {address, version} => package, with its files, or 0 there
+	locked = {=>}   -- address => package, from neu.lock
+
+function json_of(sequence files, sequence address)
+	for f in files do
+		if equal(f[1], PROJECT_FILE) then
+			object text = utf8_decode(f[2])
+			object x = json_parse(text)
+			if json_is_error(x) or not is_type(x, "object") then
+				stop(address & ": its neu.json is not right")
+			end if
+			return x
+		end if
+	end for
+	stop(address & " is not a Neuphoria package: it has no neu.json")
+	return 0
+end function
+
+function load_package(sequence address, sequence version)
+	sequence key = {address, version}
+	if data:has(known, key) then
+		return known[key]
+	end if
+	sequence commit, wanted_sum = ""
+	object lock = data:get(locked, address, 0)
+	if sequence(lock) and compare_versions(lock[P_VERSION], version) = 0 then
+		commit = lock[P_COMMIT]
+		wanted_sum = lock[P_SUM]
+		if data:has(tags_of, address) and not equal(find_commit(address, version), commit) then
+			stop(sprintf("the tag for version %s of %s was moved to other files since %s was written.\n" &
+				"Ask its author why. To take the new files, delete its lines from %s.",
+				{version_text(version), address, LOCK_FILE, LOCK_FILE}))
+		end if
+	else
+		commit = find_commit(address, version)
+	end if
+	sequence files = get_files(address, commit), sum = files_sum(names_and_bytes(files))
+	if length(wanted_sum) and not equal(sum, wanted_sum) then
+		stop(sprintf("the files of %s %s are not the ones that %s describes (SHA-256 %s, not %s).\n" &
+			"Do not use them before you know why.",
+			{address, version_text(version), LOCK_FILE, sum, wanted_sum}))
+	end if
+	object json = json_of(files, address), name = json_get(json, "name", 0)
+	if not is_name(name) then
+		stop(address & `: "name" in its neu.json is missing or not right. ` & NAME_RULE)
+	end if
+	check_neuphoria(json, name & " " & version_text(version))
+	known[key] = {address, version, name, commit, sum, packages_of(json, name & "'s neu.json"), files, json}
+	return known[key]
+end function
+
+function names_and_bytes(sequence files)
+	sequence result = {}
+	for f in files do
+		result = append(result, f[1..2])
+	end for
+	return result
+end function
+
+-- The packages for a list of {address, version}: these, what they need, and so on. Of
+-- each package it takes the highest version that anything asks for.
+function choose(sequence roots)
+	map highest = {=>}, asked_by = {=>} -- address => version; address => {{version, who}, ...}
+	sequence waiting = {}, visited = {}
+	for r in roots do
+		waiting = append(waiting, {r[1], r[2], "this project"})
+	end for
+	while length(waiting) do
+		sequence address = waiting[1][1], version = waiting[1][2], who = waiting[1][3]
+		waiting = waiting[2..$]
+		sequence asked = data:get(asked_by, address, {})
+		for a in asked do
+			if not equal(version_line(a[1]), version_line(version)) then
+				stop(sprintf("%s needs %s %s, and %s needs %s.\nThose versions do not go together, and a program can have only one.",
+					{a[2], address, version_text(a[1]), who, version_text(version)}))
+			end if
+		end for
+		asked_by[address] = append(asked, {version, who})
+		if not data:has(highest, address) or compare_versions(version, highest[address]) > 0 then
+			highest[address] = version
+		end if
+		if find({address, version}, visited) then
+			continue
+		end if
+		visited = append(visited, {address, version})
+		sequence p = load_package(address, version)
+		for n in p[P_NEEDS] do
+			waiting = append(waiting, {n[1], n[2], p[P_NAME] & " " & version_text(version)})
+		end for
+	end while
+
+	-- what is needed by the versions that were chosen
+	sequence result = {}, next = {}
+	for r in roots do
+		next = append(next, r[1])
+	end for
+	map done = {=>}, names = {=>}
+	while length(next) do
+		sequence address = next[1]
+		next = next[2..$]
+		if data:has(done, address) then
+			continue
+		end if
+		done[address] = 1
+		sequence p = load_package(address, highest[address])
+		if data:has(names, p[P_NAME]) then
+			stop(sprintf("%s and %s are both called %s. A project can have only one of them.",
+				{names[p[P_NAME]], address, p[P_NAME]}))
+		end if
+		names[p[P_NAME]] = address
+		result = append(result, p)
+		for n in p[P_NEEDS] do
+			next = append(next, n[1])
+		end for
+	end while
+	return result
+end function
+
+-- The packages as neu.lock has them, if that still fits neu.json, or else 0. This needs
+-- nothing from the hosts but the files of those packages.
+function choose_locked(sequence roots)
+	sequence result = {}, next = roots
+	map done = {=>}, exact = {=>}
+	while length(next) do
+		sequence address = next[1][1], version = next[1][2]
+		next = next[2..$]
+		if not data:has(locked, address) then
+			return 0
+		end if
+		sequence lock = locked[address]
+		integer c = compare_versions(lock[P_VERSION], version)
+		if c < 0 or not equal(version_line(lock[P_VERSION]), version_line(version)) then
+			return 0
+		elsif c = 0 then
+			exact[address] = 1
+		end if
+		if not data:has(done, address) then
+			done[address] = 1
+			sequence p = load_package(address, lock[P_VERSION])
+			if not equal(p[P_NAME], lock[P_NAME]) then
+				return 0
+			end if
+			result = append(result, p)
+			next &= p[P_NEEDS]
+		end if
+	end while
+	if length(exact) != length(done) then
+		return 0 -- a version was lowered in neu.json
+	end if
+	return result
+end function
+
+--
+-- neu.lock
+--
+
+procedure read_lock()
+	locked = {=>}
+	sequence path = in_folder(project, LOCK_FILE)
+	if not file_exists(path) then
+		return
+	end if
+	object json = read_json(path, LOCK_FILE)
+	if not equal(json_get(json, "format", 0), 1) then
+		stop(LOCK_FILE & " was made by a newer neupkg")
+	end if
+	object list = json_get(json, "packages", 0)
+	if not is_type(list, "object") then
+		stop(LOCK_FILE & ` is not right: "packages" is missing`)
+	end if
+	for key in json_keys(list) do
+		object p = json_get(list, {key}), address = parse_address(key),
+			name = json_get(p, "name", 0), v = json_get(p, "version", 0),
+			commit = json_get(p, "commit", 0), sum = json_get(p, "sha256", 0)
+		if sequence(v) then
+			v = parse_version(v)
+		end if
+		if atom(address) or not is_name(name) or atom(v) or not is_commit(commit)
+				or not is_commit(sum) then
+			stop(sprintf(`%s is not right at "%s"`, {LOCK_FILE, key}))
+		end if
+		locked[address] = {address, v, name, commit, sum, {}, 0, 0}
+	end for
+end procedure
+
+procedure write_lock(sequence chosen)
+	map list = {=>}
+	for p in sort(chosen) do
+		list[p[P_ADDRESS]] = {
+			"name" => p[P_NAME],
+			"version" => version_text(p[P_VERSION]),
+			"commit" => p[P_COMMIT],
+			"sha256" => p[P_SUM]
+		}
+	end for
+	save(in_folder(project, LOCK_FILE), json_text(json_from_data({"format" => 1, "packages" => list}), 1) & "\n")
+end procedure
+
+--
+-- C libraries
+--
+
+function system_name()
+	ifdef WINDOWS then
+		return "windows"
+	elsifdef OSX then
+		return "macos"
+	elsifdef LINUX then
+		return "linux"
+	elsedef
+		return "other"
+	end ifdef
+end function
+
+function cpu_name()
+	ifdef ARM64 then
+		return "arm64"
+	elsifdef BITS32 then
+		return "x86"
+	elsedef
+		return "x64"
+	end ifdef
+end function
+
+-- {{file name, bytes}, ...} for this system, from the "libraries" of a package:
+--   "libraries": [{
+--     "name": "raylib",
+--     "windows-x64": {"url": "https://...", "sha256": "...", "file": "lib/raylib.dll"},
+--     "linux": {"install": "sudo apt install libraylib5"}
+--   }]
+function libraries_of(sequence p)
+	object list = json_get(p[P_JSON], "libraries", 0)
+	if atom(list) then
+		return {}
+	elsif not is_type(list, "array") then
+		stop(p[P_NAME] & `: "libraries" in its neu.json has to be a list`)
+	end if
+	sequence result = {}
+	for item in list[2] do
+		object name = json_get(item, "name", 0), here = json_get(item, system_name() & "-" & cpu_name(), 0)
+		if not sequence(name) or not is_type(name, "string") then
+			stop(p[P_NAME] & `: a library in its neu.json has no "name"`)
+		end if
+		if atom(here) then
+			here = json_get(item, system_name(), 0)
+		end if
+		if atom(here) then
+			warn(sprintf("%s has no library %s for %s-%s. It may not work here.",
+				{p[P_NAME], name, system_name(), cpu_name()}))
+			continue
+		end if
+		object install = json_get(here, "install", 0)
+		if sequence(install) and is_type(install, "string") then
+			warn(sprintf("%s needs the library %s of your system. To install it: %s", {p[P_NAME], name, install}))
+			continue
+		end if
+		object url = json_get(here, "url", 0), sum = json_get(here, "sha256", 0),
+			file = json_get(here, "file", 0), save_as = json_get(here, "as", 0)
+		if not is_type(url, "string") or not is_commit(sum) or length(sum) != 64
+				or not is_type(file, "string") or not begins("https://", url) then
+			stop(sprintf(`%s: the library %s in its neu.json needs "url", which starts with https://, "sha256" and "file"`,
+				{p[P_NAME], name}))
+		end if
+		if atom(save_as) then
+			save_as = file[rfind('/', file)+1..$]
+		end if
+		if not is_type(save_as, "string") or find('/', save_as) or not is_safe_name(save_as) then
+			stop(sprintf(`%s: the library %s in its neu.json has a file name that is not right`, {p[P_NAME], name}))
+		end if
+		result = append(result, {save_as, get_library(url, sum, file, p[P_NAME])})
+	end for
+	return result
+end function
+
+function get_library(sequence url, sequence sum, sequence file, sequence who)
+	sequence path = in_folder(cache_folder(), "libraries/" & sum)
+	object bytes = -1
+	if file_exists(path) then
+		bytes = read_file(path, BINARY_MODE)
+	end if
+	if atom(bytes) or not equal(sha256(bytes), sum) then
+		object mirror = getenv("NEUPKG_MIRROR")
+		if sequence(mirror) and length(mirror) then
+			url = base_address() & url[length("https://")+1..$]
+		end if
+		say("Downloading " & url)
+		download(url, path)
+		bytes = read_file(path, BINARY_MODE)
+		if atom(bytes) or not equal(sha256(bytes), sum) then
+			integer ignored = delete_file(path)
+			stop(sprintf("%s is not the file that %s describes: its SHA-256 is different", {url, who}))
+		end if
+	end if
+	if ends(".zip", url) or ends(".tar.gz", url) or ends(".tgz", url) then
+		sequence entries = read_archive(bytes, MOST_BYTES)
+		if archive_is_error(entries) then
+			stop(sprintf("%s cannot be unpacked: %s", {url, entries[2]}))
+		end if
+		for e in entries do
+			if e[ENTRY_KIND] = ENTRY_FILE and equal(e[ENTRY_NAME], file) then
+				return e[ENTRY_DATA]
+			end if
+		end for
+		stop(sprintf(`%s has no file "%s", which %s needs`, {url, file, who}))
+	end if
+	return bytes
+end function
+
+--
+-- Installing
+--
+
+function packages_folder(sequence name = "")
+	if length(name) then
+		return project & SLASH & PACKAGES & SLASH & name
+	end if
+	return project & SLASH & PACKAGES
+end function
+
+-- name => the SHA-256 of what this program put there
+function read_installed()
+	sequence path = packages_folder(INSTALLED)
+	if file_exists(path) then
+		object x = json_parse(read_file(path, TEXT_MODE))
+		if not json_is_error(x) and is_type(x, "object") then
+			return json_to_data(x)
+		end if
+	end if
+	return {=>}
+end function
+
+function installed_sum(sequence name)
+	if file_type(packages_folder(name)) != FILETYPE_DIRECTORY then
+		return ""
+	end if
+	return files_sum(files_in(packages_folder(name)))
+end function
+
+procedure save_installed(map installed)
+	save(packages_folder(INSTALLED), json_text(json_from_data(installed), 1) & "\n")
+end procedure
+
+-- Makes neu_packages have these packages and no others
+procedure put_in_place(sequence chosen)
+	if length(chosen) = 0 and file_type(packages_folder()) != FILETYPE_DIRECTORY then
+		return
+	end if
+	-- everything that can fail for a reason in a package comes first
+	sequence libraries = {}
+	map owner = {=>}
+	for p in chosen do
+		for l in libraries_of(p) do
+			if data:has(owner, lower(l[1])) then
+				for other in libraries do
+					if equal(lower(other[1]), lower(l[1])) and not equal(other[2], l[2]) then
+						stop(sprintf("%s and %s have different libraries named %s",
+							{owner[lower(l[1])], p[P_NAME], l[1]}))
+					end if
+				end for
+				continue
+			end if
+			owner[lower(l[1])] = p[P_NAME]
+			libraries = append(libraries, l)
+		end for
+	end for
+
+	map installed = read_installed(), wanted = {=>}
+	sequence now = {}
+	for p in chosen do
+		wanted[p[P_NAME]] = p
+	end for
+	for name => sum in installed do
+		if is_name(name) then
+			now = append(now, {name, sum, installed_sum(name)})
+		end if
+	end for
+	for p in chosen do
+		if not data:has(installed, p[P_NAME]) then
+			now = append(now, {p[P_NAME], "", installed_sum(p[P_NAME])})
+		end if
+	end for
+	if not force then
+		for n in now do
+			integer right = data:has(wanted, n[1])
+			if right then
+				right = equal(n[3], wanted[n[1]][P_SUM])
+			end if
+			if length(n[3]) and not equal(n[2], n[3]) and not right then
+				stop(sprintf("the files in %s%s%s were changed here, and this would replace them.\n" &
+					"Keep what you need of them somewhere else, then add -force.", {PACKAGES, SLASH, n[1]}))
+			end if
+		end for
+	end if
+
+	make_folder(packages_folder())
+	save(packages_folder(".gitignore"), "*\n")
+	for n in now do
+		sequence name = n[1]
+		if not data:has(wanted, name) then
+			delete_folder(packages_folder(name))
+			installed = remove(installed, name)
+			save_installed(installed)
+			continue
+		end if
+		sequence p = wanted[name]
+		if not equal(n[3], p[P_SUM]) then
+			sequence new = packages_folder(".new")
+			delete_folder(new)
+			make_folder(new)
+			for f in p[P_FILES] do
+				sequence path = in_folder(new, f[1])
+				make_folder(dirname(path))
+				if write_file(path, f[2], BINARY_MODE) != 1 then
+					stop("cannot write " & path)
+				end if
+			end for
+			delete_folder(packages_folder(name))
+			if not rename_file(new, packages_folder(name)) then
+				stop("cannot make " & packages_folder(name))
+			end if
+		end if
+		installed[name] = p[P_SUM]
+		save_installed(installed)
+	end for
+
+	sequence folder = packages_folder(LIBRARIES)
+	if length(libraries) then
+		make_folder(folder)
+	end if
+	if file_type(folder) = FILETYPE_DIRECTORY then
+		sequence there = files_in(folder)
+		for f in there do
+			if not find(f, libraries) and not delete_file(in_folder(folder, f[1])) then
+				stop("cannot replace " & in_folder(folder, f[1]) & ". Is a program using it?")
+			end if
+		end for
+		for l in libraries do
+			if not find(l, there) and write_file(in_folder(folder, l[1]), l[2], BINARY_MODE) != 1 then
+				stop("cannot write " & in_folder(folder, l[1]))
+			end if
+		end for
+	end if
+end procedure
+
+-- Things in the files of packages that could surprise a program
+procedure look_at_files(sequence chosen)
+	map spaces = {=>}
+	for p in chosen do
+		sequence globals = {}
+		for f in p[P_FILES] do
+			sequence name = f[1]
+			integer main = find(name, {p[P_NAME] & ".e", p[P_NAME] & ".neu"})
+			if not main and not ends(".e", name) then
+				continue
+			end if
+			integer first = 1
+			for given in split(f[2], '\n') do
+				sequence line = trim(given)
+				if length(line) = 0 or begins("--", line) then
+					continue
+				end if
+				if main and first and begins("namespace ", line) then
+					sequence space = split(line[11..$] & " ", ' ')
+					space = space[1]
+					if data:has(spaces, space) then
+						warn(sprintf("%s and %s both use the namespace %s. Include one of them with another: include %s/%s as other",
+							{spaces[space], p[P_NAME], space, p[P_NAME], name}))
+					else
+						spaces[space] = p[P_NAME]
+					end if
+				end if
+				first = 0
+				if begins("global ", line) and not find(name, globals) then
+					globals = append(globals, name)
+				end if
+			end for
+		end for
+		if length(globals) then
+			warn(sprintf("%s declares global names, which the whole program can see: %s",
+				{p[P_NAME], join(globals, ", ")}))
+		end if
+	end for
+end procedure
+
+procedure install(sequence roots)
+	object chosen = choose_locked(roots)
+	if atom(chosen) then
+		chosen = choose(roots)
+	end if
+	put_in_place(chosen)
+	look_at_files(chosen)
+	write_lock(chosen)
+end procedure
+
+--
+-- Commands
+--
+
+procedure find_project()
+	sequence folder = current_dir()
+	folder = trim_tail(folder, SLASHES)
+	while 1 do
+		integer slash = rfind(SLASH, folder)
+		-- a package has a neu.json as well, but is not the project (as in pathopen.e)
+		if file_exists(folder & SLASH & PROJECT_FILE)
+				and (slash = 0 or not ends(SLASH & PACKAGES, folder[1..slash-1])) then
+			project = folder
+			exit
+		end if
+		if slash = 0 then
+			stop("there is no neu.json here or in a folder above. \"neupkg new\" makes one.")
+		end if
+		folder = folder[1..slash-1]
+	end while
+end procedure
+
+function project_json()
+	return read_json(in_folder(project, PROJECT_FILE), PROJECT_FILE)
+end function
+
+-- Puts the versions into neu.json, and leaves the rest of it as it is
+procedure save_roots(object json, sequence roots)
+	sequence keys = {}, values = {}
+	for r in sort(roots) do
+		keys = append(keys, r[1])
+		values = append(values, version_text(r[2]))
+	end for
+	object list = json_object(keys, values)
+	integer at = find("packages", json[2])
+	if at then
+		json[3][at] = list
+	else
+		json[2] = append(json[2], "packages")
+		json[3] = append(json[3], list)
+	end if
+	save(in_folder(project, PROJECT_FILE), json_text(json, 1) & "\n")
+end procedure
+
+function who_needs(sequence chosen, sequence address)
+	sequence names = {}
+	for p in chosen do
+		for n in p[P_NEEDS] do
+			if equal(n[1], address) then
+				names = append(names, p[P_NAME])
+			end if
+		end for
+	end for
+	return names
+end function
+
+procedure new_project(sequence arguments)
+	sequence folder = trim_tail(current_dir(), SLASHES), name = filename(folder)
+	if length(arguments) then
+		name = arguments[1]
+		if not is_name(name) then
+			stop(sprintf(`"%s" cannot be the name of a project. `, {name}) & NAME_RULE)
+		end if
+		folder = folder & SLASH & name
+	else
+		-- this folder can have any name
+		sequence fitting = ""
+		for c in match_replace(" ", lower(name), "_") do
+			if is_name(fitting & c) then
+				fitting &= c
+			end if
+		end for
+		name = fitting
+		if not is_name(name) then
+			name = "my_project"
+		end if
+	end if
+	if file_exists(folder & SLASH & PROJECT_FILE) then
+		stop(folder & " has a neu.json already")
+	end if
+	make_folder(folder)
+	sequence v = parse_version(NEUPHORIA_VERSION)
+	save(folder & SLASH & PROJECT_FILE, json_text(json_from_data({
+		"name" => name, "about" => "", "licence" => "",
+		"neuphoria" => sprintf("%d.%d", v[1..2]), "packages" => {=>}}), 1) & "\n")
+	say("Made " & folder & SLASH & PROJECT_FILE)
+	if length(arguments) and not file_exists(folder & SLASH & name & ".neu") then
+		save(folder & SLASH & name & ".neu", sprintf(
+			"-- %s\n\nputs(1, \"Hello from %s!\\n\")\n", {name, name}))
+		say("Made " & folder & SLASH & name & ".neu")
+	end if
+	if not file_exists(folder & SLASH & ".gitignore") then
+		save(folder & SLASH & ".gitignore", PACKAGES & "/\nex.err\n")
+		say("Made " & folder & SLASH & ".gitignore")
+	end if
+	if length(arguments) then
+		say(sprintf("To run it: neu %s%s%s.neu", {name, SLASH, name}))
+	end if
+end procedure
+
+procedure add_package(sequence arguments)
+	object address = parse_address(arguments[1]), version = 0
+	if atom(address) then
+		stop(sprintf(`"%s" is not the address of a package. It looks like ann/csv, for github.com/ann/csv, or`,
+			{arguments[1]}) & " gitlab.com/ann/csv or codeberg.org/ann/csv.")
+	end if
+	object json = project_json()
+	sequence roots = packages_of(json, PROJECT_FILE)
+	if length(arguments) > 1 then
+		version = parse_version(arguments[2])
+		if atom(version) then
+			stop(sprintf(`"%s" is not a version, such as 1.2.0`, {arguments[2]}))
+		end if
+		sequence commit = find_commit(address, version)
+	else
+		version = newest(address)
+		if atom(version) then
+			stop(sprintf("%s has no finished version. It has %s", {address, some_versions(address)}))
+		end if
+	end if
+	integer there = 0
+	for i, r in roots do
+		if equal(r[1], address) then
+			there = i
+		end if
+	end for
+	if there then
+		roots[there][2] = version
+	else
+		roots = append(roots, {address, version})
+	end if
+	map before = locked
+	sequence chosen = choose(roots)
+	put_in_place(chosen)
+	look_at_files(chosen)
+	save_roots(json, roots)
+	write_lock(chosen)
+	for p in chosen do
+		object old = data:get(before, p[P_ADDRESS], 0)
+		if equal(p[P_ADDRESS], address) then
+			say(sprintf("Added %s %s", {p[P_NAME], version_text(p[P_VERSION])}))
+		elsif atom(old) then
+			say(sprintf("Added %s %s, which %s", {p[P_NAME], version_text(p[P_VERSION]),
+				need(who_needs(chosen, p[P_ADDRESS]))}))
+		elsif compare_versions(old[P_VERSION], p[P_VERSION]) then
+			say(sprintf("%s is now %s instead of %s", {p[P_NAME], version_text(p[P_VERSION]),
+				version_text(old[P_VERSION])}))
+		end if
+	end for
+	for p in chosen do
+		if equal(p[P_ADDRESS], address) then
+			for f in p[P_FILES] do
+				if find(f[1], {p[P_NAME] & ".e", p[P_NAME] & ".neu"}) then
+					say(sprintf("To use it: include %s/%s", {p[P_NAME], f[1]}))
+				end if
+			end for
+		end if
+	end for
+end procedure
+
+procedure install_all()
+	sequence roots = packages_of(project_json(), PROJECT_FILE)
+	check_neuphoria(project_json(), "this project")
+	install(roots)
+	integer n = length(data:keys(read_installed()))
+	if n = 1 then
+		say("1 package is in place.")
+	else
+		say(sprintf("%d packages are in place.", n))
+	end if
+end procedure
+
+-- The address of a package of the project, from its name or address
+function which_package(sequence wanted, sequence roots)
+	object address = parse_address(wanted)
+	for a => p in locked do
+		if equal(p[P_NAME], wanted) then
+			address = a
+		end if
+	end for
+	if sequence(address) then
+		for r in roots do
+			if equal(r[1], address) then
+				return address
+			end if
+		end for
+		if data:has(locked, address) then
+			sequence names = who_needs(choose(roots), address)
+			stop(sprintf("%s is here because %s it", {wanted, need(names)}))
+		end if
+	end if
+	stop(sprintf("this project has no package %s", {wanted}))
+	return ""
+end function
+
+procedure update_packages(sequence arguments)
+	object json = project_json()
+	sequence roots = packages_of(json, PROJECT_FILE), only = ""
+	if length(arguments) then
+		only = which_package(arguments[1], roots)
+	end if
+	integer changed = 0
+	for i, r in roots do
+		if length(only) and not equal(r[1], only) then
+			continue
+		end if
+		object best = newest(r[1], r[2]), any = newest(r[1])
+		if sequence(best) and compare_versions(best, r[2]) > 0 then
+			say(sprintf("%s: %s, was %s", {r[1], version_text(best), version_text(r[2])}))
+			roots[i][2] = best
+			changed = 1
+		end if
+		if sequence(any) and compare_versions(any, roots[i][2]) > 0 then
+			say(sprintf("%s: there is %s too, which may need changes in your program. To take it: neupkg add %s",
+				{r[1], version_text(any), r[1]}))
+		end if
+	end for
+	install(roots)
+	if changed then
+		save_roots(json, roots)
+	else
+		say("There is nothing newer.")
+	end if
+end procedure
+
+procedure remove_package(sequence arguments)
+	object json = project_json()
+	sequence roots = packages_of(json, PROJECT_FILE), address = which_package(arguments[1], roots),
+		left = {}
+	for r in roots do
+		if not equal(r[1], address) then
+			left = append(left, r)
+		end if
+	end for
+	sequence chosen = choose(left)
+	put_in_place(chosen)
+	save_roots(json, left)
+	write_lock(chosen)
+	sequence names = who_needs(chosen, address)
+	if length(names) then
+		say(sprintf("%s is no longer in neu.json, but stays because %s it.",
+			{arguments[1], need(names)}))
+	else
+		say("Removed " & arguments[1])
+	end if
+end procedure
+
+procedure list_packages()
+	sequence roots = packages_of(project_json(), PROJECT_FILE), direct = {}
+	for r in roots do
+		direct = append(direct, r[1])
+	end for
+	if length(roots) = 0 then
+		say("This project has no packages.")
+		return
+	end if
+	object chosen = choose_locked(roots)
+	if atom(chosen) then
+		stop("neu.lock does not fit neu.json. \"neupkg install\" makes them fit.")
+	end if
+	for p in chosen do
+		sequence line = sprintf("%-16s %-10s %s", {p[P_NAME], version_text(p[P_VERSION]), p[P_ADDRESS]}),
+			names = who_needs(chosen, p[P_ADDRESS])
+		if length(names) then
+			line &= ", needed by " & join(names, " and ")
+			if find(p[P_ADDRESS], direct) then
+				line &= " and this project"
+			end if
+		end if
+		say(line)
+	end for
+end procedure
+
+procedure check_packages()
+	integer wrong = 0
+	for a => p in locked do
+		sequence sum = installed_sum(p[P_NAME])
+		if length(sum) = 0 then
+			say(p[P_NAME] & " is missing")
+			wrong += 1
+		elsif not equal(sum, p[P_SUM]) then
+			say(p[P_NAME] & " is not what neu.lock describes: it was changed here, or neu.lock was")
+			wrong += 1
+		end if
+	end for
+	for r in packages_of(project_json(), PROJECT_FILE) do
+		integer right = data:has(locked, r[1])
+		if right then
+			sequence p = locked[r[1]]
+			right = compare_versions(p[P_VERSION], r[2]) >= 0
+		end if
+		if not right then
+			say(r[1] & " is in neu.json, but neu.lock does not have it, or an older version")
+			wrong += 1
+		end if
+	end for
+	if wrong then
+		stop("\"neupkg install\" puts the packages in place")
+	end if
+	say(sprintf("%d packages are as neu.lock describes them.", length(data:keys(locked))))
+end procedure
+
+constant USAGE = `
+neupkg gets the packages that a project uses.
+
+  neupkg new [name]              make a project, or make this folder one
+  neupkg add ann/csv             add a package, here github.com/ann/csv
+  neupkg add ann/csv 1.2.0       at least this version of it
+  neupkg install                 get all packages, as neu.lock has them
+  neupkg update [name]           move to newer versions
+  neupkg remove name             remove a package
+  neupkg list                    show the packages
+  neupkg check                   see whether a package was changed here
+
+-force replaces packages that were changed here.
+`
+
+procedure main()
+	sequence cmd = command_line(), arguments = {}
+	for i = 3 to length(cmd) do
+		if find(cmd[i], {"-force", "--force"}) then
+			force = 1
+		elsif find(cmd[i], {"-h", "-help", "--help", "-?", "/?", "help"}) then
+			puts(1, USAGE)
+			return
+		elsif find(cmd[i], {"-version", "--version"}) then
+			say("neupkg v" & NEUPHORIA_VERSION & " (from Neuphoria)")
+			return
+		elsif length(cmd[i]) and cmd[i][1] = '-' then
+			stop("there is no option " & cmd[i] & ". \"neupkg help\" shows what there is.")
+		else
+			arguments = append(arguments, cmd[i])
+		end if
+	end for
+	if length(arguments) = 0 then
+		puts(1, USAGE)
+		return
+	end if
+	sequence command = arguments[1]
+	arguments = arguments[2..$]
+	check_words(command, length(arguments))
+	if equal(command, "new") then
+		new_project(arguments)
+		return
+	end if
+	find_project()
+	read_lock()
+	switch command do
+		case "add" then
+			add_package(arguments)
+		case "install" then
+			install_all()
+		case "update" then
+			update_packages(arguments)
+		case "remove" then
+			remove_package(arguments)
+		case "list" then
+			list_packages()
+		case "check" then
+			check_packages()
+	end switch
+end procedure
+
+-- Each command, and how many words can follow it
+constant COMMANDS = {
+	{"new", 0, 1}, {"add", 1, 2}, {"install", 0, 0}, {"update", 0, 1}, {"remove", 1, 1},
+	{"list", 0, 0}, {"check", 0, 0}
+}
+
+procedure check_words(sequence command, integer words)
+	for c in COMMANDS do
+		if equal(c[1], command) then
+			if words < c[2] then
+				stop("\"neupkg " & command & "\" needs the package too. \"neupkg help\" shows how.")
+			elsif words > c[3] then
+				stop("there is too much after \"neupkg " & command & "\". \"neupkg help\" shows how.")
+			end if
+			return
+		end if
+	end for
+	stop("there is no command " & command & ". \"neupkg help\" shows what there is.")
+end procedure
+
+main()

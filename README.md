@@ -48,6 +48,23 @@ printf(STDOUT, "%d primes:\n", length(primes))
 The Euphoria language reference applies to Neuphoria:
 <https://openeuphoria.org/docs/>.
 
+## Packages
+
+`neupkg` comes with Neuphoria. It makes projects, and gets the packages they use, from
+GitHub, GitLab and Codeberg:
+
+```sh
+neupkg new my-game          # a folder with neu.json and a program that runs
+cd my-game
+neupkg add ann/csv          # github.com/ann/csv, and what it needs
+neu my-game.neu
+```
+
+After that, `include csv/csv.e` works in the project. `neu.lock` keeps the exact versions,
+with a SHA-256 of each, so that `neupkg install` gives everyone the same files. A package
+is a public git repository with a `neu.json`, and its versions are its tags:
+[docs/packages.txt](docs/packages.txt) tells how to make one.
+
 ## Building
 
 You need:
@@ -242,13 +259,13 @@ platform.
 - zig cc builds, CI and releases for Windows, Linux and macOS, with benchmarks and
   coverage. Neuphoria builds itself, without Euphoria.
 - C calls and call-backs through libffi, instead of hand-written assembly.
+- A package manager, `neupkg`.
 - Compact text and lists of decimals, built-in maps, and faster memory allocation.
 - Errors that a program can catch, a string type, and text in any language.
 - SQLite, PostgreSQL, JSON, HTTPS and WebSockets, a web server, background jobs, and raylib.
 
 **Next, for 1.0**
 
-- A package manager.
 - Installers for Windows, macOS and Linux.
 - Zig included, so that `neuc` works with nothing else installed.
 

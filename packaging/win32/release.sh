@@ -35,8 +35,8 @@ mkdir -p "${out:=$root/source/build/release}" "${cache:=$root/source/build/downl
 build=$(cd "$build" && pwd) out=$(cd "$out" && pwd) cache=$(cd "$cache" && pwd)
 [ -n "$version" ] || version=dev-$(date +%Y%m%d)-$(git -C "$root" describe --always --dirty --exclude '*')
 case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . _ and -" ;; esac
-for f in neu.exe neuw.exe neuc.exe eu.a; do
-	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator and library first"
+for f in neu.exe neuw.exe neuc.exe neupkg.exe eu.a; do
+	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator, library and neupkg first"
 done
 zig=$(command -v zig) || die "zig is not on PATH: raygui is built with it"
 # Windows' own tar writes and reads zip files; Git's does not.
@@ -51,7 +51,7 @@ mkdir -p "$stage/bin"
 
 # --- Neuphoria itself ---
 (cd "$root" && git ls-files -z bin demo include tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
-cp "$build"/{neu.exe,neuw.exe,neuc.exe,eu.a} "$stage/bin/"
+cp "$build"/{neu.exe,neuw.exe,neuc.exe,neupkg.exe,eu.a} "$stage/bin/"
 cp "$here/README.txt" "$here/file-types.cmd" "$stage/"
 cp "$here/file-types.ps1" "$stage/bin/"
 cat > "$stage/bin/eu.cfg" <<'CFG'
@@ -190,11 +190,15 @@ expect_ok() { # WHAT COMMAND...
 }
 case $version in
 	[0-9]*)
-		for p in neu neuc; do
+		for p in neu neuc neupkg; do
 			run "$bin/$p.exe" --version 2>&1 | grep -qF " v$version " ||
 				{ rm -f "$zip"; die "$p --version does not say $version, so there is no release"; }
 		done ;;
 esac
+run "$bin/neupkg.exe" new ok > "$try/neupkg.log" 2>&1 || { cat "$try/neupkg.log"; rm -f "$zip"; die "neupkg new failed, so there is no release"; }
+answer=$(run "$bin/neu.exe" -batch ok/ok.neu 2>&1 | tr -d '\r') || true
+[ "$answer" = "Hello from ok!" ] || { rm -f "$zip"; die "the project that neupkg made failed, so there is no release: $answer"; }
+echo "tried neupkg: ok"
 expect_ok "neu with libcurl, raylib and raygui" "$bin/neu.exe" -batch check.ex
 run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"

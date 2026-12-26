@@ -8,6 +8,7 @@ include std/io.e
 include std/math.e
 include std/unicode.e
 include std/unittest.e
+include make_tar.e
 
 --
 -- Checksums
@@ -144,26 +145,7 @@ damage("gnu", GNU)
 -- Archives made here, to do harm
 --
 
-function octal(integer n, integer size)
-	return sprintf("%0" & sprintf("%d", size) & "o", n)
-end function
-
-function tar_entry(sequence name, sequence data = "", integer kind = '0', sequence target = "", integer mode = 0t644)
-	sequence head = repeat(0, 512)
-	head[1..length(name)] = name
-	head[101..107] = octal(mode, 7)
-	head[125..135] = octal(length(data), 11)
-	head[149..156] = "        "
-	head[157] = kind
-	head[158..157+length(target)] = target
-	head[258..262] = "ustar"
-	head[264..265] = "00"
-	head[149..154] = octal(sum(head), 6)
-	head[155] = 0
-	return head & data & repeat(0, remainder(512 - remainder(length(data), 512), 512))
-end function
-
-constant END_OF_TAR = repeat(0, 1024), work = current_dir() & SLASH & "archive_test_dir"
+constant work = current_dir() & SLASH & "archive_test_dir"
 
 if file_exists(work) then
 	remove_directory(work, 1)

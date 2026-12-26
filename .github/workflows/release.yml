@@ -146,6 +146,7 @@ jobs:
           ./configure --eubin "$BOOTSTRAP_BIN" --cc zig-cc --rc zig-rc \
             --plat ${{ matrix.plat }} --arch ${{ matrix.arch }} --build "$PWD/build"
           make -j4 HOSTCC=zig-cc interpreter translator library testaux
+          make -j4 HOSTCC=zig-cc neupkg
           if [ -n "$extra" ]; then make -j4 HOSTCC=zig-cc $extra; fi
 
       # Before the tests, so nothing they leave behind gets into the package.

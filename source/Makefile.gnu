@@ -1040,6 +1040,7 @@ EUDIS=eudis$(EXE_EXT)
 EUTEST=eutest$(EXE_EXT)
 EUCOVERAGE=eucoverage$(EXE_EXT)
 EUDIST=eudist$(EXE_EXT)
+NEUPKG=neupkg$(EXE_EXT)
 
 ifeq "$(EMINGW)" "1"
 	MINGW_FLAGS=-gcc -con
@@ -1082,6 +1083,16 @@ $(BUILDDIR)/eucoverage-build/main-.c : $(TRUNKDIR)/bin/eucoverage.ex
 
 $(BUILDDIR)/$(EUCOVERAGE) : $(BUILDDIR)/eucoverage-build/main-.c | $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA)
 	$(MAKE) -C "$(CYPBUILDDIR)/eucoverage-build" -f eucoverage.mak CC="$(CC)" LINKER="$(CC)"
+
+
+# With the neuc that was just built, as people make their own programs. That needs
+# zig. ZIG_TARGET is as in zig/zig-cc.
+NEUPKG_TARGET=$(if $(ZIG_TARGET),-extra-cflags "-target $(ZIG_TARGET)" -extra-lflags "-target $(ZIG_TARGET)")
+$(BUILDDIR)/$(NEUPKG) : $(TRUNKDIR)/source/neupkg.neu $(TRUNKDIR)/source/neuversion.e $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA)
+	$(BUILDDIR)/$(EECU) -batch -silent -con -c "$(CYPBUILDDIR)/eu.cfg" $(NEUPKG_TARGET) -build-dir "$(CYPBUILDDIR)/neupkg-build" -o "$(CYPBUILDDIR)/$(NEUPKG)" $(CYPTRUNKDIR)/source/neupkg.neu
+
+.PHONY : neupkg
+neupkg : $(BUILDDIR)/$(NEUPKG)
 
 
 EU_TOOLS= \

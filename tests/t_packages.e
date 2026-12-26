@@ -143,6 +143,8 @@ if file_exists(neuc) and r[1] = 0 then
 		r = run_command(`"` & neuc & `" -batch -silent -con -o lib` & EXE & " " & app & `lib.neu"`)
 		test_equal("neuc with a library", 0, r[1])
 		chdir(start_dir)
+		test_true("neuc copies the library", file_exists(work & SLASH & "packagelib.dll"))
+		delete_file(work & SLASH & "packagelib.dll")
 		test_equal("no library next to the program", {0, "0\n"}, run_command(`"` & work & SLASH & "lib" & EXE & `"`))
 		copy_file(library, work & SLASH & "packagelib.dll")
 		test_equal("the library next to the program", {0, "1\n"}, run_command(`"` & work & SLASH & "lib" & EXE & `"`))
