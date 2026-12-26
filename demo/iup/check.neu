@@ -1,0 +1,233 @@
+-- Checks iup/gui.e: opens a window and uses it, its menus and its dialogs by
+-- itself. It replaces what is on the clipboard.
+--
+--   neu check.neu [S]     keep the window up for S seconds, for a picture;
+--                         exit code 1 if something is wrong
+--
+-- On Linux it needs xdotool, and types into the window in front: leave the
+-- computer alone.
+
+include std/async.e
+include std/convert.e
+include std/io.e
+include iup/gui.e
+include user.neu
+
+constant HELLO = "Zoë, Łódź, 日本語, 😀"
+
+atom hold = 0
+sequence cmd = command_line()
+if length(cmd) > 2 then
+	hold = to_number(cmd[3])
+end if
+
+integer clicks = 0, changes = 0, ticks = 0, jobs_done = 0
+sequence moves = {}
+object answer = 0
+
+procedure on_add(atom el)
+	clicks += 1
+end procedure
+procedure on_change(atom el)
+	changes += 1
+end procedure
+procedure on_tick_box(atom el)
+	ticks += 1
+end procedure
+procedure on_save(atom el)
+	clicks += 100
+end procedure
+procedure on_caret(atom el, integer line, integer col)
+	moves = append(moves, {line, col})
+end procedure
+
+if not gui_available() then
+	puts(1, "IUP is not here: README.md says how to get it\n")
+	abort(1)
+end if
+
+atom
+	name = gui:text_box(HELLO, routine_id("on_change")),
+	add = gui:button("Add", routine_id("on_add")),
+	tick_box = gui:check_box("A box to tick", routine_id("on_tick_box")),
+	choices = gui:list_box({"One", "Two", "Three"}, -1, 1),
+	people = gui:table({"Name", "Length"}),
+	area = gui:text_area("first line\nsecond é line\nthird"),
+	bar = gui:progress_bar(),
+	status = gui:static_text("Status"),
+	hidden = gui:row({gui:static_text("This must not be seen"), gui:space()}),
+	win
+
+procedure on_ask(atom el)
+	answer = -1
+	answer = gui:ask("Save the changes?", "Check", "YESNOCANCEL", win)
+end procedure
+procedure on_open(atom el)
+	answer = -1
+	answer = gui:open_file_dialog("Open", {{"Text files", "*.txt"}, {"All files", "*.*"}}, win)
+end procedure
+
+atom
+	ask_button = gui:button("Ask", routine_id("on_ask")),
+	open_button = gui:button("Open", routine_id("on_open"))
+
+win = gui:window("Neuphoria and IUP", gui:column({
+	gui:row({name, add}),
+	gui:row({tick_box, gui:space(), choices, ask_button, open_button}),
+	hidden, people, area, bar, status}), 480)
+gui:set_menus(win, {
+	gui:menu("&File", {
+		gui:menu_item("&Save\tCtrl+S", routine_id("on_save")),
+		gui:menu_line(),
+		gui:menu("&More", {gui:menu_item("Other", routine_id("on_save"))})}),
+	gui:menu("&Edit", gui:edit_items())})
+gui:on(area, gui:CARET_MOVED, routine_id("on_caret"))
+gui:set_visible(hidden, 0)
+
+integer closings = 0
+function on_closing(atom w)
+	closings += 1
+	return closings > 1 -- it stays the first time
+end function
+gui:on(win, gui:CLOSING, routine_id("on_closing"))
+
+-- a job that goes on all the time
+procedure background()
+	while 1 do
+		wait_for(after(0.02))
+		jobs_done += 1
+		gui:set_progress(bar, remainder(jobs_done, 100) / 100)
+	end while
+end procedure
+
+-- Did the job go on in the last seconds, since it had done n? On a busy
+-- computer a few of its turns are enough.
+procedure check_jobs(sequence when, integer n, atom seconds)
+	check(sprintf("jobs go on %s (%d in %g s)", {when, jobs_done - n, seconds}),
+		jobs_done - n >= seconds * 5)
+end procedure
+
+procedure use_it()
+	wait_for(after(1))
+	check("the window is in front", in_front())
+	integer n = jobs_done
+	wait_for(after(1))
+	check_jobs("beside the window", n, 1)
+
+	check("text comes back as it was set", equal(gui:text_of(name), HELLO), gui:text_of(name))
+	gui:set_text(name, HELLO & "!")
+	check("a program's change is not the user's", changes = 0 and equal(gui:text_of(name), HELLO & "!"),
+		{changes, gui:text_of(name)})
+	press(add)
+	check("a button calls its routine", clicks = 1, clicks)
+	type_a(name)
+	check("a key calls the text box's routine", changes >= 1, {changes, gui:text_of(name)})
+	press(tick_box)
+	check("a check box is ticked", ticks = 1 and gui:is_ticked(tick_box), {ticks, gui:is_ticked(tick_box)})
+	gui:set_ticked(tick_box, 0)
+	check("and not", not gui:is_ticked(tick_box))
+
+	gui:choose(choices, 2)
+	check("a list's choice", gui:chosen(choices) = 2, gui:chosen(choices))
+	gui:set_items(choices, {"Four", "Five"})
+	check("other items", equal(gui:get_attribute(choices, "COUNT"), "2") and gui:chosen(choices) = 0,
+		{gui:get_attribute(choices, "COUNT"), gui:chosen(choices)})
+	gui:choose(choices, 1)
+	gui:set_rows(people, {{HELLO, "17"}, {"Person", "6"}})
+	check("a table's rows", equal(gui:get_attribute(people, "2:1"), "Person"), gui:get_attribute(people, "2:1"))
+
+	sequence text = gui:text_of(area)
+	check("lines end with \\n", equal(text, "first line\nsecond é line\nthird"), text)
+	integer at = match("line\nthird", text)
+	gui:focus(area)
+	gui:select_text(area, at, at + 3)
+	check("a part is selected", equal(gui:selected_text(area), "line") and equal(gui:selection(area), {at, at + 3}),
+		{gui:selected_text(area), gui:selection(area)})
+	gui:select_text(area, at, at - 1)
+	check("the caret's place", gui:caret(area) = at and length(gui:selected_text(area)) = 0, {gui:caret(area), at})
+	moves = {{0, 0}}
+	press_right(area)
+	check("the caret moves to the right", equal(moves[$], {2, 11}), moves)
+	gui:enable(add, 0)
+	check("a gray button", equal(gui:get_attribute(add, "ACTIVE"), "NO"), gui:get_attribute(add, "ACTIVE"))
+	gui:enable(add)
+
+	-- a key of the menu
+	menu_key(area, 'S')
+	check("a menu item is chosen", clicks = 101, clicks)
+
+	-- the keys to copy and paste, in the box the user is in
+	gui:set_text(name, "copy me")
+	menu_key(name, 'A')
+	menu_key(name, 'C')
+	gui:set_text(name, "")
+	changes = 0
+	menu_key(name, 'V')
+	check("copy and paste", equal(gui:text_of(name), "copy me") and changes >= 1, {gui:text_of(name), changes})
+	gui:focus(people)
+	gui:set_attribute(people, "FOCUSCELL", "2:1")
+	menu_key(people, 'C')
+	gui:set_text(name, "")
+	menu_key(name, 'V')
+	check("a table's cell is copied", equal(gui:text_of(name), "Person"), gui:text_of(name))
+
+	-- where the system has a loop of its own
+	ifdef not OSX then
+		n = jobs_done
+		ifdef WINDOWS then
+			post(wid(win), WM_SYSCOMMAND, SC_KEYMENU, 'f')
+		elsedef
+			key("F10")
+		end ifdef
+		wait_for(after(1))
+		check_jobs("while a menu is open", n, 1)
+		ifdef WINDOWS then
+			c_func(EndMenu, {})
+		elsedef
+			key("Escape")
+			key("Escape")
+		end ifdef
+		wait_for(after(0.3))
+	end ifdef
+	ifdef WINDOWS then
+		n = jobs_done
+		post(wid(win), WM_SYSCOMMAND, SC_MOVE)
+		wait_for(after(1))
+		check_jobs("while the window is moved", n, 1)
+		post(wid(win), WM_KEYDOWN, #1B)
+		wait_for(after(0.3))
+	end ifdef
+
+	sequence dialogs = {{ask_button, "a question", gui:CANCEL}, {open_button, "a file dialog", ""}}
+	for i = 1 to length(dialogs) do
+		answer = 0
+		press(dialogs[i][1])
+		wait_for(after(1.5))
+		n = jobs_done
+		wait_for(after(1))
+		check(dialogs[i][2] & " waits", equal(answer, -1), answer)
+		check_jobs("while it is open", n, 1)
+		cancel_dialog()
+		wait_for(after(1))
+		check(dialogs[i][2] & " is cancelled", equal(answer, dialogs[i][3]), answer)
+	end for
+
+	gui:set_text(status, "All checks are done")
+	puts(1, "window up\n")
+	flush(1)
+	wait_for(after(hold))
+	close_as_user(win)
+	check("a window can refuse to close", closings = 1, closings)
+	close_as_user(win) -- run() ends
+	wait_for(after(3))
+	check("the window closes", 0, closings)
+	gui:close_window(win)
+end procedure
+
+gui:show(win)
+async(routine_id("background"))
+async(routine_id("use_it"))
+gui:run()
+check("run() ends with the last window", closings = 2, closings)
+puts(1, "closed\n")
+abort(failed)
