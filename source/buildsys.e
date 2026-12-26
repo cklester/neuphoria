@@ -780,7 +780,7 @@ procedure copy_libraries()
 	end if
 	sequence target = dirname(canonical_path(linker_exename()))
 	for i = 1 to length(files) do
-		if find('d', files[i][D_ATTRIBUTES]) then
+		if eu:find('d', files[i][D_ATTRIBUTES]) then
 			continue
 		end if
 		if not copy_file(folder & SLASH & files[i][D_NAME], target & SLASH & files[i][D_NAME], 1) then
