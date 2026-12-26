@@ -43,6 +43,12 @@ add()
 
 In `x[1][f()] = 9`, the 9 was lost when a later `f()` changed `x`. That happened in the interpreter too.
 
+## Windows, menus and buttons: an experiment
+
+`iup/gui.e` is new, for programs with windows, menus, buttons, tables and dialogs. They are the system's own on Windows, Linux and macOS, and jobs of `std/async.e` go on while they are up. `demo/iup/notepad.neu` is a small text editor made with it.
+
+It is experimental: its routines may change, or it may be replaced. Try it and say what is missing, but do not build on it yet. It needs IUP, which does not come with Neuphoria; `demo/iup/README.md` says how to get it. `iup/iup.e` has all of IUP as it is in C.
+
 ## Many tasks
 
 A program with many tasks switches between them much faster. A switch took longer the more tasks there were: with 1,000 of them, 1.8 millionths of a second in the interpreter. It now takes 0.04, about the same as with 10. The tasks run in the same order as before.
@@ -89,3 +95,7 @@ A program made by `neuc` now gets Windows' modern buttons, tables and other cont
 ## neuc -rc-file works without windres
 
 `neuc -rc-file` now uses Zig's resource compiler. It needed `windres`, which does not come with Zig, so it failed on a computer that had only Zig. A resource file is now read as UTF-8; if yours is in another code page, save it as UTF-8 or begin it with, for example, `#pragma code_page(1252)`.
+
+## Sharp windows on scaled screens
+
+On a Windows screen set to 150% or 200%, say, Windows stretched the windows of `neu` and of programs made by `neuc`, so they were blurry. They now draw at the screen's own resolution. GUI libraries such as IUP then make text and controls larger themselves. A program that calls Windows directly with sizes in pixels gets a smaller, sharp window there; the manual says how to scale it, or how to have it stretched as before. raylib programs do not change: raylib already did this.

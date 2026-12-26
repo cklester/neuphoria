@@ -1,0 +1,206 @@
+-- For check.neu and check_notepad.neu: what a user does, done by the program.
+
+include std/async.e
+include std/dll.e
+include std/io.e
+include std/machine.e
+include iup/gui.e
+include iup/iup.e
+
+export integer failed = 0
+export procedure check(sequence what, integer ok, object detail = "")
+	if ok then
+		printf(1, "ok      %s\n", {what})
+	else
+		printf(1, "FAILED  %s\n", {what})
+		if not equal(detail, "") then
+			puts(1, "        ")
+			? detail
+		end if
+		failed = 1
+	end if
+	flush(1)
+end procedure
+
+-- the system's own handle of an element
+export function wid(atom el)
+	return IupGetAttribute(el, "WID")
+end function
+
+-- What a user does, done through the system. The program's own window gets it,
+-- whatever else is on the screen; on Linux, the window in front does. None of
+-- this waits for the program's answer.
+ifdef WINDOWS then
+	export constant user32 = open_dll("user32.dll"),
+		PostMessage = define_c_func(user32, "PostMessageW", {C_POINTER, C_UINT, C_POINTER, C_POINTER}, C_INT),
+		GetActiveWindow = define_c_func(user32, "GetActiveWindow", {}, C_POINTER),
+		SetKeyboardState = define_c_func(user32, "SetKeyboardState", {C_POINTER}, C_INT),
+		EndMenu = define_c_func(user32, "EndMenu", {}, C_INT),
+		WM_CLOSE = #10, WM_KEYDOWN = #100, WM_CHAR = #102, WM_COMMAND = #111, WM_SYSCOMMAND = #112,
+		BM_CLICK = #F5, SC_MOVE = #F010, SC_KEYMENU = #F100, IDCANCEL = 2
+	export procedure post(atom hwnd, integer msg, integer w = 0, integer l = 0)
+		c_func(PostMessage, {hwnd, msg, w, l})
+	end procedure
+elsifdef OSX then
+	export constant objc = open_dll("/usr/lib/libobjc.A.dylib"),
+		selector = define_c_func(objc, "sel_registerName", {C_POINTER}, C_POINTER),
+		class_named = define_c_func(objc, "objc_getClass", {C_POINTER}, C_POINTER),
+		send_0 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER}, C_POINTER),
+		send_1 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER}, C_POINTER),
+		send_double = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER}, C_DOUBLE),
+		-- a struct of two doubles goes as two doubles
+		key_event = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_DOUBLE, C_DOUBLE,
+			C_POINTER, C_DOUBLE, C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_CHAR, C_USHORT}, C_POINTER)
+	function sel(sequence name)
+		return c_func(selector, {allocate_string(name)})
+	end function
+	function class(sequence name)
+		return c_func(class_named, {allocate_string(name)})
+	end function
+	function send(atom obj, sequence name, object arg = {})
+		if atom(arg) then
+			return c_func(send_1, {obj, sel(name), arg})
+		end if
+		return c_func(send_0, {obj, sel(name)})
+	end function
+	-- for one whose result is nothing, a BOOL or not wanted: what is left in the
+	-- register then need not be a pointer
+	constant
+		tell_1 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER}, C_CHAR),
+		tell_2 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_INT}, C_CHAR),
+		tell_3 = define_c_func(objc, "objc_msgSend", {C_POINTER, C_POINTER, C_POINTER, C_POINTER, C_INT}, C_CHAR)
+	function tell(atom obj, sequence name, atom arg = 0)
+		return c_func(tell_1, {obj, sel(name), arg})
+	end function
+	export procedure post(atom obj, sequence name)
+		c_func(tell_3, {obj, sel("performSelectorOnMainThread:withObject:waitUntilDone:"), sel(name), 0, 0})
+	end procedure
+	constant app = send(class("NSApplication"), "sharedApplication")
+	-- a key, by its character and its place on the keyboard, through the
+	-- program's own queue; flags #100000 is the Command key
+	-- Two with the same time would count as one press.
+	procedure post_key(atom box, integer char, integer code, integer flags)
+		atom text = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string({char})),
+			now = c_func(send_double, {send(class("NSProcessInfo"), "processInfo"), sel("systemUptime")}),
+			event = c_func(key_event, {class("NSEvent"),
+				sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
+				10, 0, 0, flags, now, send(send(wid(box), "window"), "windowNumber"), 0, text, text, 0, code})
+		c_func(tell_2, {app, sel("postEvent:atStart:"), event, 0})
+	end procedure
+elsedef
+	-- a key by its X11 name, for the window in front. IUP can send keys too, but
+	-- does so within the call: a dialog would open inside the job that sent it.
+	export procedure key(sequence name)
+		system("xdotool key --clearmodifiers " & name, 2)
+	end procedure
+end ifdef
+
+export procedure press(atom button)
+	ifdef WINDOWS then
+		post(wid(button), BM_CLICK)
+	elsifdef OSX then
+		post(wid(button), "performClick:")
+	elsedef
+		gui:focus(button)
+		wait_for(after(0.3))
+		key("space")
+	end ifdef
+	wait_for(after(0.3))
+end procedure
+
+export procedure type_a(atom box)
+	gui:focus(box)
+	wait_for(after(0.3))
+	ifdef WINDOWS then
+		post(wid(box), WM_CHAR, 'A')
+	elsifdef OSX then
+		-- an NSString this short is no address, but an NSMutableString is
+		atom editor = send(send(wid(box), "window"), "firstResponder"),
+			a = send(class("NSMutableString"), "stringWithUTF8String:", allocate_string("A"))
+		tell(editor, "insertText:", a)
+	elsedef
+		key("A")
+	end ifdef
+	wait_for(after(0.3))
+end procedure
+
+-- as Cancel in the dialog that is open
+export procedure cancel_dialog()
+	ifdef WINDOWS then
+		post(c_func(GetActiveWindow, {}), WM_COMMAND, IDCANCEL)
+	elsifdef OSX then
+		tell(app, "abortModal")
+	elsedef
+		key("Escape")
+	end ifdef
+end procedure
+
+-- the arrow to the right
+export procedure press_right(atom box)
+	gui:focus(box)
+	ifdef WINDOWS then
+		post(wid(box), WM_KEYDOWN, #27)
+	elsifdef OSX then
+		tell(send(send(wid(box), "window"), "firstResponder"), "moveRight:")
+	elsedef
+		key("Right")
+	end ifdef
+	wait_for(after(0.3))
+end procedure
+
+-- Ctrl and a letter, or Command on macOS, while the user is in box
+export procedure menu_key(atom box, integer letter)
+	gui:focus(box)
+	wait_for(after(0.2))
+	ifdef WINDOWS then
+		atom state = allocate_data(256)
+		poke(state, repeat(0, 256))
+		poke(state + #11, #80) -- Ctrl is down, for this program
+		c_func(SetKeyboardState, {state})
+		post(wid(box), WM_KEYDOWN, letter)
+		wait_for(after(0.3))
+		poke(state + #11, 0)
+		c_func(SetKeyboardState, {state})
+		free(state)
+	elsifdef OSX then
+		sequence codes = {1, 6, 16, 3, 7, 8, 9, 0}
+		post_key(box, letter + 32, codes[find(letter, "SZYFXCVA")], #100000)
+	elsedef
+		key("ctrl+" & (letter + 32))
+	end ifdef
+	wait_for(after(0.3))
+end procedure
+
+-- closes a window as the user does; on macOS, by Quit in the menu
+export procedure close_as_user(atom win)
+	ifdef WINDOWS then
+		post(wid(win), WM_CLOSE)
+	elsifdef OSX then
+		post(app, "terminate:")
+	elsedef
+		key("alt+F4")
+	end ifdef
+	wait_for(after(0.5))
+end procedure
+
+-- the Enter key
+export procedure press_enter(atom box)
+	gui:focus(box)
+	wait_for(after(0.2))
+	ifdef WINDOWS then
+		post(wid(box), WM_KEYDOWN, #0D)
+	elsifdef OSX then
+		post_key(box, 13, 36, 0)
+	elsedef
+		key("Return")
+	end ifdef
+	wait_for(after(0.3))
+end procedure
+
+-- is the program in front of the others? Only macOS leaves that to the program.
+export function in_front()
+	ifdef OSX then
+		return tell(app, "isActive") != 0
+	end ifdef
+	return 1
+end function

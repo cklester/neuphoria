@@ -1,0 +1,18 @@
+-- A small Notepad: opens and saves texts in any language, finds, undoes and
+-- counts words.
+--
+--   neu notepad.neu [file]
+--
+-- It shows how to use iup/gui.e, the experimental library for windows, menus
+-- and dialogs. That needs IUP: README.md says how to get it. The program itself
+-- is in notepad_app.neu.
+
+include iup/gui.e
+include notepad_app.neu
+
+sequence cmd = command_line(), name = ""
+if length(cmd) > 2 then
+	name = cmd[3]
+end if
+start(name)
+gui:run()

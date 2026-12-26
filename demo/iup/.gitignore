@@ -1,0 +1,4 @@
+# from get-iup.sh and get-iup.ps1
+libiup.*
+# from CI
+shots/

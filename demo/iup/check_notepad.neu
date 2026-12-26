@@ -1,0 +1,70 @@
+-- Checks notepad.neu by using it, as check.neu does with the library.
+--
+--   neu check_notepad.neu [S]     keep it up for S seconds, for a picture
+
+include std/async.e
+include std/convert.e
+include std/filesys.e
+include std/io.e
+include std/unicode.e
+include iup/gui.e
+include notepad_app.neu
+include user.neu
+
+constant
+	FILE = "check_notepad.txt",
+	BOM = {#EF, #BB, #BF},
+	BEGIN = "Zoë writes to Łódź.\r\n日本語, 😀\r\nThe END, the end.\r\n"
+
+atom hold = 0
+sequence cmd = command_line()
+if length(cmd) > 2 then
+	hold = to_number(cmd[3])
+end if
+
+procedure use_it()
+	wait_for(after(1))
+	check("the window is in front", in_front())
+	sequence text = gui:text_of(area)
+	check("the file is open", equal(text, "Zoë writes to Łódź.\n日本語, 😀\nThe END, the end.\n"), text)
+	check("the title has its name", match(FILE & " - ", gui:text_of(win)) = 1, gui:text_of(win))
+
+	type_a(area)
+	check("a letter is typed", equal(gui:text_of(area), "A" & text), gui:text_of(area))
+	check("the title says so", match("*", gui:text_of(win)) = 1, gui:text_of(win))
+	menu_key(area, 'Z')
+	check("Undo", equal(gui:text_of(area), text) and match("*", gui:text_of(win)) = 0, gui:text_of(area))
+	menu_key(area, 'Y')
+	check("Redo", equal(gui:text_of(area), "A" & text), gui:text_of(area))
+
+	menu_key(area, 'F')
+	gui:set_text(find_box, "the end")
+	press_enter(find_box)
+	check("Find", equal(gui:selected_text(area), "The END"), gui:selected_text(area))
+	press_enter(find_box)
+	check("and the next one", equal(gui:selected_text(area), "the end"), gui:selected_text(area))
+
+	menu_key(area, 'S')
+	object data = read_file(FILE, BINARY_MODE)
+	check("the file is saved as it was made", equal(data, BOM & utf8_encode("A" & BEGIN)), data)
+	check("the title says that too", match("*", gui:text_of(win)) = 0, gui:text_of(win))
+
+	type_a(area)
+	puts(1, "window up\n")
+	flush(1)
+	wait_for(after(hold))
+	close_as_user(win) -- it asks: Cancel
+	wait_for(after(1))
+	cancel_dialog()
+	wait_for(after(1))
+	check("changes are not lost", equal(gui:get_attribute(win, "VISIBLE"), "YES"))
+	gui:close_window(win)
+end procedure
+
+write_file(FILE, BOM & utf8_encode(BEGIN), BINARY_MODE)
+start(FILE)
+async(routine_id("use_it"))
+gui:run()
+delete_file(FILE)
+puts(1, "closed\n")
+abort(failed)
