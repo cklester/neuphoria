@@ -246,7 +246,7 @@ platform.
 
 - PostgreSQL, and one way to use both it and SQLite.
 - A package manager.
-- Installers for Windows, macOS and Linux.
+- Installing with Scoop on Windows, and Homebrew on macOS and Linux.
 
 **Later**
 
