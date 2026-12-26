@@ -339,7 +339,8 @@ end function
 
 -- the zig of a release is in the folder zig beside bin, where neubind is
 function default_zig()
-	sequence path = canonical_path(dirname(command_line()[2]) & SLASH & ".." & SLASH & "zig" & SLASH & "zig")
+	sequence cl = command_line()
+	sequence path = canonical_path(dirname(cl[2]) & SLASH & ".." & SLASH & "zig" & SLASH & "zig")
 	ifdef WINDOWS then
 		path &= ".exe"
 	end ifdef
