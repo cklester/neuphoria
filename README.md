@@ -230,6 +230,9 @@ platform.
   `bin/neubind.neu` makes a binding from a C header. Bindings for
   [raylib](https://www.raylib.com/) (graphics and games) and raygui are included, with
   examples in [`demo/raylib`](demo/raylib/).
+- **Windows, menus and buttons are an experiment.** `iup/gui.e` makes programs with the
+  system's own on Windows, Linux and macOS, with a small Notepad in
+  [`demo/iup`](demo/iup/). It may still change, or be replaced.
 - **Pointers and handles from C are signed on 64-bit**, so a good one can be negative.
   Test it with `= 0`, not `> 0`.
 - **Libraries that take Euphoria's own objects do not work**, such as wxEuphoria and

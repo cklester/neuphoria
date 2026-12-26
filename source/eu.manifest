@@ -21,10 +21,13 @@
         />
     </dependentAssembly>
 </dependency>
-<!-- file names, arguments and environment variables in UTF-8 -->
+<!-- file names, arguments and environment variables in UTF-8;
+     windows are drawn at the screen's own resolution: without that, Windows
+     stretches them on a scaled screen, and they are blurry -->
 <application>
     <windowsSettings>
         <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+        <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
     </windowsSettings>
 </application>
 </assembly>

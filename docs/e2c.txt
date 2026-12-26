@@ -513,7 +513,8 @@ coolapp ICON SRCDIR\coolapp.ico
 
 A program from ##neuc## already has a manifest. It asks Windows for its modern controls,
 which follow the user's theme, and for UTF-8 in file names, arguments and environment
-variables. You need one of your own only to ask for something more. It takes the place of
+variables. It also says that the program draws at the screen's own resolution: see
+[[:Windows on a scaled screen]]. You need one of your own only to ask for something more. It takes the place of
 the one from ##neuc##, so it must have these settings too. Append:
 
 {{{
@@ -545,6 +546,7 @@ to the end of your resource file. The ##coolapp.manifest## file is:
 <application>
     <windowsSettings>
         <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+        <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
     </windowsSettings>
 </application>
 </assembly>
@@ -553,6 +555,24 @@ to the end of your resource file. The ##coolapp.manifest## file is:
 Version, Product and Manfiest information may change with new releases of Microsoft 
 Windows. You should consult MSDN for up to date information about using resource files
 with your application. [[http://msdn.microsoft.com/en-us/library/aa380599(VS.85).aspx|MSDN About Resource Files]].
+
+=== Windows on a scaled screen
+
+Many screens show everything larger, at 150% or 200% for example. In a program from ##neuc##,
+and in ##neu##, the size of a window is in the screen's own pixels, and Windows does not stretch
+it, so text is sharp. GUI libraries such as IUP make text and controls larger themselves, but not
+sizes that you give in pixels. If you call
+Windows directly, multiply your sizes by ##GetDpiForWindow(hwnd) / 96##, and when the message
+##WM_DPICHANGED## (##0x02E0##) comes, move the window to the rectangle that ##lParam## points to.
+
+To have Windows stretch the windows instead, blurry but at the usual size, call this before you
+make the first one:
+
+{{{
+include std/dll.e
+constant user32 = open_dll("user32.dll")
+c_func(define_c_func(user32, "SetThreadDpiAwarenessContext", {C_POINTER}, C_POINTER), {-1})
+}}}
 
 === Executable Size and Compression
 
