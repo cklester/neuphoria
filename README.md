@@ -271,7 +271,7 @@ platform.
 
 **Next, for 1.0**
 
-- Installers for Windows, macOS and Linux.
+- Installing with Scoop on Windows, and Homebrew on macOS and Linux.
 
 **Later**
 
