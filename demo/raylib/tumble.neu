@@ -1,0 +1,337 @@
+-- tumble.neu: topple.neu in three dimensions. A wrecking ball on a chain swings into a
+-- castle of 600 bricks. Box3D works out the physics and raylib draws it.
+--
+--   drag     (left button) pick up and throw anything, the ball too
+--   drag     (right button) look round; the wheel goes nearer and further
+--   space    fire a cannon ball at the mouse
+--   E        an explosion at the mouse
+--   arrows   drive the car
+--   B        drop 100 blocks
+--   R        build it again         P    pause, and N for one step
+--
+--   neu tumble.neu [frames]
+--
+-- It needs Box3D: README.md says how to get it. The castle, the crane and the car are
+-- in tumble_world.neu. With a number of frames, it saves tumble.png after that many and
+-- stops.
+include std/convert.e
+include std/machine.e
+include std/math.e
+include raylib/raylib.e
+include box3d/helpers.e
+include tumble_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 1280, H = 720, THREADS = 4
+
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria + raylib + Box3D: tumble")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+-- Drawing -------------------------------------------------------------------
+--
+-- Everything is one of three meshes: a cube, a ball and a cylinder. DrawMeshInstanced()
+-- draws any number of one mesh in one call, each with a matrix of its own. The last row
+-- of such a matrix is always 0, 0, 0, 1, so its first three numbers carry the colour, and
+-- the shader takes them out again.
+
+-- Shadows are the same things drawn once more, pressed flat onto the ground away from the
+-- sun, with the ground's own colours but darker.
+constant VERTEX = `
+#version 330
+in vec3 vertexPosition;
+in vec3 vertexNormal;
+in mat4 instanceTransform;
+uniform mat4 mvp;
+uniform int part;            // 0 a thing, 1 a ball, 2 the ground, 3 a shadow, 4 a tube
+out vec3 place, normal, colour, inside, halves;
+const vec3 SUN = normalize(vec3(-0.45, 1.0, 0.55));
+void main() {
+	mat4 m = instanceTransform;
+	colour = vec3(m[0][3], m[1][3], m[2][3]);
+	m[0][3] = 0.0; m[1][3] = 0.0; m[2][3] = 0.0;
+	vec3 size = vec3(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz));
+	halves = size * 0.5;
+	inside = vertexPosition * size;
+	vec4 world = m * vec4(vertexPosition, 1.0);
+	if (part == 3) {
+		world.xyz -= SUN * (world.y / SUN.y);
+		world.y = 0.012;
+	}
+	place = world.xyz;
+	normal = normalize(mat3(m) * (vertexNormal / (size * size)));
+	gl_Position = mvp * world;
+}
+`
+constant FRAGMENT = `
+#version 330
+in vec3 place, normal, colour, inside, halves;
+uniform int part;
+uniform vec3 eye;
+out vec4 finalColor;
+const vec3 SUN = normalize(vec3(-0.45, 1.0, 0.55));
+const vec3 HAZE = vec3(0.86, 0.87, 0.86);
+void main() {
+	vec3 c = colour;
+	if (part == 2 || part == 3) {
+		// grass in squares of 2 metres
+		vec2 square = floor(place.xz / 2.0);
+		c = mix(vec3(0.50, 0.62, 0.38), vec3(0.54, 0.66, 0.41), mod(square.x + square.y, 2.0));
+		if (part == 3) c *= 0.55;
+	} else {
+		vec3 n = normalize(normal);
+		if (part == 0) {
+			// a dark line along the edges: near two sides of the box at once
+			vec3 gap = halves - abs(inside);
+			float edge = gap.x + gap.y + gap.z - max(gap.x, max(gap.y, gap.z)) - min(gap.x, min(gap.y, gap.z));
+			c *= mix(0.55, 1.0, smoothstep(0.015, 0.035, edge));
+		} else if (part == 1 && abs(inside.y) < halves.y * 0.12) {
+			c = vec3(0.84, 0.25, 0.20); // a band that shows how it turns
+		}
+		float light = 0.42 + 0.16 * n.y + 0.55 * max(dot(n, SUN), 0.0);
+		vec3 half_way = normalize(SUN + normalize(eye - place));
+		float shine = part == 1 ? 0.45 * pow(max(dot(n, half_way), 0.0), 40.0) : 0.0;
+		c = c * light + shine;
+	}
+	float far = clamp((distance(eye, place) - 45.0) / 60.0, 0.0, 1.0);
+	finalColor = vec4(mix(c, HAZE, far), 1.0);
+}
+`
+sequence shader = LoadShaderFromMemory(VERTEX, FRAGMENT)
+constant PART = GetShaderLocation(shader, "part"), EYE = GetShaderLocation(shader, "eye")
+sequence material = LoadMaterialDefault()
+material[Material_shader] = shader
+
+constant VALUE = allocate(12, 1) -- where the shader's numbers are read from
+procedure set_part(integer part)
+	poke4(VALUE, part)
+	SetShaderValue(shader, PART, VALUE, SHADER_UNIFORM_INT)
+end procedure
+
+-- each 1 wide, high and deep; the cylinder goes along its y axis from 0 to 1
+enum CUBES, BALLS, TUBES
+constant MESHES = {GenMeshCube(1, 1, 1), GenMeshSphere(0.5, 24, 32), GenMeshCylinder(0.5, 1, 20)}
+
+constant COLOURS = {{0.80, 0.70, 0.55}, {0.72, 0.60, 0.47}, {0.66, 0.40, 0.31}, {0.45, 0.48, 0.54},
+	{0.30, 0.32, 0.37}, {0.85, 0.25, 0.20}, {0.70, 0.86, 0.92}, {0.17, 0.17, 0.19}, {0.62, 0.65, 0.70}}
+
+-- a raylib Matrix that turns, sizes and places a mesh, and has its colour
+function matrix(sequence at, sequence axes, sequence size, sequence colour)
+	sequence x = axes[1] * size[1], y = axes[2] * size[2], z = axes[3] * size[3]
+	return {x[1], y[1], z[1], at[1], x[2], y[2], z[2], at[2], x[3], y[3], z[3], at[3]} & colour & 1
+end function
+
+-- What to draw for a thing: a list of {mesh, matrix}. The number of them stays the same.
+function look_of(sequence thing, sequence place)
+	sequence at = place[1], axes = b3MakeMatrixFromQuat(place[2]), size = thing[2] * 2, colour = COLOURS[thing[3]]
+	switch thing[1] do
+		case BLOCK then
+			return {{CUBES, matrix(at, axes, size, colour)}}
+		case BALL then
+			return {{BALLS, matrix(at, axes, size, colour)}}
+		case LINK then
+			-- a rod along x: the cylinder's y axis goes there
+			sequence turned = {axes[2], axes[1], -axes[3]}
+			return {{TUBES, matrix(at - axes[1] * thing[2][1], turned, {size[2], size[1], size[2]}, colour)},
+				{TUBES, matrix(at - axes[1] * 0.14, turned, {size[2] * 1.7, 0.28, size[2] * 1.7}, COLOURS[9])}}
+		case CHASSIS then
+			sequence cabin = at + axes[2] * 0.62 - axes[1] * 0.25
+			return {{CUBES, matrix(at, axes, size, colour)},
+				{CUBES, matrix(cabin, axes, {1.5, 0.55, 1.3}, COLOURS[7])}}
+		case WHEEL then
+			-- it rolls about z: the cylinder's y axis goes there
+			sequence turned = {axes[1], axes[3], -axes[2]}
+			return {{TUBES, matrix(at - axes[3] * 0.17, turned, {size[1], 0.34, size[1]}, COLOURS[8])},
+				{TUBES, matrix(at - axes[3] * 0.19, turned, {size[1] * 0.55, 0.38, size[1] * 0.55}, COLOURS[9])},
+				{CUBES, matrix(at, axes, {size[1] * 0.8, 0.1, 0.4}, COLOURS[9])}}
+	end switch
+	return {}
+end function
+
+-- The matrices of every mesh, and for each thing where its own are. Only those of things
+-- that moved are made again.
+sequence matrices = {{}, {}, {}}, slots = {}
+
+procedure forget_all()
+	matrices = {{}, {}, {}}
+	slots = {}
+end procedure
+
+procedure update_matrices()
+	for i = 1 to length(moved) do
+		integer thing = moved[i]
+		if thing <= length(slots) then
+			sequence parts = look_of(things[thing], places[thing])
+			for j = 1 to length(parts) do
+				matrices[parts[j][1]][slots[thing][j]] = parts[j][2]
+			end for
+		end if
+	end for
+	for thing = length(slots) + 1 to length(things) do
+		sequence parts = look_of(things[thing], places[thing]), own = {}
+		for j = 1 to length(parts) do
+			integer mesh = parts[j][1]
+			matrices[mesh] = append(matrices[mesh], parts[j][2])
+			own &= length(matrices[mesh])
+		end for
+		slots = append(slots, own)
+	end for
+end procedure
+
+procedure draw_all(integer mesh, integer part)
+	if length(matrices[mesh]) then
+		set_part(part)
+		DrawMeshInstanced(MESHES[mesh], material, matrices[mesh], length(matrices[mesh]))
+	end if
+end procedure
+
+constant STRAIGHT = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, POST = {-4, 0, -9}, TOP = 16.35
+constant GROUND = {matrix({0, -0.5, 0}, STRAIGHT, {240, 1, 240}, {0, 0, 0})}
+-- the crane: a post behind the ball, an arm over it and a strut
+constant GIRDERS = {matrix(POST + {0, TOP / 2, 0}, STRAIGHT, {0.7, TOP, 0.7}, {0.88, 0.70, 0.24}),
+	matrix({-4, TOP + 0.25, -4}, STRAIGHT, {0.6, 0.5, 11.5}, {0.88, 0.70, 0.24}),
+	matrix({-4, TOP - 2, -7}, b3MakeMatrixFromQuat(b3MakeQuatFromAxisAngle({1, 0, 0}, -B3_PI / 4)),
+		{0.35, 0.35, 5.8}, {0.88, 0.70, 0.24}),
+	matrix(POST + {0, 0.3, 0}, STRAIGHT, {3, 0.6, 3}, {0.55, 0.56, 0.58})}
+
+procedure draw_world(sequence eye)
+	poke_c(VALUE, {C_FLOAT}, eye)
+	SetShaderValue(shader, EYE, VALUE, SHADER_UNIFORM_VEC3)
+	set_part(2)
+	DrawMeshInstanced(MESHES[CUBES], material, GROUND, 1)
+	for mesh = CUBES to TUBES do
+		draw_all(mesh, 3)
+	end for
+	set_part(3)
+	DrawMeshInstanced(MESHES[CUBES], material, GIRDERS, length(GIRDERS))
+	set_part(0)
+	DrawMeshInstanced(MESHES[CUBES], material, GIRDERS, length(GIRDERS))
+	draw_all(CUBES, 0)
+	draw_all(BALLS, 1)
+	draw_all(TUBES, 4) -- no lines and no band
+end procedure
+
+-- The camera goes round a point: two angles and a distance
+atom round = 0.95, up = 0.33, away = 27
+constant MIDDLE = {2.5, 4.2, 0}
+function camera_now()
+	sequence eye = MIDDLE + away * {cos(up) * cos(round), sin(up), cos(up) * sin(round)}
+	return {eye, MIDDLE, {0, 1, 0}, 50, CAMERA_PERSPECTIVE}
+end function
+
+-- The game ------------------------------------------------------------------
+
+constant INK = {44, 48, 56, 255}, HAZE = {219, 222, 219, 255}
+sequence blasts = {} -- {place, age}
+integer frame = 0, paused = 0
+atom hold = 0    -- how far away the thing in hand was taken
+atom work = 0    -- milliseconds a step takes, evened out
+
+tumble:build(8, 12, -1.2, THREADS)
+if shot_at then
+	-- a picture is more fun once the ball has hit
+	for i = 1 to 60 do
+		tumble:drive(0.4)
+		tumble:step()
+	end for
+end if
+
+while not WindowShouldClose() do
+	frame += 1
+	if IsMouseButtonDown(MOUSE_BUTTON_RIGHT) then
+		sequence turn = GetMouseDelta()
+		round += turn[1] * 0.005
+		up = max({0.03, min({1.5, up + turn[2] * 0.005})})
+	end if
+	away = max({6, min({60, away * (1 - 0.08 * GetMouseWheelMove())})})
+	sequence camera = camera_now(), eye = camera[Camera3D_position]
+	sequence ray = GetScreenToWorldRay(GetMousePosition(), camera)
+	sequence from = ray[Ray_position], direction = b3Normalize(ray[Ray_direction])
+
+	if IsKeyPressed(KEY_R) then
+		hold = 0
+		tumble:build(8, 12, -1.2, THREADS)
+		forget_all()
+	end if
+	if IsKeyPressed(KEY_P) then
+		paused = not paused
+	end if
+	if IsKeyPressed(KEY_B) then
+		for i = 1 to 5 do
+			tumble:drop_blocks(20, {0, 14 + i * 6, 2})
+		end for
+	end if
+	if IsKeyPressed(KEY_SPACE) then
+		tumble:throw_ball(from + direction * 2, direction * 45)
+	end if
+	if IsKeyPressed(KEY_E) then
+		sequence seen = tumble:look(from, direction)
+		if length(seen) then
+			tumble:explode(seen[2])
+			blasts = append(blasts, {seen[2], 0})
+		end if
+	end if
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+		hold = tumble:grab(from, direction)
+	elsif hold and not IsMouseButtonDown(MOUSE_BUTTON_LEFT) then
+		tumble:let_go()
+		hold = 0
+	end if
+	if shot_at then
+		tumble:drive(0.4)
+	else
+		tumble:drive(IsKeyDown(KEY_UP) - IsKeyDown(KEY_DOWN), IsKeyDown(KEY_LEFT) - IsKeyDown(KEY_RIGHT))
+	end if
+
+	if not paused or IsKeyPressed(KEY_N) then
+		if hold then
+			tumble:move_hand(from + direction * hold)
+		end if
+		atom start = GetTime()
+		tumble:step()
+		work += ((GetTime() - start) * 1000 - work) * 0.05
+	end if
+	update_matrices()
+
+	BeginDrawing()
+	ClearBackground(HAZE) -- this also forgets how near everything was
+	-- the sky, down to the horizon
+	integer horizon = floor(H / 2 * (1 - tan(up) / tan(25 * PI / 180)))
+	DrawRectangleGradientV(0, horizon - 420, W, 420, {84, 146, 204, 255}, HAZE)
+	BeginMode3D(camera)
+	draw_world(eye)
+	sequence left = {}
+	for i = 1 to length(blasts) do
+		atom age = blasts[i][2] + 0.06
+		if age < 1 then
+			DrawSphere(blasts[i][1], 4 * sqrt(age), {255, 190, 90, floor(170 * (1 - age))})
+			left = append(left, {blasts[i][1], age})
+		end if
+	end for
+	blasts = left
+	EndMode3D()
+	DrawText(sprintf("%d things, %d of them moving", {length(things), tumble:awake()}), 14, 12, 20, INK)
+	if not shot_at then
+		DrawText(sprintf("physics %.2f ms a step, %d frames a second", {work, GetFPS()}), 14, 36, 20, INK)
+	end if
+	DrawText("drag: throw   right drag, wheel: look   space: fire   E: explosion   arrows: car   B: more blocks   R: again   P: pause",
+		14, H - 24, 16, INK)
+	EndDrawing()
+
+	if frame = shot_at then
+		TakeScreenshot("tumble.png")
+		exit
+	end if
+end while
+
+tumble:close_world()
+CloseWindow()

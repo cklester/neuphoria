@@ -59,11 +59,16 @@ A program with many tasks switches between them much faster. A switch took longe
 
 `include box2d/helpers.e` binds [Box2D](https://box2d.org) 3.2, a library of physics in two dimensions: things fall, stack, roll and hang from joints. The Windows download has it, and `demo/raylib/README.md` says how to get it elsewhere. `demo/raylib/topple.neu` swings a wrecking ball into a castle.
 
+## Physics in three dimensions with Box3D (experimental)
+
+`include box3d/helpers.e` binds [Box3D](https://github.com/erincatto/box3d), by the same author. It is new and still changes, so a later version of Neuphoria may break a program that uses it. `demo/raylib/tumble.neu` is the 3D castle, and `demo/raylib/README.md` says how to get the library where the download lacks it.
+
 ## Bindings made by neubind
 
 - Where C takes a `const` pointer to a struct, a binding now takes the struct itself, a list of them, or an address as before.
 - `-members` also binds the place of each member of a struct, so `def[b2BodyDef_position] = {0, 4}` sets one by name.
 - Constant structs in a header (`static const`) are bound.
+- `-address NAME` is for a struct with more data after it in memory: functions that read one take an address only.
 
 A binding that you made before works as it did. Run neubind again to get these.
 

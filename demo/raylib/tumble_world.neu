@@ -1,0 +1,295 @@
+-- tumble_world.neu: the castle, the wrecking ball and the car of tumble.neu, with no
+-- window, so that check_box3d.neu can test them. Box3D works out how it all moves.
+--
+-- Lengths are in metres, y goes up and the ground is at y = 0.
+namespace tumble
+
+include std/math.e
+include std/rand.e
+include box3d/helpers.e
+
+public constant STEP = 1 / 60
+
+public enum BLOCK, BALL, LINK, CHASSIS, WHEEL
+-- Everything that moves: {kind, {half width, half height, half depth}, colour}. A ball or
+-- a wheel has its radius three times. A link is half its length by its radius, along x.
+-- The body of things[i] has i as its user data, and places[i] is where it is:
+-- {{x, y, z}, quaternion}. moved has the numbers of those that moved in the last step.
+public sequence things = {}, places = {}, moved = {}
+sequence bodies = {}
+
+sequence world = b3_nullWorldId, ground = b3_nullBodyId
+sequence wheels = {}         -- the joints that carry the car; the first two steer
+public constant CRANE = {-4, 16, 0} -- where the chain hangs
+public constant CASTLE = {7, 0, 0}
+
+function add_thing(integer kind, sequence at, sequence halves, integer colour, sequence shape_def,
+		sequence turn = b3Quat_identity)
+	sequence def = b3DefaultBodyDef()
+	def[b3BodyDef_type] = b3_dynamicBody
+	def[b3BodyDef_position] = at
+	def[b3BodyDef_rotation] = turn
+	def[b3BodyDef_userData] = length(things) + 1
+	def[b3BodyDef_allowFastRotation] = kind = WHEEL
+	def[b3BodyDef_isBullet] = kind = BALL -- a ball is fast, and must not pass through a block
+	sequence body = b3CreateBody(world, def)
+	if kind = LINK then
+		b3CreateCapsuleShape(body, shape_def, {{-halves[1], 0, 0}, {halves[1], 0, 0}, halves[2]})
+	elsif kind = BALL or kind = WHEEL then
+		-- a wheel is a ball to Box3D, which rolls better than a cylinder with flat sides
+		b3CreateSphereShape(body, shape_def, {{0, 0, 0}, halves[1]})
+	else
+		create_box_shape(body, shape_def, halves)
+	end if
+	things = append(things, {kind, halves, colour})
+	places = append(places, {at, turn})
+	bodies = append(bodies, body)
+	moved = append(moved, length(things))
+	return body
+end function
+
+-- a joint that turns every way, at a point in the world
+procedure add_link(sequence a, sequence b, sequence at)
+	sequence def = b3DefaultSphericalJointDef(), base = def[b3SphericalJointDef_base]
+	base[b3JointDef_bodyIdA] = a
+	base[b3JointDef_bodyIdB] = b
+	base[b3JointDef_localFrameA] = {b3Body_GetLocalPoint(a, at), b3Quat_identity}
+	base[b3JointDef_localFrameB] = {b3Body_GetLocalPoint(b, at), b3Quat_identity}
+	def[b3SphericalJointDef_base] = base
+	b3CreateSphericalJoint(world, def)
+end procedure
+
+-- A wheel on a spring. It goes up and down along the joint's x axis, steers about it, and
+-- rolls about its z axis: so x must point up.
+procedure add_wheel(sequence chassis, sequence at, atom radius, integer steers, sequence shape_def)
+	sequence wheel = add_thing(WHEEL, at, {radius, radius, radius}, 1, shape_def)
+	sequence def = b3DefaultWheelJointDef(), base = def[b3WheelJointDef_base]
+	sequence x_up = b3MakeQuatFromAxisAngle({0, 0, 1}, B3_PI / 2)
+	base[b3JointDef_bodyIdA] = chassis
+	base[b3JointDef_bodyIdB] = wheel
+	base[b3JointDef_localFrameA] = {b3Body_GetLocalPoint(chassis, at), x_up}
+	base[b3JointDef_localFrameB] = {{0, 0, 0}, x_up}
+	def[b3WheelJointDef_base] = base
+	def[b3WheelJointDef_enableSuspensionSpring] = 1
+	def[b3WheelJointDef_suspensionHertz] = 4
+	def[b3WheelJointDef_suspensionDampingRatio] = 0.7
+	def[b3WheelJointDef_enableSuspensionLimit] = 1
+	def[b3WheelJointDef_lowerSuspensionLimit] = -0.25
+	def[b3WheelJointDef_upperSuspensionLimit] = 0.25
+	def[b3WheelJointDef_enableSpinMotor] = 1
+	def[b3WheelJointDef_maxSpinTorque] = 1500
+	def[b3WheelJointDef_enableSteering] = steers
+	def[b3WheelJointDef_steeringHertz] = 8
+	def[b3WheelJointDef_steeringDampingRatio] = 1
+	def[b3WheelJointDef_maxSteeringTorque] = 4000
+	wheels = append(wheels, b3CreateWheelJoint(world, def))
+end procedure
+
+function material(atom density, atom friction, atom bounce = 0, atom rolling = 0)
+	sequence def = b3DefaultShapeDef(), surface = def[b3ShapeDef_baseMaterial]
+	surface[b3SurfaceMaterial_friction] = friction
+	surface[b3SurfaceMaterial_restitution] = bounce
+	surface[b3SurfaceMaterial_rollingResistance] = rolling
+	def[b3ShapeDef_baseMaterial] = surface
+	def[b3ShapeDef_density] = density -- in kilograms a cubic metre: water has 1000
+	return def
+end function
+
+constant BRICK = {0.5, 0.25, 0.25} -- half of 1 by 0.5 by 0.5 metres
+
+-- Four walls of bricks round a square, side metres long. The corners take turns: in one
+-- layer the walls along x reach them, in the next the walls along z. That also puts each
+-- brick across the gap between two below it.
+procedure build_walls(sequence middle, integer side, integer layers, integer colour)
+	sequence stone = material(600, 0.7), across = b3MakeQuatFromAxisAngle({0, 1, 0}, B3_PI / 2)
+	atom out = side / 2 - 0.25
+	for layer = 0 to layers - 1 do
+		atom y = 0.25 + layer * 0.5
+		integer long_x = side - remainder(layer, 2), long_z = side - 1 + remainder(layer, 2)
+		for face = -1 to 1 by 2 do
+			for i = 1 to long_x do
+				add_thing(BLOCK, middle + {i - 0.5 - long_x / 2, y, face * out}, BRICK, colour + remainder(layer, 2), stone)
+			end for
+			for i = 1 to long_z do
+				add_thing(BLOCK, middle + {face * out, y, i - 0.5 - long_z / 2}, BRICK, colour + remainder(layer, 2), stone, across)
+			end for
+		end for
+	end for
+	-- battlements: a small block on every second place
+	for i = 0 to side - 1 by 2 do
+		for face = -1 to 1 by 2 do
+			add_thing(BLOCK, middle + {i + 0.5 - (side - 1) / 2 - 0.25, layers * 0.5 + 0.25, face * out}, {0.25, 0.25, 0.25}, colour + 2, stone)
+		end for
+	end for
+end procedure
+
+constant LINKS = 11, LINK_LONG = 1
+public constant BALL_RADIUS = 1.4
+
+-- The ball starts held out to the left, with the chain straight, and swings from there
+procedure build_crane(atom angle)
+	sequence iron = material(3000, 0.4), turn = b3MakeQuatFromAxisAngle({0, 0, 1}, angle - B3_PI / 2)
+	sequence down = b3RotateVector(turn, {1, 0, 0}), last = ground
+	for i = 1 to LINKS do
+		sequence link = add_thing(LINK, CRANE + down * (i - 0.5) * LINK_LONG, {LINK_LONG / 2, 0.12, 0.12}, 4, iron, turn)
+		add_link(last, link, CRANE + down * (i - 1) * LINK_LONG)
+		last = link
+	end for
+	sequence at = CRANE + down * (LINKS * LINK_LONG + BALL_RADIUS)
+	sequence weight = add_thing(BALL, at, {BALL_RADIUS, BALL_RADIUS, BALL_RADIUS}, 5, material(1500, 0.4))
+	add_link(last, weight, CRANE + down * LINKS * LINK_LONG)
+end procedure
+
+procedure build_car(sequence at)
+	sequence chassis = add_thing(CHASSIS, at + {0, 0.95, 0}, {1.6, 0.35, 0.75}, 6, material(300, 0.3))
+	sequence rubber = material(400, 1.5)
+	for front = 1 to -1 by -2 do -- the front ones first
+		for side = -1 to 1 by 2 do
+			add_wheel(chassis, at + {front * 1.1, 0.5, side * 0.95}, 0.45, front = 1, rubber)
+		end for
+	end for
+end procedure
+
+public procedure close_world()
+	if not is_null_id(world) then
+		b3DestroyWorld(world)
+		world = b3_nullWorldId
+	end if
+end procedure
+
+sequence hand = b3_nullBodyId, held = b3_nullJointId
+
+-- threads: how many share the work. The result is the same with any number.
+public procedure build(integer side = 8, integer layers = 12, atom angle = -1.2, integer threads = 1)
+	close_world()
+	things = {}
+	places = {}
+	moved = {}
+	bodies = {}
+	wheels = {}
+	hand = b3_nullBodyId
+	held = b3_nullJointId
+	sequence def = b3DefaultWorldDef()
+	def[b3WorldDef_workerCount] = threads
+	world = b3CreateWorld(def)
+	ground = b3CreateBody(world, b3DefaultBodyDef())
+	create_box_shape(ground, material(1000, 0.8), {100, 1, 100}, {{0, -1, 0}, b3Quat_identity})
+	build_walls(CASTLE, side, layers, 1)
+	if side > 5 then
+		build_walls(CASTLE, side - 4, layers + 6, 2) -- a keep inside it
+	end if
+	build_crane(angle)
+	build_car({-12, 0, 9})
+end procedure
+
+-- one sixtieth of a second
+public procedure step()
+	b3World_Step(world, STEP, 4)
+	-- only what moved: a castle that stands still costs nothing here
+	sequence events = body_move_events(world)
+	moved = {}
+	for i = 1 to length(events) do
+		integer thing = events[i][b3BodyMoveEvent_userData]
+		if thing then
+			places[thing] = events[i][b3BodyMoveEvent_transform]
+			moved = append(moved, thing)
+		end if
+	end for
+end procedure
+
+-- How many bodies are awake: Box3D lets those that lie still sleep
+public function awake()
+	return b3World_GetAwakeBodyCount(world)
+end function
+
+-- the car: speed 1 is full speed forward, -1 back; turn 1 is all the way left, -1 right
+public procedure drive(atom speed, atom turn = 0)
+	for i = 1 to length(wheels) do
+		b3WheelJoint_SetSpinMotorSpeed(wheels[i], -30 * speed)
+		if i <= 2 then
+			b3WheelJoint_SetTargetSteeringAngle(wheels[i], 0.5 * turn)
+		end if
+		if speed or turn then
+			b3Joint_WakeBodies(wheels[i])
+		end if
+	end for
+end procedure
+
+public procedure explode(sequence at, atom radius = 4)
+	sequence def = b3DefaultExplosionDef()
+	def[b3ExplosionDef_position] = at
+	def[b3ExplosionDef_radius] = radius
+	def[b3ExplosionDef_falloff] = radius / 2
+	def[b3ExplosionDef_impulsePerArea] = 1200
+	b3World_Explode(world, def)
+end procedure
+
+public procedure drop_blocks(integer count, sequence at)
+	sequence wood = material(400, 0.5, 0.1)
+	for i = 1 to count do
+		sequence halves = {25 + rand(35), 25 + rand(35), 25 + rand(35)} / 100
+		sequence where = at + {rand(800) / 100 - 4, rand(800) / 100, rand(800) / 100 - 4}
+		sequence axis = b3Normalize({rand(100), rand(100), rand(100)})
+		add_thing(BLOCK, where, halves, 1 + rand(3), wood, b3MakeQuatFromAxisAngle(axis, rand(300) / 100))
+	end for
+end procedure
+
+-- a cannon ball
+public procedure throw_ball(sequence from, sequence velocity)
+	sequence body = add_thing(BALL, from, {0.4, 0.4, 0.4}, 5, material(4000, 0.5, 0.1, 0.05))
+	b3Body_SetLinearVelocity(body, velocity)
+end procedure
+
+-- What a ray from a point meets first: {distance, point, body, whether it can move}, or {}
+-- if there is nothing. direction is 1 long.
+public function look(sequence from, sequence direction, atom far = 200)
+	sequence ray = b3World_CastRayClosest(world, from, direction * far, b3DefaultQueryFilter())
+	if not ray[b3RayResult_hit] then
+		return {}
+	end if
+	sequence body = b3Shape_GetBody(ray[b3RayResult_shapeId])
+	return {ray[b3RayResult_fraction] * far, ray[b3RayResult_point], body, b3Body_GetType(body) = b3_dynamicBody}
+end function
+
+public procedure let_go()
+	if not is_null_id(held) and b3Joint_IsValid(held) then
+		b3DestroyJoint(held, 1)
+	end if
+	if not is_null_id(hand) and b3Body_IsValid(hand) then
+		b3DestroyBody(hand)
+	end if
+	held = b3_nullJointId
+	hand = b3_nullBodyId
+end procedure
+
+-- The mouse holds a thing by a spring between it and a body, the hand, that goes where
+-- the mouse goes. The result is how far away it was taken hold of, or 0.
+public function grab(sequence from, sequence direction)
+	let_go()
+	sequence seen = look(from, direction)
+	if length(seen) = 0 or not seen[4] then
+		return 0
+	end if
+	sequence at = seen[2], body = seen[3], def = b3DefaultBodyDef()
+	def[b3BodyDef_type] = b3_kinematicBody
+	def[b3BodyDef_position] = at
+	def[b3BodyDef_enableSleep] = 0
+	hand = b3CreateBody(world, def)
+	atom weight = b3Body_GetMass(body) * 10
+	def = b3DefaultMotorJointDef()
+	def[b3MotorJointDef_base][b3JointDef_bodyIdA] = hand
+	def[b3MotorJointDef_base][b3JointDef_bodyIdB] = body
+	def[b3MotorJointDef_base][b3JointDef_localFrameB][b3Transform_p] = b3Body_GetLocalPoint(body, at)
+	def[b3MotorJointDef_linearHertz] = 5
+	def[b3MotorJointDef_linearDampingRatio] = 1
+	def[b3MotorJointDef_maxSpringForce] = 60 * weight
+	def[b3MotorJointDef_maxVelocityTorque] = 0.3 * weight
+	held = b3CreateMotorJoint(world, def)
+	return seen[1]
+end function
+
+public procedure move_hand(sequence at)
+	if not is_null_id(hand) then
+		b3Body_SetTargetTransform(hand, {at, b3Quat_identity}, STEP, 1)
+	end if
+end procedure

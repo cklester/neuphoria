@@ -38,6 +38,7 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `quarry.neu` | a puzzle with falling slabs of two, three or five stones. Fill a row to dig it away; stones that then hang loose fall, and may fill another. Tab lets the computer play. The rules are in `quarry_world.neu` |
 | `chip8.neu` | an emulator of the CHIP-8, a small computer of 1977 that only ever existed as a program. It shows the instructions and registers while a game runs, and can go on one instruction at a time. Two games come with it, written for this demo in the machine's own language: their texts are in the folder `chip8`. Drop another game on the window (`.ch8`, or `.asm` for a text) to play that. The machine and its assembler are in `chip8_world.neu` |
 | `topple.neu` | a wrecking ball on a chain swings into a castle of 300 blocks. Pick anything up with the mouse and throw it, set off explosions, or drive the car into it. [Box2D](https://box2d.org) works out how everything moves: see below for how to get it. The castle, the crane and the car are in `topple_world.neu` |
+| `tumble.neu` | the same in three dimensions: a castle of 600 bricks, a ball on a chain, a car that steers, and cannon balls that you fire at the mouse. [Box3D](https://github.com/erincatto/box3d) works out how everything moves. raylib draws thousands of bricks in one call, `DrawMeshInstanced`. The world is in `tumble_world.neu` |
 
 ## Speed
 
@@ -125,7 +126,7 @@ published as source only, which zig builds in a minute:
 ```
 curl -LO https://github.com/erincatto/box2d/archive/refs/tags/v3.2.0.tar.gz
 tar -xzf v3.2.0.tar.gz
-bash build-box2d.sh box2d-3.2.0
+bash build-box.sh box2d-3.2.0
 ```
 
 Put the library it makes, such as `box2d.dll`, next to raylib's. It draws nothing, so
@@ -154,6 +155,44 @@ that moved.
 
 On a recent PC, 2,300 blocks that all move take about 1.4 thousandths of a second a
 step under `neu`, and as long again to draw. A frame at 60 a second has 16.
+
+## Getting Box3D
+
+[Box3D](https://github.com/erincatto/box3d) is the same author's library for three
+dimensions, and much alike. It is new, and still changes: its only release is 0.1, of
+June 2026, so Neuphoria uses its source of 15 December 2026, which has many repairs since.
+**A later version may need changes in your program.** The Windows release has it. Elsewhere:
+
+```
+curl -Lo box3d.tar.gz https://github.com/erincatto/box3d/archive/804557eb957ae77454c33f09b34a23bd4ffb0708.tar.gz
+tar -xzf box3d.tar.gz
+bash build-box.sh box3d-804557eb957ae77454c33f09b34a23bd4ffb0708
+```
+
+```
+include box3d/helpers.e   -- box3d.e, and what Box3D has only in its headers
+
+sequence world = b3CreateWorld(b3DefaultWorldDef())
+sequence def = b3DefaultBodyDef()
+def[b3BodyDef_type] = b3_dynamicBody
+def[b3BodyDef_position] = {0, 10, 0}
+sequence body = b3CreateBody(world, def)
+create_box_shape(body, b3DefaultShapeDef(), {0.5, 0.5, 0.5})
+for i = 1 to 60 do
+	b3World_Step(world, 1 / 60, 4)
+end for
+? b3Body_GetPosition(body)
+```
+
+What differs from Box2D: a rotation is a quaternion, `{{x, y, z}, s}`, and density is in
+kilograms a cubic metre, so water has 1000. A solid with flat faces is a hull, which stays
+in memory: `b3CreateHull(points, count, most)` gives its address and `b3DestroyHull()`
+frees it. `create_box_shape()` in `helpers.e` does both for a box. The same holds for
+meshes and height fields, but do not free those while a shape uses them.
+
+`def[b3WorldDef_workerCount] = 4` lets four threads share the work, with exactly the same
+result. On a recent PC, 3,600 things that all move take about 2 thousandths of a second a
+step that way, and `tumble.neu` 3 more to draw them.
 
 ## Running
 
@@ -189,6 +228,18 @@ neu bin/neubind.neu -lib box2d -ns box2d -members -prefix b2 -prefix B2 \
     path/to/box2d-3.2.0/include/box2d/box2d.h
 ```
 
+Some of Box3D's structs have more data after them in memory, so `-address` makes the
+functions that read them take an address only. The five that return a box as a struct are
+left out, since Neuphoria's numbers cannot hold the 64-bit number in it exactly:
+
+```
+neu bin/neubind.neu -lib box3d -ns box3d -members -prefix b3 -prefix B3 \
+    -address b3HullData -address b3MeshData -address b3HeightFieldData \
+    -address b3CompoundData -skip b3MakeCubeHull -skip b3MakeBoxHull \
+    -skip b3MakeOffsetBoxHull -skip b3MakeTransformedBoxHull -skip b3MakeScaledBoxHull \
+    -I path/to/box3d/include -o include/box3d/box3d.e path/to/box3d/include/box3d/box3d.h
+```
+
 neubind runs `zig translate-c`, so zig must be on `PATH`. raylib's `PI` is
 left out: Euphoria's `std/math.e` has it.
 
@@ -209,7 +260,8 @@ binding or the FFI (`.github/workflows/raylib-demos.yml`), and keeps the
 screenshots as artifacts. Its runners have no GPU, so Linux draws with
 Mesa's software OpenGL under Xvfb, and Windows with Mesa's `opengl32.dll`.
 
-`check_box2d.neu` tests Box2D's binding and the world of `topple.neu` without a window,
+`check_box2d.neu` tests Box2D's binding and the world of `topple.neu` without a window, and
+`check_box3d.neu` Box3D's and that of `tumble.neu`,
 on every platform. The same start must give the same end on all of them, to the last digit.
 
 macOS runners have no OpenGL, so no demo can open a window there. CI runs

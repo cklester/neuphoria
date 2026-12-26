@@ -157,7 +157,8 @@ ifdef EUI then
 	-- library that is not there
 	sequence h_file = temp_file("", "t_bindgen-", "h"), zig_file = temp_file("", "t_bindgen-", "zig")
 	sequence e_file = temp_file("", "t_bindgen-", "e"), ex_file = temp_file("", "t_bindgen-", "ex")
-	integer wrote = write_file(h_file, "gone_sock gone_late gone_open gone_copy GONE_ONE gone_read\n")
+	integer wrote = write_file(h_file, "gone_sock gone_late gone_open gone_copy GONE_ONE gone_read " &
+		"gone_head gone_tail gone_sum\n")
 	wrote = write_file(zig_file, `
 pub const gone_late = LATER;
 pub const gone_sock = SOCK;
@@ -170,10 +171,17 @@ pub const GONE_ONE = @as(c_int, 1);
 pub extern fn gone_open(s: gone_sock, x: gone_late) gone_sock;
 pub extern fn gone_copy(noalias to: ?*anyopaque, noalias from: [*c]const u8) void;
 pub extern fn gone_read(f: [*c]struct_sys) c_int;
+pub const gone_head = extern struct {
+    a: c_int,
+};
+pub const gone_tail = extern struct {
+    a: c_int,
+};
+pub extern fn gone_sum(h: [*c]const gone_head, t: [*c]const gone_tail) c_int;
 `)
 	integer has_code = system_exec(sprintf("\"%s\" -batch -i ../include ../bin/neubind.neu -optional " &
 		"-winlib gone-1.dll -maclib gone.1.dylib -unixlib gone.so.1 -lib gone.x " &
-		"-type gone_sock=C_UINTPTR,C_INT -from \"%s\" -o \"%s\" \"%s\"",
+		"-type gone_sock=C_UINTPTR,C_INT -address gone_tail -from \"%s\" -o \"%s\" \"%s\"",
 		{neu, zig_file, e_file, h_file}), 2)
 	test_equal("neubind -optional runs", 0, has_code)
 	object text = read_file(e_file)
@@ -187,7 +195,8 @@ pub extern fn gone_read(f: [*c]struct_sys) c_int;
 		test_true("-type on each platform", match("ifdef WINDOWS then\n\tpublic constant gone_sock = " &
 			"C_UINTPTR\nelsedef\n\tpublic constant gone_sock = C_INT\nend ifdef", text))
 		test_true("restrict parameters", match(`"gone_copy", {C_POINTER, C_STRING})`, text))
-		test_false("a system struct behind a pointer is left out", match("define_c_struct", text))
+		test_false("a system struct behind a pointer is left out", match("sys", text))
+		test_true("-address", match(`"gone_sum", {{gone_head}, C_POINTER}`, text))
 		test_false("everything is bound", match("Not bound", text))
 		-- the function is named after the header, a temporary name here
 		sequence has = filebase(h_file)

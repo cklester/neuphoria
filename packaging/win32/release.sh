@@ -12,7 +12,7 @@
 # Build interpreter, translator and library first, as README.md shows. The
 # files come from the working tree, but only those that git tracks. The zip is
 # then unpacked into a folder with a space in its name and tried out there.
-# It needs zig on PATH, to build raygui and Box2D and to try neuc.
+# It needs zig on PATH, to build raygui, Box2D and Box3D and to try neuc.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here=$root/packaging/win32
@@ -38,7 +38,7 @@ case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . 
 for f in neu.exe neuw.exe neuc.exe eu.a; do
 	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator and library first"
 done
-zig=$(command -v zig) || die "zig is not on PATH: raygui and Box2D are built with it"
+zig=$(command -v zig) || die "zig is not on PATH: raygui, Box2D and Box3D are built with it"
 # Windows' own tar writes and reads zip files; Git's does not.
 ziptar=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe
 [ -x "$ziptar" ] || die "$ziptar is missing (it comes with Windows 10 and later)"
@@ -111,7 +111,7 @@ add_library() {
 			args=("$(cygpath -m "${raylib%/include}")" "${args[@]}")
 		fi
 		mkdir -p "$work/built"
-		ZIG_MCPU=baseline bash "$root/demo/raylib/build-$lib.sh" "${args[@]}" \
+		ZIG_MCPU=baseline bash "$root/demo/raylib/build-${lib%[23]d}.sh" "${args[@]}" \
 			"$(cygpath -m "$work/built")" > /dev/null || die "$lib could not be built"
 		cp "$work/built/$lib.dll" "$stage/bin/"
 	fi
@@ -165,6 +165,7 @@ include std/filesys.e
 include raylib/raylib.e
 include raylib/raygui.e
 include box2d/helpers.e
+include box3d/helpers.e
 if not web_available() or not ws_available() then
 	puts(1, "libcurl is missing or has no WebSockets\n")
 	abort(1)
@@ -182,6 +183,12 @@ if not equal(b2GetVersion(), {B2_VERSION_MAJOR, B2_VERSION_MINOR, B2_VERSION_REV
 	puts(1, "Box2D gave a wrong answer\n")
 	abort(1)
 end if
+atom hull = create_box_hull({1, 1, 1})
+if hull = 0 then
+	puts(1, "Box3D gave a wrong answer\n")
+	abort(1)
+end if
+b3DestroyHull(hull)
 -- the first line of the output is compared by release.sh
 puts(1, "ok\n")
 EX
@@ -203,7 +210,7 @@ case $version in
 				{ rm -f "$zip"; die "$p --version does not say $version, so there is no release"; }
 		done ;;
 esac
-expect_ok "neu with libcurl, raylib, raygui and Box2D" "$bin/neu.exe" -batch check.ex
+expect_ok "neu with libcurl, raylib, raygui, Box2D and Box3D" "$bin/neu.exe" -batch check.ex
 run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
 expect_ok "a program made by neuc" "$try/elsewhere/check.exe"

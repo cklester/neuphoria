@@ -11,9 +11,9 @@
 # sha256   of the downloaded zip. release.sh stops if no url gives that file.
 # dll      goes to bin/. The path is inside the zip; * matches one folder.
 # build    for a library without a ready-made dll: what demo/raylib/build-NAME.sh
-#          makes into bin/NAME.dll. For raygui that is its header, and it must
-#          come after [raylib], which it is linked with. For box2d it is the
-#          folder of its source.
+#          (build-box.sh for box2d and box3d) makes into bin/NAME.dll. For
+#          raygui that is its header, and it must come after [raylib], which it
+#          is linked with. For box2d and box3d it is the folder of their source.
 # licence  goes to licenses/NAME/, in the folders it has in the zip.
 
 [libcurl]
@@ -45,4 +45,12 @@ version = 3.2.0
 url     = https://github.com/erincatto/box2d/archive/refs/tags/v3.2.0.zip
 sha256  = ed94013e8d16b19876757920bfa6d7663358aef8ba9407cc18146da6b714029e
 build   = box2d-*
+licence = */LICENSE
+
+# Its source of 15 December 2026: there is no release newer than June
+[box3d]
+version = 0.2.0-804557eb
+url     = https://github.com/erincatto/box3d/archive/804557eb957ae77454c33f09b34a23bd4ffb0708.zip
+sha256  = 2f5c7a117b4d9228fe7a144b9c9dfaf281add821830307f42cad3a5a1c8339e3
+build   = box3d-*
 licence = */LICENSE

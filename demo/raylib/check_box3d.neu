@@ -1,0 +1,261 @@
+-- check_box3d.neu: Box3D through its binding, without a window. CI runs it on every
+-- platform; run-all.sh leaves it out.
+--
+--   neu check_box3d.neu
+include std/math.e
+include std/unittest.e
+include box3d/helpers.e
+include tumble_world.neu
+
+constant STEP = 1 / 60
+
+function near(object a, object b, atom slack = 1e-4)
+	if atom(a) then
+		return atom(b) and abs(a - b) <= slack
+	end if
+	if atom(b) or length(a) != length(b) then
+		return 0
+	end if
+	for i = 1 to length(a) do
+		if not near(a[i], b[i], slack) then
+			return 0
+		end if
+	end for
+	return 1
+end function
+
+test_equal("positions are floats, as the binding has them", 0, b3IsDoublePrecision())
+
+-- The helpers, against what the library itself makes of the same thing. Box3D's cosine
+-- and sine are approximate, by design: they are the same everywhere.
+sequence tilt = b3Normalize({1, 2, 3}), q = b3MakeQuatFromAxisAngle(tilt, 0.7), t = {{3, -2, 5}, q}
+test_true("b3MakeQuatFromAxisAngle", near({tilt * sin(0.35), cos(0.35)}, q, 2e-3))
+test_true("b3GetQuatAngle and b3GetAxis", near({0.7, tilt}, {b3GetQuatAngle(q), b3GetAxis(q)}, 4e-3))
+sequence between = b3ComputeQuatBetweenUnitVectors({1, 0, 0}, tilt)
+test_true("b3RotateVector", near(tilt, b3RotateVector(between, {1, 0, 0})))
+test_true("b3InvRotateVector", near({1, 0, 0}, b3InvRotateVector(between, tilt)))
+sequence m = b3MakeMatrixFromQuat(q), back = b3MakeQuatFromMatrix(m)
+test_true("b3MakeMatrixFromQuat, and back in C", near(q, back))
+test_true("its columns are where the axes go", near(b3RotateVector(q, {0, 0, 1}), m[3]))
+test_true("b3MulQuat: first the second", near(b3RotateVector(q, b3RotateVector(between, {1, 2, 3})),
+	b3RotateVector(b3MulQuat(q, between), {1, 2, 3})))
+test_true("b3InvMulQuat undoes b3MulQuat", near(between, b3InvMulQuat(q, b3MulQuat(q, between))))
+test_true("b3InvTransformPoint", near({5, 7, 9}, b3InvTransformPoint(t, b3TransformPoint(t, {5, 7, 9}))))
+test_true("b3InvMulTransforms", near({{1, 2, 3}, between}, b3InvMulTransforms(t, b3MulTransforms(t, {{1, 2, 3}, between}))))
+-- q and -q are the same turn
+test_true("b3NLerp", near({q, 1}, {b3NLerp(b3Quat_identity, q, 1), abs(b3DotQuat(b3NLerp(q, -q, 0.5), q))}))
+test_equal("vectors", {32, {-3, 6, -3}, 3, {0, 0, 0}, 0},
+	{b3Dot({1, 2, 3}, {4, 5, 6}), b3Cross({1, 2, 3}, {4, 5, 6}), b3Length({1, 2, 2}), b3Normalize({0, 0, 0}),
+	b3Dot(b3Perp({1, 2, 3}), {1, 2, 3})})
+test_equal("b3AABB", {1, 0, {2, 3, 4}, {1, 1, 1}}, {b3AABB_Overlaps({{0, 0, 0}, {2, 2, 2}}, {{1, 1, 1}, {3, 3, 3}}),
+	b3AABB_Contains({{0, 0, 0}, {2, 2, 2}}, {{1, 1, 1}, {3, 3, 3}}), b3AABB_Center({{1, 2, 3}, {3, 4, 5}}),
+	b3AABB_Extents({{1, 2, 3}, {3, 4, 5}})})
+test_true("b3UnwindAngle", near({-PI + 1, 0.5, 0}, {b3UnwindAngle(PI + 1), b3UnwindAngle(0.5), b3UnwindAngle(4 * PI)}))
+
+-- a hull: an address, from a list of points
+atom hull = create_box_hull({1, 2, 3})
+sequence mass = b3ComputeHullMass(hull, 10)
+test_true("a box's mass and middle", near({480, {0, 0, 0}}, mass[1 .. 2], 1e-2))
+sequence data = peek_c(hull, b3HullData)
+test_equal("its corners and faces", {8, 6}, {data[b3HullData_vertexCount], data[b3HullData_faceCount]})
+sequence corners = {}
+for x = -1 to 1 by 2 do
+	for y = -1 to 1 by 2 do
+		for z = -1 to 1 by 2 do
+			corners = append(corners, b3TransformPoint(t, {x, 2 * y, 3 * z}))
+		end for
+	end for
+end for
+test_true("b3MakeAABB", near(b3ComputeHullAABB(hull, t), b3MakeAABB(corners, 0), 1e-3))
+b3DestroyHull(hull)
+test_equal("a flat box is no hull", 0, create_box_hull({1, 0, 1}))
+
+-- a world: ground, and a box that falls on it
+sequence def = b3DefaultWorldDef()
+test_equal("gravity", {0, -10, 0}, def[b3WorldDef_gravity])
+sequence world = b3CreateWorld(def)
+test_equal("a world", {1, 0}, {b3World_IsValid(world), b3World_IsValid(b3_nullWorldId)})
+sequence solid = b3DefaultShapeDef()
+sequence ground = b3CreateBody(world, b3DefaultBodyDef())
+sequence ground_shape = create_box_shape(ground, solid, {50, 1, 50}, {{0, -1, 0}, b3Quat_identity})
+test_equal("no user data", 0, b3Body_GetUserData(ground))
+
+sequence body_def = b3DefaultBodyDef()
+body_def[b3BodyDef_type] = b3_dynamicBody
+body_def[b3BodyDef_position] = {0, 4, 0}
+body_def[b3BodyDef_userData] = 77
+sequence loud = solid
+loud[b3ShapeDef_enableContactEvents] = 1
+loud[b3ShapeDef_enableHitEvents] = 1
+loud[b3ShapeDef_baseMaterial][b3SurfaceMaterial_friction] = 0.3
+sequence body = b3CreateBody(world, body_def)
+sequence shape = create_box_shape(body, loud, {0.5, 0.5, 0.5})
+test_true("mass", near(1000, b3Body_GetMass(body), 0.1))
+test_true("friction", near(0.3, b3Shape_GetFriction(shape)))
+test_equal("a shape collides with everything, as C made it", loud[b3ShapeDef_filter], b3Shape_GetFilter(shape))
+test_equal("the shapes of a body", {shape}, body_shapes(body))
+test_equal("the joints of a body", {}, body_joints(body))
+
+integer began = 0, hits = 0, moves = 0, slept = 0
+for i = 1 to 300 do
+	b3World_Step(world, STEP, 4)
+	sequence events = contact_begin_events(world)
+	if length(events) then
+		began += length(events)
+		test_true("which shapes touch", find(shape, events[1]) and find(ground_shape, events[1]))
+	end if
+	hits += length(contact_hit_events(world))
+	events = body_move_events(world)
+	for j = 1 to length(events) do
+		moves += events[j][b3BodyMoveEvent_userData] = 77
+		slept += events[j][b3BodyMoveEvent_fellAsleep]
+	end for
+end for
+test_true("it lies on the ground", near({{0, 0.5, 0}, b3Quat_identity}, b3Body_GetTransform(body), 0.02))
+test_equal("it began to touch once", 1, began)
+test_true("it hit the ground", hits > 0)
+test_true("it moved, then slept", moves > 30 and moves < 300 and slept = 1 and not b3Body_IsAwake(body))
+
+-- a ray, down onto the box
+sequence ray = b3World_CastRayClosest(world, {0, 10, 0}, {0, -20, 0}, b3DefaultQueryFilter())
+test_equal("the ray hits the box", {1, shape}, {ray[b3RayResult_hit], ray[b3RayResult_shapeId]})
+test_true("on top", near({{0, 1, 0}, {0, 1, 0}}, {ray[b3RayResult_point], ray[b3RayResult_normal]}, 0.02))
+ray = b3World_CastRayClosest(world, {20, 10, 0}, {0, 5, 0}, b3DefaultQueryFilter())
+test_equal("a ray that misses", 0, ray[b3RayResult_hit])
+
+-- a call-back: every shape in a box
+sequence found = {}
+function take_shape(sequence id, atom context)
+	found = append(found, {id, context})
+	return 1 -- go on
+end function
+b3World_OverlapAABB(world, {{-1, 0.2, -1}, {1, 0.8, 1}}, b3DefaultQueryFilter(),
+	b3OverlapResultFcn(routine_id("take_shape")), 5)
+test_equal("a call-back gets the shapes in a box", {{shape, 5}}, found)
+
+-- a mesh, which stays in use: a ball rolls into a bowl of waves and stays above it
+atom mesh = b3CreateWaveMesh(20, 20, 1, 0.5, 0.1, 0.1)
+test_true("a mesh", mesh != 0)
+sequence hills_def = b3DefaultBodyDef()
+hills_def[b3BodyDef_position] = {-30, 5, 0}
+sequence hills = b3CreateBody(world, hills_def)
+b3CreateMeshShape(hills, solid, mesh, {1, 1, 1})
+body_def[b3BodyDef_position] = {-30, 8, 0}
+sequence marble = b3CreateBody(world, body_def)
+b3CreateSphereShape(marble, solid, {{0, 0, 0}, 0.5})
+for i = 1 to 120 do
+	b3World_Step(world, STEP, 4)
+end for
+sequence rest = b3Body_GetPosition(marble)
+test_true("a ball lies on a mesh", rest[2] > 4.9 and rest[2] < 6.2)
+
+-- a pendulum: a joint keeps its distance
+body_def[b3BodyDef_position] = {13, 10, 0}
+sequence bob = b3CreateBody(world, body_def)
+b3CreateSphereShape(bob, solid, {{0, 0, 0}, 0.25})
+sequence hinge = b3DefaultSphericalJointDef()
+hinge[b3SphericalJointDef_base][b3JointDef_bodyIdA] = ground
+hinge[b3SphericalJointDef_base][b3JointDef_bodyIdB] = bob
+hinge[b3SphericalJointDef_base][b3JointDef_localFrameA][b3Transform_p] = {10, 10, 0}
+hinge[b3SphericalJointDef_base][b3JointDef_localFrameB][b3Transform_p] = {-3, 0, 0}
+sequence joint = b3CreateSphericalJoint(world, hinge)
+test_equal("a joint", {b3_sphericalJoint, {joint}}, {b3Joint_GetType(joint), body_joints(bob)})
+atom lowest = 10, furthest = 0
+for i = 1 to 240 do
+	b3World_Step(world, STEP, 4)
+	sequence p = b3Body_GetPosition(bob)
+	lowest = min({lowest, p[2]})
+	furthest = max({furthest, abs(b3Distance(p, {10, 10, 0}) - 3)})
+end for
+test_true("the pendulum swings", near(7, lowest, 0.05))
+test_true("the joint holds", furthest < 0.05)
+
+b3DestroyBody(body)
+test_equal("a body that is gone", {0, 1}, {b3Body_IsValid(body), b3Body_IsValid(bob)})
+b3DestroyWorld(world)
+b3DestroyMesh(mesh)
+test_equal("a world that is gone", 0, b3World_IsValid(world))
+test_equal("all memory given back", 0, b3GetByteCount())
+
+-- the world of tumble.neu
+function kind_of(integer kind)
+	for i = 1 to length(things) do
+		if things[i][1] = kind then
+			return i
+		end if
+	end for
+	return 0
+end function
+procedure run(integer steps)
+	for i = 1 to steps do
+		tumble:step()
+	end for
+end procedure
+function moved_blocks(sequence before)
+	integer n = 0
+	for i = 1 to length(before) do
+		n += things[i][1] = BLOCK and b3Distance(places[i][1], before[i][1]) > 0.5
+	end for
+	return n
+end function
+
+tumble:build(8, 12, 0) -- the ball hangs straight down
+sequence start = places
+run(200)
+test_equal("the castle stands by itself", 0, moved_blocks(start))
+integer ball = kind_of(BALL), car = kind_of(CHASSIS)
+test_true("the chain holds the ball", near(12.4, b3Distance(places[ball][1], CRANE), 0.2))
+
+tumble:drive(0.5)
+run(120)
+test_true("the car drives", places[car][1][1] > start[car][1][1] + 5 and abs(places[car][1][3] - 9) < 0.2)
+sequence ahead = b3RotateVector(places[car][2], {1, 0, 0})
+tumble:drive(0.5, 1)
+run(60)
+sequence turned = b3Cross(ahead, b3RotateVector(places[car][2], {1, 0, 0}))
+test_true("and turns left", turned[2] > 0.3)
+tumble:drive(0)
+sequence at = places[ball][1]
+test_equal("nothing to grab in the air", 0, tumble:grab({0, 30, 20}, {0, 0, 1}))
+test_equal("nor in the ground", 0, tumble:grab({-30, 30, 20}, {0, -1, 0}))
+test_true("the ball can be grabbed", near(20 - BALL_RADIUS, tumble:grab(at + {0, 0, 20}, {0, 0, -1}), 0.05))
+for i = 1 to 120 do
+	tumble:move_hand({-13, 9, 0})
+	tumble:step()
+end for
+test_true("and carried", near({-13, 9, 0}, places[ball][1], 2.5))
+tumble:let_go()
+test_equal("still nothing fell", 0, moved_blocks(start))
+run(180)
+test_true("then it hits the castle", moved_blocks(start) > 20)
+
+tumble:build(8, 12, 0)
+tumble:explode({3, 2, 0})
+run(60)
+test_true("an explosion", moved_blocks(start) > 20)
+tumble:build(8, 12, 0)
+tumble:throw_ball({-10, 4, 3}, {50, 0, 0})
+run(60)
+test_true("a cannon ball", moved_blocks(start) > 5)
+integer count = length(things)
+tumble:drop_blocks(20, {0, 30, 0})
+test_equal("more blocks", count + 20, length(things))
+run(60)
+test_true("they fall", places[$][1][2] < 36)
+
+-- The same start gives the same end, to the last bit, with any number of threads and also on
+-- another kind of computer: CI compares these numbers on every platform
+tumble:build()
+run(300)
+sequence first_run = places
+tumble:build(8, 12, -1.2, 4)
+run(300)
+test_equal("the same with four threads", first_run, places)
+atom sum = 0
+for i = 1 to length(places) do
+	sum += math:sum(places[i][1])
+end for
+test_equal("the same on every platform", "6627.8899588928", sprintf("%.10f", sum))
+tumble:close_world()
+
+test_report()

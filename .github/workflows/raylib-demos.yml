@@ -24,6 +24,7 @@ on:
       - include/std/net/server.e
       - include/raylib/**
       - include/box2d/**
+      - include/box3d/**
       - bench/ffi/**
       - include/std/dll.e
       - include/std/async.e
@@ -46,6 +47,7 @@ on:
       - include/std/net/server.e
       - include/raylib/**
       - include/box2d/**
+      - include/box3d/**
       - bench/ffi/**
       - include/std/dll.e
       - include/std/async.e
@@ -73,6 +75,8 @@ env:
   RAYGUI_URL: https://raw.githubusercontent.com/raysan5/raygui/5.0/src/raygui.h
   BOX2D_URL: https://github.com/erincatto/box2d/archive/refs/tags/v3.2.0.tar.gz
   BOX2D_SHA256: ffec747b27a2267016f8d0240d658c82d187fb2271fa0f69fcbe53fbc067180d
+  BOX3D_URL: https://github.com/erincatto/box3d/archive/804557eb957ae77454c33f09b34a23bd4ffb0708.tar.gz
+  BOX3D_SHA256: a0ac585dff1993171d797515c83278a6a61ea1cdc2b7ad883af031f3b68df6e2
   MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2
   MESA_ARCHIVE: mesa3d-26.3.2-release-mingw.7z
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -192,29 +196,37 @@ jobs:
             Windows) cp raygui.dll "$R/demo/raylib/" ;;
           esac
 
-      - name: Build Box2D
+      - name: Build Box2D and Box3D
         run: |
-          mkdir -p "$RUNNER_TEMP/box2d"
-          cd "$RUNNER_TEMP/box2d"
-          curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors -o box2d.tar.gz "$BOX2D_URL"
-          got=$({ sha256sum box2d.tar.gz 2>/dev/null || shasum -a 256 box2d.tar.gz; } | awk '{ print $1 }')
-          [ "$got" = "$BOX2D_SHA256" ] || { echo "Box2D's source is not the file expected: $got"; exit 1; }
-          tar -xzf box2d.tar.gz
-          bash "$GITHUB_WORKSPACE/demo/raylib/build-box2d.sh" box2d-3.2.0 .
-          case "$RUNNER_OS" in
-            Linux)   sudo cp libbox2d.so /usr/local/lib/ && sudo ldconfig ;;
-            macOS)   sudo cp libbox2d.dylib /usr/local/lib/ ;;
-            Windows) cp box2d.dll "$GITHUB_WORKSPACE/demo/raylib/" ;;
-          esac
+          build() { # name, url, sha256
+            mkdir -p "$RUNNER_TEMP/$1"
+            cd "$RUNNER_TEMP/$1"
+            curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors -o source.tar.gz "$2"
+            got=$({ sha256sum source.tar.gz 2>/dev/null || shasum -a 256 source.tar.gz; } | awk '{ print $1 }')
+            [ "$got" = "$3" ] || { echo "$1's source is not the file expected: $got"; exit 1; }
+            tar -xzf source.tar.gz
+            bash "$GITHUB_WORKSPACE/demo/raylib/build-box.sh" "$1"-* .
+            case "$RUNNER_OS" in
+              Linux)   sudo cp "lib$1.so" /usr/local/lib/ && sudo ldconfig ;;
+              macOS)   sudo cp "lib$1.dylib" /usr/local/lib/ ;;
+              Windows) cp "$1.dll" "$GITHUB_WORKSPACE/demo/raylib/" ;;
+            esac
+          }
+          build box2d "$BOX2D_URL" "$BOX2D_SHA256"
+          build box3d "$BOX3D_URL" "$BOX3D_SHA256"
 
       # No window, so on every platform. The end of a simulation must be the
       # same on all of them
-      - name: Check Box2D
+      - name: Check Box2D and Box3D
         working-directory: demo/raylib
         run: |
           R=$GITHUB_WORKSPACE
           if [ "$RUNNER_OS" = Windows ]; then R=$(cygpath -m "$R"); fi
-          "$R/source/build/neu${{ matrix.exe }}" -batch -i "$R/include" check_box2d.neu -all
+          status=0
+          for check in check_box2d.neu check_box3d.neu; do
+            "$R/source/build/neu${{ matrix.exe }}" -batch -i "$R/include" $check -all || status=1
+          done
+          exit $status
 
       # For bench/ffi/raylib_ffi.ex: the same raylib calls from Python
       - uses: actions/setup-python@v6

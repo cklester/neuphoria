@@ -104,7 +104,7 @@ one for 90 days. These are development builds, not releases.
 
 To make one yourself, build Neuphoria first. This then packages the
 result as a zip that runs from any folder, with libcurl (HTTPS and WebSockets),
-raylib (graphics), raygui (buttons and lists) and Box2D (physics) next to `neu.exe`:
+raylib (graphics), raygui (buttons and lists), Box2D and Box3D (physics) next to `neu.exe`:
 
 ```sh
 packaging/win32/release.sh --version 1.0.0
@@ -202,8 +202,8 @@ platform.
 - **C libraries are easier to use.** Calls and call-backs go through
   [libffi](https://sourceware.org/libffi/), so structs can be passed by value.
   `bin/neubind.neu` makes a binding from a C header. Bindings for
-  [raylib](https://www.raylib.com/) (graphics and games), raygui and
-  [Box2D](https://box2d.org/) (physics) are included, with
+  [raylib](https://www.raylib.com/) (graphics and games), raygui,
+  [Box2D](https://box2d.org/) (physics) and Box3D (experimental) are included, with
   examples in [`demo/raylib`](demo/raylib/).
 - **Pointers and handles from C are signed on 64-bit**, so a good one can be negative.
   Test it with `= 0`, not `> 0`.
