@@ -1423,7 +1423,12 @@ procedure check_packages()
 	if wrong then
 		stop("\"neupkg install\" puts the packages in place")
 	end if
-	say(sprintf("%d packages are as neu.lock describes them.", length(data:keys(locked))))
+	integer n = length(data:keys(locked))
+	if n = 1 then
+		say("1 package is as neu.lock describes it.")
+	else
+		say(sprintf("%d packages are as neu.lock describes them.", n))
+	end if
 end procedure
 
 constant USAGE = `
