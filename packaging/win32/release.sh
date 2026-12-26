@@ -12,7 +12,7 @@
 # Build interpreter, translator and library first, as README.md shows. The
 # files come from the working tree, but only those that git tracks. The zip is
 # then unpacked into a folder with a space in its name and tried out there.
-# It needs zig on PATH, to build raygui and to try neuc.
+# It needs zig on PATH, to build raygui and Box2D and to try neuc.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here=$root/packaging/win32
@@ -38,7 +38,7 @@ case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . 
 for f in neu.exe neuw.exe neuc.exe eu.a; do
 	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator and library first"
 done
-zig=$(command -v zig) || die "zig is not on PATH: raygui is built with it"
+zig=$(command -v zig) || die "zig is not on PATH: raygui and Box2D are built with it"
 # Windows' own tar writes and reads zip files; Git's does not.
 ziptar=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe
 [ -x "$ziptar" ] || die "$ziptar is missing (it comes with Windows 10 and later)"
@@ -67,7 +67,7 @@ CFG
 bash "$root/packaging/licences.sh" "$stage"
 
 # --- the libraries ---
-lib= lib_version= sha256= header= urls=() dlls=() licences=()
+lib= lib_version= sha256= source= urls=() dlls=() licences=()
 
 matches=()
 match() { # PATTERN: files in the unpacked zip; there must be at least one
@@ -78,7 +78,7 @@ match() { # PATTERN: files in the unpacked zip; there must be at least one
 
 add_library() {
 	[ -n "$lib" ] || return 0
-	[ -n "$lib_version" ] && [ -n "$sha256" ] && [ ${#urls[@]} -gt 0 ] && [ $((${#dlls[@]} + ${#header})) -gt 0 ] && [ ${#licences[@]} -gt 0 ] ||
+	[ -n "$lib_version" ] && [ -n "$sha256" ] && [ ${#urls[@]} -gt 0 ] && [ $((${#dlls[@]} + ${#source})) -gt 0 ] && [ ${#licences[@]} -gt 0 ] ||
 		die "libraries.txt: [$lib] needs version, url, sha256, dll or build, and licence"
 	local zip=$cache/${urls[0]##*/} url p f
 	if [ ! -f "$zip" ]; then
@@ -103,13 +103,16 @@ add_library() {
 		match "$p"
 		for f in "${matches[@]}"; do cp "$work/$lib/$f" "$stage/bin/"; done
 	done
-	if [ -n "$header" ]; then
-		match "$header"
-		local source=$work/$lib/${matches[0]} raylib
-		raylib=$(compgen -G "$work/raylib/*/include") || die "libraries.txt: [$lib] must come after [raylib]"
-		mkdir "$work/built"
-		ZIG_MCPU=baseline bash "$root/demo/raylib/build-raygui.sh" "$(cygpath -m "${raylib%/include}")" \
-			"$(cygpath -m "$source")" "$(cygpath -m "$work/built")" > /dev/null || die "$lib could not be built"
+	if [ -n "$source" ]; then
+		match "$source"
+		local args=("$(cygpath -m "$work/$lib/${matches[0]}")") raylib
+		if [ "$lib" = raygui ]; then
+			raylib=$(compgen -G "$work/raylib/*/include") || die "libraries.txt: [$lib] must come after [raylib]"
+			args=("$(cygpath -m "${raylib%/include}")" "${args[@]}")
+		fi
+		mkdir -p "$work/built"
+		ZIG_MCPU=baseline bash "$root/demo/raylib/build-$lib.sh" "${args[@]}" \
+			"$(cygpath -m "$work/built")" > /dev/null || die "$lib could not be built"
 		cp "$work/built/$lib.dll" "$stage/bin/"
 	fi
 	for p in "${licences[@]}"; do
@@ -129,7 +132,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 		'['*']')
 			add_library
 			lib=${line#[}; lib=${lib%]}
-			lib_version= sha256= header= urls=() dlls=() licences=()
+			lib_version= sha256= source= urls=() dlls=() licences=()
 			continue ;;
 	esac
 	read -r key eq value <<< "$line"
@@ -139,7 +142,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 		sha256)  sha256=$value ;;
 		url)     urls+=("$value") ;;
 		dll)     dlls+=("$value") ;;
-		build)   header=$value ;;
+		build)   source=$value ;;
 		licence) licences+=("$value") ;;
 		*) die "libraries.txt: unknown word: $key" ;;
 	esac
@@ -161,6 +164,7 @@ include std/net/webclient.e
 include std/filesys.e
 include raylib/raylib.e
 include raylib/raygui.e
+include box2d/helpers.e
 if not web_available() or not ws_available() then
 	puts(1, "libcurl is missing or has no WebSockets\n")
 	abort(1)
@@ -172,6 +176,10 @@ end if
 GuiLock()
 if not GuiIsLocked() then
 	puts(1, "raygui gave a wrong answer\n")
+	abort(1)
+end if
+if not equal(b2GetVersion(), {B2_VERSION_MAJOR, B2_VERSION_MINOR, B2_VERSION_REVISION}) then
+	puts(1, "Box2D gave a wrong answer\n")
 	abort(1)
 end if
 -- the first line of the output is compared by release.sh
@@ -195,7 +203,7 @@ case $version in
 				{ rm -f "$zip"; die "$p --version does not say $version, so there is no release"; }
 		done ;;
 esac
-expect_ok "neu with libcurl, raylib and raygui" "$bin/neu.exe" -batch check.ex
+expect_ok "neu with libcurl, raylib, raygui and Box2D" "$bin/neu.exe" -batch check.ex
 run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
 expect_ok "a program made by neuc" "$try/elsewhere/check.exe"

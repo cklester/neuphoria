@@ -1,0 +1,263 @@
+-- topple_world.neu: the castle, the wrecking ball and the car of topple.neu, with no
+-- window, so that check_box2d.neu can test them. Box2D works out how it all moves.
+--
+-- Lengths are in metres and y goes up. The ground is at y = 0, and the picture is
+-- WIDE by HIGH with x = 0 in the middle.
+namespace topple
+
+include std/math.e
+include std/rand.e
+include box2d/helpers.e
+
+public constant WIDE = 64, HIGH = 36, STEP = 1 / 60
+
+public enum BLOCK, BALL, LINK, CHASSIS, WHEEL
+-- Everything that moves: {kind, half width, half height, colour}. A ball or a wheel has
+-- its radius as both halves, and a link half its length and its radius. The body of
+-- things[i] has i as its user data, and places[i] is where it is: {{x, y}, {cosine, sine}}.
+public sequence things = {}, places = {}
+sequence bodies = {}
+
+sequence world = b2_nullWorldId, ground = b2_nullBodyId
+sequence wheels = {}       -- the joints that drive the car
+public constant CRANE = {-5, 27} -- where the chain hangs
+
+function add_thing(integer kind, sequence at, sequence halves, integer colour, sequence shape_def, atom angle = 0)
+	sequence def = b2DefaultBodyDef()
+	def[b2BodyDef_type] = b2_dynamicBody
+	def[b2BodyDef_position] = at
+	def[b2BodyDef_rotation] = b2MakeRot(angle)
+	def[b2BodyDef_userData] = length(things) + 1
+	def[b2BodyDef_allowFastRotation] = kind = WHEEL
+	def[b2BodyDef_isBullet] = kind = BALL -- a ball is fast, and must not pass through a block
+	sequence body = b2CreateBody(world, def)
+	if kind = LINK then
+		b2CreateCapsuleShape(body, shape_def, {{-halves[1], 0}, {halves[1], 0}, halves[2]})
+	elsif kind = BALL or kind = WHEEL then
+		b2CreateCircleShape(body, shape_def, {{0, 0}, halves[1]})
+	else
+		b2CreatePolygonShape(body, shape_def, b2MakeBox(halves[1], halves[2]))
+	end if
+	things = append(things, {kind, halves[1], halves[2], colour})
+	places = append(places, {at, def[b2BodyDef_rotation]})
+	bodies = append(bodies, body)
+	return body
+end function
+
+-- a hinge at a point in the world
+procedure add_hinge(sequence a, sequence b, sequence at)
+	sequence def = b2DefaultRevoluteJointDef(), base = def[b2RevoluteJointDef_base]
+	base[b2JointDef_bodyIdA] = a
+	base[b2JointDef_bodyIdB] = b
+	base[b2JointDef_localFrameA] = {b2Body_GetLocalPoint(a, at), b2Rot_identity}
+	base[b2JointDef_localFrameB] = {b2Body_GetLocalPoint(b, at), b2Rot_identity}
+	def[b2RevoluteJointDef_base] = base
+	b2CreateRevoluteJoint(world, def)
+end procedure
+
+-- a wheel on a spring that goes up and down
+procedure add_wheel(sequence chassis, sequence at, atom radius, sequence shape_def)
+	sequence wheel = add_thing(WHEEL, at, {radius, radius}, 1, shape_def)
+	sequence def = b2DefaultWheelJointDef(), base = def[b2WheelJointDef_base]
+	base[b2JointDef_bodyIdA] = chassis
+	base[b2JointDef_bodyIdB] = wheel
+	base[b2JointDef_localFrameA] = {b2Body_GetLocalPoint(chassis, at), b2MakeRot(B2_PI / 2)}
+	def[b2WheelJointDef_base] = base
+	def[b2WheelJointDef_hertz] = 5
+	def[b2WheelJointDef_dampingRatio] = 0.7
+	def[b2WheelJointDef_enableLimit] = 1
+	def[b2WheelJointDef_lowerTranslation] = -0.3
+	def[b2WheelJointDef_upperTranslation] = 0.3
+	def[b2WheelJointDef_enableMotor] = 1
+	def[b2WheelJointDef_maxMotorTorque] = 60
+	wheels = append(wheels, b2CreateWheelJoint(world, def))
+end procedure
+
+function material(atom density, atom friction, atom bounce = 0)
+	sequence def = b2DefaultShapeDef()
+	def[b2ShapeDef_density] = density
+	def[b2ShapeDef_material][b2SurfaceMaterial_friction] = friction
+	def[b2ShapeDef_material][b2SurfaceMaterial_restitution] = bounce
+	return def
+end function
+
+-- Storeys of upright blocks with beams across them, a wall between, and battlements
+procedure build_castle(atom left, integer rooms, integer storeys)
+	sequence stone = material(1, 0.6)
+	atom room = 3.2, y = 0
+	for s = 1 to storeys do
+		integer colour = 1 + remainder(s - 1, 6)
+		for i = 0 to rooms do
+			for half = 0 to 1 do
+				add_thing(BLOCK, {left + i * room, y + 0.6 + half * 1.2}, {0.35, 0.6}, colour, stone)
+			end for
+		end for
+		for i = 1 to rooms do
+			-- a small wall of bricks in every room
+			for row = 0 to 3 do
+				for k = 0 to 1 do
+					add_thing(BLOCK, {left + (i - 0.5) * room + (k - 0.5) * 0.84, y + 0.2 + row * 0.4}, {0.4, 0.2}, colour + 1, stone)
+				end for
+			end for
+			add_thing(BLOCK, {left + (i - 0.5) * room, y + 2.4 + 0.2}, {room / 2 - 0.01, 0.2}, colour, stone)
+		end for
+		y += 2.8
+	end for
+	for i = 0 to rooms * 2 do
+		add_thing(BLOCK, {left + i * room / 2 * 0.97 + 0.05 * rooms, y + 0.4}, {0.4, 0.4}, 7, stone)
+	end for
+end procedure
+
+constant LINKS = 16, LINK_LONG = 1
+
+-- The ball starts held out to the left, with the chain straight, and swings from there
+procedure build_crane(atom angle)
+	sequence iron = material(3, 0.4), down = {sin(angle), -cos(angle)}, last = ground
+	for i = 1 to LINKS do
+		sequence link = add_thing(LINK, CRANE + down * (i - 0.5) * LINK_LONG, {LINK_LONG / 2, 0.14}, 1, iron, angle - PI / 2)
+		add_hinge(last, link, CRANE + down * (i - 1) * LINK_LONG)
+		last = link
+	end for
+	sequence at = CRANE + down * (LINKS * LINK_LONG + 1.6)
+	sequence weight = add_thing(BALL, at, {1.6, 1.6}, 2, material(4, 0.4))
+	add_hinge(last, weight, CRANE + down * LINKS * LINK_LONG)
+end procedure
+
+procedure build_car(atom x)
+	sequence chassis = add_thing(CHASSIS, {x, 1.3}, {1.9, 0.45}, 3, material(1.2, 0.3))
+	sequence rubber = material(1.5, 1.6)
+	add_wheel(chassis, {x - 1.2, 0.65}, 0.6, rubber)
+	add_wheel(chassis, {x + 1.2, 0.65}, 0.6, rubber)
+end procedure
+
+public procedure close_world()
+	if not is_null_id(world) then
+		b2DestroyWorld(world)
+		world = b2_nullWorldId
+	end if
+end procedure
+
+sequence hand = b2_nullBodyId, held = b2_nullJointId
+
+public procedure build(integer rooms = 5, integer storeys = 5, atom angle = -1.2)
+	close_world()
+	things = {}
+	places = {}
+	bodies = {}
+	wheels = {}
+	hand = b2_nullBodyId
+	held = b2_nullJointId
+	sequence def = b2DefaultWorldDef()
+	def[b2WorldDef_gravity] = {0, -12}
+	world = b2CreateWorld(def)
+	ground = b2CreateBody(world, b2DefaultBodyDef())
+	sequence earth = material(1, 0.7)
+	b2CreatePolygonShape(ground, earth, b2MakeOffsetBox(WIDE, 1, {0, -1}, b2Rot_identity))
+	-- walls just outside the picture, so that nothing gets lost
+	b2CreatePolygonShape(ground, earth, b2MakeOffsetBox(1, HIGH * 2, {-WIDE / 2 - 1, HIGH}, b2Rot_identity))
+	b2CreatePolygonShape(ground, earth, b2MakeOffsetBox(1, HIGH * 2, {WIDE / 2 + 1, HIGH}, b2Rot_identity))
+	build_castle(5, rooms, storeys)
+	build_crane(angle)
+	build_car(-26)
+end procedure
+
+-- one sixtieth of a second
+public procedure step()
+	b2World_Step(world, STEP, 4)
+	-- only what moved: a castle that stands still costs nothing here
+	sequence moved = body_move_events(world)
+	for i = 1 to length(moved) do
+		integer thing = moved[i][b2BodyMoveEvent_userData]
+		if thing then
+			places[thing] = moved[i][b2BodyMoveEvent_transform]
+		end if
+	end for
+end procedure
+
+-- How many bodies are awake: Box2D lets those that lie still sleep
+public function awake()
+	return b2World_GetAwakeBodyCount(world)
+end function
+
+-- the car's wheels: 1 is full speed to the right, -1 to the left
+public procedure drive(atom speed)
+	for i = 1 to length(wheels) do
+		b2WheelJoint_SetTargetMotorSpeed(wheels[i], -28 * speed)
+		if speed then
+			b2Joint_WakeBodies(wheels[i])
+		end if
+	end for
+end procedure
+
+public procedure explode(sequence at, atom radius = 5)
+	sequence def = b2DefaultExplosionDef()
+	def[b2ExplosionDef_position] = at
+	def[b2ExplosionDef_radius] = radius
+	def[b2ExplosionDef_falloff] = radius / 2
+	def[b2ExplosionDef_impulsePerLength] = 12
+	b2World_Explode(world, def)
+end procedure
+
+public procedure drop_blocks(integer count, sequence at)
+	sequence wood = material(0.6, 0.5, 0.1)
+	for i = 1 to count do
+		sequence halves = {0.3 + rand(40) / 100, 0.3 + rand(40) / 100}
+		sequence where = at + {rand(800) / 100 - 4, rand(600) / 100}
+		add_thing(BLOCK, where, halves, 1 + rand(7), wood, rand(300) / 100)
+	end for
+end procedure
+
+-- The mouse holds a thing by a spring between it and a body, the hand, that goes where
+-- the mouse goes. False if there is nothing at that point.
+sequence touched = {}, touch = {0, 0}
+function take_touched(sequence shape, atom context)
+	if b2Shape_TestPoint(shape, touch) and b2Body_GetType(b2Shape_GetBody(shape)) = b2_dynamicBody then
+		touched = b2Shape_GetBody(shape)
+		return 0 -- look no further
+	end if
+	return 1
+end function
+constant TAKE_TOUCHED = b2OverlapResultCallbackFcn(routine_id("take_touched"))
+
+public procedure let_go()
+	if not is_null_id(held) and b2Joint_IsValid(held) then
+		b2DestroyJoint(held)
+	end if
+	if not is_null_id(hand) and b2Body_IsValid(hand) then
+		b2DestroyBody(hand)
+	end if
+	held = b2_nullJointId
+	hand = b2_nullBodyId
+end procedure
+
+public function grab(sequence at)
+	let_go()
+	touched = {}
+	touch = at
+	b2World_OverlapAABB(world, at, {{-0.01, -0.01}, {0.01, 0.01}}, b2DefaultQueryFilter(), TAKE_TOUCHED, 0)
+	if length(touched) = 0 then
+		return 0
+	end if
+	sequence def = b2DefaultBodyDef()
+	def[b2BodyDef_type] = b2_kinematicBody
+	def[b2BodyDef_position] = at
+	def[b2BodyDef_enableSleep] = 0
+	hand = b2CreateBody(world, def)
+	atom weight = b2Body_GetMass(touched) * 12
+	def = b2DefaultMotorJointDef()
+	def[b2MotorJointDef_base][b2JointDef_bodyIdA] = hand
+	def[b2MotorJointDef_base][b2JointDef_bodyIdB] = touched
+	def[b2MotorJointDef_base][b2JointDef_localFrameB][b2Transform_p] = b2Body_GetLocalPoint(touched, at)
+	def[b2MotorJointDef_linearHertz] = 7.5
+	def[b2MotorJointDef_linearDampingRatio] = 1
+	def[b2MotorJointDef_maxSpringForce] = 60 * weight
+	def[b2MotorJointDef_maxVelocityTorque] = 0.3 * weight
+	held = b2CreateMotorJoint(world, def)
+	return 1
+end function
+
+public procedure move_hand(sequence at)
+	if not is_null_id(hand) then
+		b2Body_SetTargetTransform(hand, {at, b2Rot_identity}, STEP, 1)
+	end if
+end procedure

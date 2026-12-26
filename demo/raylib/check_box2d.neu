@@ -1,0 +1,216 @@
+-- check_box2d.neu: Box2D through its binding, without a window. CI runs it on every
+-- platform; run-all.sh leaves it out.
+--
+--   neu check_box2d.neu
+include std/math.e
+include std/unittest.e
+include box2d/helpers.e
+include topple_world.neu
+
+constant STEP = 1 / 60
+
+function near(object a, object b, atom slack = 1e-4)
+	if atom(a) then
+		return atom(b) and abs(a - b) <= slack
+	end if
+	if atom(b) or length(a) != length(b) then
+		return 0
+	end if
+	for i = 1 to length(a) do
+		if not near(a[i], b[i], slack) then
+			return 0
+		end if
+	end for
+	return 1
+end function
+
+test_equal("version", {B2_VERSION_MAJOR, B2_VERSION_MINOR, B2_VERSION_REVISION}, b2GetVersion())
+test_equal("positions are floats, as the binding has them", 0, b2IsDoublePrecision())
+
+-- The helpers, against what the library itself makes of the same thing. Box2D's cosine
+-- and sine are only good to about 0.002, by design: they are the same everywhere.
+sequence q = b2MakeRot(0.5), t = {{3, -2}, q}, box = b2MakeBox(2, 1)
+test_true("b2MakeRot", near({cos(0.5), sin(0.5)}, q, 2e-3))
+test_true("b2Rot_GetAngle", near(0.5, b2Rot_GetAngle(q), 2e-3))
+test_true("b2InvMulRot undoes b2MulRot", near(q, b2InvMulRot(b2MakeRot(1), b2MulRot(b2MakeRot(1), q))))
+test_true("b2RelativeAngle", near(0.75, b2RelativeAngle(b2MakeRot(-0.25), q), 4e-3))
+test_true("b2InvTransformPoint", near({5, 7}, b2InvTransformPoint(t, b2TransformPoint(t, {5, 7}))))
+test_true("b2InvMulTransforms", near({{1, 2}, q}, b2InvMulTransforms(t, b2MulTransforms(t, {{1, 2}, q}))))
+sequence moved = b2TransformPolygon(t, box), corners = {}
+for i = 1 to 4 do
+	corners = append(corners, b2TransformPoint(t, box[b2Polygon_vertices][i]))
+end for
+test_true("b2TransformPoint is what b2TransformPolygon does", near(moved[b2Polygon_vertices][1 .. 4], corners))
+test_true("b2MakeAABB", near(b2ComputePolygonBounds(box, t), b2MakeAABB(corners, 0)))
+test_equal("b2AABB", {1, 0, {2, 3}, {1, 1}}, {b2AABB_Overlaps({{0, 0}, {2, 2}}, {{1, 1}, {3, 3}}),
+	b2AABB_Contains({{0, 0}, {2, 2}}, {{1, 1}, {3, 3}}), b2AABB_Center({{1, 2}, {3, 4}}), b2AABB_Extents({{1, 2}, {3, 4}})})
+test_true("b2UnwindAngle", near({-PI + 1, 0.5, 0}, {b2UnwindAngle(PI + 1), b2UnwindAngle(0.5), b2UnwindAngle(4 * PI)}))
+test_equal("vectors", {11, -2, 5, {0, 0}, {-2, 1}, {2, -1}},
+	{b2Dot({1, 2}, {3, 4}), b2Cross({1, 2}, {3, 4}), b2Length({3, 4}), b2Normalize({0, 0}), b2LeftPerp({1, 2}), b2RightPerp({1, 2})})
+
+-- a list of points
+sequence hull = b2ComputeHull({{0, 0}, {4, 0}, {4, 2}, {0, 2}, {2, 1}}, 5)
+test_equal("the hull leaves out the point inside", 4, hull[b2Hull_count])
+
+-- a world: ground, and a box that falls on it
+sequence def = b2DefaultWorldDef()
+test_equal("gravity", {0, -10}, def[b2WorldDef_gravity])
+sequence world = b2CreateWorld(def)
+test_equal("a world", {1, 0}, {b2World_IsValid(world), b2World_IsValid(b2_nullWorldId)})
+sequence solid = b2DefaultShapeDef()
+sequence ground = b2CreateBody(world, b2DefaultBodyDef())
+sequence ground_shape = b2CreatePolygonShape(ground, solid, b2MakeOffsetBox(50, 1, {0, -1}, b2Rot_identity))
+test_equal("no user data", 0, b2Body_GetUserData(ground))
+
+sequence body_def = b2DefaultBodyDef()
+body_def[b2BodyDef_type] = b2_dynamicBody
+body_def[b2BodyDef_position] = {0, 4}
+body_def[b2BodyDef_userData] = 77
+sequence loud = solid
+loud[b2ShapeDef_enableContactEvents] = 1
+loud[b2ShapeDef_enableHitEvents] = 1
+loud[b2ShapeDef_material][b2SurfaceMaterial_friction] = 0.3
+sequence body = b2CreateBody(world, body_def)
+sequence shape = b2CreatePolygonShape(body, loud, b2MakeBox(0.5, 0.5))
+test_true("mass", near(1, b2Body_GetMass(body)))
+test_true("friction", near(0.3, b2Shape_GetFriction(shape)))
+test_equal("a shape collides with everything, as C made it", loud[b2ShapeDef_filter], b2Shape_GetFilter(shape))
+test_equal("the shapes of a body", {shape}, body_shapes(body))
+test_equal("the joints of a body", {}, body_joints(body))
+
+integer began = 0, hits = 0, moves = 0, slept = 0
+for i = 1 to 300 do
+	b2World_Step(world, STEP, 4)
+	sequence events = contact_begin_events(world)
+	if length(events) then
+		began += length(events)
+		test_true("which shapes touch", find(shape, events[1]) and find(ground_shape, events[1]))
+	end if
+	hits += length(contact_hit_events(world))
+	events = body_move_events(world)
+	for j = 1 to length(events) do
+		moves += events[j][b2BodyMoveEvent_userData] = 77
+		slept += events[j][b2BodyMoveEvent_fellAsleep]
+	end for
+end for
+test_true("it lies on the ground", near({{0, 0.5}, {1, 0}}, b2Body_GetTransform(body), 0.02))
+test_equal("it began to touch once", 1, began)
+test_true("it hit the ground", hits > 0)
+test_true("it moved, then slept", moves > 30 and moves < 300 and slept = 1 and not b2Body_IsAwake(body))
+
+-- a ray, down onto the box
+sequence ray = b2World_CastRayClosest(world, {0, 10}, {0, -20}, b2DefaultQueryFilter())
+test_equal("the ray hits the box", {1, shape}, {ray[b2RayResult_hit], ray[b2RayResult_shapeId]})
+test_true("on top", near({{0, 1}, {0, 1}}, {ray[b2RayResult_point], ray[b2RayResult_normal]}, 0.02))
+ray = b2World_CastRayClosest(world, {20, 10}, {0, 5}, b2DefaultQueryFilter())
+test_equal("a ray that misses", 0, ray[b2RayResult_hit])
+
+-- a call-back: every shape in a box
+sequence found = {}
+function take_shape(sequence id, atom context)
+	found = append(found, {id, context})
+	return 1 -- go on
+end function
+b2World_OverlapAABB(world, {0, 0}, {{-1, 0.2}, {1, 0.8}}, b2DefaultQueryFilter(),
+	b2OverlapResultCallbackFcn(routine_id("take_shape")), 5)
+test_equal("a call-back gets the shapes in a box", {{shape, 5}}, found)
+
+-- a pendulum: a joint keeps its distance
+body_def[b2BodyDef_position] = {13, 10}
+sequence bob = b2CreateBody(world, body_def)
+b2CreateCircleShape(bob, solid, {{0, 0}, 0.25})
+sequence hinge = b2DefaultRevoluteJointDef()
+hinge[b2RevoluteJointDef_base][b2JointDef_bodyIdA] = ground
+hinge[b2RevoluteJointDef_base][b2JointDef_bodyIdB] = bob
+hinge[b2RevoluteJointDef_base][b2JointDef_localFrameA][b2Transform_p] = {10, 10}
+hinge[b2RevoluteJointDef_base][b2JointDef_localFrameB][b2Transform_p] = {-3, 0}
+sequence joint = b2CreateRevoluteJoint(world, hinge)
+test_equal("a joint", {b2_revoluteJoint, {joint}}, {b2Joint_GetType(joint), body_joints(bob)})
+atom lowest = 10, furthest = 0
+for i = 1 to 240 do
+	b2World_Step(world, STEP, 4)
+	sequence p = b2Body_GetPosition(bob)
+	lowest = min({lowest, p[2]})
+	furthest = max({furthest, abs(b2Distance(p, {10, 10}) - 3)})
+end for
+test_true("the pendulum swings", near(7, lowest, 0.05))
+test_true("the joint holds", furthest < 0.05)
+
+b2DestroyBody(body)
+test_equal("a body that is gone", {0, 1}, {b2Body_IsValid(body), b2Body_IsValid(bob)})
+b2DestroyWorld(world)
+test_equal("a world that is gone", 0, b2World_IsValid(world))
+test_equal("all memory given back", 0, b2GetByteCount())
+
+-- the world of topple.neu
+function kind_of(integer kind)
+	for i = 1 to length(things) do
+		if things[i][1] = kind then
+			return i
+		end if
+	end for
+	return 0
+end function
+procedure run(integer steps)
+	for i = 1 to steps do
+		topple:step()
+	end for
+end procedure
+function moved_blocks(sequence before)
+	integer n = 0
+	for i = 1 to length(before) do
+		n += things[i][1] = BLOCK and b2Distance(places[i][1], before[i][1]) > 0.5
+	end for
+	return n
+end function
+
+topple:build(5, 5, 0) -- the ball hangs straight down
+sequence start = places
+run(300)
+test_equal("the castle stands by itself", 0, moved_blocks(start))
+integer ball = kind_of(BALL), car = kind_of(CHASSIS)
+test_true("the chain holds the ball", near(17.6, b2Distance(places[ball][1], CRANE), 0.2))
+
+topple:drive(0.5)
+run(120)
+test_true("the car drives", places[car][1][1] > start[car][1][1] + 5)
+topple:drive(0)
+test_equal("nothing to grab in the air", 0, topple:grab({-30, 30}))
+test_equal("the ball can be grabbed", 1, topple:grab(places[ball][1]))
+topple:move_hand({-15, 20})
+for i = 1 to 120 do
+	topple:move_hand({-15, 20})
+	topple:step()
+end for
+test_true("and carried", near({-15, 20}, places[ball][1], 1.5))
+topple:let_go()
+test_equal("still nothing fell", 0, moved_blocks(start))
+run(180)
+test_true("then it hits the castle", moved_blocks(start) > 20)
+
+topple:build(5, 5, 0)
+topple:explode({13, 4})
+run(60)
+test_true("an explosion", moved_blocks(start) > 20)
+integer count = length(things)
+topple:drop_blocks(20, {0, 20})
+test_equal("more blocks", count + 20, length(things))
+run(60)
+test_true("they fall", places[$][1][2] < 19)
+
+-- The same start gives the same end, to the last bit, also on another kind of computer:
+-- CI compares these numbers on every platform
+topple:build()
+run(400)
+sequence first_run = places
+topple:build()
+run(400)
+test_equal("the same every time", first_run, places)
+atom sum = 0
+for i = 1 to length(places) do
+	sum += places[i][1][1] + places[i][1][2]
+end for
+test_equal("the same on every platform", "5829.4851696342", sprintf("%.10f", sum))
+topple:close_world()
+
+test_report()

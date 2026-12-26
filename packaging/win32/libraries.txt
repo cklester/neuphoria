@@ -10,9 +10,10 @@
 #          and leave the old one, which older commits use.
 # sha256   of the downloaded zip. release.sh stops if no url gives that file.
 # dll      goes to bin/. The path is inside the zip; * matches one folder.
-# build    for a library without a ready-made dll: the header that
-#          demo/raylib/build-raygui.sh makes into bin/NAME.dll. It must come
-#          after [raylib], which it is linked with.
+# build    for a library without a ready-made dll: what demo/raylib/build-NAME.sh
+#          makes into bin/NAME.dll. For raygui that is its header, and it must
+#          come after [raylib], which it is linked with. For box2d it is the
+#          folder of its source.
 # licence  goes to licenses/NAME/, in the folders it has in the zip.
 
 [libcurl]
@@ -37,4 +38,11 @@ version = 5.0
 url     = https://github.com/raysan5/raygui/archive/refs/tags/5.0.zip
 sha256  = 1d21ddf69fa05b22735817b86faeb87dd7477dd7df1b42a8233d0c0dc44f427f
 build   = */src/raygui.h
+licence = */LICENSE
+
+[box2d]
+version = 3.2.0
+url     = https://github.com/erincatto/box2d/archive/refs/tags/v3.2.0.zip
+sha256  = ed94013e8d16b19876757920bfa6d7663358aef8ba9407cc18146da6b714029e
+build   = box2d-*
 licence = */LICENSE

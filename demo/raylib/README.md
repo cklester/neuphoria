@@ -37,6 +37,7 @@ windows, 2D and 3D drawing, input, sound. Neuphoria binds it with
 | `meteors.neu` | fly a small ship through a field of rocks that break when you shoot them. Tab lets the computer fly. The rules are in `meteors_world.neu`, and `made_sounds.neu` calculates the sounds |
 | `quarry.neu` | a puzzle with falling slabs of two, three or five stones. Fill a row to dig it away; stones that then hang loose fall, and may fill another. Tab lets the computer play. The rules are in `quarry_world.neu` |
 | `chip8.neu` | an emulator of the CHIP-8, a small computer of 1977 that only ever existed as a program. It shows the instructions and registers while a game runs, and can go on one instruction at a time. Two games come with it, written for this demo in the machine's own language: their texts are in the folder `chip8`. Drop another game on the window (`.ch8`, or `.asm` for a text) to play that. The machine and its assembler are in `chip8_world.neu` |
+| `topple.neu` | a wrecking ball on a chain swings into a castle of 300 blocks. Pick anything up with the mouse and throw it, set off explosions, or drive the car into it. [Box2D](https://box2d.org) works out how everything moves: see below for how to get it. The castle, the crane and the car are in `topple_world.neu` |
 
 ## Speed
 
@@ -114,6 +115,46 @@ A control returns 1 when it was used, which for a button is a click. One that
 changes a value, such as a check box or a text box, takes the address of memory
 that holds it; `uptime.neu` shows both.
 
+## Getting Box2D
+
+[Box2D](https://github.com/erincatto/box2d) is a library of physics in two
+dimensions: things fall, stack, roll, bounce and hang from joints. Neuphoria binds
+it with `include box2d/box2d.e`. The Windows release has it. Otherwise, it is
+published as source only, which zig builds in a minute:
+
+```
+curl -LO https://github.com/erincatto/box2d/archive/refs/tags/v3.2.0.tar.gz
+tar -xzf v3.2.0.tar.gz
+bash build-box2d.sh box2d-3.2.0
+```
+
+Put the library it makes, such as `box2d.dll`, next to raylib's. It draws nothing, so
+a program can use it without raylib.
+
+```
+include box2d/helpers.e   -- box2d.e, and what Box2D has only in its headers
+
+sequence world = b2CreateWorld(b2DefaultWorldDef())
+sequence def = b2DefaultBodyDef()
+def[b2BodyDef_type] = b2_dynamicBody
+def[b2BodyDef_position] = {0, 10}
+sequence body = b2CreateBody(world, def)
+b2CreatePolygonShape(body, b2DefaultShapeDef(), b2MakeBox(0.5, 0.5))
+for i = 1 to 60 do
+	b2World_Step(world, 1 / 60, 4)
+end for
+? b2Body_GetPosition(body)
+```
+
+A struct is a sequence, and `b2BodyDef_type` is the place of its member `type`. Where
+Box2D takes the address of a struct or of a list of them, give it the sequence.
+`helpers.e` also has the small vector functions, and gives the events of a step as
+sequences. To draw many bodies, read `body_move_events()` once a step: it has only those
+that moved.
+
+On a recent PC, 2,300 blocks that all move take about 1.4 thousandths of a second a
+step under `neu`, and as long again to draw. A frame at 60 a second has 16.
+
 ## Running
 
 ```
@@ -140,6 +181,14 @@ neu bin/neubind.neu -lib raygui -ns raygui -use include/raylib/raylib.e \
     -o include/raylib/raygui.e path/to/raygui.h
 ```
 
+Box2D's binding also has the places of the members of its structs:
+
+```
+neu bin/neubind.neu -lib box2d -ns box2d -members -prefix b2 -prefix B2 \
+    -I path/to/box2d-3.2.0/include -o include/box2d/box2d.e \
+    path/to/box2d-3.2.0/include/box2d/box2d.h
+```
+
 neubind runs `zig translate-c`, so zig must be on `PATH`. raylib's `PI` is
 left out: Euphoria's `std/math.e` has it.
 
@@ -159,6 +208,9 @@ CI does this on Linux, macOS and Windows for each change to the demos, the
 binding or the FFI (`.github/workflows/raylib-demos.yml`), and keeps the
 screenshots as artifacts. Its runners have no GPU, so Linux draws with
 Mesa's software OpenGL under Xvfb, and Windows with Mesa's `opengl32.dll`.
+
+`check_box2d.neu` tests Box2D's binding and the world of `topple.neu` without a window,
+on every platform. The same start must give the same end on all of them, to the last digit.
 
 macOS runners have no OpenGL, so no demo can open a window there. CI runs
 `check_headless.neu` on macOS instead: it calls raylib through the binding

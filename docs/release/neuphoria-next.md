@@ -55,6 +55,22 @@ A program with many tasks switches between them much faster. A switch took longe
 
 `spell.neu` corrects your spelling with the words of a book. `lisp.neu` is a small Lisp interpreter. `billion.neu` is the One Billion Row Challenge, with as many rows as you like. `bench/COMPARISON.md` sets programs like these beside Python, LuaJIT and C. `raylib/chip8.neu` is an emulator of the CHIP-8, a small computer of 1977, with two games.
 
+## Physics with Box2D
+
+`include box2d/helpers.e` binds [Box2D](https://box2d.org) 3.2, a library of physics in two dimensions: things fall, stack, roll and hang from joints. The Windows download has it, and `demo/raylib/README.md` says how to get it elsewhere. `demo/raylib/topple.neu` swings a wrecking ball into a castle.
+
+## Bindings made by neubind
+
+- Where C takes a `const` pointer to a struct, a binding now takes the struct itself, a list of them, or an address as before.
+- `-members` also binds the place of each member of a struct, so `def[b2BodyDef_position] = {0, 4}` sets one by name.
+- Constant structs in a header (`static const`) are bound.
+
+A binding that you made before works as it did. Run neubind again to get these.
+
+## The largest 64-bit number goes to C as it was
+
+A C `uint64_t` with all its bits set, often a mask that means "everything", is read as 2 to the power 64, because a Neuphoria number cannot hold it exactly. Given back to C it lost all bits but one. It now arrives with all of them set.
+
 ## Licences of what is built in
 
 The packages now have the licences of libffi, PCRE, SQLite, yyjson and the Unicode tables, which are built into `neu`, in the folder `licenses`. The earlier packages lacked them. If you give someone a program made by `neuc`, include those of the parts it uses.

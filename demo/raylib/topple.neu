@@ -1,0 +1,191 @@
+-- topple.neu: a wrecking ball on a chain swings into a castle of 300 blocks, and
+-- everything falls as it would. Box2D works out the physics and raylib draws it.
+--
+--   drag     (left button) pick up and throw anything, the ball too
+--   click    (right button) an explosion
+--   arrows   Left and Right drive the car
+--   space    drop 20 blocks         B    drop 200
+--   R        build it again         P    pause, and N for one step
+--
+--   neu topple.neu [frames]
+--
+-- It needs Box2D: README.md says how to get it. The castle, the crane and the car are
+-- in topple_world.neu. With a number of frames, it saves topple.png after that many and
+-- stops.
+include std/convert.e
+include std/math.e
+include raylib/raylib.e
+include box2d/helpers.e
+include topple_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+
+constant W = 1280, H = 720, SCALE = W / topple:WIDE, GROUND_Y = H - 40
+
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria + raylib + Box2D: topple")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+constant STONES = {{198, 172, 136, 255}, {176, 142, 112, 255}, {206, 186, 156, 255}, {160, 150, 140, 255},
+	{188, 158, 122, 255}, {170, 162, 150, 255}, {150, 96, 78, 255}, {182, 116, 92, 255}}
+constant EDGE = {58, 44, 36, 255}, IRON = {62, 66, 74, 255}, SHINE = {128, 136, 150, 255},
+	PAINT = {214, 64, 52, 255}, GLASS = {176, 216, 232, 255}, TYRE = {38, 38, 42, 255},
+	GRASS = {92, 138, 72, 255}, SOIL = {96, 72, 54, 255}
+
+-- a point of the world on the window, and back: y goes up in the one, down in the other
+function on_window(sequence p)
+	return {W / 2 + p[1] * SCALE, GROUND_Y - p[2] * SCALE}
+end function
+function in_world(sequence p)
+	return {(p[1] - W / 2) / SCALE, (GROUND_Y - p[2]) / SCALE}
+end function
+
+procedure draw_box(sequence place, atom half_w, atom half_h, sequence colour, sequence edge)
+	sequence at = on_window(place[1])
+	atom degrees = -atan2(place[2][2], place[2][1]) * 180 / PI, w = half_w * 2 * SCALE, h = half_h * 2 * SCALE
+	DrawRectanglePro(at & {w, h}, {w / 2, h / 2}, degrees, edge)
+	DrawRectanglePro(at & {w - 3, h - 3}, {(w - 3) / 2, (h - 3) / 2}, degrees, colour)
+end procedure
+
+procedure draw_thing(sequence thing, sequence place)
+	sequence at = on_window(place[1])
+	atom half_w = thing[2], half_h = thing[3]
+	switch thing[1] do
+		case BLOCK then
+			draw_box(place, half_w, half_h, STONES[thing[4]], EDGE)
+		case LINK then
+			sequence along = place[2] * half_w
+			DrawLineEx(on_window(place[1] - along), on_window(place[1] + along), half_h * 2 * SCALE, IRON)
+			DrawCircleV(on_window(place[1] + along), half_h * 1.3 * SCALE, SHINE)
+		case BALL then
+			DrawCircleV(at, half_w * SCALE, EDGE)
+			DrawCircleV(at, half_w * SCALE - 2, IRON)
+			DrawCircleV(at - half_w * SCALE * 0.32, half_w * SCALE * 0.28, SHINE)
+			-- a mark that turns with it
+			DrawCircleV(on_window(place[1] + place[2] * half_w * 0.7), 4, PAINT)
+		case CHASSIS then
+			sequence roof = b2TransformPoint(place, {-0.2, half_h + 0.35})
+			draw_box({roof, place[2]}, half_w * 0.55, 0.4, GLASS, EDGE)
+			draw_box(place, half_w, half_h, PAINT, EDGE)
+		case WHEEL then
+			DrawCircleV(at, half_w * SCALE, TYRE)
+			DrawCircleV(at, half_w * SCALE * 0.5, SHINE)
+			DrawLineEx(at, on_window(place[1] + place[2] * half_w * 0.9), 2, SHINE)
+	end switch
+end procedure
+
+procedure draw_crane()
+	sequence hook = on_window(topple:CRANE)
+	atom mast = hook[1] - 330
+	-- a mast at the left, and an arm with struts
+	DrawLineEx({mast, GROUND_Y}, {mast, hook[2] - 50}, 10, {92, 100, 112, 90})
+	DrawLineEx({mast - 40, hook[2] - 8}, {hook[1] + 30, hook[2] - 8}, 8, {92, 100, 112, 90})
+	DrawLineEx({mast, hook[2] - 48}, {hook[1] + 20, hook[2] - 10}, 3, {92, 100, 112, 90})
+	DrawCircleV(hook, 6, IRON)
+end procedure
+
+sequence blasts = {} -- {place, age}
+procedure draw_blasts()
+	sequence left = {}
+	for i = 1 to length(blasts) do
+		atom age = blasts[i][2] + 0.06
+		if age < 1 then
+			integer light = floor(200 * (1 - age))
+			DrawCircleV(on_window(blasts[i][1]), 5 * SCALE * sqrt(age), {255, 190, 90, light})
+			left = append(left, {blasts[i][1], age})
+		end if
+	end for
+	blasts = left
+end procedure
+
+integer frame = 0, paused = 0, holding = 0
+atom work = 0 -- milliseconds a step takes, evened out
+topple:build()
+if shot_at then
+	-- a picture is more fun once the ball has hit
+	for i = 1 to 80 do
+		topple:drive(0.4)
+		topple:step()
+	end for
+end if
+
+while not WindowShouldClose() do
+	frame += 1
+	sequence mouse = in_world(GetMousePosition())
+
+	if IsKeyPressed(KEY_R) then
+		holding = 0
+		topple:build()
+	end if
+	if IsKeyPressed(KEY_P) then
+		paused = not paused
+	end if
+	if IsKeyPressed(KEY_SPACE) then
+		topple:drop_blocks(20, {mouse[1], 30})
+	end if
+	if IsKeyPressed(KEY_B) then
+		for i = 0 to 9 do
+			topple:drop_blocks(20, {-22.5 + i * 5, 26})
+		end for
+	end if
+	if IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) then
+		topple:explode(mouse)
+		blasts = append(blasts, {mouse, 0})
+	end if
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+		holding = topple:grab(mouse)
+	elsif holding and not IsMouseButtonDown(MOUSE_BUTTON_LEFT) then
+		topple:let_go()
+		holding = 0
+	end if
+	if shot_at then
+		topple:drive(0.4)
+	else
+		topple:drive(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT))
+	end if
+
+	if not paused or IsKeyPressed(KEY_N) then
+		if holding then
+			topple:move_hand(mouse)
+		end if
+		atom start = GetTime()
+		topple:step()
+		work += ((GetTime() - start) * 1000 - work) * 0.05
+	end if
+
+	BeginDrawing()
+	DrawRectangleGradientV(0, 0, W, H, {150, 190, 220, 255}, {240, 226, 204, 255})
+	draw_crane()
+	DrawRectangleRec({0, GROUND_Y, W, H - GROUND_Y}, SOIL)
+	DrawRectangleRec({0, GROUND_Y, W, 8}, GRASS)
+	for i = 1 to length(things) do
+		draw_thing(things[i], places[i])
+	end for
+	draw_blasts()
+	if holding then
+		DrawCircleLinesV(GetMousePosition(), 9, PAINT)
+	end if
+	DrawText(sprintf("%d things, %d of them moving", {length(things), topple:awake()}), 14, 12, 20, EDGE)
+	if not shot_at then
+		DrawText(sprintf("physics %.2f ms a step, %d frames a second", {work, GetFPS()}), 14, 36, 20, EDGE)
+	end if
+	DrawText("drag: throw   right click: explosion   Left, Right: car   space, B: more blocks   R: again   P: pause",
+		14, H - 24, 16, {232, 220, 200, 255})
+	EndDrawing()
+
+	if frame = shot_at then
+		TakeScreenshot("topple.png")
+		exit
+	end if
+end while
+
+topple:close_world()
+CloseWindow()
