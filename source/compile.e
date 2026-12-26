@@ -6151,8 +6151,8 @@ procedure opHASH()
 	c_stmt("@ = calc_hash(@, @);\n",
 		   {Code[pc+3], Code[pc+1], Code[pc+2]})
 	CDeRefStr("_0")
-	target = {0, MAXLEN}
-	SetBBType(Code[pc+3], TYPE_ATOM, target, TYPE_OBJECT, 0)
+	-- an atom, or a sequence for SHA256
+	SetBBType(Code[pc+3], TYPE_OBJECT, novalue, TYPE_OBJECT, 0)
 	dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+3], NEW_REFERENCE )
 	pc += 4

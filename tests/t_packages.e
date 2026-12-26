@@ -151,6 +151,10 @@ if file_exists(neuc) and r[1] = 0 then
 end if
 
 remove_directory(work, 1)
+if file_exists("ex.err") then
+	-- from the errors above; a test that leaves one has failed
+	delete_file("ex.err")
+end if
 
 end ifdef
 
