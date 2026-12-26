@@ -200,6 +200,10 @@ expect_ok "neu with libcurl, raylib and raygui" "$bin/neu.exe" -batch check.ex
 run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
 expect_ok "a program made by neuc" "$try/elsewhere/check.exe"
+echo '#define FIVE 5' > "$try/elsewhere/small.h"
+run "$bin/neu.exe" -batch "$bin/neubind.neu" -o small.e small.h > "$try/neubind.log" 2>&1 < /dev/null && grep -q 'FIVE = 5' "$try/elsewhere/small.e" ||
+	{ cat "$try/neubind.log"; rm -f "$zip"; die "neubind failed, so there is no release"; }
+echo "tried neubind: ok"
 # -l: the temporary folder may be named in short form (RUNNER~1), which
 # PowerShell writes out in full
 expect_ok "file-types" "$windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$here/test-file-types.ps1")" "$(cygpath -w -l "$bin")"

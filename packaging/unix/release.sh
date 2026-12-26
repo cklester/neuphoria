@@ -127,4 +127,9 @@ expect_ok "a program made by neuc" ./check
 translate -dll -o lib.so lib.ex
 expect_ok "a shared library made by neuc" "$bin/neu" -batch use.ex
 
+echo '#define FIVE 5' > "$try/elsewhere/small.h"
+run "$bin/neu" -batch "$bin/neubind.neu" -o small.e small.h > "$try/neubind.log" 2>&1 < /dev/null && grep -q 'FIVE = 5' "$try/elsewhere/small.e" ||
+	{ cat "$try/neubind.log"; fail "neubind failed"; }
+echo "tried neubind: ok"
+
 echo "made $package ($(( $(wc -c < "$package") / 1024 )) KB)"
