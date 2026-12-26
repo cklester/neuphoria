@@ -168,23 +168,18 @@ Supply extra linker flags to suplement the flags used automatically by the trans
 supplied via the -lflags option.
 
 
-==== -gcc, -wat
+==== -gcc
 
-If you happen to have more than one C compiler for a given platform, you can
-select the one you want to use with a command-line option:
+The translator compiles with [[https://ziglang.org/|Zig]]. A release has it in the
+folder ##zig##, next to ##bin##, and uses that one. Without that folder, the
+translator uses the ##zig## on your ##PATH##. To use another version of Zig with a
+release, replace the folder.
 
-{{{
--wat  -- Watcom compiler
--gcc  -- GCC compiler (MinGW on Windows)
-}}}
-
-For example, to compile with GCC (or MinGW on Windows):
+To compile with GCC (or MinGW on Windows) instead:
 
 {{{
 neuc -gcc pretend.exw
 }}}
-
-Note: //Watcom// is the default on //Windows// and -wat is assumed.
 
 ==== -keep
 

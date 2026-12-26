@@ -32,6 +32,7 @@ include\    the standard library
 demo\       example programs
 tutorial\   short programs that teach the language
 licenses\   the licences of the libraries below, and of those built into neu
+zig\        Zig, the C compiler that neuc uses, with its own licences
 
 Libraries
 ---------
@@ -53,8 +54,9 @@ Making .exe files
 
     bin\neuc.exe myprogram.ex
 
-neuc needs Zig 0.17 or later on your PATH, which is not in this folder:
-https://ziglang.org/download/
+It uses Zig, which comes with Neuphoria in the folder zig, so there is nothing
+else to install. The first program takes longer to make, while Zig prepares its
+libraries.
 
 If you also have Euphoria
 -------------------------

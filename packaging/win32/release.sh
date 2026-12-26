@@ -12,7 +12,7 @@
 # Build interpreter, translator and library first, as README.md shows. The
 # files come from the working tree, but only those that git tracks. The zip is
 # then unpacked into a folder with a space in its name and tried out there.
-# It needs zig on PATH, to build raygui and to try neuc.
+# It needs zig on PATH, from Zig's own download: it goes into the zip, whole.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here=$root/packaging/win32
@@ -38,7 +38,7 @@ case $version in *[!A-Za-z0-9._-]*) die "--version: use only letters, digits, . 
 for f in neu.exe neuw.exe neuc.exe eu.a; do
 	[ -f "$build/$f" ] || die "$build/$f is missing: build interpreter, translator and library first"
 done
-zig=$(command -v zig) || die "zig is not on PATH: raygui is built with it"
+. "$root/packaging/zig.sh"
 # Windows' own tar writes and reads zip files; Git's does not.
 ziptar=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe
 [ -x "$ziptar" ] || die "$ziptar is missing (it comes with Windows 10 and later)"
@@ -65,6 +65,7 @@ cat > "$stage/bin/eu.cfg" <<'CFG'
 -lib $CFGDIR/eu.a
 CFG
 bash "$root/packaging/licences.sh" "$stage"
+add_zig "$stage"
 
 # --- the libraries ---
 lib= lib_version= sha256= header= urls=() dlls=() licences=()
@@ -178,9 +179,9 @@ end if
 puts(1, "ok\n")
 EX
 windows=$(cygpath -u "${SYSTEMROOT:-C:/Windows}")
-run() { # a command, with none of this machine's Euphoria or library folders
+run() { # a command, with none of this machine's Euphoria, zig or library folders
 	(cd "$try/elsewhere" && env -u EUINC -u EUCOMPILEDIR EUDIR='C:\no\such\folder' \
-		PATH="$windows/System32:$windows:$(dirname "$zig")" "$@")
+		PATH="$windows/System32:$windows" "$@")
 }
 expect_ok() { # WHAT COMMAND...
 	local what=$1 answer; shift

@@ -52,7 +52,8 @@
 --                -type curl_socket_t=C_UINTPTR,C_INT
 --   -I DIR, -D NAME[=VALUE], -target TRIPLE
 --                passed to zig translate-c
---   -zig PATH    the zig to run (default: zig)
+--   -zig PATH    the zig to run (default: the one that comes with a release,
+--                or else the one on PATH)
 --   -from FILE   read zig translate-c's output from FILE; do not run zig
 --   -all         bind every name, the system headers' too
 
@@ -119,7 +120,7 @@ enum ARG, RESULT, FIELD, CB_ARG, CB_RESULT
 -- options
 sequence header = "", out_file = "", libs = {}, win_libs = {}, mac_libs = {},
 	unix_libs = {}, ns = "", prefixes = {},
-	zig_args = {}, zig = "zig", from_file = ""
+	zig_args = {}, zig = "", from_file = ""
 integer bind_all = 0, optional = 0
 
 -- other bindings: the files to include, and the names they have
@@ -336,6 +337,18 @@ function quote_arg(sequence s)
 	return s
 end function
 
+-- the zig of a release is in the folder zig beside bin, where neubind is
+function default_zig()
+	sequence path = canonical_path(dirname(command_line()[2]) & SLASH & ".." & SLASH & "zig" & SLASH & "zig")
+	ifdef WINDOWS then
+		path &= ".exe"
+	end ifdef
+	if file_exists(path) then
+		return path
+	end if
+	return "zig"
+end function
+
 function zig_output()
 	if length(from_file) then
 		object lines = read_lines(from_file)
@@ -343,6 +356,9 @@ function zig_output()
 			fail("cannot read " & from_file)
 		end if
 		return lines
+	end if
+	if length(zig) = 0 then
+		zig = default_zig()
 	end if
 	sequence tmp = temp_file("", "neubind-", "zig")
 	sequence err = temp_file("", "neubind-", "txt")
@@ -352,6 +368,12 @@ function zig_output()
 		cmd &= " " & quote_arg(zig_args[i])
 	end for
 	cmd &= " " & quote_arg(header) & " > " & quote_arg(tmp) & " 2> " & quote_arg(err)
+	ifdef WINDOWS then
+		-- cmd removes the first and the last quote of a command that begins with one
+		if cmd[1] = '"' then
+			cmd = '"' & cmd & '"'
+		end if
+	end ifdef
 	system(cmd, 2)
 	object lines = read_lines(tmp)
 	object msg = read_file(err)

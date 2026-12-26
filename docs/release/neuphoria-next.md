@@ -55,6 +55,10 @@ A program with many tasks switches between them much faster. A switch took longe
 
 `spell.neu` corrects your spelling with the words of a book. `lisp.neu` is a small Lisp interpreter. `billion.neu` is the One Billion Row Challenge, with as many rows as you like. `bench/COMPARISON.md` sets programs like these beside Python, LuaJIT and C. `raylib/chip8.neu` is an emulator of the CHIP-8, a small computer of 1977, with two games.
 
+## Zig is included
+
+`neuc` makes programs with nothing else installed. Every download has Zig 0.17.1 in the folder `zig`, and `neuc` uses that one, even if another is on your `PATH`. The downloads are larger for it. The first program takes longer to make, while Zig prepares its libraries. `neubind.neu` uses the included Zig too.
+
 ## Licences of what is built in
 
 The packages now have the licences of libffi, PCRE, SQLite, yyjson and the Unicode tables, which are built into `neu`, in the folder `licenses`. The earlier packages lacked them. If you give someone a program made by `neuc`, include those of the parts it uses.
