@@ -1168,9 +1168,10 @@ procedure build_web()
 	if file_type(folder) != FILETYPE_DIRECTORY and not create_directory(folder) then
 		web_error("Couldn't make the folder " & folder)
 	end if
-	for name in {"game.js", "game.wasm", "game.data", "index.html"} do
+	sequence names = {"game.js", "game.wasm", "game.data", "index.html"}
+	for i = 1 to length(names) do
 		-- of an earlier build
-		delete_file(folder & SLASH & name)
+		delete_file(folder & SLASH & names[i])
 	end for
 
 	if length(output_dir) then
@@ -1240,8 +1241,9 @@ procedure build_web()
 		for i = 1 to length(generated_files) do
 			delete_file(generated_files[i])
 		end for
-		for name in {"web-routines.c", "web-page.js", "web.rsp"} do
-			delete_file(name)
+		names = {"web-routines.c", "web-page.js", "web.rsp"}
+		for i = 1 to length(names) do
+			delete_file(names[i])
 		end for
 		chdir(cwd)
 		if remove_output_dir then
