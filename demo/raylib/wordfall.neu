@@ -16,6 +16,7 @@
 
 include std/convert.e
 include std/filesys.e
+include std/machine.e
 include std/math.e
 include std/rand.e
 include std/sequence.e
@@ -125,6 +126,46 @@ procedure draw_leaves(atom passed)
 	end for
 	leaves = kept
 end procedure
+
+-- The icon of the window: a tile with a W, and a leaf where there is room for one. It is
+-- drawn large and made smaller, once for each size that Windows and Linux ask for.
+constant BIG = 512, ICON_SIZES = {16, 20, 24, 32, 40, 48, 64, 128, 256}
+constant TILE = {232, 134, 54}
+constant STROKES = {{84, 122}, {162, 384}, {256, 190}, {350, 384}, {428, 122}} -- the W
+procedure set_icon()
+	sequence target = LoadRenderTexture(BIG, BIG), pictures = {}
+	atom one = allocate(sizeof(Image), 1), all = allocate(sizeof(Image) * length(ICON_SIZES), 1)
+	for i = 1 to length(ICON_SIZES) do
+		BeginTextureMode(target)
+		ClearBackground({0, 0, 0, 0})
+		DrawRectangleRounded({8, 26, 496, 478}, 0.3, 24, mixed(TILE, {0, 0, 0}, 0.5) & 255)
+		DrawRectangleRounded({8, 8, 496, 468}, 0.3, 24, TILE & 255)
+		DrawRectangleRounded({30, 28, 452, 190}, 0.5, 24, mixed(TILE, {255, 255, 255}, 0.18) & 255)
+		for j = 1 to length(STROKES) do
+			DrawCircleV(STROKES[j], 34, DARK)
+			if j > 1 then
+				DrawLineEx(STROKES[j - 1], STROKES[j], 68, DARK)
+			end if
+		end for
+		if ICON_SIZES[i] >= 40 then
+			draw_leaf(392, 392, -0.8, 122, mixed(TILE, {0, 0, 0}, 0.5) & 255) -- its dark edge
+			draw_leaf(392, 392, -0.8, 104, {255, 220, 120, 255})
+			DrawLineEx({310, 474}, {440, 342}, 10, {190, 66, 58, 255})
+		end if
+		EndTextureMode()
+		poke_c(one, Image, LoadImageFromTexture(target[2]))
+		ImageFlipVertical(one) -- a RenderTexture is upside down
+		ImageResize(one, ICON_SIZES[i], ICON_SIZES[i])
+		pictures = append(pictures, peek_c(one, Image))
+		poke_c(all + (i - 1) * sizeof(Image), Image, pictures[i])
+	end for
+	SetWindowIcons(all, length(pictures))
+	for i = 1 to length(pictures) do
+		UnloadImage(pictures[i])
+	end for
+	UnloadRenderTexture(target)
+end procedure
+set_icon()
 
 -- some that always fall, far behind
 sequence far = {}
