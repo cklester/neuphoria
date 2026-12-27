@@ -2,9 +2,11 @@
 -- and does nothing when either is missing.
 
 include std/cmdline.e
+include std/convert.e
 include std/filesys.e
 include std/io.e
 include std/search.e
+include std/text.e
 include std/unittest.e
 
 ifdef EUI then
@@ -42,6 +44,19 @@ end function
 function translate(sequence args)
 	return run(`"` & neuc & `" -batch -silent ` & args)
 end function
+
+ifdef WINDOWS then
+	-- 2: a window program, 3: a console program, for which Windows opens a
+	-- console when it is started from Explorer. -1: not a program.
+	function subsystem(sequence program)
+		object image = read_file(program)
+		if atom(image) or length(image) < #40 or not equal(image[1..2], "MZ") then
+			return -1
+		end if
+		integer header = bytes_to_int(image[#3D..#40])
+		return image[header + 93] + 256 * image[header + 94]
+	end function
+end ifdef
 
 if file_exists(work) then
 	remove_directory(work, 1)
@@ -167,6 +182,47 @@ puts(1, peek_string(text) & "\n")
 			end if
 			r = run(`.\res.exe`)
 			test_equal("the program from the makefile has them", {0, resources}, r[1..2])
+		end if
+
+		test_equal("neuc -con makes a console program", 3, subsystem("hello.exe"))
+		test_equal("neu is a console program", 3, subsystem(bin & `\neu.exe`))
+		test_equal("neuw is not", 2, subsystem(bin & `\neuw.exe`))
+
+		-- the eu.cfg beside neuc has -con, so use a copy of neuc without it
+		create_directory("window")
+		copy_file(neuc, `window\neuc.exe`)
+		object config = read_lines(bin & `\eu.cfg`)
+		sequence without_con = ""
+		if sequence(config) then
+			for i = 1 to length(config) do
+				if not equal(trim(config[i]), "-con") then
+					without_con &= config[i] & "\n"
+				end if
+			end for
+		end if
+		write_file(`window\eu.cfg`, without_con)
+		write_file("quiet.ex", `
+integer f = open("quiet.txt", "w")
+ifdef GUI then
+	puts(f, "window")
+end ifdef
+close(f)
+`)
+		sequence window_neuc = `window\neuc.exe -batch -silent `
+		r = run(window_neuc & "quiet.ex")
+		test_equal("neuc without -con", 0, r[1])
+		test_equal("it makes a window program", 2, subsystem("quiet.exe"))
+		r = run(`.\quiet.exe`)
+		test_equal("the window program runs", {0, "window"}, {r[1], read_file("quiet.txt")})
+
+		r = run("make --version")
+		if r[1] = 0 then
+			delete_file("quiet.exe")
+			r = run(window_neuc & "-makefile quiet.ex")
+			test_equal("neuc -makefile without -con", 0, r[1])
+			r = run("make -f quiet.mak")
+			test_equal("make builds the window program", 0, r[1])
+			test_equal("it is one", 2, subsystem("quiet.exe"))
 		end if
 
 		write_file("bad.rc", "1 RCDATA \"no_such_file\"\n")

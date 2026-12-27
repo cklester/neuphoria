@@ -57,3 +57,12 @@ The downloads still run from any folder, with nothing to install.
 ## A long sequence joined to itself
 
 `s &= s` could crash when `s` had been made shorter just before.
+
+## Programs without a console window on Windows
+
+`neuw`, and programs that `neuc` makes without `-con`, are now real window programs. Until now they were console programs by mistake, so an empty console window opened behind your own window when you started them from Explorer.
+
+- A console window still opens when such a program first prints something or reads the keyboard, and closes when the program ends. After an error it stays open until you press Enter.
+- Started from a terminal, such a program prints in a window of its own, not in the terminal, and the terminal does not wait for it. Use `neu`, or `neuc -con`, for a program that belongs in a terminal. Output sent to a file or a pipe still goes there.
+- `ifdef GUI` is now true in `neuw`, and `ifdef CONSOLE` is not.
+- The `eu.cfg` in the download has `-con`, so `neuc` there still makes console programs. Take that line out of `bin\eu.cfg` to make window programs.

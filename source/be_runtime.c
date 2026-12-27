@@ -5145,6 +5145,10 @@ object EGets(object file_no)
 	if (current_screen != MAIN_SCREEN && might_go_screen(file_no))
 		MainScreen();
 
+#ifdef _WIN32
+	if (file->fptr == stdin)
+		show_console(); /* in_from_keyb is not set correctly before this */
+#endif
 	if (!(file->fptr == stdin && in_from_keyb))
 		return read_line(file);
 
