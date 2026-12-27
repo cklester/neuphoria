@@ -22,3 +22,20 @@ raylib's binding has them: `DrawLineStrip({{0, 0}, {50, 80}, {100, 20}}, 3, RED)
 ## The largest 64-bit number goes to C as it was
 
 A C `uint64_t` with all its bits set, often a mask that means "everything", is read as 2 to the power 64, because a Neuphoria number cannot hold it exactly. Given back to C it lost all bits but one. It now arrives with all of them set.
+
+## Installing with Scoop or Homebrew
+
+On Windows, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add neuphoria https://github.com/cklester/homebrew-neuphoria
+scoop install neuphoria
+```
+
+On macOS and Linux, with [Homebrew](https://brew.sh):
+
+```sh
+brew install cklester/neuphoria/neuphoria
+```
+
+The downloads still run from any folder, with nothing to install.
