@@ -440,6 +440,15 @@ struct char_cell {
 
 #endif
 
+/* floor(a / b) of two integers, exactly: a double has only 53 of the bits.
+   b is not 0. (MININT / -1 is one more than an integer can be.) */
+static inline intptr_t FLOOR_QUOTIENT(intptr_t a, intptr_t b)
+{
+	intptr_t q = a / b;
+
+	return q - (((a ^ b) < 0) & (q * b != a));
+}
+
 /* The low 64 bits of the integer part of d, in two's complement (so -1
    gives all ones). Converting a negative or out-of-range floating-point
    value straight to an unsigned type is undefined behavior in C: with x87
