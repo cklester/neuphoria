@@ -23,6 +23,10 @@ raylib's binding has them: `DrawLineStrip({{0, 0}, {50, 80}, {100, 20}}, 3, RED)
 
 A C `uint64_t` with all its bits set, often a mask that means "everything", is read as 2 to the power 64, because a Neuphoria number cannot hold it exactly. Given back to C it lost all bits but one. It now arrives with all of them set.
 
+## A `switch` with a negative case
+
+When one case of a `switch` was a constant that is only known when the program runs, such as `constant A = B + 4`, a negative case such as `case -1` was missed, and could damage the memory of the program. `neuc` could stop with an error. Both are right now.
+
 ## Installing with Scoop or Homebrew
 
 On Windows, with [Scoop](https://scoop.sh):
