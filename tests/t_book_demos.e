@@ -39,7 +39,9 @@ object alice = read_file("../demo/alice.txt")
 sequence breaks = " \t\r\n\"()[]*_"
 sequence book = ' ' & join(split_any(alice, breaks, , 1), " ") & ' '
 sequence words = split_any(story, " \r\n", , 1)
-test_true("long enough", length(words) >= 150)
+-- nothing follows the last two words of the book, so a story that gets there is over
+sequence last = split_any(alice, breaks, , 1)
+test_true("long enough", length(words) >= 150 or equal(words[$-1..$], last[$-1..$]))
 integer strange = 0
 for i = 1 to length(words) - 2 do
 	strange += match(' ' & words[i] & ' ' & words[i + 1] & ' ' & words[i + 2] & ' ', book) = 0
@@ -47,7 +49,8 @@ end for
 test_equal("in the style of the book", 0, strange)
 test_true("each time something else", not equal(story, output_of("../demo/markov.neu")))
 words = split_any(output_of("../demo/markov.neu", {"../demo/alice.txt", "20"}), " \r\n", , 1)
-test_true("a shorter one", length(words) >= 20 and length(words) <= 221)
+test_true("a shorter one",
+	(length(words) >= 20 or equal(words[$-1..$], last[$-1..$])) and length(words) <= 221)
 
 ignored = delete_file(BOOK)
 

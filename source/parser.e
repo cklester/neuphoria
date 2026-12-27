@@ -4193,11 +4193,9 @@ function Global_declaration(integer type_ptr, integer scope)
 				if prevsym = 0 then
 				    symtab_index one = NewIntSym(1)
 				    SymTab[one][S_USAGE] = U_USED
-					emit_opnd(sym)
 					emit_opnd(one)
-					SymTab[sym][S_CODE] = one
-					emit_op(ASSIGN)
-					valsym = Top()
+					emit_op(ASSIGN) -- to sym, from above
+					valsym = 0
 				else
 					emit_opnd(deltasym)
 					emit_opnd(prevsym)
@@ -4209,9 +4207,7 @@ function Global_declaration(integer type_ptr, integer scope)
 						emit_op(reserved:MULTIPLY)
 					end switch
 					SymTab[Top()][S_USAGE] = U_READ
-					emit_opnd(sym)
-					emit_opnd(Top())
-					emit_op(ASSIGN)
+					emit_op(ASSIGN) -- the result, to sym
 						
 					SymTab[sym][S_USAGE] = U_READ
 					valsym = get_assigned_sym()

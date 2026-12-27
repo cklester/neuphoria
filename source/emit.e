@@ -509,7 +509,7 @@ op_result[TASK_LIST] = T_SEQUENCE
 op_result[PLATFORM] = T_INTEGER
 op_result[SPLICE] = T_SEQUENCE
 op_result[INSERT] = T_SEQUENCE
-op_result[HASH] = T_ATOM
+op_result[HASH] = T_UNKNOWN -- SHA256 gives a sequence
 op_result[HEAD] = T_SEQUENCE
 op_result[TAIL] = T_SEQUENCE
 op_result[REPLACE] = T_SEQUENCE
@@ -834,6 +834,11 @@ export procedure emit_op(integer op)
 
 		source = Pop()
 		target = Pop()
+		if assignable and not inlined and Code[$] != source then
+			-- That was about something else: patching a forward call, for one, can
+			-- leave assignable set. The end of Code belongs to another statement.
+			assignable = FALSE
+		end if
 		if assignable then
 
 			if inlined then

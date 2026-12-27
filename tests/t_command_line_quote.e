@@ -15,7 +15,7 @@ ifdef EUI then
 	include std/get.e
 	include std/cmdline.e
 	
-	constant command_arrays = { 
+	sequence command_arrays = { 
 		{ "1", "2", "3" }, 
 		{ "1 2", "3" }, 
 		{ "\"1 2\" 3" },
@@ -28,9 +28,17 @@ ifdef EUI then
 		{ "C:\\Program Files\\FOOFT\\FOOFT.exe", "-send", 
 		  "C:\\Documents and Settings\\Charles Wallace\\A Wrinkle In Time.txt", 
 		  "MY FRIEND" },
+		{ "C:\\a folder\\", "next" },
+		{ "a quote after\\\" a backslash", "two\\\\\" of them", "end" },
+		{ "50% \"off\"", "\" \"", "\\ \\\\", "end" },
 		$
 	}
 	
+	ifdef WINDOWS then
+		-- a Unix shell takes the last backslash with the space after it
+		command_arrays = append(command_arrays, { "C:\\folder\\", "next" })
+	end ifdef
+
 	for i = 2 to length(command_arrays) do
 		sequence cmds = command_line()
 		sequence interpreter = cmds[1]
@@ -42,11 +50,12 @@ ifdef EUI then
 		cmds = { interpreter, "print_command_line.ex" } & command_arrays[i]
 		
 		cmdline = build_commandline( splice( cmds, option_switches(), 2 ) )
-		ifdef WINDOWS then
-			system(cmdline)
-		elsedef
+		for way = 1 to 2 do
+		if way = 1 then
+			system(cmdline, 2)
+		else
 			system_exec(cmdline, 2)
-		end ifdef
+		end if
 		sequence lines = read_lines("command_line.txt")
 	
 		if length(lines) != length(command_arrays[i]) then
@@ -54,12 +63,13 @@ ifdef EUI then
 				length(lines), length(command_arrays[i]) }))
 		else
 			for j = 1 to length(lines) do
-				test_equal(sprintf("command line quote %d/%d", { i, j }), 
+				test_equal(sprintf("command line quote %d/%d, way %d", { i, j, way }), 
 					command_arrays[i][j], lines[j])
 			end for
 		end if
 		
 		delete_file("command_line.txt")
+		end for
 	end for
 end ifdef
 

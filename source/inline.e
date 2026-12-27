@@ -463,6 +463,15 @@ export procedure check_inline( symtab_index sub )
 				defer()
 				restore_code()
 				return
+
+			case LHS_SUBS1, LHS_SUBS1_COPY then
+				-- C code keeps the place that x[i][j] = f() stores to in _3 while f()
+				-- runs. An f() that does the same needs a _3 of its own.
+				if TRANSLATE and SymTab[sub][S_TOKEN] != PROC then
+					restore_code()
+					return
+				end if
+				goto "inline op"
 				
 			case PROC, FUNC then
 				symtab_index rtn_idx = inline_code[pc+1]
@@ -834,6 +843,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 					
 					if check_result then
 						replace_code( {}, check_pc, check_pc+1 )
+						backpatches -= 2 -- the ops there moved
 						
 					else
 						-- TODO: make this more descriptive!
@@ -846,6 +856,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 					or (op = SEQUENCE_CHECK and SymTab[sym][S_VTYPE] = sequence_type )
 					or (op = ATOM_CHECK and find( SymTab[sym][S_VTYPE], {integer_type, atom_type} ) ) then
 						replace_code( {}, check_pc, check_pc+1 )
+						backpatches -= 2 -- the ops there moved
 						
 					else
 						check_pc += 2

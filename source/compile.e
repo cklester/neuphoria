@@ -6151,8 +6151,8 @@ procedure opHASH()
 	c_stmt("@ = calc_hash(@, @);\n",
 		   {Code[pc+3], Code[pc+1], Code[pc+2]})
 	CDeRefStr("_0")
-	target = {0, MAXLEN}
-	SetBBType(Code[pc+3], TYPE_ATOM, target, TYPE_OBJECT, 0)
+	-- an atom, or a sequence for SHA256
+	SetBBType(Code[pc+3], TYPE_OBJECT, novalue, TYPE_OBJECT, 0)
 	dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+3], NEW_REFERENCE )
 	pc += 4
@@ -8844,7 +8844,7 @@ procedure BackEnd(atom ignore)
 			c_stmt0("default_heap = GetProcessHeap();\n")
 			c_stmt0("argc = 1;\n")
 			c_stmt0("Argc = 1;\n")
-			c_stmt0("argv = make_arg_cv(szCmdLine, &argc, 1);\n")
+			c_stmt0("argv = make_arg_cv(szCmdLine, &argc);\n")
 			c_stmt0("if( hInstance ){\n")
 			c_stmt0("winInstance = hInstance;\n")
 			c_stmt0("}\n")
@@ -8881,7 +8881,7 @@ procedure BackEnd(atom ignore)
 
 	for i = 1 to length(include_matrix) do
 		c_stmt0( sprintf( "_02[%d] = \"", i ) )
-		escape_string( i & include_matrix[i] )
+		escape_string( 0 & include_matrix[i] ) -- (the first is not used)
 		c_puts( "\";\n" )
 	end for
 	

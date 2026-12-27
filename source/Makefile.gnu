@@ -344,6 +344,14 @@ YYJSON_FLAGS = -DYYJSON_READER_DEPTH_LIMIT=$(JSON_MAX_DEPTH) \
 	-DYYJSON_DISABLE_UTILS=1 -DYYJSON_DISABLE_NON_STANDARD=1 -I$(YYJSON_DIR)/src
 YYJSON_OBJECTS = $(BUILDDIR)/$(OBJDIR)/yyjson/yyjson.o
 
+# std/archive.e (be_bytes.c) unpacks with miniz, vendored in third_party/miniz and
+# built here without what is not used: see third_party/miniz/neuphoria/README.md.
+MINIZ_DIR = $(TRUNKDIR)/source/third_party/miniz
+MINIZ_FLAGS = -DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_DEFLATE_APIS \
+	-DMINIZ_NO_ARCHIVE_APIS -DMINIZ_NO_ZLIB_APIS -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES \
+	-DMINIZ_NO_MALLOC -I$(MINIZ_DIR)/src
+MINIZ_OBJECTS = $(BUILDDIR)/$(OBJDIR)/miniz/miniz.o
+
 # SQLite (be_sqlite.c), vendored in third_party/sqlite and built here. It is in
 # neu and in the runtime library, but not in neuc. A translated program gets it
 # from the library only if it uses std/sqlite.e: see be_sqlite.c.
@@ -443,6 +451,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_alloc.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_inline.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_bytes.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_json.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_machine.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_manifest.o \
@@ -463,6 +472,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_w.o \
 	$(LIBFFI_OBJECTS) \
 	$(YYJSON_OBJECTS) \
+	$(MINIZ_OBJECTS) \
 	$(NEU_SQLITE_OBJECTS) \
 	$(PREFIXED_PCRE_OBJECTS)
 
@@ -475,6 +485,7 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_w.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_alloc.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_inline.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_bytes.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_json.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_pcre.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_socket.o \
@@ -496,6 +507,7 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_main.o \
 	$(LIBFFI_OBJECTS) \
 	$(YYJSON_OBJECTS) \
+	$(MINIZ_OBJECTS) \
 	$(SQLITE_OBJECTS) \
 	$(PREFIXED_PCRE_OBJECTS)
 
@@ -1028,6 +1040,7 @@ EUDIS=eudis$(EXE_EXT)
 EUTEST=eutest$(EXE_EXT)
 EUCOVERAGE=eucoverage$(EXE_EXT)
 EUDIST=eudist$(EXE_EXT)
+NEUPKG=neupkg$(EXE_EXT)
 
 ifeq "$(EMINGW)" "1"
 	MINGW_FLAGS=-gcc -con
@@ -1070,6 +1083,16 @@ $(BUILDDIR)/eucoverage-build/main-.c : $(TRUNKDIR)/bin/eucoverage.ex
 
 $(BUILDDIR)/$(EUCOVERAGE) : $(BUILDDIR)/eucoverage-build/main-.c | $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA)
 	$(MAKE) -C "$(CYPBUILDDIR)/eucoverage-build" -f eucoverage.mak CC="$(CC)" LINKER="$(CC)"
+
+
+# With the neuc that was just built, as people make their own programs. That needs
+# zig. ZIG_TARGET is as in zig/zig-cc.
+NEUPKG_TARGET=$(if $(ZIG_TARGET),-extra-cflags "-target $(ZIG_TARGET)" -extra-lflags "-target $(ZIG_TARGET)")
+$(BUILDDIR)/$(NEUPKG) : $(TRUNKDIR)/source/neupkg.neu $(TRUNKDIR)/source/neuversion.e $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA)
+	$(BUILDDIR)/$(EECU) -batch -silent -con -c "$(CYPBUILDDIR)/eu.cfg" $(NEUPKG_TARGET) -build-dir "$(CYPBUILDDIR)/neupkg-build" -o "$(CYPBUILDDIR)/$(NEUPKG)" $(CYPTRUNKDIR)/source/neupkg.neu
+
+.PHONY : neupkg
+neupkg : $(BUILDDIR)/$(NEUPKG)
 
 
 EU_TOOLS= \
@@ -1197,6 +1220,18 @@ $(BUILDDIR)/$(OBJDIR)/yyjson/yyjson.o : $(YYJSON_DIR)/src/yyjson.c $(YYJSON_DIR)
 	$(CC) -c $(MSIZE) $(FPIC) -O2 $(YYJSON_FLAGS) $< -o $@
 
 $(BUILDDIR)/$(OBJDIR)/yyjson/ :
+	mkdir -p $@
+
+$(BUILDDIR)/$(OBJDIR)/back/be_bytes.o : $(TRUNKDIR)/source/be_bytes.c $(TRUNKDIR)/source/be_bytes.h $(TRUNKDIR)/source/be_value.h $(TRUNKDIR)/source/be_text.h \
+		$(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h \
+		$(MINIZ_DIR)/src/miniz.h $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+	$(CC) $(BE_FLAGS) $(EBSDFLAG) $(MINIZ_FLAGS) $(TRUNKDIR)/source/be_bytes.c -o$(BUILDDIR)/$(OBJDIR)/back/be_bytes.o
+
+# miniz itself (see third_party/miniz/neuphoria)
+$(BUILDDIR)/$(OBJDIR)/miniz/miniz.o : $(MINIZ_DIR)/src/miniz.c $(MINIZ_DIR)/src/miniz.h | $(BUILDDIR)/$(OBJDIR)/miniz/
+	$(CC) -c $(MSIZE) $(FPIC) -O2 -ffunction-sections $(MINIZ_FLAGS) $< -o $@
+
+$(BUILDDIR)/$(OBJDIR)/miniz/ :
 	mkdir -p $@
 
 $(BUILDDIR)/$(OBJDIR)/back/be_sqlite.o : $(TRUNKDIR)/source/be_sqlite.c $(TRUNKDIR)/source/be_value.h $(TRUNKDIR)/source/be_map.h \

@@ -15,7 +15,6 @@ include std/get.e
 include std/error.e
 include std/console.e
 include std/search.e
-include std/hash.e
 include euphoria/info.e
 
 include global.e
@@ -39,6 +38,8 @@ ifdef TRANSLATOR then
 	include c_decl.e
 end ifdef
 
+constant M_LIBRARY_FOLDER = 126
+
 --**
 -- record command line options, return source file number
 
@@ -52,7 +53,7 @@ function GetSourceName()
 		return -2 -- No source file
 	elsif length(src_name) = 0 and repl then
 		known_files = append(known_files, "<prompt>")
-		known_files_hash &= hash(known_files[$], stdhash:HSIEH32)
+		known_files_paths = append(known_files_paths, known_files[$])
 		finished_files &= 0
 		file_include_depend = append( file_include_depend, { length( known_files ) } )
 		return repl_file
@@ -97,7 +98,7 @@ function GetSourceName()
 		end if
 	end if
 	known_files[$] = corrected_path(real_name)
-	known_files_hash &= hash(known_files[$], stdhash:HSIEH32)
+	known_files_paths = append(known_files_paths, known_files[$])
 	finished_files &= 0
 	file_include_depend = append( file_include_depend, { length( known_files ) } )
 
@@ -157,6 +158,10 @@ procedure main()
 			main_path = '.' & SLASH
 		else
 			main_path = known_files[$]
+		end if
+		if INTERPRET and length(packages_folder()) then
+			-- open_dll() looks for the C libraries of packages there
+			machine_proc(M_LIBRARY_FOLDER, packages_folder() & ".libraries" & SLASH)
 		end if
 
 	end if

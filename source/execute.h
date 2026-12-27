@@ -177,14 +177,14 @@ struct ns_list {
 struct sline {      /* source line table entry */
 	char *src;               /* text of line,
 								first 4 bytes used for count when profiling */
-	unsigned short line;     /* line number within file */
-	unsigned char file_no;   /* file number */
+	unsigned int line;       /* line number within file */
+	unsigned short file_no;  /* file number */
 	unsigned char options;   /* options in effect: */
 #define OP_TRACE   0x01      /* statement trace */
 #define OP_PROFILE_STATEMENT 0x04  /* statement profile */
 #define OP_PROFILE_TIME 0x02       /* time profile */
 	int multiline;          /* multiline token at EOL */
-}; /* 12 / 16 bytes  32/64 bit*/
+}; /* 16 / 24 bytes  32/64 bit. SL_ in include/euphoria/symstruct.e must match. */
 
 struct op_info {
 	object (*intfn)();
@@ -632,6 +632,11 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_UNICODE            122
 /* be_ffi.c: call-backs of the program that execute.e runs */
 #define M_NUMBERED_CALL_BACK 123
+/* be_bytes.c: std/archive.e */
+#define M_INFLATE            124
+#define M_CRC32              125
+/* be_machine.c: where open_dll() looks first */
+#define M_LIBRARY_FOLDER     126
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

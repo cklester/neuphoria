@@ -325,7 +325,7 @@ public function get_source( integer line )
 end function
 
 public function get_file_no( integer line )
-	return peek( slist + line * SL_SIZE + SL_FILE_NO )
+	return peek2u( slist + line * SL_SIZE + SL_FILE_NO )
 end function
 
 public function get_file_name( integer file_no )
@@ -333,7 +333,7 @@ public function get_file_name( integer file_no )
 end function
 
 public function get_file_line( integer line )
-	return peek2u( slist + line * SL_SIZE + SL_LINE )
+	return peek4u( slist + line * SL_SIZE + SL_LINE )
 end function
 
 public function get_next( atom sym )

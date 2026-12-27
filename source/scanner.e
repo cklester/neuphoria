@@ -46,7 +46,7 @@ end ifdef
 
 
 constant INCLUDE_LIMIT = 30   -- maximum depth of nested includes
-constant MAX_FILE = 256       -- maximum number of source files
+constant MAX_FILE = 5000      -- maximum number of source files (the back end can have 65535)
 
 -- global variables
 export symtab_index new_include_space = 0 -- new namespace qualifier or NULL
@@ -480,6 +480,14 @@ function find_file(sequence fname)
 		end if
 	end if
 
+	-- then the packages of the project
+	if is_package_file(fname) then
+		full_path = packages_folder() & fname
+		if file_exists(full_path) then
+			return full_path
+		end if
+	end if
+
 	scan_result = ConfPath(new_include_name)
 
 	if atom(scan_result) then
@@ -523,6 +531,11 @@ function find_file(sequence fname)
 	end if
 	if not find(errbuff, full_path) then
 		full_path = append(full_path, errbuff)
+	end if
+
+	if is_package_file(fname) then
+		errbuff = packages_folder()
+		full_path = append(full_path, errbuff[1..$-1])
 	end if
 
 	conf_path = get_conf_dirs()
@@ -794,16 +807,16 @@ end procedure
 procedure IncludePush()
 -- start reading from new source file with given name
 	integer new_file_handle, old_file_no
-	atom new_hash
+	sequence new_path
 	integer idx
 	
 	start_include = FALSE
 
 	new_file_handle = path_open() -- sets new_include_name to full path
 
-	new_hash = hash(corrected_path(new_include_name), stdhash:HSIEH32)
+	new_path = corrected_path(new_include_name)
 
-	idx = find(new_hash, known_files_hash)
+	idx = find(new_path, known_files_paths)
 	if idx then
 		-- can assume we've included this file already
 		if new_include_space != 0 then
@@ -908,7 +921,7 @@ end ifdef
 		CompileErr(PROGRAM_INCLUDES_TOO_MANY_FILES)
 	end if
 	known_files = append(known_files, new_include_name)
-	known_files_hash &= new_hash
+	known_files_paths = append(known_files_paths, new_path)
 	finished_files &= 0
 	file_include_depend = append( file_include_depend, { length( known_files ) } )
 	file_include_depend[current_file_no] &= length( known_files )

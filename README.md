@@ -48,6 +48,23 @@ printf(STDOUT, "%d primes:\n", length(primes))
 The Euphoria language reference applies to Neuphoria:
 <https://openeuphoria.org/docs/>.
 
+## Packages
+
+`neupkg` comes with Neuphoria. It makes projects, and gets the packages they use, from
+GitHub, GitLab and Codeberg:
+
+```sh
+neupkg new my-game          # a folder with neu.json and a program that runs
+cd my-game
+neupkg add ann/csv          # github.com/ann/csv, and what it needs
+neu my-game.neu
+```
+
+After that, `include csv/csv.e` works in the project. `neu.lock` keeps the exact versions,
+with a SHA-256 of each, so that `neupkg install` gives everyone the same files. A package
+is a public git repository with a `neu.json`, and its versions are its tags:
+[docs/packages.txt](docs/packages.txt) tells how to make one.
+
 ## Building
 
 You need:
@@ -182,6 +199,11 @@ platform.
   install. `sqlite_query(db, "select name from friend where age > ?", {30})` returns
   the rows as sequences or maps. SQLite is part of `neu`, and of a program made with
   `neuc` only if it uses this file. `demo/notes.neu` is a small example.
+- **`std/postgres.e` and `std/sql.e` are new**: [PostgreSQL](https://www.postgresql.org/)
+  databases, and one way to use both kinds. `sql_open("notes.db")` opens a file with
+  SQLite, `sql_open("postgres://ann@localhost/shop")` a database on a server, and the
+  rest of the program stays the same. Other tasks run while a server works. PostgreSQL
+  needs its own library, libpq, on the computer.
 - **`std/store.e` is new**: a file that works like a map. `store_put(s, "window", {800, 600})`
   keeps any value under a key, and `store_get(s, "window")` gives it back, also the next
   time the program runs.
@@ -200,6 +222,10 @@ platform.
 - **Loops go through lists**: `for name in names do`, or `for i, name in names do`.
 - **Values go inside text**: `$"{name} owes {amount %.2f}"`.
 - **`std/json.e` is new**: it reads and writes JSON.
+- **`std/archive.e` is new**: it unpacks `.zip` and `.tar.gz` files. `std/hash.e` has
+  `sha256()`; its `MD5`, which never worked, is gone.
+- **`open_dll()` looks next to the program first**, on every system, for a library
+  whose name has no folder.
 - **C libraries are easier to use.** Calls and call-backs go through
   [libffi](https://sourceware.org/libffi/), so structs can be passed by value.
   `bin/neubind.neu` makes a binding from a C header. Bindings for
@@ -238,16 +264,15 @@ platform.
 - zig cc builds, CI and releases for Windows, Linux and macOS, with benchmarks and
   coverage. Neuphoria builds itself, without Euphoria.
 - C calls and call-backs through libffi, instead of hand-written assembly.
+- A package manager, `neupkg`.
 - Compact text and lists of decimals, built-in maps, and faster memory allocation.
 - Errors that a program can catch, a string type, and text in any language.
-- SQLite, JSON, HTTPS and WebSockets, a web server, background jobs, and raylib.
+- SQLite, PostgreSQL, JSON, HTTPS and WebSockets, a web server, background jobs, and raylib.
 - Zig in every download, so that `neuc` works with nothing else installed.
 
 **Next, for 1.0**
 
-- PostgreSQL, and one way to use both it and SQLite.
-- A package manager.
-- Installers for Windows, macOS and Linux.
+- Installing with Scoop on Windows, and Homebrew on macOS and Linux.
 
 **Later**
 

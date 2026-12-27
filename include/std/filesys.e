@@ -2347,6 +2347,9 @@ ifdef UNIX then
 		elsedef
 			stat_result[STAT_RETURN] = c_func(xStatFile, {psrc, psrcbuf})
 		end ifdef
+		if stat_result[STAT_RETURN] then
+			return stat_result -- there is nothing in psrcbuf then
+		end if
 		ifdef OSX or FREEBSD then
 			stat_result[STAT_DEV] = peek4u( psrcbuf + STAT_ST_DEV )
 		elsedef

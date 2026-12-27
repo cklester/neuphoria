@@ -15,8 +15,7 @@ public constant
 	ST_NEXT_IN_BLOCK  = offset( C_POINTER ), -- 8
 	ST_MODE           = offset( C_CHAR ), -- 12
 	ST_SCOPE          = offset( C_CHAR ), -- 13
-	ST_FILE_NO        = offset( C_CHAR ), -- 14,
-	ST_DUMMY          = offset( C_CHAR ), -- 15,
+	ST_FILE_NO        = offset( C_USHORT ), -- 14,
 	ST_TOKEN          = offset( C_INT ), -- 20,
 	ST_NAME           = offset( C_POINTER ), --16,
 	
@@ -44,8 +43,8 @@ public constant
 -- source line table entry
 public constant
 	SL_SRC = offset( C_POINTER, 0 ),
-	SL_LINE = offset( C_SHORT ),
-	SL_FILE_NO = offset( C_CHAR ),
+	SL_LINE = offset( C_UINT ),
+	SL_FILE_NO = offset( C_USHORT ),
 	SL_OPTIONS = offset( C_CHAR ),
-	SL_MULTILINE = offset( C_INT ),
+	SL_MULTILINE = offset( C_INT, SL_OPTIONS + 2 ), -- an int starts at a multiple of 4
 	SL_SIZE    = next_offset + remainder( next_offset, sizeof( C_POINTER ) ) -- padding

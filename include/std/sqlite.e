@@ -6,7 +6,8 @@
 -- [[https://sqlite.org/|SQLite]] keeps a whole SQL database in one file, with
 -- no server to install or start. It is part of Neuphoria, so there is nothing
 -- to download either. A program made with ##neuc## has SQLite inside it if it
--- uses this file, and only then.
+-- uses this file, and only then. [[:SQLite or PostgreSQL]] has the same functions for a
+-- database on a server too.
 --
 -- <eucode>
 -- include std/sqlite.e
@@ -113,28 +114,7 @@ enum
 
 constant NO_LIMIT = 0
 
--- What is called SQL_ here, not SQLITE_, is not particular to SQLite: it is
--- meant to serve for other databases too.
-
---****
--- Values:
-
-public constant
-	--** the first element of an error value
-	SQL_ERROR = -6,
-	--** the first element of a blob
-	SQL_BLOB = -7,
-	--** the value NULL
-	SQL_NULL = {-3}
-
---****
--- What a row looks like:
-
-public constant
-	--** a sequence of the values, in the order of the columns
-	SQL_ROWS = 0,
-	--** a map from the names of the columns to the values
-	SQL_MAPS = 1
+public include std/sqlcommon.e -- SQL_NULL and the like
 
 --****
 -- How to open a database:

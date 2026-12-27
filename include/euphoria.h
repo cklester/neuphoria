@@ -465,7 +465,7 @@ object Dand();
 object Dremainder();
 void Cleanup();
 void init_literal();
-char **make_arg_cv();
+char **make_arg_cv(char *cmdline, int *argc);
 void neu_manifest();
 object NewDouble(eudouble);
 /* for atoms that are kept out of memory: see source/unbox.e */

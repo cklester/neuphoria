@@ -18,8 +18,7 @@ struct temp_entry { // must match symtab_entry
 	struct symtab_entry *next_in_block; // next entry in the same scope
 	char mode;    // M_TEMP or M_CONSTANT 
 	char scope;   // compile time: FREE or IN_USE or DELETED (Compiler-only) 
-	unsigned char file_no; // don't care 
-	unsigned char dummy;   // not used 
+	unsigned short file_no; // don't care 
 	
 };
 
@@ -50,9 +49,7 @@ struct symtab_entry {
 #define S_OVERRIDE 12   // overrides a built in
 #define S_PUBLIC   13   // visible to any file that includes it (or through "export public"
 
-	unsigned char file_no; // file number symbol defined in 
-
-	unsigned char dummy;  // not used - extend file_no? 
+	unsigned short file_no; // file number symbol defined in 
 	
 	int token;      // parsing token - could be just 2 bytes 
 	char *name;     // name string 

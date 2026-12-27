@@ -344,6 +344,19 @@ end procedure
 -- === Tests
 --
 
+function has_map(object x)
+	if map(x) then
+		return 1
+	elsif sequence(x) and not string(x) then
+		for i = 1 to length(x) do
+			if has_map(x[i]) then
+				return 1
+			end if
+		end for
+	end if
+	return 0
+end function
+
 --**
 -- records whether a test passes by comparing two values.
 --
@@ -354,7 +367,8 @@ end procedure
 --
 -- Comments:
 --
--- * For floating point numbers, a fuzz of ##1e-9## is used to assess equality.
+-- * For floating point numbers, a fuzz of ##1e-9## is used to assess equality, but not if
+--   there is a map in either value.
 --
 -- A test is recorded as passed if equality holds between ##expected## and ##outcome##. The latter
 -- is typically a function call, or a variable that was set by some prior action.
@@ -372,6 +386,8 @@ public procedure test_equal(sequence name, object expected, object outcome)
 	if equal(expected, outcome ) then
 		-- for inf and -inf simple values
 		success = 1
+	elsif has_map(expected) or has_map(outcome) then
+		success = 0 -- there is no arithmetic with maps
 	elsif equal(0*expected, 0*outcome) then
 		-- for complicated sequences values
 		atom abs_diff = math:max( math:abs( expected - outcome ) )

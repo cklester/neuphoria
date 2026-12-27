@@ -89,4 +89,21 @@ x = {{1, 2}, {3, 4}}
 index_deeper()
 test_equal("as an index, through another", {{1, 9}, {3, 4}}, x)
 
+-- A small function is copied to where it is called. If it stored to a list in a list, a
+-- translated program then put its result in that list too.
+sequence rows = {{1, 2, 3}}, others = {{1, 2, 3}}
+map table = {"a" => {1, 2, 3}}
+function change_others()
+	others[1][3] = 9
+	return 7
+end function
+rows[1][2] = change_others()
+test_equal("the result goes in its own list", {{{1, 7, 3}}, {{1, 2, 9}}}, {rows, others})
+rows[1][2] += change_others()
+test_equal("with +=", {{{1, 14, 3}}, {{1, 2, 9}}}, {rows, others})
+rows[1][1..2] = change_others()
+test_equal("a slice", {{{7, 7, 3}}, {{1, 2, 9}}}, {rows, others})
+table["a"][2] = change_others()
+test_equal("a map", {{1, 7, 3}, {{1, 2, 9}}}, {table["a"], others})
+
 test_report()

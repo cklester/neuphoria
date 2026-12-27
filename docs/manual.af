@@ -71,6 +71,7 @@ end ifdef
 :<<LEVELTOC level=1 depth=4>>
 
 ../docs/using_euphoria.txt
+../docs/packages.txt
 
 ########
 :%%output=langref_index
@@ -221,8 +222,12 @@ end ifdef
 ../include/std/primes.e
 ../include/std/flags.e
 ../include/std/hash.e
+../include/std/archive.e
 ../include/std/json.e
+../include/std/sql.e
+../include/std/sqlcommon.e
 ../include/std/sqlite.e
+../include/std/postgres.e
 ../include/std/store.e
 ../include/std/store_eds.e
 ../include/std/data.e

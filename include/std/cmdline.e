@@ -1577,6 +1577,28 @@ public function cmd_parse(sequence opts, object parse_options = {}, sequence cmd
 end function
 
 
+-- Between quotes a backslash is only special before a quote, for Windows programs and Unix
+-- shells alike: there, and at the end, it has to be doubled.
+function quote_argument(sequence arg)
+	if not find(' ', arg) then
+		return arg
+	end if
+	sequence quoted = "\""
+	integer slashes = 0
+	for i = 1 to length(arg) do
+		if equal(arg[i], '\\') then
+			slashes += 1
+		else
+			if equal(arg[i], '"') then
+				quoted &= repeat('\\', slashes + 1)
+			end if
+			slashes = 0
+		end if
+		quoted = append(quoted, arg[i])
+	end for
+	return quoted & repeat('\\', slashes) & '"'
+end function
+
 --**
 -- returns a text string based on the set of supplied strings. 
 --
@@ -1628,7 +1650,12 @@ end function
 --------------------------------
 public function build_commandline(sequence cmds)
 --------------------------------
-	return stdseq:flatten( text:quote( cmds,,'\\'," " ), " ")
+	for i = 1 to length(cmds) do
+		if sequence(cmds[i]) then
+			cmds[i] = quote_argument(cmds[i])
+		end if
+	end for
+	return stdseq:flatten(cmds, " ")
 end function
 
 --**

@@ -14,6 +14,7 @@ while read -r name file; do
 	cp "$source/$file" "$stage/licenses/$name/LICENSE"
 done <<'LIST'
 libffi   third_party/libffi/LICENSE
+miniz    third_party/miniz/LICENSE
 pcre     pcre/LICENSE
 sqlite   third_party/sqlite/LICENSE
 unicode  unicode/LICENSE
