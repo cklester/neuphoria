@@ -22,6 +22,25 @@ Neuphoria is based on OpenEuphoria 4.2 (the `all-fixes` line). It is in alpha:
 you can [download a release](https://github.com/cklester/neuphoria/releases) for
 Windows, Linux and macOS, but details may still change before 1.0.
 
+## Installing
+
+On Windows, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add neuphoria https://github.com/cklester/homebrew-neuphoria
+scoop install neuphoria
+```
+
+On macOS and Linux, with [Homebrew](https://brew.sh):
+
+```sh
+brew install cklester/neuphoria/neuphoria
+```
+
+[homebrew-neuphoria](https://github.com/cklester/homebrew-neuphoria) tells how to get
+Scoop or Homebrew. You need neither: a
+[download](https://github.com/cklester/neuphoria/releases) runs from any folder.
+
 ## A taste of the language
 
 ```euphoria
@@ -269,9 +288,6 @@ platform.
 - Errors that a program can catch, a string type, and text in any language.
 - SQLite, PostgreSQL, JSON, HTTPS and WebSockets, a web server, background jobs, and raylib.
 - Zig in every download, so that `neuc` works with nothing else installed.
-
-**Next, for 1.0**
-
 - Installing with Scoop on Windows, and Homebrew on macOS and Linux.
 
 **Later**
