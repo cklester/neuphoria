@@ -8,8 +8,8 @@
 -- bottom row, in any order or from left to right. Draw a line through the letters with the
 -- mouse, or click them, or type the word and press Enter. Ctrl+Z puts a word back, Space
 -- gives a hint, F2 is for the sound, Esc goes back to the start, and Tab lets the computer
--- play. A grid hides common words, or rare ones too for experts. The words are in
--- ../words_enable.txt.
+-- play. A grid hides common words, less common ones too, or any at all: that is the
+-- level. The words are in ../words_enable.txt.
 --
 -- With a number of frames, the computer plays in silence, and the program saves
 -- wordfall.png after that many frames and stops.
@@ -59,16 +59,17 @@ constant HOW = {
 	{"Each letter is beside,", "above or below the", "one before it."},
 	{"Take letters from the", "bottom row, in any", "order you like."},
 	{"Bottom row, from left", "to right. You may skip", "letters. Hard!"}}
+constant LEVELS = {"Common words", "Less common", "Expert"}
 constant SIZES = {{"Small", 6}, {"Medium", 12}, {"Large", 20}}
 
-integer in_menu = 1, menu_rule = TOUCHING, menu_size = 1, menu_expert = 0
+integer in_menu = 1, menu_rule = TOUCHING, menu_size = 1, menu_level = COMMON
 integer auto = shot_at > 0, helped = 0, dragging = 0, drawn = 0
 atom cell = 60, left_x = GRID_X, clock = 0, thinking = 0, news_left = 0, shaking = 0
 sequence chosen = {}            -- the cells of the word so far
 sequence above = {}, speeds = {} -- how far each tile is above its place, and how fast it falls
 sequence colours = {}           -- of the tiles, as numbers in LEAVES
 sequence news = "", news_colour = GOLD
-sequence best = repeat(repeat({0, 0}, 3), 3) -- for each way, size, and common or expert
+sequence best = repeat(repeat({0, 0, 0}, 3), 3) -- for each way, size and level
 sequence leaves = {}            -- {x, y, speed right, speed down, angle, size, colour, life}
 
 function mixed(sequence a, sequence b, atom part)
@@ -142,7 +143,7 @@ end procedure
 -- the grid
 
 procedure begin(integer which, integer size, integer computer)
-	start_wordfall(which, SIZES[size][2], menu_expert)
+	start_wordfall(which, SIZES[size][2], menu_level)
 	menu_rule = which
 	menu_size = size
 	in_menu = 0
@@ -247,7 +248,7 @@ procedure take_chosen()
 		play(sad)
 	end if
 	if state != PLAYING and not helped then
-		best[rule][menu_size][expert + 1] = max({best[rule][menu_size][expert + 1], score()})
+		best[rule][menu_size][level] = max({best[rule][menu_size][level], score()})
 	end if
 end procedure
 
@@ -277,7 +278,7 @@ procedure give_hint()
 			chosen = hint[2]
 			hints += 1
 			sequence kind = "Try"
-			if not is_common(hint[1]) then
+			if how_rare(hint[1]) = EXPERT then
 				kind = "A rare one:"
 			end if
 			tell(sprintf("%s %s  -%d", {kind, upper(hint[1]), HINT_COST}), GREEN)
@@ -484,10 +485,8 @@ procedure draw_sides()
 	DrawRectangleRounded({12, 26, SIDE - 16, 398}, 0.06, 6, PANEL)
 	DrawText("WordFall", x, 42, 40, GOLD)
 	DrawText(RULES[rule] & ", " & lower(SIZES[menu_size][1]), x, 88, 20, SOFT)
-	if expert then
-		DrawText("Expert", x, 108, 20, GOLD)
-	end if
-	sequence lines = {{"Points", score()}, {"Letters left", letters_left()}, {"Words", length(history)}, {"Best", best[rule][menu_size][expert + 1]}}
+	DrawText(LEVELS[level], x, 108, 20, SOFT)
+	sequence lines = {{"Points", score()}, {"Letters left", letters_left()}, {"Words", length(history)}, {"Best", best[rule][menu_size][level]}}
 	for i = 1 to length(lines) do
 		DrawText(lines[i][1], x, 92 + i * 70 - 20, 20, SOFT)
 		DrawText(sprintf("%d", lines[i][2]), x, 92 + i * 70 + 2, 30, CREAM)
@@ -576,18 +575,17 @@ procedure draw_menu()
 			play(tick)
 		end if
 	end for
-	if button("Common words", W / 2 - 330, 674, 325, 46, not menu_expert) then
-		menu_expert = 0
-		play(tick)
-	elsif button("Expert: rare words too", W / 2 + 5, 674, 325, 46, menu_expert) then
-		menu_expert = 1
-		play(tick)
-	end if
+	for i = 1 to length(LEVELS) do
+		if button(LEVELS[i], W / 2 - 330 + (i - 1) * 226, 674, 208, 46, menu_level = i) then
+			menu_level = i
+			play(tick)
+		end if
+	end for
 	if button("Play", W / 2 - 150, 744, 300, 58, 1) or IsKeyPressed(KEY_ENTER) then
 		begin(menu_rule, menu_size, 0)
 		return
 	end if
-	text_at("Arrows and E choose, Enter plays, Tab shows how the computer clears it", W / 2, 824, 20, SOFT)
+	text_at("Arrows and L choose, Enter plays, Tab shows how the computer clears it", W / 2, 824, 20, SOFT)
 	if IsKeyPressed(KEY_RIGHT) then
 		menu_rule = 1 + remainder(menu_rule, 3)
 	elsif IsKeyPressed(KEY_LEFT) then
@@ -596,8 +594,8 @@ procedure draw_menu()
 		menu_size = 1 + remainder(menu_size, 3)
 	elsif IsKeyPressed(KEY_UP) then
 		menu_size = 1 + remainder(menu_size + 1, 3)
-	elsif IsKeyPressed(KEY_E) then
-		menu_expert = not menu_expert
+	elsif IsKeyPressed(KEY_L) then
+		menu_level = 1 + remainder(menu_level, 3)
 	elsif IsKeyPressed(KEY_TAB) then
 		begin(menu_rule, menu_size, 1)
 	end if

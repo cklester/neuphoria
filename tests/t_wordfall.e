@@ -1,4 +1,5 @@
 -- The rules of demo/raylib/wordfall.neu.
+include std/math.e
 include std/rand.e
 include std/unittest.e
 include ../demo/raylib/wordfall_world.neu
@@ -10,25 +11,23 @@ test_false("no word", is_word("fallingg"))
 test_false("only a beginning", is_word("fallin"))
 test_false("too short", is_word("at"))
 test_false("nothing", is_word(""))
-test_true("a common word", is_common("falling"))
-test_true("a rare word", is_word("rufiyaa") and not is_common("rufiyaa"))
+test_equal("how rare words are", {COMMON, UNCOMMON, EXPERT, 0},
+	{how_rare("falling"), how_rare("repartee"), how_rare("rufiyaa"), how_rare("fallingg")})
 
 constant NAMES = {"touching", "any order", "in order"}
 
 -- Every grid can be cleared: play the solution of many, by the same rules as a player.
 set_rand(1)
 for which = TOUCHING to IN_ORDER do
-	integer cleared = 0, full = 0, tries = 0, rare = 0, rare_for_experts = 0
+	integer cleared = 0, full = 0, tries = 0
+	sequence hidden = repeat({0, 0, 0}, 3)  -- hidden[level][how rare]: how many words
 	for high = 4 to 20 by 4 do
 		for i = 1 to 12 do
-			start_wordfall(which, high, remainder(i, 2)) -- every second one for experts
+			start_wordfall(which, high, 1 + remainder(i, 3)) -- each level in turn
 			tries += 1
 			full += letters_left() = GRID_W * high
 			for k = 1 to length(solution) do
-				if not is_common(solution[k][1]) then
-					rare += not expert
-					rare_for_experts += expert
-				end if
+				hidden[level][how_rare(solution[k][1])] += 1
 			end for
 			for k = 1 to length(solution) do
 				if not take(solution[k][2]) then
@@ -39,8 +38,10 @@ for which = TOUCHING to IN_ORDER do
 		end for
 	end for
 	test_equal(NAMES[which] & ": every grid is full", tries, full)
-	test_equal(NAMES[which] & ": no rare words in an easy grid", 0, rare)
-	test_true(NAMES[which] & ": but some for experts", rare_for_experts > 0)
+	test_equal(NAMES[which] & ": only common words at the first level", {0, 0}, hidden[COMMON][2 .. 3])
+	test_true(NAMES[which] & ": some less common at the second", hidden[UNCOMMON][UNCOMMON] > 0)
+	test_equal(NAMES[which] & ": and no rare ones", 0, hidden[UNCOMMON][EXPERT])
+	test_true(NAMES[which] & ": rare ones for experts", hidden[EXPERT][EXPERT] > 0)
 	test_equal(NAMES[which] & ": every grid can be cleared", tries, cleared)
 end for
 
@@ -114,13 +115,13 @@ for which = TOUCHING to IN_ORDER do
 	test_true(NAMES[which] & ": some are found", length(list) > 0)
 	while state = PLAYING do
 		sequence hint = good_word(1)
-		integer easy = 0
+		integer easiest = EXPERT
 		list = find_words()
 		for i = 1 to length(list) do
-			easy += list[i][3]
+			easiest = min({easiest, list[i][3]})
 		end for
-		if easy and not is_common(hint[1]) then
-			test_fail(NAMES[which] & ": a hint of a rare word")
+		if how_rare(hint[1]) > easiest then
+			test_fail(NAMES[which] & ": a hint that is too rare")
 		end if
 		if not take(hint[2]) then
 			test_fail(NAMES[which] & ": a hint")

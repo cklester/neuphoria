@@ -11,8 +11,9 @@
 -- after another is pushed in where the rules would let a player take it out. So whoever
 -- takes the words out again, the last one first, ends with an empty grid.
 --
--- A grid is made of common words, or for experts of a mix with rare ones. Whatever the grid,
--- a player may take any word that is in the list.
+-- There are three levels: grids of common words only, grids that are a mix with words that
+-- are less common, and for experts grids of any words at all. Whatever the level, a player
+-- may take every word that is in the list.
 
 include std/io.e
 include std/math.e
@@ -20,6 +21,7 @@ include std/sequence.e
 
 public enum TOUCHING, ANY_ORDER, IN_ORDER
 public enum PLAYING, CLEARED, STUCK
+public enum COMMON, UNCOMMON, EXPERT     -- the levels, and how rare a word is
 public constant GRID_W = 10, SHORTEST = 3, LONGEST = 10
 public constant HINT_COST = 10
 
@@ -27,37 +29,32 @@ public sequence cols = {}       -- cols[c][r] is a letter; row 1 is at the botto
 public sequence solution = {}   -- one way to clear the grid: a list of {word, cells}
 public sequence history = {}    -- what the player took: {word, cells, the grid before}
 public integer rule = TOUCHING, rows = 0, state = PLAYING, hints = 0
-public integer expert = 0       -- are there rare words in the grid?
+public integer level = COMMON
 
 sequence words = {}                             -- all words, sorted
-sequence usual = {}                             -- for each, whether it is common
-sequence common = repeat({}, LONGEST)           -- common[n]: those of n letters
-sequence every = repeat({}, LONGEST)            -- every[n]: the rare ones too
+sequence rarity = {}                            -- for each, COMMON, UNCOMMON or EXPERT
+sequence by_length = repeat({{}, {}, {}}, LONGEST)   -- by_length[n][how rare]: words of n letters
 
 -- Read the words. The result is how many there are, 0 if there is no such file.
 public function read_words(sequence file)
 	object lines = read_lines(file)
 	words = {}
-	usual = {}
-	common = repeat({}, LONGEST)
-	every = common
+	rarity = {}
+	by_length = repeat({{}, {}, {}}, LONGEST)
 	if atom(lines) then
 		return 0
 	end if
 	for i = 1 to length(lines) do
 		sequence word = lines[i]
-		integer often = 0
-		if length(word) and word[1] = '*' then
-			often = 1
+		integer rare = EXPERT
+		if length(word) and find(word[1], "*+") then
+			rare = find(word[1], "*+") -- COMMON or UNCOMMON
 			word = word[2 .. $]
 		end if
 		if length(word) >= SHORTEST and length(word) <= LONGEST and word[1] != '#' then
 			words = append(words, word)
-			usual &= often
-			every[length(word)] = append(every[length(word)], word)
-			if often then
-				common[length(word)] = append(common[length(word)], word)
-			end if
+			rarity &= rare
+			by_length[length(word)][rare] = append(by_length[length(word)][rare], word)
 		end if
 	end for
 	return length(words)
@@ -92,8 +89,16 @@ function narrowed(sequence part, integer place, integer letter)
 	return {first, low - 1}
 end function
 
-public function is_common(sequence text)
-	return length(text) <= LONGEST and length(text) > 0 and find(text, common[length(text)]) > 0
+-- COMMON, UNCOMMON or EXPERT; 0 if it is no word
+public function how_rare(sequence text)
+	if length(text) >= SHORTEST and length(text) <= LONGEST then
+		for rare = COMMON to EXPERT do
+			if find(text, by_length[length(text)][rare]) then
+				return rare
+			end if
+		end for
+	end if
+	return 0
 end function
 
 public function is_word(sequence text)
@@ -172,7 +177,7 @@ procedure look_on(sequence cells, sequence part)
 	integer n = length(cells)
 	if n >= SHORTEST and length(words[part[1]]) = n and not seen[part[1]] then
 		seen[part[1]] = 1
-		found = append(found, {words[part[1]], cells, usual[part[1]]})
+		found = append(found, {words[part[1]], cells, rarity[part[1]]})
 	end if
 	if n = LONGEST then
 		return
@@ -209,7 +214,7 @@ procedure look_on(sequence cells, sequence part)
 	end for
 end procedure
 
--- The words that can be taken now, as {word, cells, whether it is common}; at most `most`.
+-- The words that can be taken now, as {word, cells, how rare it is}; at most `most`.
 public function find_words(integer most = 1000000)
 	found = {}
 	seen = repeat(0, length(words))
@@ -376,6 +381,23 @@ end function
 
 constant LENGTHS = {3, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7, 7, 8}
 
+-- a word of n letters to hide in a grid of this level
+function any_word(integer n)
+	sequence groups = by_length[n]
+	integer rare = COMMON
+	if level = UNCOMMON then
+		rare = rand(2)          -- half of them are common
+	elsif level = EXPERT then   -- every word is as likely as any other
+		integer k = rand(length(groups[1]) + length(groups[2]) + length(groups[3]))
+		while k > length(groups[rare]) do
+			k -= length(groups[rare])
+			rare += 1
+		end while
+		return groups[rare][k]
+	end if
+	return groups[rare][rand(length(groups[rare]))]
+end function
+
 -- one try to fill a grid; the result is whether it is full
 function fill()
 	sequence grid = repeat("", GRID_W), room = repeat(rows, GRID_W), used = {}
@@ -389,11 +411,7 @@ function fill()
 				left[cells[i][1]] -= 1
 			end for
 			if length(cells) and can_fill(left) then
-				sequence from = common[n]
-				if expert and rand(2) = 1 then
-					from = every[n]
-				end if
-				sequence word = from[rand(length(from))]
+				sequence word = any_word(n)
 				if not find(word, used) then
 					used = append(used, word)
 					sequence order = sort_cells(cells)
@@ -416,9 +434,9 @@ function fill()
 	return 1
 end function
 
-public procedure start_wordfall(integer which, integer high, integer hard = 0)
+public procedure start_wordfall(integer which, integer high, integer how = COMMON)
 	rule = which
-	expert = hard
+	level = how
 	rows = high
 	while not fill() do
 	end while
@@ -491,7 +509,7 @@ public function on_the_way()
 	return 1
 end function
 
--- A good word to take, as {word, cells}: a common one if there is any, long, and from the high columns, so that the grid
+-- A good word to take, as {word, cells}: as common as there is, long, and from the high columns, so that the grid
 -- stays level. While the player is on the way of the solution, it is the next word of that,
 -- unless `search` is 1.
 public function good_word(integer search = 0)
@@ -501,13 +519,11 @@ public function good_word(integer search = 0)
 		return solution[length(history) + 1]
 	end if
 	sequence list = find_words(), best = {}
-	atom average = letters_left() / GRID_W, most = -1e9
+	atom average = letters_left() / GRID_W, most = -1e9 -- a rarer word is always worth less
 	for i = 1 to length(list) do
 		sequence cells = list[i][2]
 		atom value = height_of(cells) - length(cells) * (average - 0.4)
-		if list[i][3] then
-			value += 1e6
-		end if
+		value -= list[i][3] * 1e6
 		if value > most then
 			most = value
 			best = list[i]
