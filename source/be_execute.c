@@ -3988,22 +3988,13 @@ void do_exec(intptr_t *start_pc)
 				top = *(object_ptr)pc[2]; // denominator
 				if (IS_ATOM_INT(top) && IS_ATOM_INT(a)) {
 					b = top; // get better code elsewhere
-					if (top > ATOM_0 && a >= ATOM_0)  {
-						/* v = a; doesn't help */
-						b = a / b;
+					if (b == 0) {
+						tpc = pc;
+						RTFatal("attempt to divide by 0");
 					}
-					else {
-						if (b == 0) {
-							tpc = pc;
-							RTFatal("attempt to divide by 0");
-						}
-						v = a;
-						temp_dbl = EUFLOOR((eudouble)v / (eudouble)b);
-						if (temp_dbl < MAXINT_DBL_PLUS1 && temp_dbl >= MININT_DBL)
-							b = (intptr_t)temp_dbl;
-						else
-							b = (object)NewDouble(temp_dbl);
-					}
+					b = FLOOR_QUOTIENT(a, b);
+					if (b > MAXINT)
+						b = (object)NewDouble((eudouble)b);
 				}
 				else {
 					tpc = pc;

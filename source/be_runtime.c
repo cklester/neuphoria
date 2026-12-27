@@ -1123,6 +1123,7 @@ void Concat(object_ptr target, object a_obj, object b_obj)
 
 		if (a_obj == *target &&
 			a->ref == 1 &&
+			(a_obj != b_obj || a->postfill >= nb) && /* s &= s: Append() may move what is read here */
 			na > ((nb - a->postfill) << 3)) {
 			/* try to update in-place */
 			int insert;
