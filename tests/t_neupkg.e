@@ -27,6 +27,7 @@ constant
 	cl = command_line(),
 	neu = canonical_path(cl[1]),
 	start_dir = current_dir(),
+	tests_dir = start_dir,
 	work = start_dir & SLASH & "neupkg_test_dir",
 	tool = canonical_path(".." & SLASH & "source" & SLASH & "neupkg.neu"),
 	includes = canonical_path(".." & SLASH & "include"),
@@ -190,6 +191,12 @@ test_true("the pretend host answers", ready)
 setenv("NEUPKG_MIRROR", address)
 setenv("NEUPKG_CACHE", work & SLASH & "cache")
 
+constant HIDDEN = "raw.githubusercontent.com/cklester/neuphoria/main/packaging/hidden-packages.txt"
+procedure hide(sequence lines)
+	make(under(host, HIDDEN), "# hidden\n" & lines)
+end procedure
+hide("")
+
 package("github.com/ann/text", "v1.0.0")
 package("github.com/ann/text", "v1.2.0")
 package("github.com/ann/text", "v1.10.0")
@@ -265,6 +272,30 @@ test_equal("search, all of the words", {0, "bob/table  Tables with lines\n\nTo a
 	ADVICE}, run("search terminal lines"))
 works("search, nothing fits", "search terminal csv", "No package on GitHub has terminal and csv")
 works("search, not the topic that all have", "search neuphoria-package", "No package on GitHub has")
+
+hide("junk github.com/ann Everything of hers\r\nharmful github.com/Bob/Table Bad\n")
+test_equal("search, without what is hidden", {0, WORDS & "\nTo add one: neupkg add cat/words\n" & ADVICE}, run("search"))
+hide("junk github.com/an Another owner\njunk github.com/ann/cs Another name\njunk github.com All\n" &
+	"later github.com/ann/csv A kind that is not known\njunk\n\n")
+works("search, nothing hidden by mistake", "search writes", "Ann/csv  Reads")
+works("search, no word about the list", "search writes", "Ann/csv")
+make(under(host, HIDDEN), "<html>")
+works("search, the list is something else", "search writes", "cannot be reached")
+delete_file(under(host, HIDDEN))
+works("search, no list", "search writes", "cannot be reached")
+works("search, no list: the packages", "search writes", "Ann/csv  Reads")
+hide("")
+
+-- the real list: each line has a level, an address and a reason
+sequence real = read_lines(tests_dir & SLASH & ".." & SLASH & "packaging" & SLASH & "hidden-packages.txt")
+test_equal("the real list starts with #", '#', real[1][1])
+for line in real do
+	sequence words = split(line, ' ', 1)
+	if length(words) and line[1] != '#' then
+		test_true("the real list: " & line, length(words) > 2 and find(words[1], {"junk", "harmful"}) and
+			find('/', words[2]))
+	end if
+end for
 
 sequence many = {}
 for i = 1 to 100 do
@@ -375,6 +406,31 @@ works("remove the last", "remove tab", "Removed tab")
 test_equal("and what it needed", 0, file_exists(under(app, "neu_packages/text")))
 test_true("but not my own folder", file_exists(under(app, "neu_packages/mine/mine.e")))
 works("check, none", "check", "0 packages")
+
+--
+-- Hidden packages
+--
+
+package("github.com/eve/junk", "v1.0.0")
+package("github.com/eve/harm", "v1.0.0")
+package("github.com/eve/uses", "v1.0.0", `"github.com/eve/harm": "1.0.0"`)
+hide("junk github.com/eve Junk\n")
+works("add, junk", "add eve/junk", "Added junk 1.0.0")
+works("add, not yet known as harmful", "add eve/harm", "Added harm 1.0.0")
+hide("harmful github.com/eve/harm It reads your passwords\njunk github.com/eve Junk\n" &
+	"harmful github.com/eve/gone Its host removed it\n")
+fails("add, harmful", "add eve/harm", "github.com/eve/harm is on the list of harmful packages: It reads your passwords")
+fails("add, harmful and gone", "add eve/gone", "Its host removed it")
+fails("add, it needs a harmful one", "add eve/uses", "github.com/eve/harm is on the list")
+test_equal("which is not there", 0, file_exists(under(app, "neu_packages/uses")))
+fails("install, harmful", "install", "\"neupkg remove\" takes it out")
+fails("install -force, harmful", "install -force", "github.com/eve/harm is on the list")
+fails("update, harmful", "update", "github.com/eve/harm is on the list")
+works("remove, harmful", "remove harm", "Removed harm")
+test_equal("it is gone", 0, file_exists(under(app, "neu_packages/harm")))
+works("install, junk", "install", "1 package is")
+works("remove, junk", "remove junk", "Removed junk")
+hide("")
 
 --
 -- Things that are wrong at the host

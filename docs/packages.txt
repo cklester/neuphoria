@@ -65,6 +65,23 @@ These are the public repositories on //GitHub// with the topic ##neuphoria-packa
 on //GitLab// and //Codeberg// are not shown, but ##neupkg add## gets them if you know their
 address. //GitHub// allows about ten searches a minute.
 
+==== Hidden packages
+
+Nobody approves packages, but some are on a
+[[https://github.com/cklester/neuphoria/blob/main/packaging/hidden-packages.txt|list of hidden packages]],
+with the reason. ##neupkg## reads it each time. It has two levels:
+
+|= Level        |= What is on it |= What ##neupkg## does |
+| ##junk##    | advertising, a repository that is not a package, or one that cannot work at all | ##search## does not show it |
+| ##harmful## | a package that does something bad to those who use it | ##search## does not show it, and ##add##, ##install## and ##update## refuse it and say why |
+
+That somebody does not like a package is no reason to hide it, and one that was put right
+comes off the list. To report a package, or to object, open an issue in
+[[https://github.com/cklester/neuphoria/issues|Neuphoria's repository]].
+
+If the list cannot be reached, ##neupkg## says so and goes on. A package that is not on the
+list is not known to be good: see below.
+
 ==== The files of a project
 
 * ##neu.json## says what the project needs. You can edit it: ##neupkg install## does the

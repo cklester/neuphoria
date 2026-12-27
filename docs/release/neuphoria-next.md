@@ -27,6 +27,8 @@ A C `uint64_t` with all its bits set, often a mask that means "everything", is r
 
 `neupkg search` shows the packages that people offer on GitHub, and `neupkg search csv` those with that word in the name, topics or description. If you made a package, give its repository the topic `neuphoria-package` and it is in the list.
 
+Nobody has to approve a package. If one turns out to be junk, it is hidden from the search. If it is harmful, `neupkg` refuses to add, install or update it, and says why. The manual has the rules, and the list is `packaging/hidden-packages.txt`.
+
 ## Installing with Scoop or Homebrew
 
 On Windows, with [Scoop](https://scoop.sh):

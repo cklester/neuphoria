@@ -575,6 +575,75 @@ function get_files(sequence address, sequence commit)
 end function
 
 --
+-- The list of hidden packages
+--
+
+constant HIDDEN_LIST = "raw.githubusercontent.com/cklester/neuphoria/main/packaging/hidden-packages.txt"
+
+enum H_LEVEL, H_ADDRESS, H_REASON
+
+object hidden_packages = 0 -- {{level, address, reason}, ...} once they were read
+
+-- Gets the list, which says itself what is in it. Without it neupkg goes on, so that a
+-- project can be installed with no network. A line that is not understood is left out: a
+-- later version of neupkg may have more kinds.
+procedure read_hidden()
+	if sequence(hidden_packages) then
+		return
+	end if
+	hidden_packages = {}
+	object r = 0
+	if web_available() then
+		r = http_get(base_address() & HIDDEN_LIST, {}, 10)
+	end if
+	if atom(r) or is_error(r) or r[HTTP_STATUS] != 200 or not begins("#", r[HTTP_BODY]) then
+		warn("the list of junk and harmful packages cannot be reached, so nothing was compared with it.")
+		return
+	end if
+	for line in split(r[HTTP_BODY], '\n') do
+		sequence words = split(trim(line), ' ', 1)
+		if length(words) < 2 or not find(words[1], {"junk", "harmful"}) or not find('/', words[2]) then
+			continue
+		end if
+		sequence reason = join(words[3..$], " ")
+		if length(reason) = 0 then
+			reason = "no reason is given"
+		end if
+		hidden_packages = append(hidden_packages, {words[1], lower(trim_tail(words[2], "/")), reason})
+	end for
+end procedure
+
+-- The line of the list for a package, one that says harmful before one that says junk; or 0
+function hidden(sequence address)
+	object result = 0
+	read_hidden()
+	for h in hidden_packages do
+		if begins(h[H_ADDRESS] & "/", address & "/") and (atom(result) or equal(h[H_LEVEL], "harmful")) then
+			result = h
+		end if
+	end for
+	return result
+end function
+
+procedure refuse_harmful(sequence addresses)
+	for address in addresses do
+		object h = hidden(address)
+		if sequence(h) and equal(h[H_LEVEL], "harmful") then
+			stop(sprintf("%s is on the list of harmful packages: %s\n", {address, h[H_REASON]}) &
+				"If your project has it, \"neupkg remove\" takes it out.")
+		end if
+	end for
+end procedure
+
+procedure refuse_harmful_in(sequence chosen)
+	sequence addresses = {}
+	for p in chosen do
+		addresses = append(addresses, p[P_ADDRESS])
+	end for
+	refuse_harmful(addresses)
+end procedure
+
+--
 -- What neu.json says
 --
 
@@ -1120,6 +1189,7 @@ procedure install(sequence roots)
 	if atom(chosen) then
 		chosen = choose(roots)
 	end if
+	refuse_harmful_in(chosen)
 	put_in_place(chosen)
 	look_at_files(chosen)
 	write_lock(chosen)
@@ -1233,6 +1303,7 @@ procedure add_package(sequence arguments)
 	end if
 	object json = project_json()
 	sequence roots = packages_of(json, PROJECT_FILE)
+	refuse_harmful({address}) -- first, since its host may have removed it
 	if length(arguments) > 1 then
 		version = parse_version(arguments[2])
 		if atom(version) then
@@ -1258,6 +1329,7 @@ procedure add_package(sequence arguments)
 	end if
 	map before = locked
 	sequence chosen = choose(roots)
+	refuse_harmful_in(chosen)
 	put_in_place(chosen)
 	look_at_files(chosen)
 	save_roots(json, roots)
@@ -1437,7 +1509,7 @@ constant
 	PAGE_SIZE = 100, -- the most that GitHub gives at once
 	MOST_PAGES = 10 -- and it stops at 1000
 
--- All packages on GitHub: {{address, what it is about, topics}, ...}. The other hosts are
+-- All packages on GitHub that are not hidden: {{address, what it is about, topics}, ...}. The other hosts are
 -- not asked.
 function find_packages()
 	sequence result = {}
@@ -1464,8 +1536,12 @@ function find_packages()
 		for item in items do
 			object name = json_get(item, "full_name", 0), about = json_get(item, "description", ""),
 				topics = json_get(item, "topics", 0)
-			if not is_type(name, "string") or atom(parse_address(name)) then
-				continue -- "neupkg add" could not get it
+			if not is_type(name, "string") then
+				continue
+			end if
+			object address = parse_address(name)
+			if atom(address) or sequence(hidden(address)) then
+				continue -- "neupkg add" could not get it, or it is junk or harmful
 			end if
 			if not is_type(about, "string") then
 				about = "" -- null, if there is none
