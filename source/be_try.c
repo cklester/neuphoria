@@ -325,7 +325,7 @@ void CheckInteger(object_ptr var, char *name)
 		d_ptr number = DBL_PTR(*var);
 		eudouble value = number->dbl;
 
-		if (value == EUFLOOR(value) && value <= (eudouble)MAXINT && value >= (eudouble)MININT) {
+		if (value == EUFLOOR(value) && value < MAXINT_DBL_PLUS1 && value >= (eudouble)MININT) {
 			if (number->cleanup == 0) {
 				DeRef(*var);
 				*var = MAKE_INT((object)value);

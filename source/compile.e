@@ -3337,6 +3337,11 @@ procedure opINTEGER_CHECK()
 		c_stmt0("}\n")
 		c_stmt0("}\n")		
 	end if
+	if find( GType(sym), {TYPE_DOUBLE, TYPE_ATOM} ) then
+		-- The check has made an integer of a double, or left it for its delete routine.
+		-- (A TYPE_ATOM may be what this said about a double in the pass before.)
+		SetBBType( sym, TYPE_ATOM, novalue, TYPE_OBJECT, HasDelete( sym ) )
+	end if
 	pc += 2
 end procedure
 
@@ -4853,13 +4858,7 @@ procedure opFLOOR_DIV()
 
 	-- N.B. floor_div(MININT/-1) is not an integer
 
-	intcode2 = "if (@3 > 0 && @2 >= 0) {\n" &
-			   "@1 = @2 / @3;\n" &
-			   "}\n" &
-			   "else {\n" &
-			   "temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
-			   "@1 = (object)temp_dbl;\n" &
-			   "}\n"
+	intcode2 = "@1 = FLOOR_QUOTIENT(@2, @3);\n"
 
 	if GType(Code[pc+1]) = TYPE_INTEGER and
 	   GType(Code[pc+2]) = TYPE_INTEGER and
@@ -4868,15 +4867,9 @@ procedure opFLOOR_DIV()
 		intcode = intcode2
 		intresult = TRUE
 	else
-		intcode = "if (@3 > 0 && @2 >= 0) {\n" &
-				  "@1 = @2 / @3;\n" &
-				  "}\n" &
-				  "else {\n" &
-				  "temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
-				  "if (@2 != MININT)\n" &
-				  "@1 = (object)temp_dbl;\n" &
-				  "else\n" &
-				  "@1 = NewDouble(temp_dbl);\n" &
+		intcode = "@1 = FLOOR_QUOTIENT(@2, @3);\n" &
+				  "if (RARELY(@1 > MAXINT)) {\n" &
+				  "@1 = NewDouble((eudouble)@1);\n" &
 				  "}\n"
 		intresult = FALSE
 	end if
@@ -5162,7 +5155,7 @@ procedure opFOR()
 				TypeIs(Code[pc+2], TYPE_INTEGER) then
 					c_stmt("if (@ > @){\n", {Code[pc+5], Code[pc+2]})
 				else
-					c_stmt("if (binary_op_a(GREATER, @, @)){\n", {Code[pc+5], Code[pc+2]})
+					c_stmt("if (LOOP_ABOVE(@, @)){\n", {Code[pc+5], Code[pc+2]})
 				end if
 					Goto(Code[pc+6])
 				c_stmt0("}\n")
@@ -5178,7 +5171,7 @@ procedure opFOR()
 				TypeIs(Code[pc+2], TYPE_INTEGER) then
 					c_stmt("if (@ < @){\n", {Code[pc+5], Code[pc+2]})
 				else
-					c_stmt("if (binary_op_a(LESS, @, @)){\n", {Code[pc+5], Code[pc+2]})
+					c_stmt("if (LOOP_BELOW(@, @)){\n", {Code[pc+5], Code[pc+2]})
 				end if
 					Goto(Code[pc+6])
 				c_stmt0("}\n")
@@ -5196,7 +5189,7 @@ procedure opFOR()
 					TypeIs(Code[pc+2], TYPE_INTEGER) then
 						c_stmt("if (@ > @){\n", {Code[pc+5], Code[pc+2]})
 					else
-						c_stmt("if (binary_op_a(GREATER, @, @)){\n",
+						c_stmt("if (LOOP_ABOVE(@, @)){\n",
 													{Code[pc+5], Code[pc+2]})
 					end if
 						Goto(Code[pc+6])
@@ -5208,7 +5201,7 @@ procedure opFOR()
 					TypeIs(Code[pc+2], TYPE_INTEGER) then
 						c_stmt("if (@ < @) {\n", {Code[pc+5], Code[pc+2]})
 					else
-						c_stmt("if (binary_op_a(LESS, @, @)){\n",
+						c_stmt("if (LOOP_BELOW(@, @)){\n",
 													{Code[pc+5], Code[pc+2]})
 					end if
 						Goto(Code[pc+6])
@@ -5224,24 +5217,24 @@ procedure opFOR()
 			-- increment type is not known to be integer
 
 			c_stmt("if (@ >= 0) {\n", Code[pc+1])
-					c_stmt("if (binary_op_a(GREATER, @, @)){\n", {Code[pc+5], Code[pc+2]})
+					c_stmt("if (LOOP_ABOVE(@, @)){\n", {Code[pc+5], Code[pc+2]})
 						Goto(Code[pc+6])
 					c_stmt0("}\n")
 				c_stmt0("}\n")
 				c_stmt("else if (IS_ATOM_INT(@)) {\n", Code[pc+1])
-					c_stmt("if (binary_op_a(LESS, @, @)){\n", {Code[pc+5], Code[pc+2]})
+					c_stmt("if (LOOP_BELOW(@, @)){\n", {Code[pc+5], Code[pc+2]})
 						Goto(Code[pc+6])
 					c_stmt0("}\n")
 				c_stmt0("}\n")
 
 				c_stmt0("else {\n")
 					c_stmt("if (DBL_PTR(@)->dbl >= 0.0) {\n", Code[pc+1])
-						c_stmt("if (binary_op_a(GREATER, @, @)){\n", {Code[pc+5], Code[pc+2]})
+						c_stmt("if (LOOP_ABOVE(@, @)){\n", {Code[pc+5], Code[pc+2]})
 							Goto(Code[pc+6])
 						c_stmt0("}\n")
 					c_stmt0("}\n")
 					c_stmt0("else {\n")
-						c_stmt("if (binary_op_a(LESS, @, @)){\n", {Code[pc+5], Code[pc+2]})
+						c_stmt("if (LOOP_BELOW(@, @)){\n", {Code[pc+5], Code[pc+2]})
 							Goto(Code[pc+6])
 						c_stmt0("}\n")
 					c_stmt0("}\n")
@@ -8138,10 +8131,9 @@ procedure unboxed_op()
 				da &= " / 2"
 			elsif opcode = FLOOR_DIV then
 				is_int = both_int(a, b)
-				int_code = "if (@3 > 0 && @2 >= 0) {\n@1 = @2 / @3;\n}\nelse {\n" &
-					"if (@3 == 0) {\nRTFatal(\"attempt to divide by 0\");\n}\n" &
-					"eudouble f = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
-					"if (@2 != MININT) {\n@1 = (object)f;\n}\nelse {\n" & set_dbl(dest, "f") & "}\n}\n"
+				int_code = "if (@3 == 0) {\nRTFatal(\"attempt to divide by 0\");\n}\n" &
+					"@1 = FLOOR_QUOTIENT(@2, @3);\n" &
+					"if (RARELY(@1 > MAXINT)) {\n" & set_dbl(dest, "(eudouble)@1") & "}\n"
 				da = "U_divide(" & da & ", " & db & ")"
 			end if
 			c = choose(is_int, int_code,
