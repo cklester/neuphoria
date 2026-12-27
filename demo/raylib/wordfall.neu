@@ -29,8 +29,10 @@ integer shot_at = 0
 if length(cmd) >= 3 then
 	shot_at = to_number(cmd[3])
 end if
-if not read_words(dirname(cmd[2], 1) & SLASH & ".." & SLASH & "words_enable.txt") then
-	puts(2, "wordfall.neu needs the list of words, words_enable.txt, in the folder above it\n")
+-- a program made by neuc has the list next to it; the demo has it one folder up
+constant HOME = dirname(cmd[2], 1) & SLASH
+if not read_words(HOME & "words_enable.txt") and not read_words(HOME & ".." & SLASH & "words_enable.txt") then
+	puts(2, "WordFall needs the list of words, words_enable.txt, in its own folder or the one above\n")
 	abort(1)
 end if
 
