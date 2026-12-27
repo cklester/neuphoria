@@ -1,0 +1,663 @@
+-- wordfall.neu: a grid full of letters. Spell a word with some of them, and they go, like
+-- leaves in autumn; the letters above fall down. Can you clear the whole grid? It is
+-- always possible, for every grid is made backwards, word by word: see wordfall_world.neu.
+--
+--   neu wordfall.neu [frames]
+--
+-- There are three ways to play: with letters that touch each other, or with those of the
+-- bottom row, in any order or from left to right. Draw a line through the letters with the
+-- mouse, or click them, or type the word and press Enter. Ctrl+Z puts a word back, Space
+-- gives a hint, F2 is for the sound, Esc goes back to the start, and Tab lets the computer
+-- play. The words are in ../words_enable.txt.
+--
+-- With a number of frames, the computer plays in silence, and the program saves
+-- wordfall.png after that many frames and stops.
+
+include std/convert.e
+include std/filesys.e
+include std/math.e
+include std/rand.e
+include std/sequence.e
+include std/text.e
+include raylib/raylib.e
+include made_sounds.neu
+include wordfall_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+if not read_words(dirname(cmd[2], 1) & SLASH & ".." & SLASH & "words_enable.txt") then
+	puts(2, "wordfall.neu needs the list of words, words_enable.txt, in the folder above it\n")
+	abort(1)
+end if
+
+constant SIDE = 236, GRID_X = SIDE + 14, GRID_WIDE = 640, FLOOR = 806, HIGHEST = 780
+constant W = GRID_X * 2 + GRID_WIDE, H = 890
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria: WordFall")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+SetExitKey(KEY_NULL) -- Esc goes back to the start
+
+start_sounds(shot_at)
+sequence rustle = crash_sound(0.5, 0.5), knock = crash_sound(0.09, 0.2), tick = slide_sound(0.05, 420, 520, 0.12),
+	wrong = slide_sound(0.18, 170, 120, 0.2), ring = chime_sound({523, 659}), ring_long = chime_sound({523, 659, 784, 1047}),
+	cleared_all = chime_sound({392, 523, 659, 784, 1047, 1319}), sad = chime_sound({330, 262, 220})
+
+constant CREAM = {250, 240, 220, 255}, SOFT = {176, 176, 158, 255}, GOLD = {255, 206, 110, 255},
+	GREEN = {150, 220, 130, 255}, DARK = {42, 26, 20, 255}, PANEL = {12, 22, 24, 190}
+-- the colours of leaves
+constant LEAVES = {{214, 92, 52}, {232, 134, 54}, {240, 176, 72}, {196, 168, 74}, {190, 66, 58}, {222, 154, 92}, {158, 152, 78}}
+constant RULES = {"Touching", "Any order", "In order"}
+constant HOW = {
+	{"Each letter is beside,", "above or below the", "one before it."},
+	{"Take letters from the", "bottom row, in any", "order you like."},
+	{"Bottom row, from left", "to right. You may skip", "letters. Hard!"}}
+constant SIZES = {{"Small", 6}, {"Medium", 12}, {"Large", 20}}
+
+integer in_menu = 1, menu_rule = TOUCHING, menu_size = 1
+integer auto = shot_at > 0, helped = 0, dragging = 0, drawn = 0
+atom cell = 60, left_x = GRID_X, clock = 0, thinking = 0, news_left = 0, shaking = 0
+sequence chosen = {}            -- the cells of the word so far
+sequence above = {}, speeds = {} -- how far each tile is above its place, and how fast it falls
+sequence colours = {}           -- of the tiles, as numbers in LEAVES
+sequence news = "", news_colour = GOLD
+sequence best = repeat(repeat(0, 3), 3)
+sequence leaves = {}            -- {x, y, speed right, speed down, angle, size, colour, life}
+
+function mixed(sequence a, sequence b, atom part)
+	return floor(a + (b - a) * part)
+end function
+
+procedure text_at(sequence text, atom x, atom y, integer size, sequence colour)
+	DrawText(text, floor(x - MeasureText(text, size) / 2), floor(y), size, colour)
+end procedure
+
+procedure tell(sequence text, sequence colour)
+	news = text
+	news_colour = colour
+	news_left = 2
+end procedure
+
+-------------------------------------------------------------------------------
+-- leaves
+
+procedure drop_leaves(atom x, atom y, integer count, sequence colour)
+	for i = 1 to count do
+		if length(leaves) < 700 then
+			leaves = append(leaves, {x + rand(40) - 20, y + rand(40) - 20, rand(240) - 120, rand(200) - 160,
+				rand(628) / 100, 5 + rand(7), colour, 2 + rand(20) / 10})
+		end if
+	end for
+end procedure
+
+procedure draw_leaf(atom x, atom y, atom angle, atom size, sequence colour)
+	atom dx = cos(angle) * size, dy = sin(angle) * size, sx = -dy * 0.45, sy = dx * 0.45
+	DrawTriangle({x + dx, y + dy}, {x - sx, y - sy}, {x + sx, y + sy}, colour)
+	DrawTriangle({x - dx, y - dy}, {x + sx, y + sy}, {x - sx, y - sy}, colour)
+	DrawLineEx({x - dx * 1.4, y - dy * 1.4}, {x + dx * 0.7, y + dy * 0.7}, 1, mixed(colour, DARK, 0.4))
+end procedure
+
+procedure draw_leaves(atom passed)
+	sequence kept = {}
+	for i = 1 to length(leaves) do
+		sequence leaf = leaves[i]
+		-- they slow down in the air, and swing as they sink
+		leaf[3] -= leaf[3] * passed * 1.5
+		leaf[4] += (110 - leaf[4]) * passed * 2.5
+		leaf[1] += (leaf[3] + sin(clock * 3 + i) * 45) * passed
+		leaf[2] += leaf[4] * passed
+		leaf[5] += passed * (1 + remainder(i, 4))
+		leaf[8] -= passed
+		if leaf[8] > 0 then
+			draw_leaf(leaf[1], leaf[2], leaf[5], leaf[6], leaf[7] & floor(255 * min({1, leaf[8]})))
+			kept = append(kept, leaf)
+		end if
+	end for
+	leaves = kept
+end procedure
+
+-- some that always fall, far behind
+sequence far = {}
+for i = 1 to 46 do
+	far = append(far, {rand(W), rand(H), 16 + rand(26), 4 + rand(6), rand(100), LEAVES[rand(length(LEAVES))]})
+end for
+procedure draw_back()
+	DrawRectangleGradientV(0, 0, W, H, {24, 46, 52, 255}, {46, 34, 36, 255})
+	for i = 1 to length(far) do
+		sequence f = far[i]
+		atom y = f[2] + clock * f[3]
+		y -= (H + 40) * floor(y / (H + 40))
+		draw_leaf(f[1] + sin(clock * 0.6 + f[5]) * 34, y - 20, clock * 0.5 + f[5] + sin(clock + f[5]), f[4], f[6] & 80)
+	end for
+end procedure
+
+-------------------------------------------------------------------------------
+-- the grid
+
+procedure begin(integer which, integer size, integer computer)
+	start_wordfall(which, SIZES[size][2])
+	menu_rule = which
+	menu_size = size
+	in_menu = 0
+	auto = computer
+	helped = computer
+	chosen = {}
+	thinking = 0
+	news_left = 0
+	cell = min({64, floor(HIGHEST / rows)})
+	left_x = GRID_X + (GRID_WIDE - GRID_W * cell) / 2
+	above = {}
+	speeds = {}
+	colours = {}
+	for c = 1 to GRID_W do
+		sequence high = {}, colour = {}
+		for r = 1 to rows do
+			high &= rows * 1.1 + r * 0.35 + c * 0.25
+			colour &= rand(length(LEAVES))
+		end for
+		above = append(above, high)
+		speeds = append(speeds, repeat(0, rows))
+		colours = append(colours, colour)
+	end for
+end procedure
+
+-- the middle of a tile
+function middle(integer c, atom r)
+	return {left_x + (c - 0.5) * cell, FLOOR - (r - 0.5) * cell}
+end function
+
+procedure let_fall(atom passed)
+	integer landed = 0
+	for c = 1 to GRID_W do
+		for r = 1 to length(above[c]) do
+			if above[c][r] > 0 then
+				speeds[c][r] += 60 * passed
+				above[c][r] -= speeds[c][r] * passed
+				if above[c][r] <= 0 then
+					above[c][r] = 0
+					speeds[c][r] = 0
+					landed = 1
+				end if
+			end if
+		end for
+	end for
+	if landed then
+		play(knock, 0.5, 0.35, 0.8 + rand(40) / 100)
+	end if
+end procedure
+
+procedure take_chosen()
+	sequence cells = chosen, before = colours
+	chosen = {}
+	if length(cells) = 0 then
+		return
+	end if
+	sequence word = spelled(cells)
+	if not take(cells) then
+		play(wrong)
+		shaking = 0.25
+		if length(word) < SHORTEST then
+			tell(sprintf("A word has %d letters or more", SHORTEST), CREAM)
+		else
+			tell(upper(word) & " is not in the list", CREAM)
+		end if
+		return
+	end if
+	-- the tiles above those that went have as far to fall as there were under them
+	for c = 1 to GRID_W do
+		sequence high = {}, speed = {}, colour = {}
+		integer gone = 0
+		for r = 1 to length(above[c]) do
+			if find({c, r}, cells) then
+				gone += 1
+				sequence at = middle(c, r)
+				drop_leaves(at[1], at[2], 9, LEAVES[before[c][r]])
+			else
+				high &= above[c][r] + gone
+				speed &= speeds[c][r]
+				colour &= before[c][r]
+			end if
+		end for
+		above[c] = high
+		speeds[c] = speed
+		colours[c] = colour
+	end for
+	history[$] = append(history[$], before)
+	play(rustle, 0.5, 0.8, 0.9 + rand(20) / 100)
+	integer n = length(word)
+	if n >= 6 then
+		play(ring_long, 0.5, 0.8)
+	else
+		play(ring, 0.5, 0.6, 0.8 + n * 0.08)
+	end if
+	tell(sprintf("%s  +%d", {upper(word), n * n}), GOLD)
+	if state = CLEARED then
+		play(cleared_all)
+		for i = 1 to 200 do
+			drop_leaves(rand(W), rand(floor(H / 2)), 1, LEAVES[rand(length(LEAVES))])
+		end for
+	elsif state = STUCK then
+		play(sad)
+	end if
+	if state != PLAYING and not helped then
+		best[rule][menu_size] = max({best[rule][menu_size], score()})
+	end if
+end procedure
+
+procedure put_back()
+	chosen = {}
+	if length(history) then
+		sequence before = history[$][4], cells = history[$][2]
+		if undo() then
+			colours = before
+			for c = 1 to GRID_W do
+				above[c] = repeat(0, length(cols[c]))
+				speeds[c] = above[c]
+			end for
+			for i = 1 to length(cells) do -- they come down from a little higher
+				above[cells[i][1]][cells[i][2]] = 0.4
+			end for
+			play(tick, 0.5, 1, 0.7)
+			news_left = 0
+		end if
+	end if
+end procedure
+
+procedure give_hint()
+	if state = PLAYING then
+		sequence hint = good_word()
+		if not equal(chosen, hint[2]) then
+			chosen = hint[2]
+			hints += 1
+			tell(sprintf("Try %s  -%d", {upper(hint[1]), HINT_COST}), GREEN)
+			play(tick)
+		end if
+	end if
+end procedure
+
+-- The computer follows the way it knows. If the player went another way, it first puts
+-- those words back.
+procedure computer_plays(atom passed)
+	thinking += passed
+	atom wait = 0.11
+	if shot_at then
+		wait = 0.05
+	end if
+	if state = CLEARED or sum(flatten(above)) > 0 or thinking < wait then
+		return
+	end if
+	if not on_the_way() then
+		if thinking > 0.2 then
+			put_back()
+			thinking = 0
+		end if
+		return
+	end if
+	sequence cells = solution[length(history) + 1][2]
+	if length(chosen) < length(cells) then
+		chosen = cells[1 .. length(chosen) + 1]
+		play(tick, 0.5, 0.5, 0.8 + length(chosen) * 0.06)
+		thinking = 0
+	elsif thinking > wait * 4 then
+		take_chosen()
+		thinking = 0
+	end if
+end procedure
+
+-- the computer plays, or stops; a grid that it helped with is not for the best points
+procedure let_computer()
+	auto = not auto
+	helped = 1
+	chosen = {}
+end procedure
+
+-------------------------------------------------------------------------------
+-- keys and mouse
+
+function cell_under()
+	sequence mouse = GetMousePosition()
+	integer c = floor((mouse[1] - left_x) / cell) + 1, r = floor((FLOOR - mouse[2]) / cell) + 1
+	if c >= 1 and c <= GRID_W and r >= 1 and r <= length(cols[c]) then
+		return {c, r}
+	end if
+	return {}
+end function
+
+procedure use_mouse()
+	sequence at = cell_under()
+	if IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) then
+		chosen = {}
+	elsif IsMouseButtonPressed(MOUSE_BUTTON_LEFT) and length(at) then
+		integer place = find(at, chosen)
+		dragging = 1
+		drawn = 0
+		if place and place = length(chosen) and place > 1 then
+			take_chosen()   -- a click on the last letter takes the word
+			dragging = 0
+		elsif place then
+			chosen = chosen[1 .. place]
+		elsif may_follow(chosen, at) then
+			chosen = append(chosen, at)
+			play(tick, 0.5, 0.7, 0.8 + length(chosen) * 0.06)
+		elsif may_follow({}, at) then
+			chosen = {at}
+			play(tick, 0.5, 0.7, 0.86)
+		else
+			chosen = {}
+			play(wrong, 0.5, 0.5)
+			tell("Only the bottom row", CREAM)
+		end if
+	elsif dragging and IsMouseButtonDown(MOUSE_BUTTON_LEFT) and length(at) and length(chosen) then
+		-- a tile counts only near its middle, so that a corner can be passed
+		sequence off = GetMousePosition() - middle(at[1], at[2])
+		if power(off[1], 2) + power(off[2], 2) < power(cell * 0.4, 2) then
+			integer place = find(at, chosen)
+			if place and place = length(chosen) - 1 then
+				chosen = chosen[1 .. place]     -- back over the line
+			elsif may_follow(chosen, at) then
+				chosen = append(chosen, at)
+				drawn += 1
+				play(tick, 0.5, 0.7, 0.8 + length(chosen) * 0.06)
+			end if
+		end if
+	elsif dragging and IsMouseButtonReleased(MOUSE_BUTTON_LEFT) then
+		dragging = 0
+		if drawn and length(chosen) >= SHORTEST then
+			take_chosen()   -- the end of a line through the letters
+		end if
+	end if
+end procedure
+
+procedure use_letters()
+	integer letter = GetCharPressed()
+	while letter do
+		letter = lower(letter)
+		if letter >= 'a' and letter <= 'z' then
+			-- the whole word again: it may need other tiles for the new letter
+			sequence cells = cells_for(spelled(chosen) & letter)
+			if length(cells) then
+				chosen = cells
+				play(tick, 0.5, 0.7, 0.8 + length(chosen) * 0.06)
+			else
+				play(wrong, 0.5, 0.5)
+				tell(upper(spelled(chosen) & letter) & " is not possible here", CREAM)
+			end if
+		end if
+		letter = GetCharPressed()
+	end while
+	if IsKeyPressed(KEY_BACKSPACE) and length(chosen) then
+		chosen = chosen[1 .. $ - 1]
+	elsif IsKeyPressed(KEY_ENTER) then
+		take_chosen()
+	end if
+end procedure
+
+-------------------------------------------------------------------------------
+-- drawing
+
+procedure draw_tile(integer c, integer r)
+	sequence at = middle(c, r + above[c][r]), colour = LEAVES[colours[c][r]]
+	atom half = cell / 2 - 2
+	integer picked = find({c, r}, chosen)
+	if at[2] < -cell then
+		return
+	end if
+	if rule != TOUCHING and r > 1 then
+		colour = mixed(colour, {40, 48, 50}, 0.45) -- not yet to be used
+	end if
+	if picked then
+		colour = CREAM[1 .. 3]
+		if shaking > 0 then
+			at[1] += sin(clock * 70) * 4
+		end if
+	end if
+	sequence box = {at[1] - half, at[2] - half, half * 2, half * 2}
+	DrawRectangleRounded(box + {0, 3, 0, 0}, 0.28, 5, mixed(colour, {0, 0, 0}, 0.5) & 255)
+	DrawRectangleRounded(box, 0.28, 5, colour & 255)
+	DrawRectangleRounded(box + {3, 3, -6, -half * 1.15}, 0.4, 5, mixed(colour, {255, 255, 255}, 0.18) & 255)
+	integer size = floor(cell * 0.78 / 10) * 10
+	text_at({upper(cols[c][r])}, at[1] + 1, at[2] - size * 0.45, size, DARK)
+end procedure
+
+procedure draw_grid()
+	atom wide = GRID_W * cell
+	DrawRectangleRounded({left_x - 8, FLOOR - rows * cell - 8, wide + 16, rows * cell + 16}, 0.02, 5, {10, 18, 20, 150})
+	if rule != TOUCHING then
+		DrawRectangleRec({left_x - 8, FLOOR - cell - 2, wide + 16, cell + 6}, {255, 206, 110, 46})
+	end if
+	for c = 1 to GRID_W do
+		for r = 1 to length(cols[c]) do
+			draw_tile(c, r)
+		end for
+	end for
+	for i = 2 to length(chosen) do
+		sequence from = middle(chosen[i - 1][1], chosen[i - 1][2]), to_ = middle(chosen[i][1], chosen[i][2])
+		if rule = TOUCHING then
+			DrawLineEx(from, to_, cell * 0.13, {214, 92, 52, 130})
+		end if
+	end for
+	-- the word so far; it turns green when it is one
+	sequence text = upper(spelled(chosen))
+	if length(text) then
+		sequence colour = CREAM
+		if is_word(lower(text)) then
+			colour = GREEN
+			text &= sprintf("  +%d", power(length(text), 2))
+		end if
+		text_at(text, W / 2, FLOOR + 22, 40, colour)
+	elsif news_left > 0 then
+		text_at(news, W / 2, FLOOR + 26, 30, news_colour[1 .. 3] & floor(255 * min({1, news_left})))
+	elsif state = PLAYING and length(history) = 0 then
+		text_at("Drag, click or type a word", W / 2, FLOOR + 30, 20, SOFT)
+	end if
+end procedure
+
+-- a button; the result is whether it was clicked
+function button(sequence text, atom x, atom y, atom wide, atom high, integer lit = 0)
+	sequence mouse = GetMousePosition()
+	integer over = mouse[1] >= x and mouse[1] < x + wide and mouse[2] >= y and mouse[2] < y + high
+	sequence colour = {40, 62, 64, 255}, ink = CREAM
+	if lit then
+		colour = GOLD
+		ink = DARK
+	elsif over then
+		colour = {62, 90, 90, 255}
+	end if
+	DrawRectangleRounded({x, y, wide, high}, 0.3, 5, colour)
+	text_at(text, x + wide / 2, y + high / 2 - 9, 20, ink)
+	return over and IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+end function
+
+procedure draw_sides()
+	integer x = 28
+	DrawRectangleRounded({12, 26, SIDE - 16, 398}, 0.06, 6, PANEL)
+	DrawText("WordFall", x, 42, 40, GOLD)
+	DrawText(RULES[rule] & ", " & lower(SIZES[menu_size][1]), x, 90, 20, SOFT)
+	sequence lines = {{"Points", score()}, {"Letters left", letters_left()}, {"Words", length(history)}, {"Best", best[rule][menu_size]}}
+	for i = 1 to length(lines) do
+		DrawText(lines[i][1], x, 78 + i * 70 - 20, 20, SOFT)
+		DrawText(sprintf("%d", lines[i][2]), x, 78 + i * 70 + 2, 30, CREAM)
+	end for
+	-- the last words
+	x = W - SIDE + 4
+	DrawRectangleRounded({x, 26, SIDE - 16, H - 52}, 0.06, 6, PANEL)
+	DrawText("Your words", x + 16, 44, 20, SOFT)
+	integer first = max({1, length(history) - 27})
+	for i = first to length(history) do
+		sequence word = history[i][1]
+		integer y = 76 + (i - first) * 28
+		sequence colour = CREAM
+		if length(word) >= 6 then
+			colour = GOLD
+		end if
+		DrawText(word, x + 16, y, 20, colour)
+		sequence points = sprintf("%d", power(length(word), 2))
+		DrawText(points, x + SIDE - 34 - MeasureText(points, 20), y, 20, SOFT)
+	end for
+end procedure
+
+procedure draw_buttons()
+	atom x = 12, y = H - 320, wide = SIDE - 16
+	if button("Take: Enter", x, y, wide, 42) then
+		take_chosen()
+	end if
+	if button("Put back: Ctrl+Z", x, y + 50, wide, 42) then
+		put_back()
+	end if
+	if button("Hint: Space", x, y + 100, wide, 42) then
+		give_hint()
+	end if
+	if button("Computer: Tab", x, y + 150, wide, 42, auto) then
+		let_computer()
+	end if
+	if button("Sound: F2", x, y + 200, wide, 42) then
+		switch_sounds()
+	end if
+	if button("New grid: Esc", x, y + 250, wide, 42) then
+		in_menu = 1
+	end if
+end procedure
+
+procedure draw_end()
+	if state = PLAYING then
+		return
+	end if
+	DrawRectangleRounded({GRID_X + 30, 190, GRID_WIDE - 60, 190}, 0.1, 6, {10, 16, 18, 235})
+	if state = CLEARED then
+		text_at("Cleared!", W / 2, 212, 60, GOLD)
+		text_at(sprintf("%d points, %d of them for the empty grid", {score(), clear_bonus()}), W / 2, 288, 20, CREAM)
+		text_at("Esc: a new grid", W / 2, 330, 20, SOFT)
+	else
+		integer n = letters_left()
+		text_at("No word is left", W / 2, 212, 50, CREAM)
+		if n = 1 then
+			text_at("One letter remains, so close!", W / 2, 282, 20, GOLD)
+		else
+			text_at(sprintf("%d letters remain, %d points", {n, score()}), W / 2, 282, 20, GOLD)
+		end if
+		text_at("Ctrl+Z: put words back and try another way", W / 2, 318, 20, SOFT)
+		text_at("Esc: a new grid", W / 2, 346, 20, SOFT)
+	end if
+end procedure
+
+procedure draw_menu()
+	text_at("WordFall", W / 2 + 4, 94, 110, {0, 0, 0, 120})
+	text_at("WordFall", W / 2, 90, 110, GOLD)
+	text_at("Spell words, let the letters fall, and clear the grid", W / 2, 218, 20, CREAM)
+	for i = 1 to length(RULES) do
+		atom x = W / 2 - 498 + (i - 1) * 338
+		DrawRectangleRounded({x, 280, 320, 306}, 0.06, 6, PANEL)
+		if button(RULES[i], x + 16, 296, 288, 46, menu_rule = i) then
+			menu_rule = i
+			play(tick)
+		end if
+		draw_example(i, x + 160, 420)
+		for k = 1 to 3 do
+			text_at(HOW[i][k], x + 160, 462 + k * 27, 20, CREAM)
+		end for
+	end for
+	for i = 1 to length(SIZES) do
+		if button(sprintf("%s: %d high", SIZES[i]), W / 2 - 330 + (i - 1) * 226, 614, 208, 46, menu_size = i) then
+			menu_size = i
+			play(tick)
+		end if
+	end for
+	if button("Play", W / 2 - 150, 692, 300, 64, 1) or IsKeyPressed(KEY_ENTER) then
+		begin(menu_rule, menu_size, 0)
+		return
+	end if
+	text_at("Arrow keys choose, Enter plays, Tab shows how the computer clears it", W / 2, 784, 20, SOFT)
+	if IsKeyPressed(KEY_RIGHT) then
+		menu_rule = 1 + remainder(menu_rule, 3)
+	elsif IsKeyPressed(KEY_LEFT) then
+		menu_rule = 1 + remainder(menu_rule + 1, 3)
+	elsif IsKeyPressed(KEY_DOWN) then
+		menu_size = 1 + remainder(menu_size, 3)
+	elsif IsKeyPressed(KEY_UP) then
+		menu_size = 1 + remainder(menu_size + 1, 3)
+	elsif IsKeyPressed(KEY_TAB) then
+		begin(menu_rule, menu_size, 1)
+	end if
+end procedure
+
+-- a small picture of each way to play; the letters of LEAF are light
+procedure draw_example(integer which, atom x, atom y)
+	sequence lines = {{"KOTSD", "NLEBR", "UGAFI"}, {"KOTSD", "NAIBR", "FAXEL"}, {"KOTSD", "NAIBR", "LEXAF"}}
+	sequence light = {{{2, 2}, {3, 2}, {3, 3}, {4, 3}}, {{1, 3}, {2, 3}, {4, 3}, {5, 3}}, {{1, 3}, {2, 3}, {4, 3}, {5, 3}}}
+	for r = 1 to 3 do
+		for c = 1 to 5 do
+			sequence colour = {92, 84, 66}
+			if find({c, r}, light[which]) then
+				colour = CREAM[1 .. 3]
+			end if
+			atom px = x + (c - 3) * 36, py = y + (r - 2) * 36
+			DrawRectangleRounded({px - 16, py - 16, 32, 32}, 0.28, 4, colour & 255)
+			text_at({lines[which][r][c]}, px + 1, py - 9, 20, DARK)
+		end for
+	end for
+end procedure
+
+-------------------------------------------------------------------------------
+
+if shot_at then
+	set_rand(12)
+	begin(TOUCHING, 2, 1)
+end if
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	atom passed = min({GetFrameTime(), 0.05})
+	if shot_at then
+		passed = 1 / 60
+	end if
+	clock += passed
+	news_left -= passed
+	shaking -= passed
+	integer was_menu = in_menu
+
+	if not in_menu then
+		let_fall(passed)
+		if IsKeyPressed(KEY_ESCAPE) then
+			in_menu = 1
+		elsif IsKeyPressed(KEY_TAB) then
+			let_computer()
+		elsif IsKeyPressed(KEY_F2) then
+			switch_sounds()
+		elsif auto then
+			computer_plays(passed)
+		elsif IsKeyPressed(KEY_Z) and (IsKeyDown(KEY_LEFT_CONTROL) or IsKeyDown(KEY_RIGHT_CONTROL)) then
+			put_back()
+		elsif IsKeyPressed(KEY_SPACE) then
+			give_hint()
+		elsif state = PLAYING then
+			use_mouse()
+			use_letters()
+		end if
+	end if
+
+	BeginDrawing()
+	draw_back()
+	if was_menu then
+		draw_menu()
+	else
+		draw_sides()
+		draw_grid()
+		draw_leaves(passed)
+		draw_end()
+		draw_buttons()
+	end if
+	EndDrawing()
+
+	if frames = shot_at then
+		TakeScreenshot("wordfall.png")
+		exit
+	end if
+end while
+stop_sounds()
+CloseWindow()
