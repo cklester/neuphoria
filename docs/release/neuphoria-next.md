@@ -39,3 +39,7 @@ brew install cklester/neuphoria/neuphoria
 ```
 
 The downloads still run from any folder, with nothing to install.
+
+## Clearing the screen on Windows
+
+`clear_screen()` took about a quarter of a second in a classic console window, which keeps 9001 lines. It now takes about 0.02 seconds, so a game that draws its screen again after each key no longer lags.
