@@ -54,8 +54,8 @@ all of them:
 
 {{{
 > neupkg search terminal
-cklester/ansi   Colours and styles for text in the terminal: a package for Neuphoria
-cklester/table  Tables with lines and colours for the terminal: a package for Neuphoria
+cklester/ansi   Colours and styles for text in the terminal
+cklester/table  Tables with lines and colours for the terminal
 
 To add one: neupkg add cklester/ansi
 Anyone can offer a package, and nobody checks them: look at it on GitHub first.
