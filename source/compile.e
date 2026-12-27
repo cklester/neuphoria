@@ -3337,6 +3337,11 @@ procedure opINTEGER_CHECK()
 		c_stmt0("}\n")
 		c_stmt0("}\n")		
 	end if
+	if BB_var_type(sym) = TYPE_DOUBLE then
+		-- what was assigned was a double, such as a remainder, but the check
+		-- has made it an integer
+		SetBBType(sym, TYPE_ATOM, novalue, TYPE_OBJECT, HasDelete(sym))
+	end if
 	pc += 2
 end procedure
 
