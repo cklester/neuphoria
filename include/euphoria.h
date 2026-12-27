@@ -772,7 +772,7 @@ void CheckCall(object id, object args, int is_proc);
 void CheckPeek(object what);
 void CheckPoke(object values);
 void CheckDeleteRoutine(object id);
-extern object eu_sizeof();
+extern object eu_sizeof( object data_type );
 
 #if _WIN32
 #define __global_routine __stdcall
@@ -783,6 +783,10 @@ extern object eu_sizeof();
 #endif
 
 
+#endif
+
+#ifdef __EMSCRIPTEN__
+object neu_web_call(object address, int is_func, int count, object *args);
 #endif
 
 int getKBchar();
@@ -806,6 +810,9 @@ struct try_frame {
 	int task;
 	object error;
 	void *unwinding;
+#ifdef __EMSCRIPTEN__
+	struct holder *holders;
+#endif
 };
 
 struct routine_place {
@@ -820,7 +827,7 @@ void TryEnd(void);
 object TryError(struct try_frame *frame);
 
 /* (elsewhere setjmp() may save the signals too, which takes a system call) */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__EMSCRIPTEN__)
 #define TRY_SETJMP(j) setjmp(j)
 #define TRY_FUNCTION(f) 0
 #else
@@ -837,6 +844,26 @@ static inline void let_go(object *x)
 		de_reference((s1_ptr)a);
 }
 #define OWNED __attribute__((cleanup(let_go))) object
+
+#ifdef __EMSCRIPTEN__
+/* WebAssembly cannot unwind the stack of C. So the functions that run keep a
+   list of their variables, and of their own names. An error goes through it. */
+struct holder {
+	object *variable;          /* or null: this is about the function */
+	void *function;
+	struct holder *outer;
+};
+extern struct holder *neu_holders;
+
+static inline void end_holding(struct holder *h)
+{
+	neu_holders = h->outer;
+	if (h->variable != 0)
+		let_go(h->variable);
+}
+#define HOLD(x) struct holder h##x __attribute__((cleanup(end_holding))) = {&(x), 0, neu_holders}; neu_holders = &h##x
+#define IN_ROUTINE(f) struct holder h_routine __attribute__((cleanup(end_holding))) = {0, (void *)(f), neu_holders}; neu_holders = &h_routine
+#endif
 
 static inline object take(object *x)
 {

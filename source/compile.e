@@ -24,6 +24,7 @@ include std/search.e
 include std/convert.e
 include std/search.e
 include std/sequence.e
+include std/utils.e
 include std/seqops.e
 
 include buildsys.e
@@ -5383,6 +5384,10 @@ procedure opCALL_PROC()
 					c_stmt0( sprintf( "Ref( *(( (intptr_t*)_2) + %d) );\n", k ) )
 				end for
 
+				if TWEB then
+					c_stmt0(sprintf("%sneu_web_call(_0, %d, %d, (object *)_2 + 1);\n",
+						{iif(Code[pc] = CALL_FUNC, "_1 = ", ""), Code[pc] = CALL_FUNC, i}))
+				else
 			    m_stmtln("#if _WIN32")
 					c_stmt("if (_00[@].convention) {\n", Code[pc+1])
 					if Code[pc] = CALL_FUNC then
@@ -5408,6 +5413,7 @@ procedure opCALL_PROC()
 					end if
 					arg_list(i)
 				m_stmtln("#endif // _WIN32")
+				end if
 
 			end if
 			if len = NOVALUE then
@@ -7069,11 +7075,20 @@ procedure opDELETE_OBJECT()
 	pc += 2
 end procedure
 
+function c_routine(symtab_index id)
+-- for -web: raylib.e has constants such as InitWindow_ for its C routines. All of
+-- them are there, but only those that are called have to be linked.
+	if TWEB and LAST_PASS and SymTab[id][S_MODE] != M_TEMP and sequence(SymTab[id][S_NAME]) then
+		web_routines = add_item(SymTab[id][S_NAME], web_routines)
+	end if
+	return id
+end function
+
 procedure opC_FUNC()
 	-- not available under DOS, but better to leave it in
 	-- [3] not used
 	CSaveStr("_0", Code[pc+4], Code[pc+2], Code[pc+1], 0)
-	c_stmt("@ = call_c(1, @, @);\n", {Code[pc+4], Code[pc+1], Code[pc+2]})
+	c_stmt("@ = call_c(1, @, @);\n", {Code[pc+4], c_routine(Code[pc+1]), Code[pc+2]})
 	SymTab[Code[pc+4]][S_ONE_REF] = FALSE
 	-- in elsif opcode = it's a sequence returned by Euphoria .dll
 	CDeRefStr("_0")
@@ -7088,7 +7103,7 @@ procedure opC_FUNC()
 end procedure
 
 procedure opC_PROC()
-	c_stmt("call_c(0, @, @);\n", {Code[pc+1], Code[pc+2]})
+	c_stmt("call_c(0, @, @);\n", {c_routine(Code[pc+1]), Code[pc+2]})
 	-- [3] not used
 	dispose_temps( pc+1, 3, DISCARD_TEMP, REMOVE_FROM_MAP )
 	NewBB(1, E_ALL_EFFECT, 0) -- Windows call-back to Euphoria routine could occur
@@ -7139,6 +7154,7 @@ procedure dll_tasking()
 end procedure
 
 procedure opTASK_CREATE()
+	uses_tasks = TRUE
 	dll_tasking()
 	CSaveStr("_0", Code[pc+3], Code[pc+1], Code[pc+2], 0)
 	c_stmt("@ = ctask_create(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})

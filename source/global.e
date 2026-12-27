@@ -619,6 +619,9 @@ export type symtab_pointer(integer x)
 	return x = -1 or symtab_index(x) or forward_reference(x)
 end type
 				
+export sequence web_routines = {}    -- (translator, -web) the constants that c_func() and c_proc() get
+export sequence web_files = {}       -- (translator, -web) what -pack names
+export integer uses_tasks = FALSE     -- (translator) the program has a task_create()
 export integer uses_try = FALSE       -- (translator) the program has a try statement
 export integer run_time_checks = TRUE  -- (translator) an error for s[i] if there is no such element, and so on
 export integer trace_lines = 500

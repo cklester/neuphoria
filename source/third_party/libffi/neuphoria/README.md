@@ -32,8 +32,8 @@ Static trampolines (`FFI_EXEC_STATIC_TRAMP`) are off, as with
 only; the hand-written `be_callc.c` that served 32-bit ones is gone.
 
 `ffi_arch_a.c` also builds libffi's WebAssembly file (`../src/wasm`, from the
-v3.8.3 tag) under Emscripten, in 32 bits. Only the browser prototype in
-`source/web` uses it.
+v3.8.3 tag) under Emscripten, with pointers of 64 or 32 bits. Only `neuc -web`
+(`source/web`) uses it.
 
 ## Updating libffi
 

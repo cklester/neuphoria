@@ -556,6 +556,17 @@ static void SimpleRTFatal(char *msg, va_list ap)
 
 #	endif
 
+#ifdef __EMSCRIPTEN__
+	if (!quiet) { /* the page shows what comes here: see web/shell.html */
+		if (crash_msg == NULL || crash_count > 0) {
+			fputs("Run-time error: ", stderr);
+			vfprintf(stderr, msg, aq);
+		}
+		else
+			fputs(crash_msg, stderr);
+		fputs("\n", stderr);
+	}
+#else
 	if (quiet) {
 	}
 	else if (crash_msg == NULL || crash_count > 0) {
@@ -566,6 +577,7 @@ static void SimpleRTFatal(char *msg, va_list ap)
 	else {
 		screen_output(stderr, crash_msg);
 	}
+#endif
 	va_end(aq);
 	if (TempErrFile == NULL && !quiet)
 	{
@@ -910,7 +922,7 @@ object Insert(object a,object b,int pos)
   * Assigns to *target a sequence object which is comprised of the first reqlen-1 elements of s1.
   * If s1->ref == 1 and *target == MAKESEQ(s1), the sequence will be processed in place.
   */
-void Head(s1_ptr s1, int reqlen, object_ptr target)
+void Head(s1_ptr s1, intptr_t reqlen, object_ptr target)
 {
 	int i;
 	object_ptr op, se;
@@ -954,7 +966,7 @@ void Head(s1_ptr s1, int reqlen, object_ptr target)
 	}
 }
 
-void Tail(s1_ptr s1, int start, object_ptr target)
+void Tail(s1_ptr s1, intptr_t start, object_ptr target)
 {
 
 	int newlen;
@@ -2612,7 +2624,7 @@ static inline intptr_t packed_place(s1_ptr s, object subscript)
 static void *this_statement;
 #	define THIS_STATEMENT this_statement
 #	ifdef __EMSCRIPTEN__
-/* a return address takes a whole JavaScript stack trace, and nothing is packed */
+/* a return address takes a whole JavaScript stack trace: do without the hint */
 #		define SET_STATEMENT() ((void)0)
 #	else
 #		define SET_STATEMENT() (this_statement = __builtin_return_address(0))

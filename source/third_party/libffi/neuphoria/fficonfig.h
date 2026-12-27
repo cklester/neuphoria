@@ -41,7 +41,7 @@
 #define HAVE_UNISTD_H 1
 
 #define SIZEOF_DOUBLE 8
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) && !defined(__wasm64__)
 # define SIZEOF_SIZE_T 4
 #else
 # define SIZEOF_SIZE_T 8

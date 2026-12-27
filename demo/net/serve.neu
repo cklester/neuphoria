@@ -1,7 +1,7 @@
 -- serve.neu: lets the phones and computers in your home network open the games
--- that build.sh made. Its page has a QR code for a phone's camera.
+-- that "neuc -web" made. Its page has a QR code for a phone's camera.
 --
---   neu serve.neu folder           the folder is build.sh's $BUILD/site
+--   neu serve.neu folder           a page's folder, or a folder with several of those
 --   neu serve.neu folder address   if this computer has several addresses
 --
 -- Anyone in the network can open what is in the folder while this runs.
@@ -11,8 +11,8 @@ include std/filesys.e
 include std/net/server.e
 include std/sequence.e
 include std/sort.e
-include ../../demo/net/qr.neu
-include ../../demo/net/share.neu
+include qr.neu
+include share.neu
 
 constant PORT = 8123
 sequence cmd = command_line()
@@ -48,15 +48,24 @@ end function
 
 function start_page(map request)
 	sequence games = {}
-	object files = dir(FOLDER & SLASH & "*.html")
-	if sequence(files) then
+	object files = dir(FOLDER)
+	if file_exists(FOLDER & SLASH & "index.html") then
+		games = {{filebase(canonical_path(FOLDER)), "index.html"}}
+	elsif sequence(files) then
 		for file in files do
-			games = append(games, filebase(file[D_NAME]))
+			sequence name = file[D_NAME]
+			if find('d', file[D_ATTRIBUTES]) then
+				if file_exists(FOLDER & SLASH & name & SLASH & "index.html") then
+					games = append(games, {name, name & "/index.html"})
+				end if
+			elsif equal(fileext(name), "html") then
+				games = append(games, {filebase(name), name})
+			end if
 		end for
 	end if
 	sequence links = "", url = sprintf("http://%s:%d/", {address, PORT})
 	for game in sort(games) do
-		links &= sprintf(`<li><a href="/games/%s.html">%s</a></li>`, {escape_html(game), escape_html(game)})
+		links &= sprintf(`<li><a href="/games/%s">%s</a></li>`, {escape_html(game[2]), escape_html(game[1])})
 	end for
 	return html_reply(`<!doctype html>
 <html lang="en">
