@@ -40,6 +40,9 @@
 #include "be_machine.h"
 #include "be_alloc.h"
 #include "be_try.h"
+#ifdef __EMSCRIPTEN__
+#include "web/linked.h"
+#endif
 
 #ifndef EUFFI
 #error "be_ffi.c needs EUFFI and libffi: the makefile defines it"
@@ -616,7 +619,11 @@ object call_c(int func, object proc_ad, object arg_list)
 	}
 
 	JIT_EXEC_MODE();
+#ifdef __EMSCRIPTEN__
+	neu_linked_call(&sig->cif, FFI_FN(r->address), retbuf, avalue);
+#else
 	ffi_call(&sig->cif, FFI_FN(r->address), retbuf, avalue);
+#endif
 	JIT_WRITE_MODE();
 
 	temps_free(&tl);

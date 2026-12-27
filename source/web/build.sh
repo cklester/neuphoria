@@ -39,7 +39,7 @@ runtime="$common -DWrap=neu_wrap -DERUNTIME -DELINUX -DESIMPLE_MALLOC -DEUFFI -D
 	-DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_DEFLATE_APIS -DMINIZ_NO_ARCHIVE_APIS
 	-DMINIZ_NO_ZLIB_APIS -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -DMINIZ_NO_MALLOC
 	-I$S/third_party/miniz/src"
-graphics="$common -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES2 -D_GNU_SOURCE -w -I$R/src"
+graphics="$common -I$S/web -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES2 -D_GNU_SOURCE -w -I$R/src"
 
 # compile <objects' folder> <flags>: compiles the C files named on stdin, in parallel
 compile() {
@@ -90,7 +90,10 @@ rm -f "$BUILD/eu.a"
 touch "$BUILD/runtime.done"
 
 # --- raylib
-for u in rcore rshapes rtextures rtext rmodels raudio; do echo "$RAYLIB/src/$u.c"; done |
+{
+	echo "$here/raylib_core.c"
+	for u in rshapes rtextures rtext rmodels raudio; do echo "$RAYLIB/src/$u.c"; done
+} |
 	compile raylib "$graphics"
 
 # --- the program: C for a system with 32-bit pointers
@@ -109,18 +112,37 @@ program=$(native "$(cd "$(dirname "$program")" && pwd)/$(basename "$program")")
 {
 	echo '#include "raylib.h"'
 	echo '#include "linked.h"'
-	echo 'const struct neu_linked neu_linked_routines[] = {'
 	cat "$out"/*.c | sed 's/variadic_("/\n&/g' |
-		grep -oE '(c_func|c_proc|variadic_)\("?[A-Za-z0-9]+' | sed -E 's/.*\("?//' | sort -u |
-		comm -12 - <(grep '^RLAPI' "$RAYLIB/src/raylib.h" | grep -oE '[A-Za-z0-9]+\(' | tr -d '(' | sort -u) |
-		sed 's/.*/	{"&", (void *)&},/'
-	echo '	{0, 0}'
-	echo '};'
+		grep -oE '(c_func|c_proc|variadic_)\("?[A-Za-z0-9]+' | sed -E 's/.*\("?//' | sort -u > "$out/called"
+	awk -f "$here/thunks.awk" "$out/called" "$RAYLIB/src/raylib.h"
 } > "$out/linked_table.c"
+# Asyncify lets a program wait in the middle of its loop, but makes the routines
+# that may be waiting slower. So it only gets those that lead to a wait. It
+# cannot see through a call by routine id: these have to be named.
+for f in "$out"/*.c; do
+	awk -v names="$out/by_id" '
+		/^([a-z]| +int main\().*\)$/ { head = NR; line[NR] = $0; next }
+		{ line[NR] = $0 }
+		/\)\)_0\)\($/ && head { by_id[head] = 1 }
+		END {
+			for (i = 1; i <= NR; i++) {
+				if (i in by_id) {
+					name = line[i]; sub(/\(.*/, "", name); sub(/.*[ *]/, "", name)
+					print name >> names
+					line[i] = "__attribute__((noinline)) " line[i]
+				}
+				print line[i]
+			}
+		}' "$f" > "$f.new"
+	mv "$f.new" "$f"
+done
+touch "$out/by_id"
+{ echo neu_linked_call; cat "$out/by_id"; } | sort -u > "$out/waits"
 for f in "$out"/*.c; do echo "$f"; done |
-	compile "$name.obj" "$common -w -ffp-contract=off -I$(dirname "$S") -I$S/web -I$R/src"
+	compile "$name.obj" "$(one_line "$common -w -ffp-contract=off -I$(dirname "$S") -I$S/web -I$R/src
+	-I$S/third_party/libffi/neuphoria -I$S/third_party/libffi/include")"
 
 # shellcheck disable=SC2086
-emcc -O2 -o "$B/site/$name.html" "$BUILD/$name.obj"/*.o "$B/eu.a" "$BUILD"/raylib/*.o --shell-file "$R/src/minshell.html" \
-	-sUSE_GLFW=3 -sASYNCIFY -sASYNCIFY_IMPORTS=ffi_call_js -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=1MB -sEXIT_RUNTIME=0 ${LINK_FLAGS:-}
+emcc -O2 -o "$B/site/$name.html" "$BUILD/$name.obj"/*.o "$B/eu.a" "$BUILD"/raylib/*.o --shell-file "$S/web/shell.html" \
+	-sUSE_GLFW=3 -sASYNCIFY -sASYNCIFY_IGNORE_INDIRECT -sASYNCIFY_ADD=@"$B/$name/waits" -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=1MB -sEXIT_RUNTIME=0 ${LINK_FLAGS:-}
 ls -l "$BUILD/site/$name".*

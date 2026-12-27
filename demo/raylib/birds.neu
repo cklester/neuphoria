@@ -62,7 +62,7 @@ while not WindowShouldClose() do
 	object danger = 0
 	if shot_at then
 		danger = {W / 2, H / 2}
-	elsif IsCursorOnScreen() then
+	elsif IsCursorOnScreen() or GetTouchPointCount() then
 		danger = GetMousePosition()
 	end if
 	if not paused then

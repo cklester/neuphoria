@@ -29,6 +29,9 @@
 #ifdef _WIN32
 #include <windows.h> /* for Sleep(), Fibers */
 #else
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <ucontext.h> /* translated tasks switch stacks in-process */
 #include <sys/mman.h>
 #include <unistd.h>
@@ -468,6 +471,10 @@ double Wait(double t)
 
 	Sleep( floor(1000.0 * t) );
 	
+#elif defined(__EMSCRIPTEN__)
+
+	emscripten_sleep((unsigned)floor(1000.0 * t)); // nanosleep() would freeze the page
+
 #else // _WIN32
 	
 	double t_int, t_frac;

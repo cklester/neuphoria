@@ -31,19 +31,19 @@ static int make_folder(const char *path, int mode) { return mkdir(path, (mode_t)
 static int set_flags(const fexcept_t *flags, int which) { return 0; }
 
 static const struct neu_linked libc_routines[] = {
-	{"access", (void *)access},
-	{"feclearexcept", (void *)feclearexcept},
-	{"feraiseexcept", (void *)feraiseexcept},
-	{"fesetexceptflag", (void *)set_flags},   /* there are no such flags */
-	{"fetestexcept", (void *)fetestexcept},
-	{"getpagesize", (void *)page_size},
-	{"gmtime", (void *)gmtime_32},
-	{"mkdir", (void *)make_folder},
-	{"rename", (void *)rename},
-	{"rmdir", (void *)rmdir},
-	{"time", (void *)time_32},
-	{"unlink", (void *)unlink},
-	{0, 0}
+	{"access", (void *)access, 0},
+	{"feclearexcept", (void *)feclearexcept, 0},
+	{"feraiseexcept", (void *)feraiseexcept, 0},
+	{"fesetexceptflag", (void *)set_flags, 0},   /* there are no such flags */
+	{"fetestexcept", (void *)fetestexcept, 0},
+	{"getpagesize", (void *)page_size, 0},
+	{"gmtime", (void *)gmtime_32, 0},
+	{"mkdir", (void *)make_folder, 0},
+	{"rename", (void *)rename, 0},
+	{"rmdir", (void *)rmdir, 0},
+	{"time", (void *)time_32, 0},
+	{"unlink", (void *)unlink, 0},
+	{0, 0, 0}
 };
 
 static int missing;
@@ -77,4 +77,24 @@ const char *neu_linked_error(void)
 	const char *error = missing ? "this routine is not linked into the program" : NULL;
 	missing = 0;
 	return error;
+}
+
+void neu_linked_call(ffi_cif *cif, void (*routine)(void), void *result, void **args)
+/* A routine's address is a small number here: its place in a table. */
+{
+	static void (*calls[8192])(void *, void **);
+	static int ready = 0;
+	uintptr_t at = (uintptr_t)routine;
+	const struct neu_linked *r;
+
+	if (!ready) {
+		for (r = neu_linked_routines; r->name != NULL; r++)
+			if ((uintptr_t)r->address < 8192)
+				calls[(uintptr_t)r->address] = r->call;
+		ready = 1;
+	}
+	if (at < 8192 && calls[at] != NULL)
+		calls[at](result, args);
+	else
+		ffi_call(cif, routine, result, args);
 }
