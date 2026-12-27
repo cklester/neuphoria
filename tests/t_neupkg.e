@@ -273,6 +273,23 @@ test_equal("search, all of the words", {0, "bob/table  Tables with lines\n\nTo a
 works("search, nothing fits", "search terminal csv", "No package on GitHub has terminal and csv")
 works("search, not the topic that all have", "search neuphoria-package", "No package on GitHub has")
 
+function popular(sequence name, sequence about, sequence stars, sequence date)
+	return sprintf(`{"full_name": "%s", "description": %s, "stargazers_count": %s, "pushed_at": %s}`,
+		{name, about, stars, date})
+end function
+sequence before_stars = read_file(host & SLASH & "search1.json", TEXT_MODE)
+answer(1, `{"items": [` & join({
+	popular("ann/a", `"Many"`, "1234", `"2026-12-27T18:03:01Z"`),
+	popular("ann/b", `"One"`, "1", `"2025-01-02T03:04:05Z"`),
+	popular("ann/c", `"None"`, "0", `"2026-09-30T00:00:00Z"`),
+	popular("ann/d", "null", "2", "null"),
+	popular("ann/e", `"Odd"`, "null", `"2026-13-01"`)}, ", ") & "]}")
+test_equal("search, stars and date", {0, "ann/a  Many (1234 stars, changed Dec 2026)\n" &
+	"ann/b  One (1 star, changed Jan 2025)\nann/c  None (changed Sep 2026)\nann/d  (2 stars)\nann/e  Odd\n" &
+	"\nTo add one: neupkg add ann/a\n" & ADVICE}, run("search"))
+works("search, not in stars and date", "search changed", "No package on GitHub has")
+answer(1, before_stars)
+
 hide("junk github.com/ann Everything of hers\r\nharmful github.com/Bob/Table Bad\n")
 test_equal("search, without what is hidden", {0, WORDS & "\nTo add one: neupkg add cat/words\n" & ADVICE}, run("search"))
 hide("junk github.com/an Another owner\njunk github.com/ann/cs Another name\njunk github.com All\n" &

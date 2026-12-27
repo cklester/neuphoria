@@ -54,12 +54,15 @@ all of them:
 
 {{{
 > neupkg search terminal
-cklester/ansi   Colours and styles for text in the terminal
-cklester/table  Tables with lines and colours for the terminal
+cklester/ansi   Colours and styles for text in the terminal (3 stars, changed Dec 2026)
+cklester/table  Tables with lines and colours for the terminal (changed Dec 2026)
 
 To add one: neupkg add cklester/ansi
 Anyone can offer a package, and nobody checks them: look at it on GitHub first.
 }}}
+
+The stars are those that people gave the package on //GitHub//. If you like one, give it
+yours: that helps others to choose. The date is that of the last change.
 
 These are the public repositories on //GitHub// with the topic ##neuphoria-package##. Those
 on //GitLab// and //Codeberg// are not shown, but ##neupkg add## gets them if you know their
