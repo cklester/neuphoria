@@ -7,6 +7,7 @@
 --   neupkg remove NAME             remove a package
 --   neupkg list                    show the packages
 --   neupkg check                   see whether a package was changed here
+--   neupkg search [word ...]       show the packages that others made
 --
 -- A project is a folder with the file neu.json in it. Its packages go to the folder
 -- neu_packages, where neu and neuc find them (source/pathopen.e). The versions, and the
@@ -1431,6 +1432,95 @@ procedure check_packages()
 	end if
 end procedure
 
+constant
+	TOPIC = "neuphoria-package", -- what authors give their repositories on GitHub
+	PAGE_SIZE = 100, -- the most that GitHub gives at once
+	MOST_PAGES = 10 -- and it stops at 1000
+
+-- All packages on GitHub: {{address, what it is about, topics}, ...}. The other hosts are
+-- not asked.
+function find_packages()
+	sequence result = {}
+	need_web()
+	for page = 1 to MOST_PAGES do
+		-- GitHub refuses a program that does not say what it is
+		sequence r = http_get(sprintf("%sapi.github.com/search/repositories?q=topic:%s&per_page=%d&page=%d",
+			{base_address(), TOPIC, PAGE_SIZE, page}), {{"User-Agent", "neupkg"}}, 60)
+		if is_error(r) then
+			stop("cannot reach GitHub: " & r[2])
+		elsif find(r[HTTP_STATUS], {403, 429}) then
+			stop("GitHub allows only a few searches a minute. Try again in a minute.")
+		elsif r[HTTP_STATUS] != 200 then
+			stop(sprintf("GitHub answered with status %d", r[HTTP_STATUS]))
+		end if
+		object json = json_parse(r[HTTP_BODY]), items = 0
+		if not json_is_error(json) then
+			items = json_get(json, "items", 0)
+		end if
+		if not is_type(items, "array") then
+			stop("GitHub gave an answer that neupkg does not understand")
+		end if
+		items = json_values(items)
+		for item in items do
+			object name = json_get(item, "full_name", 0), about = json_get(item, "description", ""),
+				topics = json_get(item, "topics", 0)
+			if not is_type(name, "string") or atom(parse_address(name)) then
+				continue -- "neupkg add" could not get it
+			end if
+			if not is_type(about, "string") then
+				about = "" -- null, if there is none
+			end if
+			if is_type(topics, "array") then
+				topics = json_text(topics)
+			else
+				topics = ""
+			end if
+			result = append(result, {name, about, topics})
+		end for
+		if length(items) < PAGE_SIZE then
+			exit
+		end if
+	end for
+	return result
+end function
+
+-- Shows the packages that have all of the words in their address, topics or description
+procedure search_packages(sequence words)
+	sequence found = {}
+	integer width = 0
+	for p in find_packages() do
+		sequence text = lower(match_replace(TOPIC, join(p, "\n"), ""))
+		integer fits = 1
+		for word in words do
+			if not match(lower(word), text) then
+				fits = 0
+				exit
+			end if
+		end for
+		if fits then
+			found = append(found, {lower(p[1]), p[1], p[2]})
+			if length(p[1]) > width then
+				width = length(p[1])
+			end if
+		end if
+	end for
+	if length(found) = 0 then
+		if length(words) then
+			say("No package on GitHub has " & join(words, " and ") & " in its name, topics or description.")
+		else
+			say("There are no packages on GitHub.")
+		end if
+		return
+	end if
+	found = sort(found)
+	for p in found do
+		say(trim_tail(pad_tail(p[2], width) & "  " & p[3]))
+	end for
+	say("")
+	say("To add one: neupkg add " & found[1][2])
+	say("Anyone can offer a package, and nobody checks them: look at it on GitHub first.")
+end procedure
+
 constant USAGE = `
 neupkg gets the packages that a project uses.
 
@@ -1442,6 +1532,7 @@ neupkg gets the packages that a project uses.
   neupkg remove name             remove a package
   neupkg list                    show the packages
   neupkg check                   see whether a package was changed here
+  neupkg search [word ...]       show the packages on GitHub, all or some
 
 -force replaces packages that were changed here.
 `
@@ -1473,6 +1564,9 @@ procedure main()
 	if equal(command, "new") then
 		new_project(arguments)
 		return
+	elsif equal(command, "search") then
+		search_packages(arguments)
+		return
 	end if
 	find_project()
 	read_lock()
@@ -1495,7 +1589,7 @@ end procedure
 -- Each command, and how many words can follow it
 constant COMMANDS = {
 	{"new", 0, 1}, {"add", 1, 2}, {"install", 0, 0}, {"update", 0, 1}, {"remove", 1, 1},
-	{"list", 0, 0}, {"check", 0, 0}
+	{"list", 0, 0}, {"check", 0, 0}, {"search", 0, 20}
 }
 
 procedure check_words(sequence command, integer words)

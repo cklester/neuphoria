@@ -17,8 +17,7 @@ neupkg add ann/csv
 }}}
 
 ##ann/csv## is ##~https:~/~/github.com/ann/csv##. For the other places, write
-##gitlab.com/ann/csv## or ##codeberg.org/ann/csv##. To find packages, look for the topic
-##neuphoria-package## on //GitHub//.
+##gitlab.com/ann/csv## or ##codeberg.org/ann/csv##.
 
 ##neupkg## says how to include the package, which is with its name as the folder:
 
@@ -42,9 +41,29 @@ them with ##neu##, or make them into programs with ##neuc##, as always.
 | ##neupkg remove csv##        | removes a package, and what only that one needed |
 | ##neupkg list##              | shows the packages, their versions, and who needs them |
 | ##neupkg check##             | tells whether the files of a package were changed |
+| ##neupkg search##            | shows the packages that others made |
+| ##neupkg search csv##        | shows those with that word in the name, topics or description |
 
 A program that was made with packages needs neither them nor ##neupkg## to run, except
 for C libraries: see below.
+
+==== Finding packages
+
+##neupkg search## works in any folder. With several words, it shows the packages that have
+all of them:
+
+{{{
+> neupkg search terminal
+cklester/ansi   Colours and styles for text in the terminal: a package for Neuphoria
+cklester/table  Tables with lines and colours for the terminal: a package for Neuphoria
+
+To add one: neupkg add cklester/ansi
+Anyone can offer a package, and nobody checks them: look at it on GitHub first.
+}}}
+
+These are the public repositories on //GitHub// with the topic ##neuphoria-package##. Those
+on //GitLab// and //Codeberg// are not shown, but ##neupkg add## gets them if you know their
+address. //GitHub// allows about ten searches a minute.
 
 ==== The files of a project
 
@@ -131,8 +150,8 @@ git push origin v1.0.0
 }}}
 
 That is all. Others can now run ##neupkg add you/greet##, and write
-##include greet/greet.e##. Give the repository the topic ##neuphoria-package##, so that
-they can find it.
+##include greet/greet.e##. On //GitHub//, give the repository the topic
+##neuphoria-package## and a short description, so that ##neupkg search## shows it.
 
 Some advice:
 
