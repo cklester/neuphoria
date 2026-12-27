@@ -210,7 +210,7 @@ A pre-processor may be a Euphoria file, ending with an extension of
 and usually runs faster, so once your pre-processor works, translate it:
 
 {{{
-C:\MyProjects\datesub> neuc datesub.ex
+C:\MyProjects\datesub> neuc -con datesub.ex
 C:\MyProjects\datesub> neu -p neu:datesub.exe thedate.eui
 }}}
 

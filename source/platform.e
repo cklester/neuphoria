@@ -202,7 +202,10 @@ end procedure
 public function GetPlatformDefines(integer for_translator = 0)
 	sequence local_defines = {}
 
-	if (IWINDOWS and not for_translator) or (TWINDOWS and for_translator) then
+	if TWINDOWS and for_translator then
+		-- transoptions() has added GUI or CONSOLE: that depends on -con
+		local_defines &= {"WINDOWS", "WIN32"}
+	elsif IWINDOWS and not for_translator then
 		local_defines &= {"WINDOWS", "WIN32"}
 		sequence lcmds = command_line()
 		

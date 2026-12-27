@@ -6,7 +6,6 @@ include std/convert.e
 include std/filesys.e
 include std/io.e
 include std/search.e
-include std/text.e
 include std/unittest.e
 
 ifdef EUI then
@@ -188,37 +187,30 @@ puts(1, peek_string(text) & "\n")
 		test_equal("neu is a console program", 3, subsystem(bin & `\neu.exe`))
 		test_equal("neuw is not", 2, subsystem(bin & `\neuw.exe`))
 
-		-- the eu.cfg beside neuc has -con, so use a copy of neuc without it
-		create_directory("window")
-		copy_file(neuc, `window\neuc.exe`)
-		object config = read_lines(bin & `\eu.cfg`)
-		sequence without_con = ""
-		if sequence(config) then
-			for i = 1 to length(config) do
-				if not equal(trim(config[i]), "-con") then
-					without_con &= config[i] & "\n"
-				end if
-			end for
-		end if
-		write_file(`window\eu.cfg`, without_con)
 		write_file("quiet.ex", `
 integer f = open("quiet.txt", "w")
 ifdef GUI then
 	puts(f, "window")
 end ifdef
+ifdef CONSOLE then
+	puts(f, "console")
+end ifdef
 close(f)
 `)
-		sequence window_neuc = `window\neuc.exe -batch -silent `
-		r = run(window_neuc & "quiet.ex")
+		r = translate("quiet.ex")
 		test_equal("neuc without -con", 0, r[1])
-		test_equal("it makes a window program", 2, subsystem("quiet.exe"))
+		test_equal("it makes a window program (if not, is there a -con in build/eu.cfg? Run configure)", 2, subsystem("quiet.exe"))
 		r = run(`.\quiet.exe`)
 		test_equal("the window program runs", {0, "window"}, {r[1], read_file("quiet.txt")})
+		r = translate("-con quiet.ex")
+		test_equal("neuc -con", 0, r[1])
+		r = run(`.\quiet.exe`)
+		test_equal("the console program runs", {0, "console"}, {r[1], read_file("quiet.txt")})
 
 		r = run("make --version")
 		if r[1] = 0 then
 			delete_file("quiet.exe")
-			r = run(window_neuc & "-makefile quiet.ex")
+			r = translate("-makefile quiet.ex")
 			test_equal("neuc -makefile without -con", 0, r[1])
 			r = run("make -f quiet.mak")
 			test_equal("make builds the window program", 0, r[1])

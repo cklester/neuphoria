@@ -64,5 +64,5 @@ The downloads still run from any folder, with nothing to install.
 
 - A console window still opens when such a program first prints something or reads the keyboard, and closes when the program ends. After an error it stays open until you press Enter.
 - Started from a terminal, such a program prints in a window of its own, not in the terminal, and the terminal does not wait for it. Use `neu`, or `neuc -con`, for a program that belongs in a terminal. Output sent to a file or a pipe still goes there.
-- `ifdef GUI` is now true in `neuw`, and `ifdef CONSOLE` is not.
-- The `eu.cfg` in the download has `-con`, so `neuc` there still makes console programs. Take that line out of `bin\eu.cfg` to make window programs.
+- **`neuc` in the Windows download makes window programs unless you say `-con`.** Its `eu.cfg` had `-con` until now. For a program that prints in the terminal, write `neuc -con hello.ex`.
+- `ifdef GUI` is now true in `neuw`, and `ifdef CONSOLE` is not. In a program made by `neuc` without `-con`, `CONSOLE` was true as well as `GUI`; now only `GUI` is.
