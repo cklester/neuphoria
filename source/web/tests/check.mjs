@@ -7,6 +7,10 @@
 // none may show an error; but the page "error" has to show one, and the page
 // "language" has to end with "passed". The screenshots go to shots.
 // BROWSER names the browser's program.
+//
+// On Windows it uses Playwright's chrome-headless-shell when that is installed
+// (npx playwright install chromium-headless-shell). Edge does the same work, but
+// its hidden windows stay in the Alt+Tab list until Explorer starts again.
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -15,7 +19,19 @@ import path from 'node:path';
 
 const [site, shots, seconds = '4'] = process.argv.slice(2);
 const wait = ms => new Promise(done => setTimeout(done, ms));
-const browser = process.env.BROWSER ?? {
+
+function headless_shell() {
+	const folder = path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+	let found = [];
+	try { found = fs.readdirSync(folder).filter(name => /^chromium_headless_shell-\d+$/.test(name)); } catch {}
+	found.sort((a, b) => b.split('-')[1] - a.split('-')[1]); // the newest first
+	for (const name of found)
+		for (const program of ['chrome-headless-shell-win64/chrome-headless-shell.exe', 'chrome-win/headless_shell.exe'])
+			if (fs.existsSync(path.join(folder, name, program))) return path.join(folder, name, program);
+	console.log('no chrome-headless-shell, so this uses Edge, which leaves a window in the Alt+Tab list');
+}
+
+const browser = process.env.BROWSER ?? (process.platform === 'win32' ? headless_shell() : undefined) ?? {
 	win32: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 	darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 }[process.platform] ?? 'google-chrome';
@@ -40,7 +56,7 @@ for (let i = 0; i < 150 && !port; i++) {
 	await wait(200);
 	try { port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch {}
 }
-if (!port) { console.log('the browser did not start'); process.exit(1); }
+if (!port) { console.log('the browser did not start'); child.kill(); process.exit(1); }
 
 async function look(page) {
 	const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {method: 'PUT'})).json();
