@@ -42,6 +42,7 @@ same computer (medians of 5 runs):
 | `str_build`: building, splitting and joining text | 0.273 | 0.340 | 0.376 |
 | `raytrace`: a picture of balls | 0.186 | 0.043 | 0.288 |
 | `calls_fib`: a function that calls itself | 0.802 | 0.174 | 1.464 |
+| `squares`: double word squares of five letters | 0.187 | 0.072 | 0.340 |
 | `galaxy`: 2,000 stars | 0.138 | 0.024 | 0.253 |
 | `mandelbrot` | 0.159 | 0.010 | 0.302 |
 | `birds`: a flock of 2,000 | 0.330 | 0.066 | 0.671 |
