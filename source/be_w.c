@@ -1039,15 +1039,27 @@ void screen_output_vararg(IFILE f, char *out_string, ...)
 
 #ifdef _WIN32
 void EClearLines(int first_line, int last_line, int len, WORD attributes)
+// clears the first len columns of these lines
 {
-    int i, n;
+    int i, lines = last_line - first_line + 1;
+    DWORD n;
     COORD origin;
+    CONSOLE_SCREEN_BUFFER_INFO info;
+
+    if (lines <= 0) return;
+
+    // A fill goes on in the next line, so whole lines need only one. A console
+    // window can have 9001 lines, and a fill for each took a quarter of a second.
+    if (GetConsoleScreenBufferInfo(console_output, &info) && len == info.dwSize.X) {
+        len *= lines;
+        lines = 1;
+    }
 
     origin.X = 0;
-    for (i = first_line; i <= last_line; i++) {
-         origin.Y = i - 1;
-         FillConsoleOutputCharacter(console_output, ' ', len, origin, (LPDWORD)&n);
-         FillConsoleOutputAttribute(console_output, attributes, len, origin, (LPDWORD)&n);
+    for (i = 0; i < lines; i++) {
+        origin.Y = first_line - 1 + i;
+        FillConsoleOutputCharacter(console_output, ' ', len, origin, &n);
+        FillConsoleOutputAttribute(console_output, attributes, len, origin, &n);
     }
 }
 #endif
