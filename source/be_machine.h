@@ -86,6 +86,7 @@ void blank_lines(int line, int n);
 void RestoreConfig();
 char *name_ext(char *s);
 void echo_wait();
+void original_tty();
 object memory_copy(object d, object s, object n);
 object memory_set(object d, object v, object n);
 uintptr_t get_pos_int(char *where, object x);

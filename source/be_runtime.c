@@ -6631,6 +6631,9 @@ void system_call(object command, object wait)
 	}
 
 	MakeCString(string_ptr, command, len_used);
+#ifdef __unix
+	original_tty();
+#endif
 	len_used = system(string_ptr);
 	if (len > TEMP_SIZE)
 		EFree(string_ptr);
@@ -6684,6 +6687,7 @@ object system_exec_call(object command, object wait)
 	// this runs the shell - not really supposed to, but it gets exit code
 	// Assigning directly to WEXITSTATUS causes a compiler failure on BSD and OSX.
 	// Fix by adding a separate assignment.
+		original_tty();
 		exit_code = system(string_ptr);
 		exit_code = WEXITSTATUS( exit_code );
 #else

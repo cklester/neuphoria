@@ -27,6 +27,10 @@ A C `uint64_t` with all its bits set, often a mask that means "everything", is r
 
 When one case of a `switch` was a constant that is only known when the program runs, such as `constant A = B + 4`, a negative case such as `case -1` was missed, and could damage the memory of the program. `neuc` could stop with an error. Both are right now.
 
+## Programs started after a key was read
+
+On Linux and macOS, a program started with `system()` or `system_exec()` did not show what the user typed, if `get_key()` or `wait_key()` had been used before. It now gets the terminal as it was at the start.
+
 ## Installing with Scoop or Homebrew
 
 On Windows, with [Scoop](https://scoop.sh):
