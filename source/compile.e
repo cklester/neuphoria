@@ -5392,11 +5392,11 @@ procedure opCALL_PROC()
 						c_stmt0("else {\n")
 						c_stmt0("_1 = (*(intptr_t (*)())_0)(\n")
 					else
-						c_stmt0("(*(intptr_t (__stdcall *)())_0)(\n")
+						c_stmt0("(*(void (__stdcall *)())_0)(\n")
 						arg_list(i)
 						c_stmt0("}\n")
 						c_stmt0("else {\n")
-						c_stmt0("(*(intptr_t (*)())_0)(\n")
+						c_stmt0("(*(void (*)())_0)(\n")
 					end if
 					arg_list(i)
 					c_stmt0("}\n")
@@ -5404,7 +5404,7 @@ procedure opCALL_PROC()
 					if Code[pc] = CALL_FUNC then
 						c_stmt0("_1 = (*(intptr_t (*)())_0)(\n")
 					else
-						c_stmt0("(*(intptr_t (*)())_0)(\n")
+						c_stmt0("(*(void (*)())_0)(\n")
 					end if
 					arg_list(i)
 				m_stmtln("#endif // _WIN32")

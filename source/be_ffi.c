@@ -101,7 +101,7 @@ static ffi_type *ffi_type_of(uintptr_t t)
 }
 
 /* Added to a type code: an argument that is a list of that type */
-#define LIST_OF ((uintptr_t)1 << 32)
+#define LIST_OF ((uintptr_t)1 << 31)  /* above every type code, and fits in 32 bits */
 
 static uintptr_t type_code(object x, char *what)
 {

@@ -474,7 +474,7 @@ eudouble UnboxError();
 /* a number that is not an integer, and that nothing else refers to */
 #define OWN_DBL(ob) ((object)(ob) < NOVALUE && IS_ATOM(ob) \
 			&& DBL_PTR(ob)->ref == 1 && DBL_PTR(ob)->cleanup == 0)
-void RTFatal(char *);
+void RTFatal(char *, ...);
 static inline eudouble U_sqrt(eudouble a)
 {
 	if (__builtin_expect(a < 0, 0))
@@ -580,7 +580,7 @@ void ClearScreen();
 void Position(object, object);
 object CommandLine(void);
 void system_call(object, object);
-void RTFatal(char *);
+void RTFatal(char *, ...);
 
 // be_alloc:
 char *TransAlloc(unsigned long);
@@ -701,7 +701,7 @@ double Wait(double t);
 // be_w:
 extern int in_from_keyb;
 extern int TraceOn;
-int check_has_console();
+void check_has_console();
 void ThrowAt(object value, int line);
 
 /* Has s an element at place, and is it a map? (see source/be_map.h) */

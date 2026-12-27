@@ -63,7 +63,7 @@ __attribute__ ((noreturn))
 void RTFatal_va(char *msg, va_list ap)
 __attribute__ ((noreturn))
 ;
-void Cleanup()
+void Cleanup(int status)
 __attribute__ ((noreturn))
 ;
 

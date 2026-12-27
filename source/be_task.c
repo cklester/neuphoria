@@ -511,25 +511,25 @@ static void call_task(int rid, object args)
 	
 	switch(num_args) {
 		case 0:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							);
 			break;
 		
 		case 1:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1)
 							);
 			break;
 		
 		case 2:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2)
 							);
 			break;
 		
 		case 3:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3)
@@ -537,7 +537,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 4:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -546,7 +546,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 5:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -556,7 +556,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 6:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -567,7 +567,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 7:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -579,7 +579,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 8:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -592,7 +592,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 9:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -606,7 +606,7 @@ static void call_task(int rid, object args)
 			break;
 		
 		case 10:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -621,7 +621,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 11:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -637,7 +637,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 12:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
