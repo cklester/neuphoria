@@ -15,7 +15,8 @@ name: Release
 #
 # Everywhere else it is a dry run: it does everything except the draft, and the
 # files are in the run's artifacts. Start one by hand, or push a change to the
-# packaging to a branch. If a machine was not available, "Re-run failed jobs"
+# packaging to a branch: that one leaves out the Macs, as GitHub is short of them,
+# and so has no checksums either. If a machine was not available, "Re-run failed jobs"
 # goes on from there.
 
 on:
@@ -101,16 +102,6 @@ jobs:
             plat: LINUX
             arch: ARM64
             target: aarch64-linux-gnu.2.28
-          - name: macos-x64
-            os: macos-15-intel
-            plat: OSX
-            arch: x86_64
-            target: x86_64-macos.13.0
-          - name: macos-arm64
-            os: macos-15
-            plat: OSX
-            arch: ARM64
-            target: aarch64-macos.13.0
           - name: windows-x64
             os: windows-latest
             plat: WINDOWS
@@ -121,7 +112,7 @@ jobs:
         shell: bash
     env:
       VERSION: ${{ needs.check.outputs.version }}
-    steps:
+    steps: &steps
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -204,9 +195,37 @@ jobs:
         if: failure() || cancelled()
         run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }
 
+  build-mac:
+    # Not for a push to a branch: that would wait for a Mac, up to hours.
+    needs: check
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-x64
+            os: macos-15-intel
+            plat: OSX
+            arch: x86_64
+            target: x86_64-macos.13.0
+          - name: macos-arm64
+            os: macos-15
+            plat: OSX
+            arch: ARM64
+            target: aarch64-macos.13.0
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps: *steps
+
   collect:
     # Runs only when every platform has passed.
-    needs: [check, build]
+    needs: [check, build, build-mac]
     name: checksums
     runs-on: ubuntu-latest
     timeout-minutes: 10
