@@ -1,0 +1,19 @@
+# Packages that neupkg hides
+#
+# neupkg reads this file from the main branch on GitHub, at this very place, so a change
+# here reaches everyone within minutes. Do not move it, and keep the # in the first line.
+#
+# A line has a level, an address, and the reason, which people get to see:
+#
+#   junk github.com/someone/thing Advertising, with no code in it
+#   harmful github.com/someone/other Sends the files of the user to a server
+#
+# junk      "neupkg search" does not show it. "neupkg add" still gets it.
+# harmful   "neupkg search" does not show it, and add, install and update refuse it.
+#
+# github.com/someone is for everything of that owner.
+#
+# The rules, which docs/packages.txt has too: junk is advertising, a repository that is
+# not a package, or one that cannot work at all. harmful is a package that does something
+# bad to those who use it. That somebody does not like a package is no reason. A package
+# that was put right comes off the list.
