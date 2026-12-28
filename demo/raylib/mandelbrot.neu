@@ -123,7 +123,8 @@ view(mid_x, mid_y, 1)
 if shot_at then
 	view(PLACES[1][1], PLACES[1][2], 2000)
 end if
-integer frames = 0, saved = 0, dragged = 0
+integer frames = 0, saved = 0
+atom dragged = 0 -- how far, in pixels; a touch screen counts parts of them too
 while not WindowShouldClose() do
 	sequence mouse = GetMousePosition(), moved = GetMouseDelta()
 	sequence p = under(mouse)

@@ -116,7 +116,7 @@ while not WindowShouldClose() do
 				lines = append(lines, TextFormat("%s = %.3f", {NAMES[s], f(s, x)}, {C_STRING, C_DOUBLE}))
 			end if
 		end for
-		integer bx = m[1] + 12
+		atom bx = m[1] + 12
 		if bx > PR - 200 then
 			bx = m[1] - 212
 		end if

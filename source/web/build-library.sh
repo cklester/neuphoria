@@ -110,13 +110,21 @@ fi
 	# shellcheck disable=SC2086
 	awk -f "$here/thunks.awk" $headers
 } > "$BUILD/made/thunks.new"
-# raylib's own JavaScript takes an address for a Number, and it is a BigInt here
+# raylib's own JavaScript takes an address for a Number, and it is a BigInt here.
+# raylib takes a finger for the mouse. One that lands is not a movement from where
+# the last one was, though: without "finger", GetMouseDelta() has that leap in it.
+finger='static int finger = -1; if (eventType == EMSCRIPTEN_EVENT_TOUCHSTART || CORE.Input.Touch.pointId[0] != finger) CORE.Input.Mouse.previousPosition = CORE.Input.Mouse.currentPosition; finger = CORE.Input.Touch.pointId[0];'
 mkdir -p "$BUILD/made/platforms"
 cp -u "$RAYLIB/src/rcore.c" "$BUILD/made/"
 sed -e 's/stringToUTF8(canvasId, out, outSize)/stringToUTF8(canvasId, Number(out), outSize)/' \
 	-e 's/setValue(width, /setValue(Number(width), /; s/setValue(height, /setValue(Number(height), /' \
 	-e '/^EM_JS(.*GetLastPasted/,/^});/ { s/return ptr;/return BigInt(ptr);/; s/return 0;/return BigInt(0);/; }' \
-	"$RAYLIB/src/platforms/rcore_web.c" > "$BUILD/made/platforms/rcore_web.c"
+	-e "s/^ *CORE\.Input\.Mouse\.currentPosition\.y = CORE\.Input\.Touch\.position\[0\]\.y;/& $finger/" \
+	"$RAYLIB/src/platforms/rcore_web.c" > "$BUILD/made/rcore_web.new"
+if ! cmp -s "$BUILD/made/rcore_web.new" "$BUILD/made/platforms/rcore_web.c"; then
+	cp "$BUILD/made/rcore_web.new" "$BUILD/made/platforms/rcore_web.c"
+	rm -f "$BUILD/raylib/raylib_core.o" # it includes that file
+fi
 for f in raygui thunks; do
 	cmp -s "$BUILD/made/$f.new" "$BUILD/made/$f.c" || cp "$BUILD/made/$f.new" "$BUILD/made/$f.c"
 done

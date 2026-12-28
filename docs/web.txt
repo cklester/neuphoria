@@ -86,5 +86,7 @@ end ifdef
 * **Other C libraries** are not there, only raylib, raygui and a few routines of C itself. So
   there is no network, no database and no window of the system's own.
 * **There is no keyboard on a phone.** raylib takes a finger for the mouse.
+* **Positions have fractions.** A page makes the picture fit the screen, so ##GetMousePosition##
+  and ##GetMouseDelta## can give 497.5. Keep what they give in an ##atom##, not an ##integer##.
 
 A run-time error shows on the page, in red, with its message.
