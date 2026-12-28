@@ -39,7 +39,7 @@ constant UNDEFINED = -999
 constant DEFAULT_SAMPLE_SIZE = 25000  -- for time profile
 constant ASSIGN_OPS = {EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
 						DIVIDE_EQUALS, CONCAT_EQUALS}
-constant SCOPE_TYPES = {SC_LOCAL, SC_GLOBAL, SC_PUBLIC, SC_EXPORT, SC_UNDEFINED}
+export constant SCOPE_TYPES = {SC_LOCAL, SC_GLOBAL, SC_PUBLIC, SC_EXPORT, SC_UNDEFINED}
 
 --*****************
 -- Local variables
@@ -101,13 +101,8 @@ sequence if_stack
 sequence gListItem = {} 	-- [$] = 1 if just processed an expression in a list otherwise 0.
 
 -- Expression statistics:
-integer side_effect_calls = 0 -- number of calls to functions with side-effects
-							  -- on local/global variables
-
-integer factors = 0           -- number of factors parsed
-
-integer lhs_subs_level = -1   -- number of levels of subscripting of lhs var on RHS
-symtab_index left_sym = 0     -- var used on LHS of assignment
+symtab_pointer left_sym = 0   -- var used on LHS of assignment
+sequence lhs_operands = {}    -- that var, and its subscripts so far
 
 integer subs_depth = 0       -- nesting level of slice expression.
 sequence_of_tokens canned_tokens = {}   -- recording stack when parser is in recording mode
@@ -1149,7 +1144,6 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 	end if
 	forward_call_recorded_name = recorded_name
 	-- it may change any variable
-	side_effect_calls = E_ALL_EFFECT
 	SymTab[CurrentSub][S_EFFECT] = or_bits( SymTab[CurrentSub][S_EFFECT], E_LATER )
 	emit_op( opcode )
 	forward_call_recorded_name = 0
@@ -1163,7 +1157,6 @@ end procedure
 
 procedure Object_call( token tok )
 	token tok2, tok3
-	integer save_factors, save_lhs_subs_level
 	symtab_index sym
 
 	tok2 = next_token()
@@ -1208,21 +1201,11 @@ procedure Object_call( token tok )
 			end if
 
 
-			if sym = left_sym then
-				lhs_subs_level = 0
-				-- start counting subscripts
-			end if
-
 			--short_circuit -= 1
 			tok2 = tok3
 			current_sequence = append(current_sequence, sym)
 			while tok2[T_ID] = LEFT_SQUARE do
 				subs_depth += 1
-				if lhs_subs_level >= 0 then
-					lhs_subs_level += 1
-				end if
-				save_factors = factors
-				save_lhs_subs_level = lhs_subs_level
 				call_proc(forward_expr, {})
 				tok2 = next_token()
 				if tok2[T_ID] = SLICE then
@@ -1239,8 +1222,6 @@ procedure Object_call( token tok )
 					emit_op(RHS_SUBS)
 					-- current_sequence will be updated
 				end if
-				factors = save_factors
-				lhs_subs_level = save_lhs_subs_level
 				tok2 = next_token()
 			end while
 			current_sequence = eu:remove( current_sequence, length( current_sequence ) )
@@ -1270,14 +1251,6 @@ procedure Function_call( token tok )
 		-- known when its arguments are: see below
 	elsif e then
 		-- the routine we are calling has side-effects
-		if e >= E_LATER then
-			-- it calls a routine that comes later, which may change any variable
-			side_effect_calls = E_ALL_EFFECT
-		elsif e = E_ALL_EFFECT or tok[T_SYM] > left_sym then
-			-- it can access the LHS var (it uses indirect calls or comes later)
-			side_effect_calls = or_bits(side_effect_calls, e)
-		end if
-
 		SymTab[CurrentSub][S_EFFECT] = or_bits(SymTab[CurrentSub][S_EFFECT], e)
 
 		if short_circuit > 0 and short_circuit_B and
@@ -1302,7 +1275,6 @@ procedure Function_call( token tok )
 		if opcode = MACHINE_FUNC and Last_op() != MAP_AT then
 			-- MAP_AT only looks. The type map of std/map.e is made of it, and the
 			-- translator leaves out the calls to types without side-effects.
-			side_effect_calls = or_bits(side_effect_calls, e)
 			SymTab[CurrentSub][S_EFFECT] = or_bits(SymTab[CurrentSub][S_EFFECT], e)
 		end if
 	else
@@ -1365,10 +1337,8 @@ procedure Factor()
 -- parse a factor in an expression
 	token tok
 	integer id, n
-	integer save_factors, save_lhs_subs_level
 	symtab_index sym
 
-	factors += 1
 	tok = next_token()
 	id = tok[T_ID]
 	if id = RECORDED then
@@ -1395,20 +1365,11 @@ procedure Factor()
 				emit_opnd(sym)
 			end if
 
-			if sym = left_sym then
-				lhs_subs_level = 0 -- start counting subscripts
-			end if
-
 			short_circuit -= 1
 			tok = next_token()
 			current_sequence = append(current_sequence, sym)
 			while tok[T_ID] = LEFT_SQUARE do
 				subs_depth += 1
-				if lhs_subs_level >= 0 then
-					lhs_subs_level += 1
-				end if
-				save_factors = factors
-				save_lhs_subs_level = lhs_subs_level
 				call_proc(forward_expr, {})
 				tok = next_token()
 				if tok[T_ID] = SLICE then
@@ -1424,8 +1385,6 @@ procedure Factor()
 					current_sequence = eu:remove( current_sequence, length( current_sequence ) )
 					emit_op(RHS_SUBS) -- current_sequence will be updated
 				end if
-				factors = save_factors
-				lhs_subs_level = save_lhs_subs_level
 				tok = next_token()
 			end while
 			current_sequence = eu:remove( current_sequence, length( current_sequence ) )
@@ -1439,7 +1398,11 @@ procedure Factor()
 				gListItem[$] = 0
 			else
 				if subs_depth > 0 and length(current_sequence) then
-					emit_op(DOLLAR)
+					if lhs_ptr and length(current_sequence) = 1 then
+						emit_lhs_length()
+					else
+						emit_op(DOLLAR)
+					end if
 				else
 					CompileErr(MSG__MUST_ONLY_APPEAR_BETWEEN__AND__OR_AS_THE_LAST_ITEM_IN_A_SEQUENCE_LITERAL)
 				end if
@@ -1747,10 +1710,30 @@ procedure TypeCheck(symtab_index var)
 	end if
 end procedure
 
+procedure emit_lhs_length()
+-- $ in a subscript on the left side. In g[i][j][$] = x it is the length of g[i][j].
+	symtab_pointer list = lhs_operands[1]
+	for i = 2 to length(lhs_operands) do
+		Push(list)
+		Push(lhs_operands[i])
+		current_sequence = eu:remove(current_sequence, length(current_sequence))
+		emit_op(RHS_SUBS) -- adds to current_sequence
+		TempKeep(lhs_operands[i]) -- the assignment needs it too
+		list = Pop()
+	end for
+	emit_op(DOLLAR)
+	let_go_of_temp(list) -- as another holder of the list, it would make the assignment copy it
+end procedure
+
 procedure Assignment(token left_var)
 -- parse an assignment statement
+--
+-- In g[i][j] = x, the subscripts and x are worked out first. Only then does the
+-- code go into g: LHS_SUBS1 and LHS_SUBS make each list on the way unshared, and
+-- keep a pointer to the place inside it. While they have that pointer, nothing
+-- may run that could change g, or give one of those lists another holder.
 	token tok
-	integer subs, slice, assign_op, subs1_patch
+	integer subs, slice, assign_op
 	boolean dangerous  -- tricky subscripted assignment
 
 	left_sym = left_var[T_SYM]
@@ -1782,26 +1765,15 @@ procedure Assignment(token left_var)
 	slice = FALSE
 
 	dangerous = FALSE
-	side_effect_calls = 0
 
 	-- Process LHS subscripts and slice
 	emit_opnd(left_sym)
 	current_sequence = append(current_sequence, left_sym)
+	lhs_operands = {left_sym}
 
 	while tok[T_ID] = LEFT_SQUARE do
 		subs_depth += 1
-		if lhs_ptr then
-			-- multiple lhs subscripts, evaluate first n-1 of them with this
-			current_sequence = eu:remove( current_sequence, length( current_sequence ) )
-			if subs = 1 then
-				-- first subscript of 2 or more
-				subs1_patch = length(Code)+1
-				emit_op(LHS_SUBS1) -- creates new current_sequence
-								   -- opcode might be patched (below)
-			else
-				emit_op(LHS_SUBS) -- adds to current_sequence
-			end if
-		end if
+		lhs_ptr = TRUE
 		subs += 1
 		if subs = 1 then
 			InitCheck(left_sym, TRUE)
@@ -1818,9 +1790,9 @@ procedure Assignment(token left_var)
 			putback(tok)
 			tok_match(RIGHT_SQUARE)
 			subs_depth -= 1
+			lhs_operands = append(lhs_operands, Top())
 		end if
 		tok = next_token()
-		lhs_ptr = TRUE
 	end while
 
 	lhs_ptr = FALSE
@@ -1854,34 +1826,44 @@ procedure Assignment(token left_var)
 		TypeCheck(left_sym)
 	else
 		-- subscripted
-		factors = 0
-		lhs_subs_level = -1
 		Expr() -- RHS expression
 
 		if subs > 1 then
-			if left_sym < 0 or SymTab[left_sym][S_SCOPE] != SC_PRIVATE and
-			   and_bits(side_effect_calls,
-						power(2, remainder(left_sym, E_SIZE))) then
-				-- this var might be overwritten by a function call while
-				-- we are executing this statement
-				dangerous = TRUE
-			end if
+			-- In g[i][j] = g, the right side is the variable itself, and does not
+			-- count as another holder of the list. (It does for any other value: a
+			-- temp has a reference of its own.) Then put x into a copy of g, and give
+			-- g that copy. (Two forward references can be the same variable.)
+			dangerous = Top() = left_sym or
+				((left_sym < 0 or Top() < 0) and equal(name_of(left_sym), name_of(Top())))
 
-			if factors = 1 and
-			   lhs_subs_level >= 0 and
-			   lhs_subs_level < subs+slice then
-				-- must avoid a possible circular reference
-				dangerous = TRUE
-			end if
-
-			if dangerous then
-				-- Patch earlier op so it will copy lhs var to
-				-- a temp to avoid any problem.
-				-- (This danger became greater when we implemented $ for 2.5,
-				-- and had to interleave LHS subscripting with expression
-				-- evaluation).
-				backpatch(subs1_patch, LHS_SUBS1_COPY)
-			end if
+			-- now go into the lists
+			sequence last_operands = {Pop()}
+			for i = 1 to 1 + slice do
+				last_operands = prepend(last_operands, Pop())
+			end for
+			sequence path = {}
+			for i = 1 to subs - 1 do
+				path = prepend(path, Pop())
+			end for
+			for i = 1 to length(last_operands) do
+				TempKeep(last_operands[i]) -- not free yet
+			end for
+			for i = 1 to length(path) do
+				TempKeep(path[i])
+			end for
+			for i = 1 to length(path) do
+				Push(path[i])
+				if i > 1 then
+					emit_op(LHS_SUBS)
+				elsif dangerous then
+					emit_op(LHS_SUBS1_COPY)
+				else
+					emit_op(LHS_SUBS1)
+				end if
+			end for
+			for i = 1 to length(last_operands) do
+				Push(last_operands[i])
+			end for
 		end if
 
 		if slice then
@@ -3770,6 +3752,7 @@ procedure List_loop( token place_var, token tok )
 		emit_opnd( list_sym )
 		emit_opnd( place_sym )
 		emit_op( RHS_SUBS )
+		current_sequence = eu:remove( current_sequence, length( current_sequence ) ) -- (it is for $)
 		emit_op( ASSIGN )
 		flush_temps()
 		Statement_list()
@@ -5828,8 +5811,8 @@ ifdef EU_EX then
 			goto_line, goto_labels, goto_addr, goto_stack, goto_ref, label_block, goto_init,
 			break_list, break_delay, exit_list, exit_delay, continue_list, continue_delay,
 			entry_addr, continue_addr, retry_addr, entry_stack, loop_labels, if_labels, block_list,
-			block_index, stmt_nest, init_stack, loop_stack, if_stack, gListItem, side_effect_calls,
-			factors, lhs_subs_level, left_sym, subs_depth, canned_tokens, canned_index, psm_stack,
+			block_index, stmt_nest, init_stack, loop_stack, if_stack, gListItem,
+			left_sym, lhs_operands, subs_depth, canned_tokens, canned_index, psm_stack,
 			can_stack, idx_stack, tok_stack, parseargs_states, private_list, lock_scanner, on_arg,
 			nested_calls, switch_stack, try_stack, fallthru_case, live_ifdef, ifdef_lineno}
 	end function
@@ -5839,8 +5822,8 @@ ifdef EU_EX then
 			goto_line, goto_labels, goto_addr, goto_stack, goto_ref, label_block, goto_init,
 			break_list, break_delay, exit_list, exit_delay, continue_list, continue_delay,
 			entry_addr, continue_addr, retry_addr, entry_stack, loop_labels, if_labels, block_list,
-			block_index, stmt_nest, init_stack, loop_stack, if_stack, gListItem, side_effect_calls,
-			factors, lhs_subs_level, left_sym, subs_depth, canned_tokens, canned_index, psm_stack,
+			block_index, stmt_nest, init_stack, loop_stack, if_stack, gListItem,
+			left_sym, lhs_operands, subs_depth, canned_tokens, canned_index, psm_stack,
 			can_stack, idx_stack, tok_stack, parseargs_states, private_list, lock_scanner, on_arg,
 			nested_calls, switch_stack, try_stack, fallthru_case, live_ifdef, ifdef_lineno} = state
 	end procedure

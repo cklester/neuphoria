@@ -1314,6 +1314,95 @@ void Concat_Ni(object_ptr target, object_ptr *source, int n)
 	ASSIGN_SEQ(target, result);
 }
 
+/* g[n] = append(g[n], x), without a copy of g[n]
+
+   g[n] is read into a temporary first, so when the list grows, it has two
+   holders: the element, and that temporary. Append() would have to copy it, each
+   time. But the very next thing that happens is that the result replaces the
+   element, and the temporary is let go of. So if nobody else holds the list, it
+   can grow where it is.
+
+   OwnPlace() finds the place of the element: OwnPlace(&g, n, x), and for g[n][k],
+   OwnPlace(OwnPlace(&g, n, x), k, x). It returns NULL if there must be a copy:
+   when the list that the element is in has another holder, or is x itself. (x need
+   not have a reference of its own. With g[n] &= g, the list would end up inside
+   itself. If x only has one of these lists in it, that list has two holders.) */
+object_ptr OwnPlace(object_ptr parent, object subs, object x)
+{
+	s1_ptr p;
+
+	if (parent == NULL || *parent == x)
+		return NULL;
+	if (IS_MAP(*parent)) {
+		if (MAP_PTR(*parent)->s.ref != 1 || subs == NOVALUE)
+			return NULL;
+		return neu_map_find(MAP_PTR(*parent), subs);
+	}
+	if (!IS_SEQUENCE(*parent))
+		return NULL;
+	p = SEQ_PTR(*parent);
+	/* (a packed one has length 0 here) */
+	if (!UNIQUE(p) || (uintptr_t)(subs - 1) >= (uintptr_t)p->length)
+		return NULL;
+	return p->base + subs;
+}
+
+/* list is the temporary, and element is what OwnPlace() found. May the list grow
+   there? The temporary counts as a holder if owned (in a translated program it may
+   only borrow). The answer only holds if the result goes to that element next, and
+   the temporary is not used again. */
+static int may_grow(object_ptr element, object list, int owned)
+{
+	s1_ptr s;
+
+	if (element == NULL || *element != list || !IS_SEQUENCE(list))
+		return 0;
+	s = SEQ_PTR(list);
+	/* a list with a delete routine is not changed: it is let go of */
+	return s->ref == 1 + owned && (s->cleanup == NULL || IS_PACKED_S1(s) || IS_WIDENED(s));
+}
+
+/* While the list grows, the element is its only holder: if there is no memory for
+   it, everything is as it was. */
+#define GROW_ELEMENT(element, list, owned, target, grow) do {                 \
+	object old_target;                                                        \
+	if (owned) {                                                              \
+		*(list) = ATOM_0;                                                     \
+		SEQ_PTR(*(element))->ref--;                                           \
+	}                                                                         \
+	grow;                                                                     \
+	*(list) = *(element);                                                     \
+	SEQ_PTR(*(element))->ref += 1 + (owned);                                  \
+	old_target = *(target);                                                   \
+	*(target) = *(element);                                                   \
+	DeRef(old_target); } while (0)
+
+/* As Append(), Prepend() and Concat(), with *list as the sequence to add to */
+void AppendElement(object_ptr target, object_ptr list, object a, object_ptr element, int owned)
+{
+	if (!may_grow(element, *list, owned))
+		Append(target, *list, a);
+	else
+		GROW_ELEMENT(element, list, owned, target, Append(element, *element, a));
+}
+
+void PrependElement(object_ptr target, object_ptr list, object a, object_ptr element, int owned)
+{
+	if (!may_grow(element, *list, owned))
+		Prepend(target, *list, a);
+	else
+		GROW_ELEMENT(element, list, owned, target, Prepend(element, *element, a));
+}
+
+void ConcatElement(object_ptr target, object_ptr list, object b, object_ptr element, int owned)
+{
+	/* (b may be the list: see OwnPlace() for the lists around it) */
+	if (b == *list || !IS_SEQUENCE(b) || !may_grow(element, *list, owned))
+		Concat(target, *list, b);
+	else
+		GROW_ELEMENT(element, list, owned, target, Concat(element, *element, b));
+}
+
 // used by translator
 void RepeatElem(object *addr, object item, int repcount)
 /* replicate an object in memory - used by RIGHT_BRACE op */

@@ -272,6 +272,8 @@ No test is expected to fail, on any platform.
 - **Binding and shrouding are gone**, with `eub`, `eubind` and `eushroud`. To make one
   executable file from a program, translate it with `neuc`. (`bin/neubind.neu` is
   another program, which makes bindings for C libraries.)
+- **`g[i][j] = f()` calls `f()` before it looks at `g`, `i` and `j`**, as `g[i] = f()`
+  always did. In Euphoria 4, what `f()` changed in `g` was lost.
 - **`.neu` is a new file extension**, for programs and include files that need
   Neuphoria. `neu prog` looks for `prog.neu` first, then `prog.ex` and `prog.exw`.
   The old extensions stay valid, and the standard library keeps `.e`.

@@ -169,7 +169,7 @@ export constant
 	CONCAT_N            = 157,
 	NOPWHILE            = 158,  -- Translator only
 	NOP1                = 159,  -- a label (Translator), or room for a TRY_BEGIN or TRY_END
-	PLENGTH             = 160,
+	PLENGTH             = 160, -- (not made any more)
 	LHS_SUBS1           = 161,
 	PASSIGN_SUBS        = 162,
 	PASSIGN_SLICE       = 163,

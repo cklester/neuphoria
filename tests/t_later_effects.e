@@ -56,7 +56,7 @@ later = 30
 change_deeper()
 test_equal("and deeper", 31, later)
 
--- subscripts
+-- subscripts: the assignment goes to x as it is after the call
 sequence x = {{1, 2}, {3, 4}}
 procedure index()
 	x[1][new_x()] = 9
@@ -78,16 +78,16 @@ procedure index_deeper()
 	x[1][through()] = 9
 end procedure
 index()
-test_equal("a later function as an index", {{1, 9}, {3, 4}}, x)
+test_equal("a later function as an index", {{5, 9}, {7, 8}}, x)
 x = {{1, 2}, {3, 4}}
 value()
-test_equal("as the value", {{2, 2}, {3, 4}}, x)
+test_equal("as the value", {{2, 6}, {7, 8}}, x)
 x = {{1, 2}, {3, 4}}
 value_deeper()
-test_equal("through another", {{2, 2}, {3, 4}}, x)
+test_equal("through another", {{2, 6}, {7, 8}}, x)
 x = {{1, 2}, {3, 4}}
 index_deeper()
-test_equal("as an index, through another", {{1, 9}, {3, 4}}, x)
+test_equal("as an index, through another", {{5, 9}, {7, 8}}, x)
 
 -- A small function is copied to where it is called. If it stored to a list in a list, a
 -- translated program then put its result in that list too.

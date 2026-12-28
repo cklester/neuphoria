@@ -1799,6 +1799,7 @@ export procedure GenerateUserRoutines()
 					c_stmt0("{\n")
 
 					FindTries(s)
+					FindSubscripts(s)
 					if TWEB and uses_try then
 						c_stmt("IN_ROUTINE(@);\n", s)
 					end if
