@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+<!-- The icon of Neuphoria: an N folded from the faces of a cube. neuphoria.ico has it at 40 pixels and up. -->
+<defs>
+  <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10202b"/><stop offset="1" stop-color="#060c12"/></linearGradient>
+  <linearGradient id="left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fe0f5"/><stop offset="1" stop-color="#00a6dc"/></linearGradient>
+  <linearGradient id="middle" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eaff4d"/><stop offset="1" stop-color="#6ff5a0"/></linearGradient>
+  <linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fe8b4"/><stop offset="1" stop-color="#00b894"/></linearGradient>
+</defs>
+<rect x="2" y="2" width="60" height="60" rx="14" fill="url(#tile)"/>
+<path d="M18.75 11.65 L45.25 29 L45.25 52.35 L18.75 35z" fill="url(#middle)"/>
+<path d="M7.75 18 L18.75 11.65 L18.75 52.35 L7.75 46z" fill="url(#left)"/>
+<path d="M45.25 52.35 L56.25 46 L56.25 18 L45.25 11.65z" fill="url(#right)"/>
+<path d="M18.75 11.65V35M45.25 29V52.35" stroke="#fff" stroke-opacity=".45" stroke-width=".7"/>
+</svg>
