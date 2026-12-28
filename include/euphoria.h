@@ -475,6 +475,19 @@ eudouble UnboxError();
 #define OWN_DBL(ob) ((object)(ob) < NOVALUE && IS_ATOM(ob) \
 			&& DBL_PTR(ob)->ref == 1 && DBL_PTR(ob)->cleanup == 0)
 void RTFatal(char *);
+/* floor(a / b) of two integers, exactly: a double has only 53 of the bits.
+   b is not 0. (MININT / -1 is one more than an integer can be.) */
+static inline intptr_t FLOOR_QUOTIENT(intptr_t a, intptr_t b)
+{
+	intptr_t q = a / b;
+
+	return q - (((a ^ b) < 0) & (q * b != a));
+}
+/* has the variable of a for loop gone past the limit, upward or downward? */
+#define LOOP_ABOVE(v, limit) ((IS_ATOM_INT(v) && IS_ATOM_INT(limit)) \
+			? (v) > (limit) : binary_op_a(GREATER, v, limit))
+#define LOOP_BELOW(v, limit) ((IS_ATOM_INT(v) && IS_ATOM_INT(limit)) \
+			? (v) < (limit) : binary_op_a(LESS, v, limit))
 static inline eudouble U_sqrt(eudouble a)
 {
 	if (__builtin_expect(a < 0, 0))
