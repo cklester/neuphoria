@@ -209,7 +209,7 @@ public function save_data(sequence program, sequence name, object value)
 	sequence bytes = serialize(value), path = folder & SLASH & name & ".data", fresh = path & ".new"
 	bytes = MARK & int_to_bytes(length(bytes)) & int_to_bytes(hash(bytes, HSIEH32)) & bytes
 	-- first beside the old one: if the program stops halfway, that is still whole
-	if write_file(fresh, bytes, BINARY_MODE) != 1 or not equal(read_file(fresh), bytes) then
+	if write_file(fresh, bytes, BINARY_MODE) != 1 or not equal(read_file(fresh, BINARY_MODE), bytes) then
 		delete_file(fresh)
 		return 0
 	end if
@@ -256,7 +256,7 @@ public function load_data(sequence program, sequence name, object otherwise = 0)
 	if length(folder) = 0 then
 		return otherwise
 	end if
-	object bytes = read_file(folder & SLASH & program & SLASH & name & ".data")
+	object bytes = read_file(folder & SLASH & program & SLASH & name & ".data", BINARY_MODE)
 	integer start = length(MARK) + 8
 	if atom(bytes) or length(bytes) <= start or not begins(MARK, bytes) then
 		return otherwise

@@ -26,6 +26,12 @@ for i = 1 to length(values) do
 	test_true(sprintf("save %d", i), save_data("Neu Test", "value", values[i]))
 	test_equal(sprintf("load %d", i), values[i], load_data("Neu Test", "value", "none"))
 end for
+-- the bytes of some look like text in UTF-8
+integer lost = 0
+for i = 0 to 500 do
+	lost += not save_data("Neu Test", "value", i) or not equal(load_data("Neu Test", "value"), i)
+end for
+test_equal("save and load many numbers", 0, lost)
 test_true("save a map", save_data("Neu Test", "a map", {"a" => 1, "b" => {2, 3}}))
 map m = load_data("Neu Test", "a map")
 test_equal("load a map", {2, 3}, m["b"])
@@ -48,7 +54,7 @@ end function
 -- damaged files
 constant FILE = folder & SLASH & "value.data"
 save_data("Neu Test", "value", {"some", "words", 12345678})
-object whole = read_file(FILE)
+object whole = read_file(FILE, BINARY_MODE)
 integer wrong = 0
 for i = 1 to length(whole) do
 	sequence other = whole
