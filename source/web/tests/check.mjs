@@ -152,19 +152,26 @@ async function check_saved() {
 		await new Promise(done => socket.onopen = done);
 		let answer;
 		const answered = new Promise(done => answer = done);
-		const send = (method, params = {}) => socket.send(JSON.stringify({id: 1, method, params}));
+		// (each waits for its answer: else the page can open before it gets its argument)
+		const waiting = {};
+		let id = 0;
+		const send = (method, params = {}) => new Promise(done => {
+			waiting[++id] = done;
+			socket.send(JSON.stringify({id, method, params}));
+		});
 		const close = () => fetch(`http://127.0.0.1:${port}/json/close/${tab.id}`);
 		socket.onmessage = message => {
 			const data = JSON.parse(message.data);
+			if (data.id) waiting[data.id]();
 			if (data.method !== 'Runtime.consoleAPICalled') return;
 			const text = data.params.args.map(a => a.value).join(' ');
 			if (text.startsWith('found ')) answer(text.slice(6));
 		};
-		send('Runtime.enable');
-		send('Page.enable');
-		send('Page.addScriptToEvaluateOnNewDocument', {source: `{ let kept; Object.defineProperty(window, 'Module', {
+		await send('Runtime.enable');
+		await send('Page.enable');
+		await send('Page.addScriptToEvaluateOnNewDocument', {source: `{ let kept; Object.defineProperty(window, 'Module', {
 			get: () => kept, set: value => { kept = value; kept.arguments = [${JSON.stringify(what)}]; }}); }`});
-		send('Page.navigate', {url: `${address}/saved/index.html`});
+		await send('Page.navigate', {url: `${address}/saved/index.html`});
 		const text = await Promise.race([answered, wait(20000).then(() => 'no answer')]);
 		if (leave) { await close(); return text; }
 		return {text, close};
