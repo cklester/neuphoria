@@ -1314,6 +1314,112 @@ void Concat_Ni(object_ptr target, object_ptr *source, int n)
 	ASSIGN_SEQ(target, result);
 }
 
+/* g[n] = append(g[n], x), without a copy of g[n]
+
+   g[n] is read into a temporary first, so when the list grows, it has two
+   holders: the element, and that temporary. Append() would have to copy it, each
+   time. But the very next thing that happens is that the result replaces the
+   element, and the temporary is let go of. So if nobody else holds the list, it
+   can grow where it is.
+
+   list is the temporary. It counts as a holder if owned (in a translated program
+   it may only borrow). parent is where g is, and subs is n. For g[n][k], parent is
+   the place of g[n], and subs is k.
+
+   Returns the place of the element, or NULL if there must be a copy. It must not
+   be called unless the result goes to that element next, and the temporary is not
+   used again. */
+static object_ptr own_element(object_ptr parent, object subs, object list, int owned)
+{
+	s1_ptr s, p;
+	object_ptr element;
+
+	if (!IS_SEQUENCE(list))
+		return NULL;
+	s = SEQ_PTR(list);
+	/* a list with a delete routine is not changed: it is let go of */
+	if (s->ref != 1 + owned || (s->cleanup != NULL && !IS_PACKED_S1(s) && !IS_WIDENED(s)))
+		return NULL;
+	if (IS_MAP(*parent)) {
+		if (MAP_PTR(*parent)->s.ref != 1 || subs == NOVALUE)
+			return NULL;
+		element = neu_map_find(MAP_PTR(*parent), subs);
+		if (element == NULL)
+			return NULL;
+	}
+	else {
+		if (!IS_SEQUENCE(*parent))
+			return NULL;
+		p = SEQ_PTR(*parent);
+		/* (a packed one has length 0 here) */
+		if (!UNIQUE(p) || (uintptr_t)(subs - 1) >= (uintptr_t)p->length)
+			return NULL;
+		element = p->base + subs;
+	}
+	return *element == list ? element : NULL;
+}
+
+/* While the list grows, the element is its only holder: if there is no memory for
+   it, everything is as it was. */
+#define GROW_ELEMENT(element, list, owned, target, grow) do {                 \
+	object old_target;                                                        \
+	if (owned) {                                                              \
+		*(list) = ATOM_0;                                                     \
+		SEQ_PTR(*(element))->ref--;                                           \
+	}                                                                         \
+	grow;                                                                     \
+	*(list) = *(element);                                                     \
+	SEQ_PTR(*(element))->ref += 1 + (owned);                                  \
+	old_target = *(target);                                                   \
+	*(target) = *(element);                                                   \
+	DeRef(old_target); } while (0)
+
+/* As Append(), Prepend() and Concat(), with *list as the sequence to add to */
+void AppendElement(object_ptr target, object_ptr list, object a, object_ptr parent, object subs, int owned)
+{
+	object_ptr element = own_element(parent, subs, *list, owned);
+
+	if (element == NULL)
+		Append(target, *list, a);
+	else
+		GROW_ELEMENT(element, list, owned, target, Append(element, *element, a));
+}
+
+void PrependElement(object_ptr target, object_ptr list, object a, object_ptr parent, object subs, int owned)
+{
+	object_ptr element = own_element(parent, subs, *list, owned);
+
+	if (element == NULL)
+		Prepend(target, *list, a);
+	else
+		GROW_ELEMENT(element, list, owned, target, Prepend(element, *element, a));
+}
+
+void ConcatElement(object_ptr target, object_ptr list, object b, object_ptr parent, object subs, int owned)
+{
+	object_ptr element = own_element(parent, subs, *list, owned);
+
+	/* b has no reference of its own. If it is, or has in it, the list or what the
+	   list is in, as in g[n] &= g, the list would end up inside itself. */
+	if (element != NULL && (b == *list || !IS_SEQUENCE(b)))
+		element = NULL;
+	if (element != NULL) {
+		s1_ptr s = SEQ_PTR(b);
+		intptr_t i;
+
+		for (i = 1; i <= s->length; i++) {   /* (0 if it is packed) */
+			if (s->base[i] == *list || s->base[i] == *parent) {
+				element = NULL;
+				break;
+			}
+		}
+	}
+	if (element == NULL)
+		Concat(target, *list, b);
+	else
+		GROW_ELEMENT(element, list, owned, target, Concat(element, *element, b));
+}
+
 // used by translator
 void RepeatElem(object *addr, object item, int repcount)
 /* replicate an object in memory - used by RIGHT_BRACE op */

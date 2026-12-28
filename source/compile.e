@@ -1290,6 +1290,41 @@ symtab_pointer try_sub = 0
 sequence borrowing = {}
 constant ELEMENT_READS = {RHS_SUBS, RHS_SUBS_I, RHS_SUBS_CHECK, ASSIGN_OP_SUBS, PASSIGN_OP_SUBS}
 
+-- these can run any code of the program, or C code that calls it
+constant RUNS_CODE = {PROC, PROC_TAIL, PROC_FORWARD, FUNC_FORWARD, CALL_PROC, CALL_FUNC,
+	CALL, C_PROC, C_FUNC, MACHINE_FUNC, MACHINE_PROC, TASK_YIELD, TASK_SCHEDULE,
+	ASSIGN_SUBS, ASSIGN_SUBS_CHECK, ASSIGN_SUBS_I, PASSIGN_SUBS, ASSIGN_SLICE, PASSIGN_SLICE}
+
+--**
+-- The instruction at pc reads an element of a sequence into a temp. Could the
+-- sequence lose that element before the temp is used? In g[1] & f(), f() could
+-- change g[1]. (An inlined f() is seen as assignments to variables.) Then the temp
+-- needs a reference of its own; otherwise it can do without.
+function outlives_element(integer pc, sequence code)
+	symtab_index temp = code[pc+3]
+	integer at = advance( pc, code )
+	while at <= length( code ) and code[at] != STARTLINE do
+		integer op = code[at]
+		sequence words = current_op( at, code )
+		sequence jumps = op_info[op][OP_ADDR]
+		for i = 1 to length( jumps ) do
+			words[jumps[i]+1] = 0
+		end for
+		if find( temp, words, 2 ) then
+			return FALSE
+		end if
+		if find( op, RUNS_CODE ) then
+			return TRUE
+		end if
+		object made = get_target_sym( words )
+		if integer( made ) and made > 0 and SymTab[made][S_MODE] = M_NORMAL then
+			return TRUE
+		end if
+		at += length( words )
+	end while
+	return FALSE
+end function
+
 export procedure FindTries(symtab_index sub)
 	try_sub = sub
 	try_ops = {}
@@ -1310,7 +1345,7 @@ export procedure FindTries(symtab_index sub)
 			for i = 1 to length( made ) do
 				if integer( made[i] ) and made[i] > 0 and is_temp( made[i] ) then
 					integer name = SymTab[made[i]][S_TEMP_NAME]
-					if find( code[at], ELEMENT_READS ) then
+					if find( code[at], ELEMENT_READS ) and not outlives_element( at, code ) then
 						if not find( name, borrowing ) then
 							borrowing &= name
 						end if
@@ -2879,8 +2914,9 @@ procedure opRHS_SUBS()
 
 	CSaveStr("_0", target, subs, source, prev_opnd )
 	SymTab[target][S_ONE_REF] = FALSE
-	integer keeps_element = uses_try and is_temp( target )
-		and not find( SymTab[target][S_TEMP_NAME], borrowing )
+	integer keeps_element = is_temp( target )
+		and ((uses_try and not find( SymTab[target][S_TEMP_NAME], borrowing ))
+			or outlives_element( pc, Code ))
 
 	integer maybe_map = op = PASSIGN_OP_SUBS or TypeIsNot( source, TYPE_SEQUENCE )
 	if op = PASSIGN_OP_SUBS then
@@ -5661,13 +5697,41 @@ procedure opROUTINE_ID()
 	pc += 5
 end procedure
 
+-- Writes the call of Append(), Prepend() or Concat() for the instruction at pc.
+-- list_at is 1 or 2: which operand is the sequence that is added to.
+--
+-- In g[n] = append(g[n], x), that sequence is a temporary, and the result goes to
+-- an element at once. Then AppendElement() and the others are told which element
+-- that is, so that they need not copy a list that only the element holds. See
+-- own_element() in be_runtime.c.
+procedure add_to_list(sequence name, integer list_at)
+	symtab_index list = Code[pc+list_at], x = Code[pc+3-list_at], result = Code[pc+3]
+	if pc + 7 <= length(Code)
+	and find(Code[pc+4], {ASSIGN_SUBS, ASSIGN_SUBS_CHECK, PASSIGN_SUBS})
+	and Code[pc+7] = result
+	and is_temp(list) and not find(list, saved_temps)
+	and list != x and list != Code[pc+6] then
+		integer owned = map:get(dead_temp_walking, list, NO_REFERENCE) = NEW_REFERENCE
+		if Code[pc+4] = PASSIGN_SUBS then
+			-- _3 points to the sequence or map, see opLHS_SUBS()
+			c_stmt(name & "Element(&@, &@, @, (object_ptr)_3, @, " & ('0' + owned) & ");\n",
+				{result, list, x, Code[pc+6]}, result)
+		else
+			c_stmt(name & "Element(&@, &@, @, &@, @, " & ('0' + owned) & ");\n",
+				{result, list, x, Code[pc+5], Code[pc+6]}, result)
+		end if
+	else
+		c_stmt(name & "(&@, @, @);\n", {result, list, x})
+	end if
+end procedure
+
 procedure opAPPEND()
 -- APPEND
 	integer preserve, t
 
 	CRef(Code[pc+2])
 	SymTab[Code[pc+2]][S_ONE_REF] = FALSE
-	c_stmt("Append(&@, @, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
+	add_to_list("Append", 1)
 	target = {NOVALUE, 0}
 	if TypeIs(Code[pc+1], TYPE_SEQUENCE) then
 		target[MIN] = SeqLen(Code[pc+1]) + 1
@@ -5700,7 +5764,7 @@ procedure opPREPEND()
 
 	CRef(Code[pc+2])
 	SymTab[Code[pc+2]][S_ONE_REF] = FALSE
-	c_stmt("Prepend(&@, @, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
+	add_to_list("Prepend", 1)
 	target = {NOVALUE, 0}
 	if TypeIs(Code[pc+1], TYPE_SEQUENCE) then
 		target[MIN] = SeqLen(Code[pc+1]) + 1
@@ -5742,7 +5806,7 @@ procedure opCONCAT()
 	if TypeIsIn(Code[pc+1], TYPES_SO) and
 	   TypeIsNot(Code[pc+2], TYPE_SEQUENCE) then
 		CRef(Code[pc+2])
-		c_stmt("Append(&@, @, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
+		add_to_list("Append", 1)
 	end if
 
 	if ones_an_object then
@@ -5754,7 +5818,7 @@ procedure opCONCAT()
 	if TypeIsIn(Code[pc+2], TYPES_SO) and
 	   TypeIsNot(Code[pc+1], TYPE_SEQUENCE) then
 		CRef(Code[pc+1])
-		c_stmt("Prepend(&@, @, @);\n", {Code[pc+3], Code[pc+2], Code[pc+1]})
+		add_to_list("Prepend", 2)
 	end if
 
 	if ones_an_object then
@@ -5767,8 +5831,7 @@ procedure opCONCAT()
 		 TypeIs(Code[pc+2], TYPE_SEQUENCE)) or
 		   (TypeIsNot(Code[pc+1], TYPE_SEQUENCE) and
 			TypeIsNot(Code[pc+2], TYPE_SEQUENCE)) then
-		c_stmt("Concat((object_ptr)&@, @, @);\n",
-					   {Code[pc+3], Code[pc+1], Code[pc+2]})
+		add_to_list("Concat", 1)
 	end if
 
 

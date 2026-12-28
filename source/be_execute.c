@@ -2303,6 +2303,38 @@ void Execute(intptr_t *start_index)
 	Executing = FALSE;
 }
 
+/* APPEND, PREPEND and CONCAT at pc, of the list b and something else: which of the
+   two operands has b? */
+#define list_operand(pc, b) ((object_ptr)(*(object_ptr)(pc)[1] == (b) ? (pc)[1] : (pc)[2]))
+
+/* If that instruction is the middle one of g[n] = append(g[n], x), returns where g
+   is (for g[n][k], where g[n] is), and otherwise NULL. AppendElement() looks at the
+   values: here it is only about the code. The result has to go to an element next,
+   and after that the temporary that has b has to be let go of:
+
+       APPEND       temp x result
+       ASSIGN_SUBS  g n result
+       DEREF_TEMP   temp                (among others) */
+static object_ptr element_target(intptr_t *pc, object b)
+{
+	const intptr_t deref_temp = (intptr_t)opcode(DEREF_TEMP), list = (intptr_t)list_operand(pc, b);
+	object_ptr parent;
+	intptr_t *next;
+
+	if (pc[4] == (intptr_t)opcode(ASSIGN_SUBS) || pc[4] == (intptr_t)opcode(ASSIGN_SUBS_CHECK))
+		parent = (object_ptr)pc[5];
+	else if (pc[4] == (intptr_t)opcode(PASSIGN_SUBS))
+		parent = *(object_ptr *)pc[5];
+	else
+		return NULL;
+	if (pc[7] != pc[3])
+		return NULL;
+	for (next = pc + 8; *next == deref_temp; next += 2)
+		if (next[1] == list)
+			return parent;
+	return NULL;
+}
+
 #ifndef INT_CODES
 // don't use switch/case - use special jump to label feature
 #define case
@@ -4948,7 +4980,10 @@ void do_exec(intptr_t *start_pc)
 	  app_copy:
 				tpc = pc;
 				Ref(top);
-				Append((object_ptr)pc[3], b, top);
+				if (SEQ_PTR(b)->ref == 2 && (place = element_target(pc, b)) != NULL)
+					AppendElement((object_ptr)pc[3], list_operand(pc, b), top, place, *(object_ptr)pc[6], 1);
+				else
+					Append((object_ptr)pc[3], b, top);
 				PACK_TARGET((object_ptr)pc[3]);
 				thread4();
 				BREAK;
@@ -4964,7 +4999,10 @@ void do_exec(intptr_t *start_pc)
 	 prep_copy:
 				tpc = pc;
 				Ref(top);
-				Prepend((object_ptr)pc[3], b, top);
+				if (SEQ_PTR(b)->ref == 2 && (place = element_target(pc, b)) != NULL)
+					PrependElement((object_ptr)pc[3], list_operand(pc, b), top, place, *(object_ptr)pc[6], 1);
+				else
+					Prepend((object_ptr)pc[3], b, top);
 				PACK_TARGET((object_ptr)pc[3]);
 				thread4();
 				BREAK;
@@ -5138,7 +5176,10 @@ void do_exec(intptr_t *start_pc)
 					goto prep_copy; /* prepend is faster */
 				}
 				tpc = pc;
-				Concat((object_ptr)pc[3], b, top);
+				if (IS_SEQUENCE(b) && SEQ_PTR(b)->ref == 2 && (place = element_target(pc, b)) != NULL)
+					ConcatElement((object_ptr)pc[3], (object_ptr)pc[1], top, place, *(object_ptr)pc[6], 1);
+				else
+					Concat((object_ptr)pc[3], b, top);
 				PACK_TARGET((object_ptr)pc[3]);
 				pc += 4;  // WATCOM thread() fails
 				BREAK;

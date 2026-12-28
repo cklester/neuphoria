@@ -257,6 +257,10 @@ x = x & y          -- where x is much larger than y,
                    -- is faster than general z = x & y
 </eucode>
 
+These are as fast when x is an element, such as ##g[n]## or ##g[n][k]##:
+##g[n] = append(g[n], y)## adds to the list where it is. As with a variable, the
+list is only copied if something else holds it too.
+
 When you write a loop that "grows" a sequence, by appending or
 concatenating data onto it, the time will, in general, grow in proportion
 to the **square** of the number (N) of elements you are adding.
