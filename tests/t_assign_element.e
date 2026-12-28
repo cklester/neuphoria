@@ -293,6 +293,9 @@ for v in g do
 	exit
 end for
 is("the variable of a loop", {{{G3[1], 2}, 3}, 4}, g)
+g = {{1, 2, 3}, 4}
+g[1][$] = 5
+is("$ after a loop", {{1, 2, 5}, 4}, g)
 
 -- many steps, against lists that are always copied
 procedure many()
