@@ -73,6 +73,7 @@ The Euphoria language reference applies to Neuphoria:
 GitHub, GitLab and Codeberg:
 
 ```sh
+neupkg search               # the packages that others made
 neupkg new my-game          # a folder with neu.json and a program that runs
 cd my-game
 neupkg add ann/csv          # github.com/ann/csv, and what it needs
