@@ -1,0 +1,19 @@
+-- tells check.mjs what a program sees of a finger: raylib takes it for the mouse
+include raylib/raylib.e
+
+InitWindow(1280, 720, "touch")
+SetTargetFPS(60)
+while not WindowShouldClose() do
+	sequence d = GetMouseDelta()
+	if not equal(d, {0, 0}) then
+		printf(1, "moved %.2f %.2f\n", d)
+	end if
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then
+		puts(1, "pressed\n")
+	end if
+	BeginDrawing()
+	ClearBackground(RAYWHITE)
+	DrawCircleV(GetMousePosition(), 20, MAROON)
+	EndDrawing()
+end while
+CloseWindow()

@@ -77,7 +77,7 @@ while not WindowShouldClose() do
 			paddle_x += 8
 		else
 			sequence d = GetMouseDelta()
-			if d[1] != 0 then
+			if d[1] != 0 or IsMouseButtonPressed(MOUSE_BUTTON_LEFT) then -- a finger lands anywhere
 				paddle_x = GetMouseX()
 			end if
 		end if

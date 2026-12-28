@@ -4,8 +4,9 @@ name: Release
 # and macOS on x64 and ARM64.
 #
 # To release, set the version in source/neuversion.e and source/version_info.rc,
-# write docs/release/neuphoria-VERSION.md, and merge that to main. Then push the
-# tag, "v" and the version:
+# write docs/release/neuphoria-VERSION.md, and merge that to main. The commit has
+# to pass the full test: wait for the night's, or start one with
+# "gh workflow run neuphoria.yml --ref main". Then push the tag, "v" and the version:
 #
 #   git tag v1.0.0-alpha.1 COMMIT && git push neuphoria v1.0.0-alpha.1
 #
@@ -76,8 +77,8 @@ jobs:
         run: |
           [ "$GITHUB_REF_NAME" = "v$VERSION" ] || { echo "the tag is $GITHUB_REF_NAME, but the version is $VERSION"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "this commit is not in main"; exit 1; }
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/neuphoria.yml/runs?head_sha=$GITHUB_SHA&status=success" -q .total_count)
-          [ "$passed" -gt 0 ] || { echo "the Neuphoria workflow has not passed for this commit: start it by hand, then run this again"; exit 1; }
+          passed=$(bash packaging/full-run.sh "$GITHUB_SHA")
+          [ -n "$passed" ] || { echo "this commit has not passed the full test: gh workflow run neuphoria.yml --ref main, then run this again"; exit 1; }
 
   build:
     needs: check
