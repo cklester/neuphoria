@@ -835,7 +835,8 @@ export procedure emit_op(integer op)
 		sequence temp = {}
 		if not TRANSLATE and
 				(previous_op = RHS_SUBS_CHECK
-					or previous_op = RHS_SUBS )
+					or previous_op = RHS_SUBS
+					or previous_op = LENGTH )
 		then
 			while Code[$-1] = DEREF_TEMP and find( Code[$], derefs ) do
 				/* the DEREF_TEMP op interferes with the ASSIGN op, so
@@ -1149,7 +1150,6 @@ export procedure emit_op(integer op)
 			last_op = last_op_backup
 			last_pc = last_pc_backup
 		end if
-		clear_temp( Code[$-1] )
 
 	case SEQUENCE_CHECK then
 		assignable = FALSE
@@ -1243,7 +1243,6 @@ export procedure emit_op(integer op)
 			last_op = last_op_backup
 			last_pc = last_pc_backup
 		end if
-		clear_temp( Code[$-1] )
 
 	case RIGHT_BRACE_N then
 	-- form a sequence of n items
@@ -1407,7 +1406,15 @@ export procedure emit_op(integer op)
 			cont11ii(op, FALSE)
 		end if
 
-	case LENGTH, GETC, SQRT, SIN, COS, TAN, ARCTAN, LOG, GETS, GETENV then
+	case LENGTH then
+		source = Top()
+		cont11ii(op, FALSE)
+		if not find( source, private_sym ) then
+			-- as another holder of the list, it would make append(g[i][j], length(g[i][j])) copy it
+			flush_temp( source )
+		end if -- else it is an argument, which the call and other defaults still need
+
+	case GETC, SQRT, SIN, COS, TAN, ARCTAN, LOG, GETS, GETENV then
 		cont11ii(op, FALSE)
 
 	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_A_MAP, IS_A_STRING, IS_AN_OBJECT, MAP_LITERAL then

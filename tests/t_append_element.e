@@ -312,4 +312,47 @@ procedure quick()
 end procedure
 quick()
 
+-- length() lets go of the list at once: held until the end of the statement, or
+-- longer, the list would be copied each time
+procedure quick_length()
+	sequence h = {{}, {{}}, {}}
+	integer len
+	atom a
+	atom t = time()
+	for i = 1 to 200000 do
+		h[2][1] = append(h[2][1], length(h[2][1]))
+	end for
+	test_true("quick, length() inside", time() - t < 3)
+	t = time()
+	for i = 1 to 200000 do
+		len = length(h[1])
+		h[1] = append(h[1], len)
+	end for
+	test_true("quick, length() to an integer before", time() - t < 3)
+	t = time()
+	for i = 1 to 200000 do
+		a = length(h[3])
+		h[3] = append(h[3], a)
+	end for
+	test_true("quick, length() to an atom before", time() - t < 3)
+	integer wrong = 0
+	for i = 1 to 200000 do
+		wrong += h[1][i] != i - 1 or h[2][1][i] != i - 1 or h[3][i] != i - 1
+	end for
+	test_equal("quick, length(): the values", 0, wrong)
+end procedure
+quick_length()
+
+-- the length is that of the list before the assignment, and other uses still work
+function lengths(sequence s, integer n = length(s[1]), integer m = length(s[1]) + length(s[2]))
+	return {n, m}
+end function
+g = {{{7, 8, 9}, {1}}, {2, 3}}
+g[1][1] = append(g[1][1], length(g[1][1]))
+g[1][length(g[1])] = append(g[1][length(g[1])], length(g[1][1]) + length(g[1][1]))
+g[1][1] &= length(g[1][1][1..2])
+test_equal("length() of parts of the list", {{{7, 8, 9, 3, 2}, {1, 8}}, {2, 3}}, g)
+test_equal("length() in defaults", {2, 4}, lengths(g))
+test_equal("length() of an atom", 1, length(g[2][1]))
+
 test_report()
