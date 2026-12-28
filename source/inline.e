@@ -699,6 +699,13 @@ function new_inline_var( integer ps, integer reuse = 1 )
 	return var
 end function
 
+-- Could sub change the variable that is passed to it? Then its parameter needs a
+-- variable of its own, to keep the value from before.
+function may_change( symtab_index sub, symtab_index param )
+	return sym_mode( param ) = M_NORMAL and find( sym_scope( param ), SCOPE_TYPES )
+		and and_bits( SymTab[sub][S_EFFECT], power( 2, remainder( param, E_SIZE ) ) )
+end function
+
 export function get_inlined_code( symtab_index sub, integer start, integer deferred = 0 )
 	integer is_proc = SymTab[sub][S_TOKEN] = PROC
 	clear_inline_targets()
@@ -746,7 +753,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 		symtab_index param = passed_params[p]
 		inline_params &= s
 		integer ax = find( p, assigned_params )
-		if ax or is_temp( param ) then
+		if ax or is_temp( param ) or may_change( sub, param ) then
 			-- This param is left alone in the routine, but we don't
 			-- want the parser to re-use it as another temp
 			varnum += 1

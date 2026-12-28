@@ -39,7 +39,7 @@ constant UNDEFINED = -999
 constant DEFAULT_SAMPLE_SIZE = 25000  -- for time profile
 constant ASSIGN_OPS = {EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
 						DIVIDE_EQUALS, CONCAT_EQUALS}
-constant SCOPE_TYPES = {SC_LOCAL, SC_GLOBAL, SC_PUBLIC, SC_EXPORT, SC_UNDEFINED}
+export constant SCOPE_TYPES = {SC_LOCAL, SC_GLOBAL, SC_PUBLIC, SC_EXPORT, SC_UNDEFINED}
 
 --*****************
 -- Local variables
@@ -1832,8 +1832,9 @@ procedure Assignment(token left_var)
 			-- In g[i][j] = g, the right side is the variable itself, and does not
 			-- count as another holder of the list. (It does for any other value: a
 			-- temp has a reference of its own.) Then put x into a copy of g, and give
-			-- g that copy. (Both may still be forward references.)
-			dangerous = Top() = left_sym or (left_sym < 0 and Top() < 0)
+			-- g that copy. (Two forward references can be the same variable.)
+			dangerous = Top() = left_sym or
+				((left_sym < 0 or Top() < 0) and equal(name_of(left_sym), name_of(Top())))
 
 			-- now go into the lists
 			sequence last_operands = {Pop()}

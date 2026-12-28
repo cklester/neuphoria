@@ -766,6 +766,18 @@ export type forward_reference( integer ref )
 	end if
 end type
 
+--**
+-- The name of a symbol, which may still be a forward reference (a negative number).
+-- "" if it has none.
+export function name_of( symtab_pointer sym )
+	if sym < 0 then
+		return forward_references[-sym][FR_NAME]
+	elsif sym = 0 or length( SymTab[sym] ) < S_NAME then
+		return ""
+	end if
+	return SymTab[sym][S_NAME]
+end function
+
 export function new_forward_reference( integer fwd_op, symtab_index sym, integer op = fwd_op  )
 	integer 
 		ref, 

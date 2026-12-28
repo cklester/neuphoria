@@ -188,7 +188,11 @@ procedure use_later()
 	later[$ - 1][$ - 1][$ - 1] = 9
 	is("later: $", {{{9, 2}, 3}, 4}, later)
 end procedure
+procedure quick_later(integer n)
+	later[1][n] = LATER_NUMBER
+end procedure
 sequence later = copy(G2)
+constant LATER_NUMBER = 7
 
 -- x changes g: the assignment goes to g as it is then, as with one subscript
 integer i, j
@@ -262,6 +266,34 @@ is("a function that assigns", {{77, 2}, 3}, g)
 is("a function that assigns: the other one", {{{1}, 77}, 3}, other)
 use_later()
 
+-- a small procedure whose parameter is the variable that it changes
+procedure put(sequence s)
+	g[1][1] = s
+end procedure
+procedure add(sequence s)
+	g[1][1][1] &= s
+end procedure
+procedure change_and_look(sequence s)
+	g[1] = 5
+	x = s
+end procedure
+g = copy(G2)  put(g)
+is("a parameter: = g", {{G2, 2}, 3}, g)
+g = copy(G2)  put(g[1])
+is("a parameter: = g[1]", {{G2[1], 2}, 3}, g)
+g = copy(G3)  add(g)
+is("a parameter: &= g", {{{1 & G3, 2}, 3}, 4}, g)
+g = copy(G3)  add(g[1])
+is("a parameter: &= g[1]", {{{1 & G3[1], 2}, 3}, 4}, g)
+g = copy(G2)  change_and_look(g)
+is("a parameter keeps its value", G2, x)
+g = copy(G3)
+for v in g do
+	g[1][1][1] = v
+	exit
+end for
+is("the variable of a loop", {{{G3[1], 2}, 3}, 4}, g)
+
 -- many steps, against lists that are always copied
 procedure many()
 	sequence a = {}, b = {}
@@ -314,6 +346,16 @@ many()
 
 -- nothing is copied that nobody else holds: with a copy each time, these take
 -- many seconds
+later = {repeat(0, 200000), repeat(0, 200000)} & repeat(0, 100000)
+procedure many_later()
+	atom t = time()
+	for n = 1 to 20000 do
+		quick_later(n)
+	end for
+	test_true("quick, with later names", time() - t < 3)
+end procedure
+many_later()
+
 function plus_length(sequence s)
 	return length(s) + length(g)
 end function
