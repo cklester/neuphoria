@@ -2438,6 +2438,8 @@ void setran()
 	struct tm *local;
 #ifdef _WIN32
 	LARGE_INTEGER fine;
+#elif defined(__EMSCRIPTEN__)
+	uint32_t chance = 0;
 #else
 	object garbage;
 #endif
@@ -2453,6 +2455,11 @@ void setran()
 	QueryPerformanceCounter(&fine);
 	seed1 = (int32_t)(GetTickCount() + (uint32_t)src +
 			(uint32_t)fine.QuadPart * 31u + (uint32_t)GetCurrentProcessId() * 2654435761u);
+#elif defined(__EMSCRIPTEN__)
+	// every page has the same process id and addresses, so pages that started in the
+	// same second got the same numbers
+	getentropy(&chance, sizeof chance);
+	seed1 = (int32_t)(chance + (uint32_t)src);
 #else
 	seed1 = (int32_t)((uint32_t)(uintptr_t)&garbage + (uint32_t)random() + (uint32_t)src +
 			(uint32_t)getpid() * 2654435761u);
