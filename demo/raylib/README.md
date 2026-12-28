@@ -257,8 +257,8 @@ bash run-all.sh path/to/neu path/to/include shots-folder 150
 For `crypto.neu` it starts an exchange that is made up on the same machine, from
 `tests/t_crypto_feed.e`, so that no test needs the internet.
 
-CI does this on Linux, macOS and Windows for each change to the demos, the
-binding or the FFI (`.github/workflows/raylib-demos.yml`), and keeps the
+CI does this on Linux and Windows for each change to the demos, the binding or the
+FFI, and every night on macOS too (`.github/workflows/raylib-demos.yml`), and keeps the
 screenshots as artifacts. Its runners have no GPU, so Linux draws with
 Mesa's software OpenGL under Xvfb, and Windows with Mesa's `opengl32.dll`.
 
