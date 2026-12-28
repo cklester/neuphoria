@@ -49,3 +49,24 @@ The downloads still run from any folder, with nothing to install.
 ## Clearing the screen on Windows
 
 `clear_screen()` took about a quarter of a second in a classic console window, which keeps 9001 lines. It now takes about 0.02 seconds, so a game that draws its screen again after each key no longer lags.
+
+## Exact division of long integers
+
+`floor(a / b)` of two integers is exact now, whatever their signs. When one was negative and they had more than 53 bits, the last digits could be wrong. It is also faster.
+
+## Translated programs
+
+- `integer a = sqrt(x)`, or another integer that came from a calculation with decimals, could crash the program when `a` was put in another variable or in a sequence.
+- 2 to the power 62, one more than the highest integer, is refused by an `integer` variable, as it was when interpreted.
+- A `for` loop whose variable the translator cannot prove to be an integer is faster.
+
+## Sockets
+
+- `receive_from()` gives the right port of the sender, so an answer sent there arrives. Its two bytes were the wrong way round. **A program that turned them round itself must stop doing so.**
+- `local_address(sock)` gives the address and port of a socket. Bind it to port 0, and this tells which free port the system picked.
+- Multicast, with which programs on a local network can find one another: `join_multicast()`, `leave_multicast()`, `set_multicast_ttl()`, `set_multicast_loop()` and `set_multicast_interface()`.
+- `connect()` to something that is no address kept a little memory each time.
+
+## A long sequence joined to itself
+
+`s &= s` could crash when `s` had been made shorter just before.
