@@ -118,9 +118,8 @@ end function
 -- sort needs to compare two items in the sequence, it calls
 -- the user-defined function to determine the order.
 --
--- * This function uses the "Shell" sort algorithm. This sort is not "stable"
---  which means the elements that are considered equal might change position relative to
---  each other.
+-- * This function uses a merge sort. It is "stable": elements that are considered equal
+--  stay in the order they were in.
 --
 -- Example 1:
 -- <eucode>
@@ -337,8 +336,8 @@ end function
 -- order make the column number negative.
 --
 --	This function uses the "Shell" sort algorithm.
--- This sort is not "stable" which means elements that are considered equal might
--- change position relative to each other.
+-- This sort is "stable": elements that are considered equal stay in the order they
+-- were in.
 --
 -- Example 1:
 --   <eucode>
