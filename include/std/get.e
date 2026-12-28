@@ -9,7 +9,7 @@ namespace stdget
 
 include std/error.e
 include std/io.e
-include std/scinot.e
+include std/seqops.e
 
 --****
 -- === Error Status Constants
@@ -208,10 +208,10 @@ end function
 function get_number()
 -- read a number or a comment
 -- ch is "live" at entry and exit
-	plus_or_minus sign, e_sign
+	plus_or_minus sign
 	natural ndigits
 	integer hex_digit
-	atom mantissa, dec, e_mag
+	atom mantissa
 	sequence number_string = { ch }
 
 	sign = +1
@@ -256,7 +256,6 @@ function get_number()
 	-- decimal integer or floating point
 	while ch >= '0' and ch <= '9' do
 		ndigits += 1
-		mantissa = mantissa * 10 + (ch - '0')
 		get_ch()
 		number_string &= ch
 	end while
@@ -265,11 +264,8 @@ function get_number()
 		-- get fraction
 		get_ch()
 		number_string &= ch
-		dec = 10
 		while ch >= '0' and ch <= '9' do
 			ndigits += 1
-			mantissa += (ch - '0') / dec
-			dec *= 10
 			get_ch()
 			number_string &= ch
 		end while
@@ -278,8 +274,6 @@ function get_number()
 	if ndigits = 0 then
 		return {GET_FAIL, 0}
 	end if
-
-	mantissa = sign * mantissa
 
 	if ch = 'e' or ch = 'E' then
 		
@@ -297,19 +291,17 @@ function get_number()
 		-- get exponent magnitude
 		if ch >= '0' and ch <= '9' then
 			
-			while ch >= '0' and ch <= '9' with entry do
-				number_string &= ch
-			entry
+			while ch >= '0' and ch <= '9' do
 				get_ch()
+				number_string &= ch
 			end while
 		else
 			return {GET_FAIL, 0} -- no exponent
 		end if
-		
-		mantissa = scientific_to_atom( number_string )
 	end if
 
-	return {GET_SUCCESS, mantissa}
+	-- the last character is the one after the number
+	return {GET_SUCCESS, seqops:plain_number( number_string[1 .. $ - 1], '.' )}
 end function
 
 function Get()

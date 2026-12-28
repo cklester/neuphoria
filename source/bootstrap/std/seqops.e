@@ -174,7 +174,70 @@ export function trim_ends(sequence s, object unwanted, integer ends)
 	return s[part[1] .. part[2]]
 end function
 
+ifdef EU4_1 then
+function near_number(sequence text)
+	atom number = 0, exponent = 0, places = 0
+	integer sign = 1, part = 0
+	for i = 1 to length(text) do
+		integer digit = find(text[i], "0123456789") - 1
+		if digit >= 0 and part = 2 then
+			exponent = exponent * 10 + digit
+		elsif digit >= 0 then
+			number = number * 10 + digit
+			places += part
+		elsif text[i] = '.' and part = 0 then
+			part = 1
+		elsif find(text[i], "eE") and part < 2 then
+			part = 2
+		elsif text[i] = '-' then
+			sign = -1
+		elsif text[i] != '+' then
+			return ""
+		end if
+	end for
+	return number * power(10, sign * exponent - places)
+end function
+end ifdef
+
 export function plain_number(sequence text, integer decimal_mark)
+-- The numbers in the source must come out as neuc itself reads them, or it would not
+-- translate itself to the same C twice. Any Neuphoria can read JSON, which is exact.
+	integer sign = 1, first
+	object parsed
+	if length(text) and find(text[1], "+-") then
+		if text[1] = '-' then
+			sign = -1
+		end if
+		text = text[2 .. $]
+	end if
+	first = find(decimal_mark, text)
+	if first then
+		text[first] = '.'
+		if first = length(text) or not find(text[first + 1], "0123456789") then
+			text = text[1 .. first] & '0' & text[first + 1 .. $]
+		end if
+	end if
+	-- JSON has no zeros in front, but it needs a digit before the point
+	first = 1
+	while first < length(text) and text[first] = '0' and find(text[first + 1], "0123456789") do
+		first += 1
+	end while
+	text = text[first .. $]
+	if length(text) and text[1] = '.' then
+		text = '0' & text
+	end if
+	if length(text) = 0 or not find(text[1], "0123456789") then
+		return ""
+	end if
+	ifdef EU4_1 then
+		-- Euphoria itself: near enough for a neuc that will translate itself again
+		parsed = near_number(text)
+	elsedef
+		parsed = machine_func(112, text)
+	end ifdef
+	if atom(parsed) then
+		return sign * parsed
+	end if
 	return ""
 end function
 

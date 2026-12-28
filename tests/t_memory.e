@@ -82,4 +82,16 @@ poke4( p, 2203034759 )
 test_equal( "poke4/peek4u 2203034759", 2203034759, peek4u( p ) )
 free(p)
 
+-- a negative number of bytes is an error, not a crash
+integer refused = 0
+p = allocate( 8 )
+poke( p, {1, 2, 3, 4, 5, 6, 7, 8} )
+try mem_copy( p, p + 4, -1 ) catch e refused += 1 end try
+try mem_set( p, 0, -1 ) catch e refused += 1 end try
+test_equal( "mem_copy and mem_set with a negative count", 2, refused )
+test_equal( "nothing was changed", {1, 2, 3, 4, 5, 6, 7, 8}, peek( {p, 8} ) )
+mem_copy( p, p + 4, 4 )
+test_equal( "mem_copy", {5, 6, 7, 8, 5, 6, 7, 8}, peek( {p, 8} ) )
+free( p )
+
 test_report()

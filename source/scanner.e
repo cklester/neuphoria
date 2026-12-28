@@ -9,15 +9,12 @@ elsedef
 end ifdef
 
 include std/filesys.e
-include std/get.e
 include std/hash.e
 include std/machine.e
 ifdef EU_4_0 then
 	include fenv.e as fenv
-	include scinot.e
 elsedef
 	include std/fenv.e as fenv
-	include std/scinot.e
 end ifdef
 include std/search.e
 include std/sequence.e
@@ -1107,6 +1104,9 @@ function MakeInt(sequence text, integer nBase = 10)
 
 	if fnum = 0 then
 		return num
+	elsif nBase = 10 and fnum != PINF then
+		-- each step above may have rounded
+		return decimal_number(text)
 	else
 		return fnum
 	end if
@@ -1214,131 +1214,24 @@ function EscapeChar(integer delim)
 	return c
 end function
 
-function my_sscanf(sequence yytext)
--- Converts string to floating-point number
--- based on code in get.e
--- Throws CompileErr 121 if number is badly formed
-	integer e_sign, ndigits, e_mag
-	atom mantissa
-	integer c, i
-	atom dec
-	fenv:fexcept_t ex
-	integer real_overflow = 0
-	-- Set when a literal with non-zero digits evaluates to zero. The hardware
-	-- FE_UNDERFLOW flag is not used for this: IEEE arithmetic also raises it
-	-- for subnormal results such as 1e-310, which are valid atoms.
-	integer real_underflow = 0
-
-	-- No upper bound or other error checking yet.
-	if length(yytext) < 2 then
+function decimal_number(sequence text)
+-- the atom nearest to a number with a decimal point, an exponent, or many digits
+	object number = seqops:plain_number(text, '.')
+	if sequence(number) then
 		CompileErr(NUMBER_NOT_FORMED_CORRECTLY)
-	end if
-
-	fenv:clear(FE_ALL_EXCEPT)
-	atom e_location = find( 'e', lower(yytext) )
-	if e_location then
-		-- Atoms are IEEE doubles, so convert straight to a double rather
-		-- than through an 80-bit value, which would round twice.
-		mantissa = scientific_to_atom( yytext, DOUBLE )
-		sequence exp_part = value(yytext[e_location+1..$])
-		sequence man_part = value(yytext[1..e_location-1])
-		if mantissa = PINF or mantissa = -PINF then
-		    if exp_part[2] < -4000 then
-		        real_underflow = 1
-		    else
-		        fenv:raise(FE_OVERFLOW)
-		    end if
-		elsif mantissa = 0 then
-    		if man_part[1] = GET_SUCCESS and man_part[2] != 0 then
-				-- non zero digit but we got a zero value from the function.
-				real_underflow = 1
-			end if
-		end if
-		goto "floating_point_check"
-	end if
-	mantissa = 0.0
-	ndigits = 0
-
-	-- decimal integer or floating point
-
-	yytext &= 0 -- end marker
-	c = yytext[1]
-	i = 2
-		
-	while c >= '0' and c <= '9' do
-		ndigits += 1
-		mantissa = mantissa * 10.0 + (c - '0')
-		c = yytext[i]
-		i += 1
-	end while
-	
-	-- indicates whether the value the user entered was not zero
-	integer not_zero = 0
-	if c = '.' and not fenv:test(FE_OVERFLOW) then
-		-- get fraction
-		c = yytext[i]
-		i += 1
-		-- backup value of dec
-		atom back_dec
-		-- the denomonator of the fraction part
-		dec = 1.0
-		-- its backup and the numerator of the fraction part
-		atom num_back, num = 0
-		while c >= '0' and c <= '9' do
-			ndigits += 1
-			if c != '0' then
-				not_zero = 1
-			end if
-			num_back = num
-			num = num_back * 10 + (c - '0')
-			-- if num = PINF, so also will be dec in this iteration			
-			back_dec = dec
-			dec *= 10.0
-			c = yytext[i]
-			i += 1
-			if dec = PINF then
-				-- clear FE_OVERFLOW, for it only means there
-				-- are more digits after the decimal than we
-				-- can use to calculate a fraction.
-				fenv:clear(fenv:FE_OVERFLOW)
-				num = num_back
-				dec = back_dec
-				exit
-			end if
-		end while
-		-- keep looking for non-zero digits.
-		while c >= '0' and c <= '9' do
-			if c != '0' then
-				not_zero = 1
-				exit
-			end if
-			c = yytext[i]
-			i += 1
-		end while
-		atom frac
-		frac = num / dec
-		mantissa += frac  
-		if frac = 0 and not_zero then
-			-- the literal represents a non-zero number that 
-			-- is too small to be representable as an atom.
-			real_underflow = 1
-		end if
-	end if
-	
-	if ndigits = 0 then
-		CompileErr(NUMBER_NOT_FORMED_CORRECTLY)  -- no digits
-	end if
-
-	label "floating_point_check"
-	-- we may have overflowed calculating the fraction part...
-	-- so, it is better we check whether it is underflowed  
-	-- before we check whether it has overflowed.
-	if real_underflow then
-		CompileErr(NUMBER_IS_TOO_SMALL)
-	elsif fenv:test(fenv:FE_OVERFLOW) or real_overflow then -- ex = {FE_OVERFLOW}
+	elsif number = PINF then
 		CompileErr(NUMBER_IS_TOO_BIG)
+	elsif number = 0 then
+		-- zero is fine only if that is what the digits say
+		for i = 1 to length(text) do
+			if find(text[i], "eE") then
+				exit
+			elsif find(text[i], "123456789") then
+				CompileErr(NUMBER_IS_TOO_SMALL)
+			end if
+		end for
 	end if
-	return mantissa
+	return number
 end function
 
 integer might_be_namespace = 0
@@ -1946,10 +1839,8 @@ export function Scanner()
 			end if
 
 			-- f.p. or large int
-			d = my_sscanf(yytext)
-			if sequence(d) then
-				CompileErr(NUMBER_NOT_FORMED_CORRECTLY)
-			elsif is_integer(d) then
+			d = decimal_number(yytext)
+			if is_integer(d) then
 				-- 1e18 or 2.0: floor makes sure that it is stored as an integer
 				return {ATOM, NewIntSym(floor(d))}
 			else

@@ -2060,16 +2060,25 @@ static object atom_to_float32(object x)
 	return fpsequence((uchar *)&f, len);
 }
 
+static uintptr_t byte_count(char *where, object n)
+/* how many bytes a routine is to work on */
+{
+	uintptr_t nbytes = get_pos_int(where, n);
+	if ((intptr_t)nbytes < 0)
+		RTFatal("%s: the number of bytes cannot be negative", where);
+	return nbytes;
+}
+
 object memory_copy(object d, object s, object n)
 /* Fast memory to memory copy - called from x.c or machine.c */
 {
 	char *dest;
 	char *src;
-	unsigned nbytes;
+	uintptr_t nbytes;
 
 	dest   = (char *)pointer_value("mem_copy", d);
 	src    = (char *)pointer_value("mem_copy", s);
-	nbytes = get_pos_int("mem_copy", n);
+	nbytes = byte_count("mem_copy", n);
 
 	memmove(dest, src, nbytes); /* overlapping regions handled correctly */
 	return ATOM_1;
@@ -2080,11 +2089,11 @@ object memory_set(object d, object v, object n)
 {
 	char *dest;
 	int value;
-	unsigned nbytes;
+	uintptr_t nbytes;
 
 	dest   = (char *)pointer_value("mem_set", d);
 	value  = (int)get_pos_int("mem_set", v);
-	nbytes = get_pos_int("mem_set", n);
+	nbytes = byte_count("mem_set", n);
 	memset(dest, value, nbytes);
 	return ATOM_1;
 }
