@@ -113,8 +113,10 @@ ifeq "$(EMINGW)" "1"
 	EBSDFLAG=-DEMINGW
 	LDLFLAG=-static 
 	SEDFLAG=-ri
-	EOSFLAGS=$(NO_CYGWIN) -mwindows
+	EOSFLAGS=$(NO_CYGWIN)
 	EOSFLAGSCONSOLE=$(NO_CYGWIN)
+	# neuw opens no console. Not -mwindows, which zig cc ignores.
+	EOSFLAGSWINDOW=$(NO_CYGWIN) -Wl,--subsystem,windows
 	EOSPCREFLAGS=$(NO_CYGWIN)
 	EECUA=eu.a
 	EECUDBGA=eudbg.a
@@ -666,6 +668,11 @@ pgo : $(BUILDDIR)/$(EECUA)
 
 library : $(BUILDDIR)/$(EECUA)
 
+# what "neuc -web" needs: EMSDK, RAYLIB and RAYGUI say where to find the sources
+.PHONY : web-library
+web-library : $(BUILDDIR)/include/be_ver.h
+	bash $(TRUNKDIR)/source/web/build-library.sh $(BUILDDIR)/web
+
 debug-library : $(BUILDDIR)/$(EECUDBGA)
 
 builddirs : | $(BUILD_DIRS)
@@ -746,8 +753,8 @@ endif
 .PHONY : source
 
 ifeq "$(EMINGW)" "1"
-$(EUI_RES) :  $(TRUNKDIR)/source/eui.rc  $(TRUNKDIR)/source/version_info.rc  $(TRUNKDIR)/source/eu.manifest
-$(EUIW_RES) :  $(TRUNKDIR)/source/euiw.rc  $(TRUNKDIR)/source/version_info.rc  $(TRUNKDIR)/source/eu.manifest
+$(EUI_RES) :  $(TRUNKDIR)/source/eui.rc  $(TRUNKDIR)/source/version_info.rc  $(TRUNKDIR)/source/eu.manifest $(TRUNKDIR)/source/neuphoria.ico
+$(EUIW_RES) :  $(TRUNKDIR)/source/euiw.rc  $(TRUNKDIR)/source/version_info.rc  $(TRUNKDIR)/source/eu.manifest $(TRUNKDIR)/source/neuphoria.ico
 endif
 
 $(BUILDDIR)/$(EEXU) :  EU_TARGET=eui.ex
@@ -760,7 +767,7 @@ $(BUILDDIR)/$(EEXU) :  EU_OBJS="$(EU_INTERPRETER_OBJECTS) $(EU_BACKEND_OBJECTS) 
 $(BUILDDIR)/$(EEXU) :  $(EU_INTERPRETER_OBJECTS) $(EU_BACKEND_OBJECTS) $(PREFIXED_PCRE_OBJECTS)
 ifeq "$(EMINGW)" "1"
 	$(CC) $(EOSFLAGSCONSOLE) $(EUI_RES) $(EU_INTERPRETER_OBJECTS) $(EU_BACKEND_OBJECTS) -lm $(LDLFLAG) $(COVERAGELIB) $(MSIZE) -o $(BUILDDIR)/$(EEXU)
-	$(CC) $(EOSFLAGS) $(EUIW_RES) $(EU_INTERPRETER_OBJECTS) $(EU_BACKEND_OBJECTS) -lm $(LDLFLAG) $(COVERAGELIB) $(MSIZE) -o $(BUILDDIR)/$(EEXUW)
+	$(CC) $(EOSFLAGSWINDOW) $(EUIW_RES) $(EU_INTERPRETER_OBJECTS) $(EU_BACKEND_OBJECTS) -lm $(LDLFLAG) $(COVERAGELIB) $(MSIZE) -o $(BUILDDIR)/$(EEXUW)
 else
 	$(CC) $(EOSFLAGS) $(EU_INTERPRETER_OBJECTS) $(EU_BACKEND_OBJECTS) -lm $(LDLFLAG) $(COVERAGELIB) $(PROFILE_FLAGS) $(MSIZE) -o $(BUILDDIR)/$(EEXU)
 endif
@@ -775,7 +782,7 @@ endif
 $(BUILDDIR)/$(OBJDIR)/back/be_machine.o : $(BUILDDIR)/include/be_ver.h
 
 ifeq "$(EMINGW)" "1"
-$(EUC_RES) :  $(TRUNKDIR)/source/euc.rc  $(TRUNKDIR)/source/version_info.rc  $(TRUNKDIR)/source/eu.manifest
+$(EUC_RES) :  $(TRUNKDIR)/source/euc.rc  $(TRUNKDIR)/source/version_info.rc  $(TRUNKDIR)/source/eu.manifest $(TRUNKDIR)/source/neuphoria.ico
 endif
 
 $(BUILDDIR)/$(EECU) :  EU_TARGET=euc.ex

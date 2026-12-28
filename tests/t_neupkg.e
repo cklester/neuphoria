@@ -27,6 +27,7 @@ constant
 	cl = command_line(),
 	neu = canonical_path(cl[1]),
 	start_dir = current_dir(),
+	tests_dir = start_dir,
 	work = start_dir & SLASH & "neupkg_test_dir",
 	tool = canonical_path(".." & SLASH & "source" & SLASH & "neupkg.neu"),
 	includes = canonical_path(".." & SLASH & "include"),
@@ -150,7 +151,30 @@ create_directory(work)
 create_directory(host)
 
 constant port = free_port(), address = "http://127.0.0.1:" & port
+-- GitHub's search: page N of the answer is in the file searchN.json, and a file with a
+-- number in it stands for that status
+constant SEARCH = `
+include std/convert.e
+include std/io.e
+include std/json.e
+function search(map request)
+	if not equal(param(request, "q"), "topic:neuphoria-package") or
+			not equal(param(request, "per_page"), "100") or
+			not equal(header(request, "User-Agent"), "neupkg") then
+		return error_reply(422)
+	end if
+	object text = read_file(FOLDER & "/search" & param(request, "page") & ".json", TEXT_MODE)
+	if atom(text) then
+		return error_reply(404)
+	elsif length(text) < 5 then
+		return error_reply(to_number(text[1..3]))
+	end if
+	return json_reply(json_parse(text))
+end function
+route("GET /api.github.com/search/repositories", routine_id("search"))
+`
 make(under(work, "host.neu"), "include std/net/server.e\n" &
+	sprintf("constant FOLDER = `%s`\n", {host}) & SEARCH &
 	sprintf("static_files(\"/\", `%s`)\nserve(%s, {\"log\" => 0})\n", {host, port}))
 make(under(host, "ready.txt"), "yes")
 object server = pipe:exec(sprintf(`"%s" -batch -i "%s" "%s"`, {neu, includes, under(work, "host.neu")}), pipe:create())
@@ -166,6 +190,12 @@ end for
 test_true("the pretend host answers", ready)
 setenv("NEUPKG_MIRROR", address)
 setenv("NEUPKG_CACHE", work & SLASH & "cache")
+
+constant HIDDEN = "raw.githubusercontent.com/cklester/neuphoria/main/packaging/hidden-packages.txt"
+procedure hide(sequence lines)
+	make(under(host, HIDDEN), "# hidden\n" & lines)
+end procedure
+hide("")
 
 package("github.com/ann/text", "v1.0.0")
 package("github.com/ann/text", "v1.2.0")
@@ -210,6 +240,95 @@ fails("add without a package", "add", "needs the package too")
 fails("too much", "list all", "too much")
 chdir(host)
 fails("no project", "install", "neupkg new")
+
+--
+-- search, which needs no project
+--
+
+procedure answer(integer page, sequence text)
+	write_file(sprintf("%s%ssearch%d.json", {host, SLASH, page}), text, TEXT_MODE)
+end procedure
+
+function repository(sequence name, sequence about, sequence topics = "")
+	return sprintf(`{"full_name": "%s", "description": %s, "topics": ["neuphoria-package"%s]}`, {name, about, topics})
+end function
+
+answer(1, `{"total_count": 5, "items": [` & join({
+	repository("bob/table", `"Tables with lines"`, `, "terminal"`),
+	repository("Ann/csv", `"Reads and writes CSV"`),
+	repository("ann/plain", "null"),
+	repository("cat/caf\u00e9", `"cannot be added"`),
+	repository("cat/words", `"Gr\u00fc\u00dfe \u001b[31m in the terminal"`)}, ", ") & "]}")
+constant
+	ADVICE = "Anyone can offer a package, and nobody checks them: look at it on GitHub first.\n",
+	WORDS = "cat/words  Gr" & #FC & #DF & "e [31m in the terminal\n"
+test_equal("search", {0, "Ann/csv    Reads and writes CSV\nann/plain\nbob/table  Tables with lines\n" & WORDS &
+	"\nTo add one: neupkg add Ann/csv\n" & ADVICE}, run("search"))
+test_equal("search, a word", {0, "Ann/csv  Reads and writes CSV\n\nTo add one: neupkg add Ann/csv\n" & ADVICE},
+	run("search WRITES"))
+test_equal("search, a topic", {0, "bob/table  Tables with lines\n" & WORDS & "\nTo add one: neupkg add bob/table\n" &
+	ADVICE}, run("search terminal"))
+test_equal("search, all of the words", {0, "bob/table  Tables with lines\n\nTo add one: neupkg add bob/table\n" &
+	ADVICE}, run("search terminal lines"))
+works("search, nothing fits", "search terminal csv", "No package on GitHub has terminal and csv")
+works("search, not the topic that all have", "search neuphoria-package", "No package on GitHub has")
+
+function popular(sequence name, sequence about, sequence stars, sequence date)
+	return sprintf(`{"full_name": "%s", "description": %s, "stargazers_count": %s, "pushed_at": %s}`,
+		{name, about, stars, date})
+end function
+sequence before_stars = read_file(host & SLASH & "search1.json", TEXT_MODE)
+answer(1, `{"items": [` & join({
+	popular("ann/a", `"Many"`, "1234", `"2026-12-27T18:03:01Z"`),
+	popular("ann/b", `"One"`, "1", `"2025-01-02T03:04:05Z"`),
+	popular("ann/c", `"None"`, "0", `"2026-09-30T00:00:00Z"`),
+	popular("ann/d", "null", "2", "null"),
+	popular("ann/e", `"Odd"`, "null", `"2026-13-01"`)}, ", ") & "]}")
+test_equal("search, stars and date", {0, "ann/a  Many (1234 stars, changed Dec 2026)\n" &
+	"ann/b  One (1 star, changed Jan 2025)\nann/c  None (changed Sep 2026)\nann/d  (2 stars)\nann/e  Odd\n" &
+	"\nTo add one: neupkg add ann/a\n" & ADVICE}, run("search"))
+works("search, not in stars and date", "search changed", "No package on GitHub has")
+answer(1, before_stars)
+
+hide("junk github.com/ann Everything of hers\r\nharmful github.com/Bob/Table Bad\n")
+test_equal("search, without what is hidden", {0, WORDS & "\nTo add one: neupkg add cat/words\n" & ADVICE}, run("search"))
+hide("junk github.com/an Another owner\njunk github.com/ann/cs Another name\njunk github.com All\n" &
+	"later github.com/ann/csv A kind that is not known\njunk\n\n")
+works("search, nothing hidden by mistake", "search writes", "Ann/csv  Reads")
+works("search, no word about the list", "search writes", "Ann/csv")
+make(under(host, HIDDEN), "<html>")
+works("search, the list is something else", "search writes", "cannot be reached")
+delete_file(under(host, HIDDEN))
+works("search, no list", "search writes", "cannot be reached")
+works("search, no list: the packages", "search writes", "Ann/csv  Reads")
+hide("")
+
+-- the real list: each line has a level, an address and a reason
+sequence real = read_lines(tests_dir & SLASH & ".." & SLASH & "packaging" & SLASH & "hidden-packages.txt")
+test_equal("the real list starts with #", '#', real[1][1])
+for line in real do
+	sequence words = split(line, ' ', 1)
+	if length(words) and line[1] != '#' then
+		test_true("the real list: " & line, length(words) > 2 and find(words[1], {"junk", "harmful"}) and
+			find('/', words[2]))
+	end if
+end for
+
+sequence many = {}
+for i = 1 to 100 do
+	many = append(many, repository(sprintf("dan/p%d", i), `"One of many"`))
+end for
+answer(1, `{"items": [` & join(many, ", ") & "]}")
+answer(2, `{"items": [` & repository("eve/last", `"On the second page"`) & "]}")
+works("search, a second page", "search second", "eve/last  On the second page")
+answer(1, `{"items": []}`)
+works("search, no packages", "search", "There are no packages")
+answer(1, `{"message": "no"}`)
+fails("search, another answer", "search", "does not understand")
+answer(1, "403")
+fails("search, too often", "search", "Try again in a minute")
+answer(1, "500")
+fails("search, an error", "search", "GitHub answered with status 500")
 
 --
 -- add
@@ -264,6 +383,7 @@ remove_directory(app & SLASH & "neu_packages", 1)
 works("install, without a network", "install", "3 packages")
 works("list, without a network", "list", "text")
 fails("the host cannot be reached", "add ann/text", "cannot reach github.com/ann/text")
+fails("search, without a network", "search", "cannot reach GitHub")
 setenv("NEUPKG_MIRROR", address)
 
 --
@@ -303,6 +423,31 @@ works("remove the last", "remove tab", "Removed tab")
 test_equal("and what it needed", 0, file_exists(under(app, "neu_packages/text")))
 test_true("but not my own folder", file_exists(under(app, "neu_packages/mine/mine.e")))
 works("check, none", "check", "0 packages")
+
+--
+-- Hidden packages
+--
+
+package("github.com/eve/junk", "v1.0.0")
+package("github.com/eve/harm", "v1.0.0")
+package("github.com/eve/uses", "v1.0.0", `"github.com/eve/harm": "1.0.0"`)
+hide("junk github.com/eve Junk\n")
+works("add, junk", "add eve/junk", "Added junk 1.0.0")
+works("add, not yet known as harmful", "add eve/harm", "Added harm 1.0.0")
+hide("harmful github.com/eve/harm It reads your passwords\njunk github.com/eve Junk\n" &
+	"harmful github.com/eve/gone Its host removed it\n")
+fails("add, harmful", "add eve/harm", "github.com/eve/harm is on the list of harmful packages: It reads your passwords")
+fails("add, harmful and gone", "add eve/gone", "Its host removed it")
+fails("add, it needs a harmful one", "add eve/uses", "github.com/eve/harm is on the list")
+test_equal("which is not there", 0, file_exists(under(app, "neu_packages/uses")))
+fails("install, harmful", "install", "\"neupkg remove\" takes it out")
+fails("install -force, harmful", "install -force", "github.com/eve/harm is on the list")
+fails("update, harmful", "update", "github.com/eve/harm is on the list")
+works("remove, harmful", "remove harm", "Removed harm")
+test_equal("it is gone", 0, file_exists(under(app, "neu_packages/harm")))
+works("install, junk", "install", "1 package is")
+works("remove, junk", "remove junk", "Removed junk")
+hide("")
 
 --
 -- Things that are wrong at the host

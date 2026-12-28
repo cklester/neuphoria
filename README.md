@@ -73,6 +73,7 @@ The Euphoria language reference applies to Neuphoria:
 GitHub, GitLab and Codeberg:
 
 ```sh
+neupkg search               # the packages that others made
 neupkg new my-game          # a folder with neu.json and a program that runs
 cd my-game
 neupkg add ann/csv          # github.com/ann/csv, and what it needs
@@ -132,9 +133,9 @@ CLANG=clang-18 make pgo HOSTCC=zig-cc PGO_PROFDATA=llvm-profdata-18
 
 ### Windows release
 
-Every change to `main` gets a Windows zip, made and tried out by CI once the tests
+CI makes a Windows zip of `main` every night and tries it out, once the tests
 pass. To download the latest, sign in to GitHub, open the newest
-[successful run](https://github.com/cklester/neuphoria/actions/workflows/neuphoria.yml?query=branch%3Amain+is%3Asuccess),
+[successful run](https://github.com/cklester/neuphoria/actions/workflows/neuphoria.yml?query=branch%3Amain+event%3Aschedule+is%3Asuccess),
 and pick `neuphoria-dev-...-windows-x64.zip` under *Artifacts*. GitHub keeps each
 one for 90 days. These are development builds, not releases.
 
@@ -175,9 +176,10 @@ cd tests
 
 The benchmark suite is described in [`bench/README.md`](bench/README.md).
 
-CI builds Neuphoria natively on Linux, Windows and macOS, runs the tests, makes a
-coverage report and runs the benchmarks. No test is expected to fail, on any
-platform.
+For each push, CI builds Neuphoria on Linux and Windows and runs the interpreted
+tests, in about 10 minutes. Every night it tests `main` in full: also on macOS, with the
+translated tests, a coverage report and the benchmarks. A release needs that full test.
+No test is expected to fail, on any platform.
 
 ## Differences from Euphoria 4.2
 

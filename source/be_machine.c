@@ -95,6 +95,16 @@
 #define MAP_ANONYMOUS MAP_ANON
 #endif
 
+#ifdef __EMSCRIPTEN__
+/* A browser has no shared libraries. The C libraries that a program uses are
+   linked into it, and their routines are found in a table: web/linked.c. */
+#include "web/linked.h"
+#include <emscripten.h>
+#define dlopen(name, mode) neu_linked_library(name)
+#define dlsym(lib, name) neu_linked_routine(lib, name)
+#define dlerror() neu_linked_error()
+#endif
+
 #ifndef LOCK_SH
 #define LOCK_SH  1 /* shared lock */
 #define LOCK_EX  2 /* exclusive lock */
@@ -354,6 +364,7 @@ object get_int(object x)
 struct termios savetty; // initial tty state for STDIN
 struct termios newtty;  // current tty state for STDIN
 static int tty_known = FALSE;
+static int tty_changed = FALSE; // TRUE if STDIN may not be as it was at the start
 
 static void know_tty()
 /* STDIN can become a terminal after the program started */
@@ -372,6 +383,7 @@ void echo_wait()
 	newtty.c_lflag |= ICANON;
 	newtty.c_lflag |= ECHO;   // turns on echo
 	newtty.c_cc[VMIN] = 1;    // wait for input
+	tty_changed = TRUE;
 	tcsetattr(STDIN_FILENO, TCSANOW, &newtty);
 }
 
@@ -382,7 +394,19 @@ void noecho(int wait)
 	newtty.c_lflag &= ~ICANON;
 	newtty.c_lflag &= ~ECHO;   // turns off echo
 	newtty.c_cc[VMIN] = wait;  // wait for input, if wait = 1
+	tty_changed = TRUE;
 	tcsetattr(STDIN_FILENO, TCSANOW, &newtty);
+}
+
+void original_tty()
+/* The terminal as it was, for a program that this one starts: after get_key() and
+   wait_key() it would not show what is typed. Only if there is a need, for this stops
+   a program in the background. The next read of a key or a line sets it again. */
+{
+	if (tty_known && tty_changed) {
+		tcsetattr(STDIN_FILENO, TCSANOW, &savetty);
+		tty_changed = FALSE;
+	}
 }
 #endif
 
@@ -1797,6 +1821,9 @@ static object e_sleep(object x)
 double current_time()
 /* return value for time() function */
 {
+#ifdef __EMSCRIPTEN__
+	return emscripten_get_now() / 1000; /* times() is always 0 there */
+#endif
 #ifdef __unix
 	struct tms buf;
 #endif
@@ -3692,6 +3719,12 @@ object machine(object opcode, object x)
 
 			case M_SOCK_POLL:
 				return eusock_poll(x);
+
+			case M_SOCK_LOCAL_ADDRESS:
+				return eusock_local_address(x);
+
+			case M_SOCK_MULTICAST:
+				return eusock_multicast(x);
 
             case M_SOCK_SENDTO:
                 return eusock_sendto(x);

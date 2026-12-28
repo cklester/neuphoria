@@ -1,0 +1,312 @@
+-- patchword.neu: a puzzle between a crossword and a Sudoku. Every row and every column is
+-- patched together from two shorter words, and all the words are different. The thick
+-- lines show where each word ends. Some letters are there already; find the others.
+-- There is only one solution with common words.
+--
+--   neu patchword.neu [frames]
+--
+-- Click a square and type. The arrow keys move, Backspace empties a square, and Space or
+-- a second click turns between across and down. A word that does not exist, or that is
+-- there twice, turns red. How the puzzles are made is in patchword_world.neu; the words
+-- are in ../words_enable.txt.
+--
+-- With a number of frames, it saves patchword.png after that many and stops.
+
+include std/convert.e
+include std/filesys.e
+include std/io.e
+include std/math.e
+include std/rand.e
+include std/sequence.e
+include std/text.e
+include std/types.e
+include std/utils.e
+include raylib/raylib.e
+include patchword_world.neu
+
+sequence cmd = command_line()
+integer shot_at = 0
+if length(cmd) >= 3 then
+	shot_at = to_number(cmd[3])
+end if
+object lines = read_lines(dirname(cmd[2], 1) & SLASH & ".." & SLASH & "words_enable.txt")
+if atom(lines) then
+	puts(2, "patchword.neu needs the list of words, words_enable.txt, in the folder above it\n")
+	abort(1)
+end if
+integer ignored = patch_words(lines)
+
+constant CELL = 84, LEFT = 28, TOP = 28, WIDE = SIDE * CELL, PANEL = LEFT + WIDE + 32, BUTTON = 248,
+	W = PANEL + BUTTON + 28, H = TOP + WIDE + 28
+constant
+	PAPER = {250, 249, 245, 255},
+	INK = {30, 34, 44, 255},
+	MUTED = {120, 124, 134, 255},
+	THIN = {205, 205, 200, 255},
+	FIXED = {236, 235, 228, 255},
+	MINE = {25, 105, 200, 255},
+	HINTED = {20, 135, 90, 255},
+	WRONG = {200, 45, 45, 255},
+	PICKED = {255, 220, 120, 255},
+	ITS_WORD = {255, 246, 214, 255},
+	OVER = {225, 232, 242, 255}
+
+SetConfigFlags(FLAG_MSAA_4X_HINT)
+InitWindow(W, H, "Neuphoria: Patchword")
+if not IsWindowReady() then
+	puts(2, "could not open a window: raylib needs OpenGL 3.3\n")
+	abort(1)
+end if
+SetTargetFPS(60)
+
+sequence puzzle = {}, filled = {}
+sequence hinted = {}, checked = {}  -- squares that a hint filled, and that a check found wrong
+integer level = 1, picked = 1, going_down = 0, solved = 0, hints = 0
+atom started = 0, finished = 0
+sequence message = ""
+
+procedure new_puzzle(integer which)
+	level = which
+	puzzle = make_puzzle(LEVELS[level][2])
+	filled = puzzle[GIVEN]
+	hinted = {}
+	checked = {}
+	picked = find(0, filled)
+	going_down = 0
+	solved = 0
+	hints = 0
+	message = ""
+	started = GetTime()
+end procedure
+
+-- The squares of the word that goes through a square.
+function word_at(integer square, integer downwards)
+	for word in puzzle[WORDS] do
+		if find(square, word) and (word[2] - word[1] = SIDE) = downwards then
+			return word
+		end if
+	end for
+	return {}
+end function
+
+procedure put(integer square, integer letter)
+	filled[square] = letter
+	checked = remove_all(square, checked)
+	message = ""
+	if not find(0, filled) and length(mistakes(filled, puzzle[WORDS])) = 0 then
+		solved = 1
+		finished = GetTime()
+		if equal(filled, puzzle[SOLUTION]) then
+			message = "Solved!"
+		else
+			message = "Solved, with rarer\nwords than mine!"
+		end if
+	end if
+end procedure
+
+procedure move(integer by_row, integer by_column)
+	integer row = floor((picked - 1) / SIDE) + by_row, column = remainder(picked - 1, SIDE) + by_column
+	if row >= 0 and row < SIDE and column >= 0 and column < SIDE then
+		picked = row * SIDE + column + 1
+	end if
+end procedure
+
+-- On to the next square of this row or column that is not given, if there is one.
+procedure go_on(integer way)
+	integer was = picked, before = 0
+	while before != picked do
+		before = picked
+		move(way * going_down, way * not going_down)
+		if puzzle[GIVEN][picked] = 0 then
+			return
+		end if
+	end while
+	picked = was
+end procedure
+
+procedure give_hint()
+	integer square = picked
+	if filled[square] = puzzle[SOLUTION][square] then
+		sequence missing = {}
+		for i = 1 to SQUARES do
+			if filled[i] != puzzle[SOLUTION][i] then
+				missing &= i
+			end if
+		end for
+		square = missing[rand(length(missing))]
+	end if
+	picked = square
+	hinted &= square
+	hints += 1
+	put(square, puzzle[SOLUTION][square])
+end procedure
+
+procedure check()
+	checked = {}
+	for i = 1 to SQUARES do
+		if filled[i] and filled[i] != puzzle[SOLUTION][i] then
+			checked &= i
+		end if
+	end for
+	message = iff(length(checked), sprintf("%d wrong so far.", length(checked)), "All right so far.")
+end procedure
+
+procedure use_input()
+	sequence m = GetMousePosition()
+	if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) and m[1] >= LEFT and m[1] < LEFT + WIDE
+			and m[2] >= TOP and m[2] < TOP + WIDE then
+		integer square = floor((m[2] - TOP) / CELL) * SIDE + floor((m[1] - LEFT) / CELL) + 1
+		if square = picked then
+			going_down = not going_down
+		end if
+		picked = square
+	end if
+	if IsKeyPressed(KEY_LEFT) then
+		move(0, -1)
+	elsif IsKeyPressed(KEY_RIGHT) then
+		move(0, 1)
+	elsif IsKeyPressed(KEY_UP) then
+		move(-1, 0)
+	elsif IsKeyPressed(KEY_DOWN) then
+		move(1, 0)
+	end if
+	integer key = GetCharPressed()
+	while key do
+		if key = ' ' then
+			going_down = not going_down
+		elsif key < 128 and t_alpha(key) and not solved then
+			if puzzle[GIVEN][picked] = 0 then
+				hinted = remove_all(picked, hinted)
+				put(picked, lower(key))
+			end if
+			go_on(1)
+		end if
+		key = GetCharPressed()
+	end while
+	if (IsKeyPressed(KEY_BACKSPACE) or IsKeyPressed(KEY_DELETE)) and not solved then
+		if IsKeyPressed(KEY_BACKSPACE) and (filled[picked] = 0 or puzzle[GIVEN][picked]) then
+			go_on(-1)
+		end if
+		if puzzle[GIVEN][picked] = 0 then
+			hinted = remove_all(picked, hinted)
+			put(picked, 0)
+		end if
+	end if
+end procedure
+
+procedure draw_grid()
+	sequence wrong = mistakes(filled, puzzle[WORDS]), word = word_at(picked, going_down)
+	for i = 1 to SQUARES do
+		integer x = LEFT + remainder(i - 1, SIDE) * CELL, y = TOP + floor((i - 1) / SIDE) * CELL
+		sequence back = WHITE, colour = MINE
+		if puzzle[GIVEN][i] then
+			back = FIXED
+			colour = INK
+		elsif find(i, hinted) then
+			colour = HINTED
+		end if
+		if not solved then
+			if i = picked then
+				back = PICKED
+			elsif find(i, word) then
+				back = ITS_WORD
+			end if
+		end if
+		if find(i, wrong) or find(i, checked) then
+			colour = WRONG
+		end if
+		DrawRectangle(x, y, CELL, CELL, back)
+		if filled[i] then
+			sequence letter = {upper(filled[i])}
+			DrawText(letter, x + floor((CELL - MeasureText(letter, 50)) / 2), y + 19, 50, colour)
+		end if
+		if find(i, checked) then
+			DrawLineEx({x + 14, y + CELL - 14}, {x + CELL - 14, y + 14}, 3, WRONG)
+		end if
+	end for
+	for i = 1 to SIDE - 1 do
+		DrawRectangle(LEFT + i * CELL, TOP, 1, WIDE, THIN)
+		DrawRectangle(LEFT, TOP + i * CELL, WIDE, 1, THIN)
+	end for
+	-- where the words end
+	for list in puzzle[WORDS] do
+		integer x = LEFT + remainder(list[1] - 1, SIDE) * CELL, y = TOP + floor((list[1] - 1) / SIDE) * CELL
+		if list[2] = list[1] + 1 then
+			DrawRectangle(x - 3, y - 3, 6, CELL + 6, INK)
+		else
+			DrawRectangle(x - 3, y - 3, CELL + 6, 6, INK)
+		end if
+	end for
+	DrawRectangle(LEFT + WIDE - 3, TOP - 3, 6, WIDE + 6, INK)
+	DrawRectangle(LEFT - 3, TOP + WIDE - 3, WIDE + 6, 6, INK)
+end procedure
+
+function button(integer y, sequence text, integer chosen = 0)
+	sequence box = {PANEL, y, BUTTON, 40}
+	integer over = CheckCollisionPointRec(GetMousePosition(), box)
+	DrawRectangleRec(box, iff(over, OVER, iff(chosen, ITS_WORD, WHITE)))
+	DrawRectangleLinesEx(box, 1 + chosen, iff(chosen, INK, MUTED))
+	DrawText(text, PANEL + floor((BUTTON - MeasureText(text, 20)) / 2), y + 10, 20, INK)
+	return over and IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+end function
+
+procedure draw_panel()
+	DrawText("Patchword", PANEL, TOP - 4, 40, INK)
+	DrawText("A new puzzle", PANEL, 88, 20, MUTED)
+	integer wanted = 0
+	for i = 1 to length(LEVELS) do
+		if button(68 + i * 48, LEVELS[i][1], i = level) then
+			wanted = i
+		end if
+	end for
+	if button(292, "Check") and not solved then
+		check()
+	end if
+	if button(340, "Hint") and not solved then
+		give_hint()
+	end if
+	if button(388, "Start again") then
+		filled = puzzle[GIVEN]
+		hinted = {}
+		checked = {}
+		solved = 0
+		message = ""
+	end if
+	integer seconds = floor(iff(solved, finished, GetTime()) - started)
+	DrawText(sprintf("%d:%02d   hints: %d", {floor(seconds / 60), remainder(seconds, 60), hints}), PANEL, 448, 20, MUTED)
+	DrawText(message, PANEL, 480, 20, iff(solved, HINTED, INK))
+	if length(message) = 0 then
+		DrawText("Each row and column is\ntwo words. Thick lines\nshow where they end.", PANEL, 480, 20, MUTED)
+	end if
+	DrawText("Space: across or down", PANEL, H - 48, 20, MUTED)
+	if wanted then
+		new_puzzle(wanted)
+	end if
+end procedure
+
+if shot_at then
+	set_rand(7)
+end if
+new_puzzle(1)
+integer frames = 0
+while not WindowShouldClose() do
+	frames += 1
+	if shot_at then
+		-- for a picture
+		if frames <= 5 then
+			give_hint()
+		end if
+	else
+		use_input()
+	end if
+	BeginDrawing()
+	ClearBackground(PAPER)
+	draw_grid()
+	draw_panel()
+	EndDrawing()
+	if frames = shot_at then
+		TakeScreenshot("patchword.png")
+		exit
+	end if
+end while
+CloseWindow()

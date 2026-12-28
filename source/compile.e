@@ -24,6 +24,7 @@ include std/search.e
 include std/convert.e
 include std/search.e
 include std/sequence.e
+include std/utils.e
 include std/seqops.e
 
 include buildsys.e
@@ -3136,7 +3137,16 @@ procedure opSWITCH_RT()
 	integer all_ints = 1
 	sequence values = cases
 	for i = 1 to length( cases ) do
-		object c = ObjValue( cases[i] )
+		object c
+		if cases[i] < 0 then
+			-- a minus sign before the literal or constant
+			c = ObjValue( -cases[i] )
+			if is_integer( c ) then
+				c = -c -- the lowest integer becomes too large for one
+			end if
+		else
+			c = ObjValue( cases[i] )
+		end if
 		if not is_integer( c ) then
 			all_ints = 0
 			exit
@@ -3179,7 +3189,9 @@ procedure opSWITCH_RT()
 			if is_integer( ObjValue( -cases[i] ) ) then
 				c_stmt( sprintf("SEQ_PTR( @ )->base[%d] = -@;\n", i ), { Code[pc+2], -cases[i] } )
 			else
-				c_stmt( sprintf("SEQ_PTR( @ )->base[%d] = unary_op(UMINUS, @);\n", i ), { Code[pc+2], -cases[i] } )
+				-- unary_op() is not for integers
+				c_stmt( sprintf("SEQ_PTR( @ )->base[%d] = IS_ATOM_INT(@) ? uminus(@) : unary_op(UMINUS, @);\n", i ),
+					{ Code[pc+2], -cases[i], -cases[i], -cases[i] } )
 			end if
 		else
 			c_stmt( sprintf("SEQ_PTR( @ )->base[%d] = @;\n", i ), { Code[pc+2], cases[i] } )
@@ -3336,6 +3348,11 @@ procedure opINTEGER_CHECK()
 		c_stmt( "@ = _1;\n", {sym})
 		c_stmt0("}\n")
 		c_stmt0("}\n")		
+	end if
+	if find( GType(sym), {TYPE_DOUBLE, TYPE_ATOM} ) then
+		-- The check has made an integer of a double, or left it for its delete routine.
+		-- (A TYPE_ATOM may be what this said about a double in the pass before.)
+		SetBBType( sym, TYPE_ATOM, novalue, TYPE_OBJECT, HasDelete( sym ) )
 	end if
 	pc += 2
 end procedure
@@ -4853,13 +4870,7 @@ procedure opFLOOR_DIV()
 
 	-- N.B. floor_div(MININT/-1) is not an integer
 
-	intcode2 = "if (@3 > 0 && @2 >= 0) {\n" &
-			   "@1 = @2 / @3;\n" &
-			   "}\n" &
-			   "else {\n" &
-			   "temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
-			   "@1 = (object)temp_dbl;\n" &
-			   "}\n"
+	intcode2 = "@1 = FLOOR_QUOTIENT(@2, @3);\n"
 
 	if GType(Code[pc+1]) = TYPE_INTEGER and
 	   GType(Code[pc+2]) = TYPE_INTEGER and
@@ -4868,15 +4879,9 @@ procedure opFLOOR_DIV()
 		intcode = intcode2
 		intresult = TRUE
 	else
-		intcode = "if (@3 > 0 && @2 >= 0) {\n" &
-				  "@1 = @2 / @3;\n" &
-				  "}\n" &
-				  "else {\n" &
-				  "temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
-				  "if (@2 != MININT)\n" &
-				  "@1 = (object)temp_dbl;\n" &
-				  "else\n" &
-				  "@1 = NewDouble(temp_dbl);\n" &
+		intcode = "@1 = FLOOR_QUOTIENT(@2, @3);\n" &
+				  "if (RARELY(@1 > MAXINT)) {\n" &
+				  "@1 = NewDouble((eudouble)@1);\n" &
 				  "}\n"
 		intresult = FALSE
 	end if
@@ -5162,7 +5167,7 @@ procedure opFOR()
 				TypeIs(Code[pc+2], TYPE_INTEGER) then
 					c_stmt("if (@ > @){\n", {Code[pc+5], Code[pc+2]})
 				else
-					c_stmt("if (binary_op_a(GREATER, @, @)){\n", {Code[pc+5], Code[pc+2]})
+					c_stmt("if (LOOP_ABOVE(@, @)){\n", {Code[pc+5], Code[pc+2]})
 				end if
 					Goto(Code[pc+6])
 				c_stmt0("}\n")
@@ -5178,7 +5183,7 @@ procedure opFOR()
 				TypeIs(Code[pc+2], TYPE_INTEGER) then
 					c_stmt("if (@ < @){\n", {Code[pc+5], Code[pc+2]})
 				else
-					c_stmt("if (binary_op_a(LESS, @, @)){\n", {Code[pc+5], Code[pc+2]})
+					c_stmt("if (LOOP_BELOW(@, @)){\n", {Code[pc+5], Code[pc+2]})
 				end if
 					Goto(Code[pc+6])
 				c_stmt0("}\n")
@@ -5196,7 +5201,7 @@ procedure opFOR()
 					TypeIs(Code[pc+2], TYPE_INTEGER) then
 						c_stmt("if (@ > @){\n", {Code[pc+5], Code[pc+2]})
 					else
-						c_stmt("if (binary_op_a(GREATER, @, @)){\n",
+						c_stmt("if (LOOP_ABOVE(@, @)){\n",
 													{Code[pc+5], Code[pc+2]})
 					end if
 						Goto(Code[pc+6])
@@ -5208,7 +5213,7 @@ procedure opFOR()
 					TypeIs(Code[pc+2], TYPE_INTEGER) then
 						c_stmt("if (@ < @) {\n", {Code[pc+5], Code[pc+2]})
 					else
-						c_stmt("if (binary_op_a(LESS, @, @)){\n",
+						c_stmt("if (LOOP_BELOW(@, @)){\n",
 													{Code[pc+5], Code[pc+2]})
 					end if
 						Goto(Code[pc+6])
@@ -5224,24 +5229,24 @@ procedure opFOR()
 			-- increment type is not known to be integer
 
 			c_stmt("if (@ >= 0) {\n", Code[pc+1])
-					c_stmt("if (binary_op_a(GREATER, @, @)){\n", {Code[pc+5], Code[pc+2]})
+					c_stmt("if (LOOP_ABOVE(@, @)){\n", {Code[pc+5], Code[pc+2]})
 						Goto(Code[pc+6])
 					c_stmt0("}\n")
 				c_stmt0("}\n")
 				c_stmt("else if (IS_ATOM_INT(@)) {\n", Code[pc+1])
-					c_stmt("if (binary_op_a(LESS, @, @)){\n", {Code[pc+5], Code[pc+2]})
+					c_stmt("if (LOOP_BELOW(@, @)){\n", {Code[pc+5], Code[pc+2]})
 						Goto(Code[pc+6])
 					c_stmt0("}\n")
 				c_stmt0("}\n")
 
 				c_stmt0("else {\n")
 					c_stmt("if (DBL_PTR(@)->dbl >= 0.0) {\n", Code[pc+1])
-						c_stmt("if (binary_op_a(GREATER, @, @)){\n", {Code[pc+5], Code[pc+2]})
+						c_stmt("if (LOOP_ABOVE(@, @)){\n", {Code[pc+5], Code[pc+2]})
 							Goto(Code[pc+6])
 						c_stmt0("}\n")
 					c_stmt0("}\n")
 					c_stmt0("else {\n")
-						c_stmt("if (binary_op_a(LESS, @, @)){\n", {Code[pc+5], Code[pc+2]})
+						c_stmt("if (LOOP_BELOW(@, @)){\n", {Code[pc+5], Code[pc+2]})
 							Goto(Code[pc+6])
 						c_stmt0("}\n")
 					c_stmt0("}\n")
@@ -5378,6 +5383,10 @@ procedure opCALL_PROC()
 					c_stmt0( sprintf( "Ref( *(( (intptr_t*)_2) + %d) );\n", k ) )
 				end for
 
+				if TWEB then
+					c_stmt0(sprintf("%sneu_web_call(_0, %d, %d, (object *)_2 + 1);\n",
+						{iif(Code[pc] = CALL_FUNC, "_1 = ", ""), Code[pc] = CALL_FUNC, i}))
+				else
 			    m_stmtln("#if _WIN32")
 					c_stmt("if (_00[@].convention) {\n", Code[pc+1])
 					if Code[pc] = CALL_FUNC then
@@ -5387,11 +5396,11 @@ procedure opCALL_PROC()
 						c_stmt0("else {\n")
 						c_stmt0("_1 = (*(intptr_t (*)())_0)(\n")
 					else
-						c_stmt0("(*(intptr_t (__stdcall *)())_0)(\n")
+						c_stmt0("(*(void (__stdcall *)())_0)(\n")
 						arg_list(i)
 						c_stmt0("}\n")
 						c_stmt0("else {\n")
-						c_stmt0("(*(intptr_t (*)())_0)(\n")
+						c_stmt0("(*(void (*)())_0)(\n")
 					end if
 					arg_list(i)
 					c_stmt0("}\n")
@@ -5399,10 +5408,11 @@ procedure opCALL_PROC()
 					if Code[pc] = CALL_FUNC then
 						c_stmt0("_1 = (*(intptr_t (*)())_0)(\n")
 					else
-						c_stmt0("(*(intptr_t (*)())_0)(\n")
+						c_stmt0("(*(void (*)())_0)(\n")
 					end if
 					arg_list(i)
 				m_stmtln("#endif // _WIN32")
+				end if
 
 			end if
 			if len = NOVALUE then
@@ -7064,11 +7074,20 @@ procedure opDELETE_OBJECT()
 	pc += 2
 end procedure
 
+function c_routine(symtab_index id)
+-- for -web: raylib.e has constants such as InitWindow_ for its C routines. All of
+-- them are there, but only those that are called have to be linked.
+	if TWEB and LAST_PASS and SymTab[id][S_MODE] != M_TEMP and sequence(SymTab[id][S_NAME]) then
+		web_routines = add_item(SymTab[id][S_NAME], web_routines)
+	end if
+	return id
+end function
+
 procedure opC_FUNC()
 	-- not available under DOS, but better to leave it in
 	-- [3] not used
 	CSaveStr("_0", Code[pc+4], Code[pc+2], Code[pc+1], 0)
-	c_stmt("@ = call_c(1, @, @);\n", {Code[pc+4], Code[pc+1], Code[pc+2]})
+	c_stmt("@ = call_c(1, @, @);\n", {Code[pc+4], c_routine(Code[pc+1]), Code[pc+2]})
 	SymTab[Code[pc+4]][S_ONE_REF] = FALSE
 	-- in elsif opcode = it's a sequence returned by Euphoria .dll
 	CDeRefStr("_0")
@@ -7083,7 +7102,7 @@ procedure opC_FUNC()
 end procedure
 
 procedure opC_PROC()
-	c_stmt("call_c(0, @, @);\n", {Code[pc+1], Code[pc+2]})
+	c_stmt("call_c(0, @, @);\n", {c_routine(Code[pc+1]), Code[pc+2]})
 	-- [3] not used
 	dispose_temps( pc+1, 3, DISCARD_TEMP, REMOVE_FROM_MAP )
 	NewBB(1, E_ALL_EFFECT, 0) -- Windows call-back to Euphoria routine could occur
@@ -7134,6 +7153,7 @@ procedure dll_tasking()
 end procedure
 
 procedure opTASK_CREATE()
+	uses_tasks = TRUE
 	dll_tasking()
 	CSaveStr("_0", Code[pc+3], Code[pc+1], Code[pc+2], 0)
 	c_stmt("@ = ctask_create(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
@@ -8138,10 +8158,9 @@ procedure unboxed_op()
 				da &= " / 2"
 			elsif opcode = FLOOR_DIV then
 				is_int = both_int(a, b)
-				int_code = "if (@3 > 0 && @2 >= 0) {\n@1 = @2 / @3;\n}\nelse {\n" &
-					"if (@3 == 0) {\nRTFatal(\"attempt to divide by 0\");\n}\n" &
-					"eudouble f = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
-					"if (@2 != MININT) {\n@1 = (object)f;\n}\nelse {\n" & set_dbl(dest, "f") & "}\n}\n"
+				int_code = "if (@3 == 0) {\nRTFatal(\"attempt to divide by 0\");\n}\n" &
+					"@1 = FLOOR_QUOTIENT(@2, @3);\n" &
+					"if (RARELY(@1 > MAXINT)) {\n" & set_dbl(dest, "(eudouble)@1") & "}\n"
 				da = "U_divide(" & da & ", " & db & ")"
 			end if
 			c = choose(is_int, int_code,

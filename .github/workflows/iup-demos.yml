@@ -38,9 +38,11 @@ on:
       - packaging/bootstrap.sh
       - .github/workflows/iup-demos.yml
   workflow_dispatch:
+  schedule:   # main, every night, for the Macs too
+    - cron: '47 9 * * *'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -58,13 +60,11 @@ jobs:
         include:
           - {name: linux-x64, os: ubuntu-latest, plat: LINUX, arch: x86_64, exe: ''}
           - {name: linux-arm64, os: ubuntu-24.04-arm, plat: LINUX, arch: ARM64, exe: ''}
-          - {name: macos-arm64, os: macos-15, plat: OSX, arch: ARM64, exe: ''}
-          - {name: macos-x64, os: macos-15-intel, plat: OSX, arch: x86_64, exe: ''}
           - {name: windows-x64, os: windows-latest, plat: WINDOWS, arch: x86_64, exe: .exe}
     defaults:
       run:
         shell: bash
-    steps:
+    steps: &steps
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -182,3 +182,20 @@ jobs:
       - name: Drop the zig cache of an unfinished run
         if: failure() || cancelled()
         run: rm -rf "$ZIG_GLOBAL_CACHE_DIR" || { sleep 10; rm -rf "$ZIG_GLOBAL_CACHE_DIR"; }
+
+  # GitHub is short of Macs: these run at night, and when started by hand.
+  macs:
+    if: github.event_name != 'push' && github.event_name != 'pull_request'
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: macos-arm64, os: macos-15, plat: OSX, arch: ARM64, exe: ''}
+          - {name: macos-x64, os: macos-15-intel, plat: OSX, arch: x86_64, exe: ''}
+    defaults:
+      run:
+        shell: bash
+    steps: *steps

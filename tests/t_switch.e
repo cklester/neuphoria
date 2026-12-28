@@ -414,5 +414,69 @@ end for
 ticket_744( {} )
 ticket_744( 1.5 )
 
+-- A case with a minus sign, next to one that is only known when the program runs
+constant SUM_3 = length({1, 2, 3}), SUM_7 = SUM_3 + 4, FAR = SUM_7 * 1000
+function computed_case( object x )
+	switch x do
+		case SUM_7 then
+			return "7"
+		case 5, -1 then
+			return "5 or -1"
+		case 1 then
+			return "1"
+		case -SUM_3 then
+			return "-3"
+		case else
+			return "else"
+	end switch
+end function
+test_equal( "negative cases with a computed one",
+	{"7", "5 or -1", "5 or -1", "1", "-3", "else", "else", "else", "5 or -1", "else"},
+	{computed_case( 7 ), computed_case( 5 ), computed_case( -1 ), computed_case( 1 ), computed_case( -3 ),
+	computed_case( 3 ), computed_case( -7 ), computed_case( "a" ), computed_case( -1.0 ), computed_case( -1.5 )} )
+
+function far_case( object x )
+	switch x do
+		case FAR then
+			return "far"
+		case -2 then
+			return "-2"
+		case -FAR then
+			return "-far"
+	end switch
+	return "none"
+end function
+test_equal( "negative cases, far apart", {"far", "-2", "-far", "none"},
+	{far_case( 7000 ), far_case( -2 ), far_case( -7000 ), far_case( 2 )} )
+
+function mixed_case( object x )
+	switch x do
+		case SUM_7 then
+			return "7"
+		case -2.5 then
+			return "-2.5"
+		case -1 then
+			return "-1"
+		case "a" then
+			return "a"
+	end switch
+	return "none"
+end function
+test_equal( "negative cases that are not all integers", {"7", "-2.5", "-1", "a", "none"},
+	{mixed_case( 7 ), mixed_case( -2.5 ), mixed_case( -1 ), mixed_case( "a" ), mixed_case( 1 )} )
+
+integer top_level_case = 0
+for i = -1 to 1 do
+	switch i do
+		case SUM_7 then
+			top_level_case = 7
+		case -1 then
+			top_level_case += 10
+		case else
+			top_level_case += 1
+	end switch
+end for
+test_equal( "a negative case outside a routine", 12, top_level_case )
+
 test_report()
       

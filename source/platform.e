@@ -41,6 +41,7 @@ public integer
 	IX86_64  = 0, TX86_64  = 0,
 	IARM     = 0, TARM     = 0,
 	IARM64   = 0, TARM64   = 0,
+	TWEB     = 0, -- (translator) for a browser: TLINUX and TARM64 too, but see buildsys.e
 	$
 
 -- operating system:
@@ -202,7 +203,10 @@ end procedure
 public function GetPlatformDefines(integer for_translator = 0)
 	sequence local_defines = {}
 
-	if (IWINDOWS and not for_translator) or (TWINDOWS and for_translator) then
+	if TWINDOWS and for_translator then
+		-- transoptions() has added GUI or CONSOLE: that depends on -con
+		local_defines &= {"WINDOWS", "WIN32"}
+	elsif IWINDOWS and not for_translator then
 		local_defines &= {"WINDOWS", "WIN32"}
 		sequence lcmds = command_line()
 		
@@ -289,3 +293,11 @@ public function GetPlatformDefines(integer for_translator = 0)
 	-- to a different platform
 	return { "_PLAT_START" } & local_defines & { "_PLAT_STOP" }
 end function
+
+export procedure set_web()
+-- (translator) The program is for a browser. The C code is that of a Linux with
+-- addresses of 64 bits; Emscripten makes WebAssembly of it.
+	set_host_platform( ULINUX )
+	set_target_arch( "ARM64" )
+	TWEB = 1
+end procedure

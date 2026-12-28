@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+<!-- The icon of Neuphoria for small sizes: flat colours, and an N that fills more of the tile. neuphoria.ico has it below 40 pixels. -->
+<defs>
+  <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10202b"/><stop offset="1" stop-color="#060c12"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="12" fill="url(#tile)"/>
+<g transform="translate(-3.52 -1.92) scale(1.11 1.06)"><path d="M18.75 11.65 L45.25 29 L45.25 52.35 L18.75 35z" fill="#acfa76"/>
+<path d="M7.75 18 L18.75 11.65 L18.75 52.35 L7.75 46z" fill="#0fc3e8"/>
+<path d="M45.25 52.35 L56.25 46 L56.25 18 L45.25 11.65z" fill="#0fd0a4"/>
+</g>
+</svg>

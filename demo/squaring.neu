@@ -1,0 +1,99 @@
+-- squaring.neu: finds double word squares, grids in which every row and every column is
+-- a word, and no word is there twice. squares.neu is the program to run.
+--
+-- The words are kept in a tree: from each beginning of a word a branch leads to every
+-- letter that can come next. The grid is filled letter by letter, and a letter fits when
+-- both the row and the column have a branch for it. So a beginning that starts no word is
+-- given up at once, and to know that takes one subscript, however many words there are.
+
+include std/sequence.e
+include std/text.e
+include std/types.e
+
+constant NO_BRANCHES = repeat(0, 26)
+sequence branches = {NO_BRANCHES} -- for each beginning: where a to z lead, 0 for nowhere
+sequence letters = {""}           -- for each beginning: the letters that lead somewhere
+integer size = 0, most = 0        -- letters in a word, and how many squares to look for
+sequence rows = {}, found = {}
+
+-- Takes the words of one length from the lines of a list. A line that starts with * has a
+-- common word, and one with + a word that many people know. Returns {all the words, those
+-- with a mark, the common ones}.
+public function use_words(sequence lines, integer how_long)
+	branches = {NO_BRANCHES}
+	letters = {""}
+	size = how_long
+	sequence words = {}, known = {}, common = {}
+	for line in lines do
+		sequence word = lower(trim_head(line, "*+"))
+		if length(word) = size and t_alpha(word) then
+			integer at = 1
+			for c in word do
+				integer letter = c - 'a' + 1
+				if branches[at][letter] = 0 then
+					branches = append(branches, NO_BRANCHES)
+					letters = append(letters, "")
+					branches[at][letter] = length(branches)
+					letters[at] &= letter
+				end if
+				at = branches[at][letter]
+			end for
+			words = append(words, word)
+			if find(line[1], "*+") then
+				known = append(known, word)
+			end if
+			if line[1] = '*' then
+				common = append(common, word)
+			end if
+		end if
+	end for
+	return {words, known, common}
+end function
+
+-- Fills in the letter at a row and a column, and then all that come after it. `across`
+-- is where the row has got to in the tree, and `down` has the same for each column.
+procedure fill(integer row, integer column, integer across, sequence down)
+	if column > size then
+		if row = size then
+			sequence words = rows & columnize(rows)
+			if length(remove_dups(words, RD_SORT)) = length(words) then
+				found = append(found, rows)
+			end if
+			return
+		end if
+		row += 1
+		column = 1
+		across = 1
+	end if
+	sequence there = branches[down[column]]
+	for letter in letters[across] do
+		if there[letter] then
+			rows[row][column] = letter + 'a' - 1
+			down[column] = there[letter]
+			fill(row, column + 1, branches[across][letter], down)
+			if length(found) = most then
+				return
+			end if
+		end if
+	end for
+end procedure
+
+-- The squares with this word at the top, but no more than `limit`. The word itself does
+-- not have to be in the list. Each square is a list of its rows.
+public function squares(sequence top, integer limit = 1_000_000)
+	found = {}
+	if length(top) != size or not t_alpha(top) then
+		return found
+	end if
+	top = lower(top)
+	sequence down = {}
+	for c in top do
+		down &= branches[1][c - 'a' + 1]
+	end for
+	if not find(0, down) then
+		most = limit
+		rows = repeat(top, size)
+		fill(2, 1, 1, down)
+	end if
+	return found
+end function

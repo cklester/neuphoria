@@ -4,5 +4,5 @@
 
 #include "version_info.rc"
 
-eui ICON euphoria.ico
+eui ICON neuphoria.ico
 1 24 "eu.manifest"

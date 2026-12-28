@@ -8,6 +8,7 @@ include std/dll.e
 include std/machine.e
 include std/unicode.e
 include std/os.e
+include std/filesys.e
 
 function keys()
 -- everything that is typed, in order
@@ -132,6 +133,16 @@ ifdef UNIX then
 
 		send(ESC & "[D")
 		test_equal("wait_key", KC_LEFT, wait_key())
+
+		-- a program that this one starts gets the terminal as it was, and not without echo
+		sequence off = `stty -a | tr ' ' '\n' | grep -qx -e -echo -e -icanon`
+		test_equal("the echo for another program", 1, system_exec(off, 2))
+		send("q")
+		test_equal("a key after another program", 'q', wait_key())
+		system(off & " || echo good > t_keys.out", 2)
+		test_true("the echo for another program, with system()", file_exists("t_keys.out"))
+		if delete_file("t_keys.out") then
+		end if
 	end if
 
 elsedef

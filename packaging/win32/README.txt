@@ -55,7 +55,12 @@ someone, add their licences from the licenses folder.
 Making .exe files
 -----------------
 
-    bin\neuc.exe myprogram.ex
+    bin\neuc.exe -con myprogram.ex     a program that prints in the terminal
+    bin\neuc.exe myprogram.ex          a program with a window of its own
+
+Without -con, no console window opens behind your program's window. If such a
+program prints something, a console window opens for that, and closes when the
+program ends.
 
 It uses Zig, which comes with Neuphoria in the folder zig, so there is nothing
 else to install. The first program takes longer to make, while Zig prepares its

@@ -1,0 +1,101 @@
+-- squares.neu: finds double word squares: every row and every column is a word, and all
+-- of them are different.
+--
+--   neu squares.neu           some squares of six letters
+--   neu squares.neu 5         some of another size, from 3 to 6
+--   neu squares.neu master    the squares with this word at the top
+--
+-- After an old program of cklester's, which did the same with lists of words.
+-- How it finds them is in squaring.neu. The words are in words_enable.txt.
+
+include std/convert.e
+include std/data.e
+include std/filesys.e
+include std/io.e
+include std/math.e
+include std/sequence.e
+include std/sort.e
+include std/types.e
+include std/utils.e
+include squaring.neu
+
+constant ACROSS = 6, ENOUGH = 100_000 -- squares to show, and to look for with one word
+map known = {=>}
+
+-- How many of the words in a square are ones that many people know.
+function familiar(sequence square)
+	integer count = 0
+	for word in square & columnize(square) do
+		count += has(known, word)
+	end for
+	return count
+end function
+
+-- Prints squares beside each other.
+procedure show(sequence list)
+	for row = 1 to length(list[1]) do
+		for square in list do
+			puts(1, "   ")
+			for letter in square[row] do
+				puts(1, ' ' & letter)
+			end for
+		end for
+		puts(1, "\n")
+	end for
+	puts(1, "\n")
+end procedure
+
+sequence cmd = command_line(), wanted = "6"
+if length(cmd) > 2 then
+	wanted = cmd[3]
+end if
+integer size = length(wanted), by_itself = t_digit(wanted)
+if by_itself then
+	size = to_integer(wanted)
+end if
+if size < 3 or size > 6 or not (by_itself or t_alpha(wanted)) then
+	puts(2, "Give a word of 3 to 6 letters, or a number from 3 to 6.\n")
+	abort(1)
+end if
+
+object lines = read_lines(dirname(cmd[2], 1) & SLASH & "words_enable.txt")
+if atom(lines) then
+	puts(2, "Cannot read words_enable.txt\n")
+	abort(1)
+end if
+atom started = time()
+sequence words = use_words(lines, size), some = {}
+if by_itself and size < 6 then
+	words = use_words(words[3], size) & {words[3]} -- there are enough with common words only
+end if
+puts(1, $"{length(words[1])} words of {size} letters, ready in {time() - started %.2f} seconds.\n\n")
+
+started = time()
+if by_itself then
+	integer tried = 0
+	for top in shuffle(words[$]) do
+		some &= squares(top, 1)
+		tried += 1
+		if length(some) = ACROSS then
+			exit
+		end if
+	end for
+	puts(1, $"{length(some)} squares, after trying {tried} words, in {time() - started %.2f} seconds:\n\n")
+else
+	some = squares(wanted, ENOUGH)
+	sequence only = iff(length(some) = ENOUGH, "The first ", "")
+	puts(1, $"{only}{length(some)} squares with {wanted} at the top, in {time() - started %.2f} seconds.\n")
+	for word in words[2] do
+		known[word] = 1
+	end for
+	sequence order = {}
+	for i, square in some do
+		order = append(order, {-familiar(square), i})
+	end for
+	order = sort(order)
+	some = extract(some, vslice(order[1 .. min({ACROSS, length(order)})], 2))
+	puts(1, iff(length(some), "Those with the most familiar words:\n\n", ""))
+end if
+if length(some) then
+	show(some)
+end if

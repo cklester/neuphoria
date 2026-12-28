@@ -22,7 +22,7 @@
 #endif
 #ifdef __unix
 #  include <unistd.h>
-#  ifdef EBSD
+#  if defined(EBSD) || defined(__EMSCRIPTEN__)
 #    include <limits.h>
 #  else
 #    include <linux/limits.h>

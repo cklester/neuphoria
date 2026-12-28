@@ -24,6 +24,7 @@ that records median times per commit.
 | `b_spell` | The spelling corrector of `demo/spell.neu`: maps, slices and many short strings |
 | `b_chip8` | The machine of `demo/raylib/chip8.neu`, without its window: integers, subscripts, a call for each instruction |
 | `b_lisp` | The interpreter of `demo/lisp.neu`, which runs a few small programs: sequences inside sequences, routines that call themselves |
+| `b_squares` | The search of `demo/squares.neu`: a tree of words, routines that call themselves, integers |
 | `b_rows` | The adding up of `demo/billion.neu`: half a million lines of a file, a map, integers |
 | `b_spectral` | Spectral norm, from the [Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/): floating point, a call for each sum. `b_fp_nbody` is another of its problems. |
 | `b_trees` | Binary trees, also from there: making and freeing small sequences |
@@ -48,8 +49,8 @@ differences under about 10% as noise.
 
 ## History from CI
 
-Every CI job runs the suite (3 runs each, interpreted and translated). On a
-push to `main`, the `bench history` job collects the five platforms' results,
+CI's nightly test of `main` runs the suite on each platform (3 runs each,
+interpreted and translated). Its `bench history` job collects the five platforms' results,
 appends them to `history.csv` on the `bench-data` branch, and compares each
 with the median of the last five `main` runs on the same platform
 (`history.sh`). CI machines differ in speed by more than a factor of two, so

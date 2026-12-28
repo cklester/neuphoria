@@ -67,7 +67,6 @@ cat > "$stage/bin/eu.cfg" <<'CFG'
 -eudir $CFGDIR/..
 -i $CFGDIR/../include
 [translate]
--con
 -lib $CFGDIR/eu.a
 -lib-pic $CFGDIR/euso.a
 CFG

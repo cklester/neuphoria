@@ -250,7 +250,7 @@ struct replace_block {
 /* In cleanup of a sequence that is not packed: it was text, and its elements are
    in memory of their own */
 #define TEXT_WIDENED     4
-#define IS_WIDENED(s)    (((uintptr_t)(s)->cleanup & 5) == TEXT_WIDENED)
+#define IS_WIDENED(s)    (CAN_PACK && ((uintptr_t)(s)->cleanup & 5) == TEXT_WIDENED)
 /* An element of a sequence must be the size of a double to be packed */
 #if !defined(EUDOUBLE_IS_LONG) && INTPTR_MAX != INT32_MAX
 #	define CAN_PACK 1
@@ -374,7 +374,7 @@ struct char_cell {
 #endif
 
 #ifdef __unix
-#ifdef EBSD
+#if defined(EBSD) || defined(__EMSCRIPTEN__)
 #include <limits.h>
 #else
 #include <linux/limits.h>
@@ -439,6 +439,15 @@ struct char_cell {
 #define MIN_BITWISE_DBL MIN_LONGLONG_DBL
 
 #endif
+
+/* floor(a / b) of two integers, exactly: a double has only 53 of the bits.
+   b is not 0. (MININT / -1 is one more than an integer can be.) */
+static inline intptr_t FLOOR_QUOTIENT(intptr_t a, intptr_t b)
+{
+	intptr_t q = a / b;
+
+	return q - (((a ^ b) < 0) & (q * b != a));
+}
 
 /* The low 64 bits of the integer part of d, in two's complement (so -1
    gives all ones). Converting a negative or out-of-range floating-point
@@ -637,6 +646,9 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_CRC32              125
 /* be_machine.c: where open_dll() looks first */
 #define M_LIBRARY_FOLDER     126
+/* be_socket.c */
+#define M_SOCK_LOCAL_ADDRESS 127
+#define M_SOCK_MULTICAST     128
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,
