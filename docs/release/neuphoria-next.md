@@ -50,6 +50,10 @@ brew install cklester/neuphoria/neuphoria
 
 The downloads still run from any folder, with nothing to install.
 
+## A new icon
+
+`neu.exe`, `neuw.exe` and `neuc.exe` have an icon of their own: an N folded from the faces of a cube. The drawing is `source/neuphoria.svg`, and `source/neuphoria-small.svg` for sizes below 40 pixels.
+
 ## Clearing the screen on Windows
 
 `clear_screen()` took about a quarter of a second in a classic console window, which keeps 9001 lines. It now takes about 0.02 seconds, so a game that draws its screen again after each key no longer lags.
