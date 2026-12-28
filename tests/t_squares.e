@@ -35,8 +35,15 @@ function all_words(sequence list)
 	return 1
 end function
 
+-- FEW_ROUNDS, for the coverage run: all the words, and the real list below, take minutes there
+ifdef FEW_ROUNDS then
+constant TOPS = {"bad", "bed", "cab"}
+elsedef
+constant TOPS = WORDS
+end ifdef
+
 sequence by_trying = {}, by_search = {}, taken = use_words(WORDS, 3)
-for a in WORDS do
+for a in TOPS do
 	for b in WORDS do
 		for c in WORDS do
 			sequence columns = columnize({a, b, c})
@@ -47,11 +54,15 @@ for a in WORDS do
 	end for
 	by_search &= squares(a)
 end for
-test_true("there are some", length(by_trying) > 10)
+test_true("there are some", length(by_trying) > 0)
+ifdef not FEW_ROUNDS then
+test_true("there are many", length(by_trying) > 10)
+end ifdef
 test_equal("the same as by trying everything", sort(by_trying), sort(by_search))
 test_equal("no more than asked for", by_search[1 .. 1], squares(by_search[1][1], 1))
 test_equal("capitals", squares(by_search[1][1]), squares(upper(by_search[1][1])))
 
+ifdef not FEW_ROUNDS then
 -- the real list: every row and column is in it, and all are different
 object lines = read_lines("../demo/words_enable.txt")
 test_true("the list", sequence(lines))
@@ -68,7 +79,9 @@ for square in six do
 end for
 test_equal("squares of six letters", {5, 0}, {length(six), wrong})
 
-ifdef EUI then
+end ifdef
+
+ifdef EUI and not FEW_ROUNDS then
 constant cmd = command_line(), OUTPUT = "squares_demo.out"
 
 function output_of(sequence options)

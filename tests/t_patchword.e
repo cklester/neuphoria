@@ -6,9 +6,14 @@ include std/sort.e
 include std/unittest.e
 include ../demo/raylib/patchword_world.neu
 
+-- FEW_ROUNDS, for the coverage run: the whole list and the puzzles take minutes there
+ifdef FEW_ROUNDS then
+test_equal("the common words", 2, patch_words({"*cat", "+aals", "*word", "*seven"}))
+elsedef
 object lines = read_lines("../demo/words_enable.txt")
 test_true("the list", sequence(lines))
 test_true("enough words", patch_words(lines) > 2000)
+end ifdef
 test_true("words that exist, common or not", is_real("cat") and is_real("aals") and not is_real("abc"))
 
 sequence list = word_squares({3, 4, 3, 4, 3, 4, 3}, {4, 3, 4, 3, 4, 3, 4})
@@ -17,6 +22,7 @@ test_equal("the first row", {{1, 2, 3}, {4, 5, 6, 7}}, list[1 .. 2])
 test_equal("the last column", {{7, 14, 21, 28}, {35, 42, 49}}, list[27 .. 28])
 test_equal("every square is in two words", sort(series(1, 1, 49) & series(1, 1, 49)), sort(flatten(list)))
 
+ifdef not FEW_ROUNDS then
 set_rand(12345)
 for level in LEVELS do
 	for i = 1 to 3 do
@@ -44,6 +50,7 @@ end for
 sequence puzzle = make_puzzle(49)
 puzzle[GIVEN][8 .. 49] = 0
 test_equal("too few letters", 0, only_solution(puzzle))
+end ifdef
 
 -- mistakes: a word that does not exist, and one that is there twice
 sequence filled = repeat(0, 49)
