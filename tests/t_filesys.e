@@ -409,5 +409,17 @@ ifdef UNIX then
 	delete_file("abnormal")
 	delete_file("other-unreadable")
 end ifdef
+-- a pattern with a ? and no *
+write_file("dirq_1.txt", "one")
+write_file("dirq_2.txt", "two")
+write_file("dirq_10.txt", "ten")
+object found_files = dir("dirq_?.txt")
+test_true("dir() with a ?", sequence(found_files) and length(found_files) = 2)
+test_equal("dir() with a ? that matches nothing", -1, dir("dirq_?.none"))
+for i = 1 to 3 do
+	sequence made = {"dirq_1.txt", "dirq_2.txt", "dirq_10.txt"}
+	delete_file(made[i])
+end for
+
 test_report()
 
