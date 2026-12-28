@@ -42,7 +42,7 @@ The downloads still run from any folder, with nothing to install.
 
 ## A new icon
 
-`neu.exe` and `neuw.exe` have an icon of their own: an N folded from the faces of a cube. The drawing is `source/neuphoria.svg`, and `source/neuphoria-small.svg` for sizes below 40 pixels.
+`neu.exe`, `neuw.exe` and `neuc.exe` have an icon of their own: an N folded from the faces of a cube. The drawing is `source/neuphoria.svg`, and `source/neuphoria-small.svg` for sizes below 40 pixels.
 
 ## Clearing the screen on Windows
 
