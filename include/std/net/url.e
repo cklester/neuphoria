@@ -8,6 +8,7 @@ namespace url
 
 include std/get.e
 include std/map.e
+include std/search.e
 include std/seqops.e
 
 --****
@@ -21,6 +22,33 @@ constant
 	WHITESPACE = '+',
 	VALUE_SEP  = '=',
 	$
+
+constant HEX_DIGITS = "0123456789ABCDEFabcdef"
+
+function hex_value(integer digit)
+-- 0 to 15, or -1
+	integer value = find(digit, HEX_DIGITS) - 1
+	if value > 15 then
+		value -= 6
+	end if
+	return value
+end function
+
+function escaped_byte(sequence bytes, integer at)
+-- the byte that the one or two hex digits from here on stand for; 0 if there are none
+	integer value = 0, digit
+	for i = at to at + 1 do
+		if i > length(bytes) then
+			exit
+		end if
+		digit = hex_value(bytes[i])
+		if digit < 0 then
+			exit
+		end if
+		value = value * 16 + digit
+	end for
+	return value
+end function
 
 --**
 -- Parse a query string into a map
@@ -40,7 +68,6 @@ constant
 
 public function parse_querystring(object query_string)
 	integer i, char
-	object tmp
 	sequence charbuf, fname=""
 	map:map the_map = map:new()
 
@@ -55,8 +82,7 @@ public function parse_querystring(object query_string)
 		char = query_string[i]  -- character we're working on
 		switch char do
 			case HEX_SIG then
-				tmp = stdget:value("#" & query_string[i+1] & query_string[i+2])
-				charbuf &= tmp[2]
+				charbuf &= escaped_byte(query_string, i + 1)
 				i += 2 -- skip over hex digits
 				
 			case WHITESPACE then
@@ -165,131 +191,66 @@ public enum
 -- 
 
 public function parse(sequence url, integer querystring_also=0)
-    sequence protocol = ""
-    object host_name, path, user_name, password, query_string
-    integer port
-    
-    -- Set the defaults for some optional values
-    host_name = 0
-    port = 0
-    path = 0
-    user_name = 0
-    password  = 0
-    query_string = 0
+	object host_name = 0, path = 0, user_name = 0, password = 0, query_string = 0
+	integer port = 0
+	sequence protocol, server, user
 
 	integer pos = find(':', url)
-    if not pos then
-        return 0
-    end if
+	if not pos then
+		return 0
+	end if
+	protocol = url[1 .. pos - 1]
+	url = url[pos + 1 .. $]
 
-	protocol = url[1..pos - 1]
-    pos += 1
+	-- the query string is what is after the first question mark
+	pos = find('?', url)
+	if pos then
+		query_string = url[pos + 1 .. $]
+		url = url[1 .. pos - 1]
+		if querystring_also and length(query_string) then
+			query_string = parse_querystring(query_string)
+		end if
+	end if
 
-	-- Can have a maximum of 2 // before we move into the hostname or possibly 
-    -- the path (http://john.com) or (file:///home/jeremy/hello.txt)
-    if url[pos] = '/' then
-        pos += 1
-    end if
-    if url[pos] = '/' then
-        pos += 1
-    end if
-	if url[pos] = '/' then
-        -- We do not have a username, password, host or port, we have moved right into 
-        -- the path area of the URL. Let's jump ahead
-        goto "parse_path"
-    end if
+	-- One slash or two before the server. With three there is no server.
+	for i = 1 to 2 do
+		if length(url) and url[1] = '/' then
+			url = url[2 .. $]
+		end if
+	end for
 
-	integer at = find('@', url)
-    if not at then
-        -- We do not have a user or password, skip ahead to parsing the domain
-        goto "parse_domain"
-    end if
-    
-    integer password_colon = find(':', url, pos)
-    if password_colon > 0 and password_colon < at then
-        -- We have a password too!
-        user_name = url[pos..password_colon-1]
-        password = url[password_colon+1..at-1]
-    else
-    	-- Just a user name
-    	user_name = url[pos..at-1]
-    end if
-    
-    pos = at + 1
+	-- the path is from the next slash on
+	pos = find('/', url)
+	server = url
+	if pos then
+		server = url[1 .. pos - 1]
+		path = url[pos .. $]
+	end if
 
-label "parse_domain"
-	
-    integer qs_start = find('?', url, pos)
-	integer first_slash = find('/', url, pos)
-    integer port_colon = find(':', url, pos)
-    
-    if port_colon then
-        -- We can easily read the host until the port colon
-        host_name = url[pos..port_colon-1]
-    else
-    	-- Gotta go through a bit more complex way of getting the path
-        if not first_slash then
-            -- there is no path, thus we must parse to either the query string begin
-            -- or the string end
-            if not qs_start then
-                host_name = url[pos..$]
-            else
-            	host_name = url[pos..qs_start-1]
-            end if
-        else
-        	-- Ok, we can read up to the first slash
-        	host_name = url[pos..first_slash-1]
-        end if
-    end if
-    
-    if port_colon then
-        integer port_end = 0
+	-- user:password@
+	pos = search:rfind('@', server)
+	if pos then
+		user = server[1 .. pos - 1]
+		server = server[pos + 1 .. $]
+		pos = find(':', user)
+		if pos then
+			password = user[pos + 1 .. $]
+			user = user[1 .. pos - 1]
+		end if
+		user_name = user
+	end if
 
-		if first_slash then
-            port_end = first_slash - 1
-        elsif qs_start then
-            port_end = qs_start - 1
-        else
-        	port_end = length(url)
-        end if
+	-- The port. An IPv6 address has colons of its own, in brackets.
+	pos = find(':', server, find(']', server) + 1)
+	if pos then
+		port = stdget:defaulted_value(server[pos + 1 .. $], 0)
+		server = server[1 .. pos - 1]
+	end if
+	if length(server) then
+		host_name = server
+	end if
 
-		port = stdget:defaulted_value(url[port_colon+1..port_end], 0)
-    end if
-    
-    -- Increment the position to the next element to parse
-    if first_slash then
-        pos = first_slash
-    elsif qs_start then
-        pos = qs_start
-    else
-    	-- Nothing more to parse
-        goto "parse_done"
-    end if
-    
-label "parse_path"
-	
-    if not qs_start then
-        path = url[pos..$]
-        goto "parse_done"
-    end if
-
-	-- Avoid getting a path when there is none.
-    if pos != qs_start then
-        path = url[pos..qs_start - 1]
-    end if
-
-    pos = qs_start
-
-label "parse_query_string"
-
-	query_string = url[qs_start + 1..$]
-    
-    if querystring_also and length(query_string) then
-        query_string = parse_querystring(query_string)
-    end if
-
-label "parse_done"
-    return { protocol, host_name, port, path, user_name, password, query_string }
+	return { protocol, host_name, port, path, user_name, password, query_string }
 end function
 
 --****
@@ -389,35 +350,24 @@ end function
 --   
 
 public function decode(sequence what)
-  integer k = 1
-  what = seqops:text_to_bytes(what)
-  
-  while k <= length(what) do
-    if what[k] = '+' then
-      what[k] = ' ' -- space is a special case, converts into +
-    elsif what[k] = '%' then
-      if k = length(what) then
-        -- strip empty percent sign
-        what = what[1..k-1] & what[k+1 .. $]
-      elsif k+1 = length(what) then
-        what[k] = stdget:value("#0" & decode_upper(what[k+1]))
-        what[k] = what[k][2]
-        what = what[1..k] & what[k+2 .. $]
-      else
-        what[k] = stdget:value("#" & decode_upper(what[k+1..k+2]))
-        what[k] = what[k][2]
-        what = what[1..k] & what[k+3 .. $]
-      end if
-    else
-        -- do nothing if it is a regular char ('0' or 'A' or etc)
-    end if
+	sequence decoded
+	integer i = 1, size = 0
 
-    k += 1
-  end while
-
-  return seqops:bytes_to_text(what)
-end function
-
-function decode_upper(object x)
-  return x - (x >= 'a' and x <= 'z') * ('a' - 'A')
+	what = seqops:text_to_bytes(what)
+	decoded = what
+	while i <= length(what) do
+		if what[i] = WHITESPACE then
+			size += 1
+			decoded[size] = ' '
+		elsif what[i] != HEX_SIG then
+			size += 1
+			decoded[size] = what[i]
+		elsif i < length(what) then
+			size += 1
+			decoded[size] = escaped_byte(what, i + 1)
+			i += 2
+		end if
+		i += 1
+	end while
+	return seqops:bytes_to_text(decoded[1 .. size])
 end function

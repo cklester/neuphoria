@@ -121,4 +121,39 @@ test_equal("FILE set #4 0 frmo the end", "last", s:last(sk) )
 delete(sk)
 test_pass("FILO delete")
 
+-- peek_end counts from the other end than peek_top
+sk = s:new(s:FILO)
+stack fifo = s:new(s:FIFO)
+for i = 1 to 3 do
+	s:push(sk, i)
+	s:push(fifo, i)
+end for
+test_equal("FILO peek_end", {1, 2, 3}, {s:peek_end(sk), s:peek_end(sk, 2), s:peek_end(sk, 3)})
+test_equal("FIFO peek_end", {3, 2, 1}, {s:peek_end(fifo), s:peek_end(fifo, 2), s:peek_end(fifo, 3)})
+test_equal("pop from the middle", {2, 3, 1, 0}, {s:pop(sk, 2), s:pop(sk), s:pop(sk), s:size(sk)})
+
+integer refused = 0
+try object o = s:pop(fifo, 0) catch e refused += 1 end try
+try object o = s:pop(fifo, 4) catch e refused += 1 end try
+try object o = s:peek_top(fifo, 0) catch e refused += 1 end try
+try object o = s:peek_end(fifo, 0) catch e refused += 1 end try
+try object o = s:pop(sk) catch e refused += 1 end try
+test_equal("places that are not there", 5, refused)
+test_equal("nothing was taken", {3, 1}, {s:size(fifo), s:top(fifo)})
+
+for i = 1 to 1000 do
+	s:push(sk, {i})
+	s:push(fifo, {i})
+end for
+integer in_order = 1
+for i = 1 to 3 do
+	in_order = in_order and s:pop(fifo) = i
+end for
+for i = 1 to 1000 do
+	if not equal(s:pop(sk), {1001 - i}) or not equal(s:pop(fifo), {i}) then
+		in_order = 0
+	end if
+end for
+test_true("many in and out", in_order)
+
 test_report()

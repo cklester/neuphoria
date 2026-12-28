@@ -8,6 +8,7 @@
 namespace stats
 
 include std/sequence.e
+include std/mathcons.e
 include std/sort.e
 
 
@@ -598,6 +599,9 @@ public function average(object data_set, object subseq_opt = ST_ALLNUM)
 	return sum(data_set) / length(data_set)
 end function
 
+-- A product is kept between these, so that it never gets out of an atom's range
+constant LARGE_PRODUCT = 1e150, SMALL_PRODUCT = 1e-150
+
 --**
 -- returns the geometric mean of the atoms in a sequence.
 --
@@ -639,40 +643,45 @@ end function
 -- [[:average]]
 
 public function geomean(object data_set, object subseq_opt = ST_ALLNUM)
-	atom prod_ = 1.0
-	integer count_
+	atom product = 1
+	atom logs = 0 -- of what is not in the product
+	integer count
 
 	if atom(data_set) then
 		return data_set
 	end if
-	
+
 	data_set = massage(data_set, subseq_opt)
-	
-	count_ = length(data_set)
-	if count_ = 0 then
+	count = length(data_set)
+	if count = 0 then
 		return 1
 	end if
-	if count_ = 1 then
+	if count = 1 then
 		return data_set[1]
 	end if
-	
-	for i = 1 to length(data_set) do
-		atom x = data_set[i]
-		
-	    if x = 0 then
-	        return 0
-		else
-		    prod_ *= x
-	    end if
 
+	for i = 1 to count do
+		atom x = data_set[i]
+		if x = 0 then
+			return 0
+		elsif x < 0 then
+			x = -x
+		end if
+		if x > LARGE_PRODUCT or x < SMALL_PRODUCT then
+			logs += log(x)
+		else
+			product *= x
+			if product > LARGE_PRODUCT or product < SMALL_PRODUCT then
+				logs += log(product)
+				product = 1
+			end if
+		end if
 	end for
 
-	if prod_ < 0 then
-		return power(-prod_, 1/count_)
-	else	
-		return power(prod_, 1/count_)
+	if logs = 0 then
+		return power(product, 1 / count)
 	end if
-
+	return power(mathcons:E, (logs + log(product)) / count)
 end function
 
 --**
@@ -714,33 +723,34 @@ end function
 -- [[:average]]
 
 public function harmean(sequence data_set, object subseq_opt = ST_ALLNUM)
-	integer count_
-	
+	integer count
+	atom inverses = 0, size = 0
+
 	data_set = massage(data_set, subseq_opt)
-	
-	count_ = length(data_set)
-	if count_ = 1 then
+	count = length(data_set)
+	if count = 1 then
 		return data_set[1]
 	end if
 
-	atom y = 0
-	atom z = 1
-	for i = 1 to count_ do
-		atom x = 1
-		z *= data_set[i]
-		for j = 1 to count_ do
-			if j != i then
-				x *= data_set[j]
-			end if
-		end for
-		y += x
+	for i = 1 to count do
+		atom x = data_set[i]
+		if x = 0 then
+			return 0
+		end if
+		x = 1 / x
+		inverses += x
+		if x < 0 then
+			size -= x
+		else
+			size += x
+		end if
 	end for
-			
- 	if y = 0 then
- 		return 0
- 	end if
 
- 	return count_ * z / y
+	-- inverses that cancel out leave nothing but the rounding of the sum
+	if inverses <= size * 1e-15 and inverses >= -size * 1e-15 then
+		return 0
+	end if
+	return count / inverses
 end function
  
 --**
@@ -945,23 +955,18 @@ end function
 --
 
 public function median(object data_set, object subseq_opt = ST_ALLNUM)
-
 	if atom(data_set) then
 		return data_set
 	end if
-	
+
 	data_set = massage(data_set, subseq_opt)
-	
+
 	if length(data_set) = 0 then
 		return data_set
 	end if
-	
-	if length(data_set) < 3 then
-		return data_set[1]
-	end if
 	data_set = stdsort:sort(data_set)
 	return data_set[ floor((length(data_set) + 1) / 2) ]
-	
+
 end function
 
 --**
@@ -1012,39 +1017,30 @@ end function
 --
 
 public function raw_frequency(object data_set, object subseq_opt = ST_ALLNUM)
-	
-	sequence lCounts
-	sequence lKeys
-	integer lNew = 0
-	integer lPos
-	integer lMax = -1
-	
+	sequence counts
+	integer different = 0, first = 1
+
 	if atom(data_set) then
 		return {{1,data_set}}
 	end if
-	
+
 	data_set = massage(data_set, subseq_opt)
-	
+
 	if length(data_set) = 0 then
 		return {{1,data_set}}
 	end if
-	lCounts = repeat({0,0}, length(data_set))
-	lKeys   = repeat(0, length(data_set))
+
+	-- the same values are side by side once they are sorted
+	data_set = stdsort:sort(data_set)
+	counts = repeat(0, length(data_set))
 	for i = 1 to length(data_set) do
-		lPos = find(data_set[i], lKeys)
-		if lPos = 0 then
-			lNew += 1
-			lPos = lNew
-			lCounts[lPos][2] = data_set[i]
-			lKeys[lPos] = data_set[i]
-			if lPos > lMax then
-				lMax = lPos
-			end if
+		if i = length(data_set) or not equal(data_set[i], data_set[i + 1]) then
+			different += 1
+			counts[different] = {i - first + 1, data_set[i]}
+			first = i + 1
 		end if
-		lCounts[lPos][1] += 1
 	end for
-	return stdsort:sort(lCounts[1..lMax], stdsort:DESCENDING)
-	
+	return stdsort:sort(counts[1 .. different], stdsort:DESCENDING)
 end function
 
 --**

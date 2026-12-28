@@ -131,5 +131,26 @@ test_equal( "exp moving average #3",  {6.066666667,4.711111111,5.807407407,5.538
 test_equal( "exp moving average atom", {3}, emovavg( 3, 0.5 ) )
 test_equal( "exp moving average no data", {}, emovavg( {}, 0.5 ) )
 
+function near(atom a, atom b, atom most)
+	return a >= b - most and a <= b + most
+end function
+test_equal("median of two", 1, median({5, 1}))
+test_equal("median of two, in order", 1, median({1, 2}))
+test_true("geometric mean of many", near(geomean(repeat(10, 400)), 10, 1e-9))
+test_true("geometric mean of small ones", near(geomean(repeat(0.001, 400)), 0.001, 1e-12))
+test_true("geometric mean of large and small", near(geomean({1e200, 1e-200, 1e300, 1e-300, 4, 1}), power(4, 1/6), 1e-9))
+test_equal("geometric mean of an odd number of negative ones", 2, geomean({-2, 2, 2}))
+test_true("harmonic mean of many", near(harmean(repeat(10, 2000)), 10, 1e-9))
+test_equal("harmonic mean, inverses that cancel out", 0, harmean({3, "abc", -2, 6}, ST_IGNSTR))
+test_equal("harmonic mean, with zeros", {0, 0}, {harmean({1, 0, 2}), harmean({0, 0})})
+test_equal("harmonic mean, no data", 0, harmean({}))
+sequence many = {}
+for i = 1 to 3000 do
+	many &= remainder(i * 7919, 1000)
+end for
+sequence counted = raw_frequency(many)
+test_equal("raw frequency of many", {1000, {3, 999}, {3, 0}}, {length(counted), counted[1], counted[$]})
+test_equal("mode of many", 1000, length(mode(many)))
+
 test_report()
 

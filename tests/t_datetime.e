@@ -309,5 +309,16 @@ test_true("parse 2-digit year yylower set #3", max_year >= dt2[YEAR] and min_yea
 dt1 = d:parse("01/01/09", "%m/%d/%y", -50)
 test_true("parse 2-digit year yylower set #4", max_year >= dt2[YEAR] and min_year <= dt2[YEAR])
 
+-- a month that does not have the day
+test_equal("add() a month to January 31", d:new(2026, 2, 28, 12, 30, 5), d:add(d:new(2026, 1, 31, 12, 30, 5), 1, MONTHS))
+test_equal("in a leap year", d:new(2028, 2, 29), d:add(d:new(2028, 1, 31), 1, MONTHS))
+test_equal("past the end of a year", d:new(2027, 2, 28), d:add(d:new(2026, 10, 31), 4, MONTHS))
+test_equal("back a month", d:new(2026, 2, 28), d:subtract(d:new(2026, 3, 31), 1, MONTHS))
+test_equal("back to December", d:new(2025, 12, 31), d:subtract(d:new(2026, 1, 31), 1, MONTHS))
+test_equal("back many", d:new(2023, 11, 30), d:subtract(d:new(2026, 1, 31), 26, MONTHS))
+test_equal("no months", d:new(2026, 1, 31), d:add(d:new(2026, 1, 31), 0, MONTHS))
+test_equal("format() at noon and midnight", {"12 PM pm", "12 AM am"},
+	{d:format(d:new(2026, 1, 1, 12, 5, 0), "%I %p %P"), d:format(d:new(2026, 1, 1, 0, 5, 0), "%I %p %P")})
+
 test_report()
 

@@ -250,7 +250,7 @@ function find_first_wildcard( sequence name, integer from = 1 )
 	if asterisk_at or question_at then
 		-- Empty if so that we can short circuit if * is found, otherwise
 		-- we would have to run a search for * and ? even if * is found.
-		if question_at and question_at < asterisk_at then
+		if question_at and (not asterisk_at or question_at < asterisk_at) then
 			first_wildcard_at = question_at
 		end if
 	end if
@@ -753,6 +753,7 @@ public function create_directory(sequence name, integer mode=448, integer mkpare
 		mode = mode -- get rid of not used warning
 	end ifdef
 
+	machine:free(pname)
 	return ret
 end function
 

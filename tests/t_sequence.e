@@ -799,5 +799,30 @@ function length_after_replace(sequence s)
 end function
 test_equal( "length after replace in a loop", 3, length_after_replace({1, 9}) )
 
+-- many different ones
+sequence large = {}, once = {}
+for i = 1 to 3000 do
+	large = append(large, remainder(i * 7919, 1000))
+	if i <= 1000 then
+		once = append(once, large[i])
+	end if
+end for
+test_equal("remove_dups inplace, many", once, remove_dups(large, RD_INPLACE))
+test_equal("remove_dups inplace, many sequences", {{1, 2}, "a"} & once,
+	remove_dups({{1, 2}, "a", {1, 2}} & large & {"a"}, RD_INPLACE))
+test_equal("retain_all, many", {5, 7, 5, 7, 5, 7}, sort_pairs(retain_all({5, 7}, large)))
+test_equal("remove_all, many", 2997, length(remove_all(5, large)))
+test_equal("remove_all, none left", {}, remove_all(1, {1, 1, 1}))
+test_equal("transmute from a place", "abcxbc", transmute("abcabc", "a", "x", 2))
+test_equal("transmute with a limit", "xbcabc", transmute("abcabc", "a", "x", 1, 3))
+test_equal("transmute at the end", "zzB", transmute("zzab", {{}, "abc", "ab"}, {{}, "A", "B"}))
+function sort_pairs(sequence s)
+	-- (which of the two comes first depends on where they are)
+	if s[1] = 7 then
+		return s[2 .. $] & s[1]
+	end if
+	return s
+end function
+
 test_report()
 

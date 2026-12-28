@@ -213,8 +213,12 @@ end function
 --   [[:compare]], [[:sort]]
 
 public function custom_sort(integer custom_compare, sequence x, object data = {}, integer order = NORMAL_ORDER)
-	integer gap, j, first, last
-	object tempi, tempj, result
+	-- A merge sort: pairs of sorted runs of x are merged into y, then the runs are
+	-- twice as long and x and y change places.
+	integer n = length(x), run = 1
+	integer left, middle, right, last, take_right
+	object result
+	sequence y = x, other
 	sequence args = {0, 0}
 
 	if order >= 0 then
@@ -229,40 +233,51 @@ public function custom_sort(integer custom_compare, sequence x, object data = {}
 		args = append(args, data[1])
 	end if
 
-	last = length(x)
-	gap = floor(last / 10) + 1
-	while 1 do
-		first = gap + 1
-		for i = first to last do
-			tempi = x[i]
-			args[1] = tempi
-			j = i - gap
-			while 1 do
-				tempj = x[j]
-				args[2] = tempj
-				result = call_func(custom_compare, args)
-				if sequence(result) then
-					args[3] = result[2]
-					result = result[1]
+	while run < n do
+		for first = 1 to n by 2 * run do
+			left = first
+			middle = first + run
+			if middle > n + 1 then
+				middle = n + 1
+			end if
+			right = middle
+			last = middle + run - 1
+			if last > n then
+				last = n
+			end if
+
+			for k = first to last do
+				if right > last then
+					take_right = 0
+				elsif left = middle then
+					take_right = 1
+				else
+					-- the one from the right only if it must come first, so that equal
+					-- elements stay in their order
+					args[1] = x[right]
+					args[2] = x[left]
+					result = call_func(custom_compare, args)
+					if sequence(result) then
+						args[3] = result[2]
+						result = result[1]
+					end if
+					take_right = eu:compare(result, 0) = order
 				end if
-				if eu:compare(result, 0) != order then
-					j += gap
-					exit
+				if take_right then
+					y[k] = x[right]
+					right += 1
+				else
+					y[k] = x[left]
+					left += 1
 				end if
-				x[j+gap] = tempj
-				if j <= gap then
-					exit
-				end if
-				j -= gap
-			end while
-			x[j] = tempi
+			end for
 		end for
-		if gap = 1 then
-			return x
-		else
-			gap = floor(gap / 7) + 1
-		end if
+		other = x
+		x = y
+		y = other
+		run *= 2
 	end while
+	return x
 end function
 
 

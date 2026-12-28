@@ -38,6 +38,9 @@ include std/types.e
 -- See Also:
 -- 		[[:set_rand]], [[:ceil]]
 
+-- the range of two calls to rand(#40000000)
+constant WIDE_RANGE = #40000000 * #40000000
+
 --**
 -- returns a random integer from a specified inclusive integer range.
 --
@@ -46,7 +49,8 @@ include std/types.e
 --		# ##hi## : an atom, the upper bound of the range.
 --
 -- Returns:
---		An **atom**, randomly drawn between ##lo## and ##hi## inclusive.
+--		An **atom**, randomly drawn between ##lo## and ##hi## inclusive. It is an integer
+--		if both of them are.
 --
 -- Comments:
 --   This function may be applied to an atom or to all elements of a sequence.
@@ -63,6 +67,7 @@ include std/types.e
 --	[[:rand]], [[:set_rand]], [[:rnd]]
 
 public function rand_range(atom lo, atom hi)
+	atom size, whole, number
 
 	if lo > hi then
 		atom temp = hi
@@ -70,14 +75,25 @@ public function rand_range(atom lo, atom hi)
 		lo = temp
 	end if
 
-	if not t_integer32( lo ) or not t_integer32( hi ) then
-   		hi = rnd() * (hi - lo)
-   	else
-		lo -= 1
-   		hi = rand(hi - lo)
-   	end if
-   	
-   	return lo + hi
+	if lo != floor(lo) or hi != floor(hi) then
+		return lo + rnd() * (hi - lo)
+	end if
+
+	size = hi - lo + 1
+	if size <= #40000000 then
+		return lo - 1 + rand(size)
+	elsif size > WIDE_RANGE then
+		return lo + floor(rnd() * (size - 1))
+	end if
+
+	-- More than rand() can do at once. What is left over after the last whole
+	-- multiple of the size is not used: it would make some numbers more likely.
+	whole = WIDE_RANGE - remainder(WIDE_RANGE, size)
+	number = whole
+	while number >= whole do
+		number = (rand(#40000000) - 1) * #40000000 + rand(#40000000) - 1
+	end while
+	return lo + remainder(number, size)
 end function
 
 constant M_SET_RAND = 35,
@@ -421,40 +437,50 @@ end function
 -- </eucode>
 public function sample(sequence population, integer sample_size, integer sampling_method = 0)
 	sequence lResult
-	integer lIdx
-	integer lChoice
-	
+	integer choice, left = length(population)
+
 	if sample_size < 1 then
 		-- An empty sample requested.
 		if sampling_method > 0 then
-			return {{}, population}	
+			return {{}, population}
 		else
 			return {}
 		end if
 	end if
-	
+
 	if sampling_method >= 0 and sample_size >= length(population) then
-		-- Adjust maximum sample size for WOR method.
 		sample_size = length(population)
 	end if
-	
-	lResult = repeat(0, sample_size)
-	lIdx = 0
-	while lIdx < sample_size do
-		lChoice = rand(length(population))
-		lIdx += 1
-		lResult[lIdx] = population[lChoice]
-		
-		if sampling_method >= 0 then
-			-- WOR method so remove the item from the population
-			population = remove(population, lChoice)
-		end if
-	end while
 
-	lResult = seqops:like(lResult, population)
+	lResult = repeat(0, sample_size)
 	if sampling_method > 0 then
-		return {lResult, population}	
-	else
-		return lResult
+		-- choose places, so that the ones not chosen can be returned in order
+		sequence places = repeat(0, left)
+		for i = 1 to left do
+			places[i] = i
+		end for
+		for i = 1 to sample_size do
+			choice = rand(left)
+			lResult[i] = population[places[choice]]
+			places[choice] = places[left]
+			left -= 1
+		end for
+		places = seqops:sort_elements(places[1 .. left], 1)
+		for i = 1 to left do
+			-- (a place is never before i)
+			population[i] = population[places[i]]
+		end for
+		return {seqops:like(lResult, population), population[1 .. left]}
 	end if
+
+	for i = 1 to sample_size do
+		choice = rand(left)
+		lResult[i] = population[choice]
+		if sampling_method = 0 then
+			-- not to be chosen again
+			population[choice] = population[left]
+			left -= 1
+		end if
+	end for
+	return seqops:like(lResult, population)
 end function

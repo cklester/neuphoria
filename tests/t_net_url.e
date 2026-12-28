@@ -72,4 +72,23 @@ o = parse("http://example.com?name=John&age=18", 1)
 test_equal("parse #5", "John", map:get(o[URL_QUERY_STRING], "name"))
 test_equal("parse #6", "18", map:get(o[URL_QUERY_STRING], "age"))
 
+-- parts that are not there, and signs where they mean nothing
+test_equal("parse, protocol only", {"http", 0, 0, 0, 0, 0, 0}, parse("http:"))
+test_equal("parse, slashes only", {"http", 0, 0, 0, 0, 0, 0}, parse("http://"))
+test_equal("parse, no server", {"file", 0, 0, "/etc/hosts", 0, 0, 0}, parse("file:///etc/hosts"))
+test_equal("parse, no server but a query", {"file", 0, 0, "/a", 0, 0, "b"}, parse("file:///a?b"))
+test_equal("parse, @ and : in the path", {"https", "example.com", 0, "/@user/a:b", 0, 0, 0},
+	parse("https://example.com/@user/a:b"))
+test_equal("parse, @ and / in the query", {"https", "example.com", 0, 0, 0, 0, "to=a@b.c/d:e"},
+	parse("https://example.com?to=a@b.c/d:e"))
+test_equal("parse, IPv6", {"http", "[::1]", 8080, "/", "me", 0, 0}, parse("http://me@[::1]:8080/"))
+test_equal("parse, not a URL", 0, parse("example.com"))
+
+test_equal("decode small letters", "a/b", url:decode("a%2fb"))
+test_equal("decode at the end", {"100", "100" & 5, "a" & 0 & "b"}, {url:decode("100%"), url:decode("100%5"), url:decode("a%zzb")})
+test_equal("decode what encode makes", "50% of \u00e9 & 1+1", url:decode(url:encode("50% of \u00e9 & 1+1")))
+o = parse_querystring("a=x%2fy&b=100%")
+test_equal("parse_querystring, small letters", "x/y", map:get(o, "a"))
+test_equal("parse_querystring, % at the end", 4, length(map:get(o, "b")))
+
 test_report()

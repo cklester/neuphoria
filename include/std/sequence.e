@@ -1567,13 +1567,19 @@ end function
 --   [[:remove]], [[:replace]]
 
 public function remove_all(object needle, sequence haystack)
-	integer found = 1
-	while found entry do
-		haystack = remove( haystack, found )
-	entry
-		found = find( needle, haystack, found )
+	integer found = find( needle, haystack ), from = 1
+	sequence result
+
+	if not found then
+		return haystack
+	end if
+	result = head( haystack, 0 )
+	while found do
+		result &= haystack[from .. found - 1]
+		from = found + 1
+		found = find( needle, haystack, from )
 	end while
-	return haystack
+	return result & haystack[from .. $]
 end function
 
 --**
@@ -1596,8 +1602,7 @@ end function
 --   [[:remove]], [[:replace]], [[:remove_all]]
 
 public function retain_all(object needles, sequence haystack)
-	integer lp
-	integer np
+	integer kept = 0
 	sequence result
 
 	if atom(needles) then
@@ -1611,21 +1616,13 @@ public function retain_all(object needles, sequence haystack)
 	end if
 
 	result = haystack
-	lp = length(haystack)
-	np = 1
 	for i = 1 to length(haystack) do
 		if find(haystack[i], needles) then
-			if np < i then
-				result[np .. lp] = haystack[i..$]
-			end if
-			np += 1
-		else
-			lp -= 1
+			kept += 1
+			result[kept] = haystack[i]
 		end if
 	end for
-	
-	return result[1 .. lp]
-	
+	return result[1 .. kept]
 end function
 
 --**
@@ -2608,6 +2605,18 @@ public function transform( sequence source_data, object transformer_rids)
 
 end function
 
+function is_part_at(object part, sequence whole, integer at)
+-- is part, an element or a slice, in whole at that place?
+	if atom(part) then
+		return equal(part, whole[at])
+	end if
+	at += length(part) - 1 -- to the end of it
+	if at > length(whole) then
+		return 0
+	end if
+	return equal(part, whole[at - length(part) + 1 .. at])
+end function
+
 --**
 -- replaces all instances of any element from the ##current_items## sequence that occur in the
 -- ##source_data## sequence with the corresponding item from the ##new_items## sequence.
@@ -2676,113 +2685,51 @@ end function
 --		[[:find]], [[:match]], [[:replace]], [[:mapping]]
 
 public function transmute(sequence source_data, sequence current_items, sequence new_items, integer start=1, integer limit = length(source_data))
-	integer pos
-	integer cs
-	integer ns
-	integer i
-    integer elen
+	integer pos, len, i = start
+	integer current_are_parts, new_are_parts
+	sequence result
 
-	-- Check 'current' for single or sub-sequence matching
 	if equal(current_items[1], {}) then
-		cs = 1
+		current_are_parts = 1
 		current_items = current_items[2 .. $]
 	else
-		cs = 0
+		current_are_parts = 0
 	end if
-	
-	-- Check 'new' for element or sequence replacements
+
 	if equal(new_items[1], {}) then
-		ns = 1
+		new_are_parts = 1
 		new_items = new_items[2 .. $]
 	else
-		ns = 0
+		new_are_parts = 0
 	end if
-	
-	-- Begin scanning
-	i = start - 1
-	if cs = 0 then
-		-- Compare and replace single item in source.
-		if ns = 0 then
-			-- Treat 'new' as a single item to replace the match.
-			while i < length(source_data) do
-				if limit <= 0 then
-					exit
-				end if
-				limit -= 1
-				
-				i += 1
-				pos = find(source_data[i], current_items) 
-				if pos then
-					source_data[i] = new_items[pos]
-				end if
-			end while
-		else
-			-- Treat 'new' as a set of items to replace the match.
-			while i < length(source_data) do
-				if limit <= 0 then
-					exit
-				end if
-				limit -= 1
-				
-				i += 1
-				pos = find(source_data[i], current_items) 
-				if pos then
-					source_data = replace(source_data, new_items[pos], i, i)
-					-- Skip over the replacement data 
-					i += length(new_items[pos]) - 1
-				end if
-			end while
-		end if
-	else
-		-- Compare and replace sub-sequences in source.
-		if ns = 0 then
-			-- Treat 'new' as a single item to replace the match.
-			while i < length(source_data) do
-				if limit <= 0 then
-					exit
-				end if
-				limit -= 1
-				
-				i += 1
-				pos = 0
-				for j = 1 to length(current_items) do
-					if search:begins(current_items[j], source_data[i .. $]) then
-						pos = j
-						exit
-					end if
-				end for
-				if pos then
-			    	elen = length(current_items[pos]) - 1
-					source_data = replace(source_data, {new_items[pos]}, i, i + elen)
-				end if
-			end while
-		else
-			-- Treat 'new' as a set of items to replace the match.
-			while i < length(source_data) do
-				if limit <= 0 then
-					exit
-				end if
-				limit -= 1
-				
-				i += 1
-				pos = 0
-				for j = 1 to length(current_items) do
-					if search:begins(current_items[j], source_data[i .. $]) then
-						pos = j
-						exit
-					end if
-				end for
-				if pos then
-			    	elen = length(current_items[pos]) - 1
-					source_data = replace(source_data, new_items[pos], i, i + elen)
-					-- Skip over the replacement data 
-					i += length(new_items[pos]) - 1
-				end if
-			end while
-		end if
-	end if
-	return source_data
 
+	result = head(source_data, start - 1)
+	while i <= length(source_data) and limit > 0 do
+		limit -= 1
+		len = 1
+		if current_are_parts then
+			pos = 0
+			for j = 1 to length(current_items) do
+				if is_part_at(current_items[j], source_data, i) then
+					pos = j
+					len = length(current_items[j])
+					exit
+				end if
+			end for
+		else
+			pos = find(source_data[i], current_items)
+		end if
+
+		if not pos then
+			result = append(result, source_data[i])
+		elsif new_are_parts then
+			result &= new_items[pos]
+		else
+			result = append(result, new_items[pos])
+		end if
+		i += len
+	end while
+	return result & source_data[i .. $]
 end function
 
 --**
@@ -2968,6 +2915,33 @@ public enum
 	
 	RD_SORT
 
+-- looking through this many takes about as long as sorting does
+constant MANY_DIFFERENT = 100
+
+function first_ones(sequence source_data)
+-- the elements that are not the same as one before them, in their order
+	sequence places = repeat(0, length(source_data))
+	integer kept = 0
+
+	-- sorted with its place, the first of each comes before the others like it
+	for i = 1 to length(source_data) do
+		places[i] = {source_data[i], i}
+	end for
+	places = stdsort:sort(places)
+	for i = 1 to length(places) do
+		if i = 1 or not equal(places[i][1], source_data[places[kept]]) then
+			kept += 1
+			places[kept] = places[i][2]
+		end if
+	end for
+	places = stdsort:sort(places[1 .. kept])
+	for i = 1 to kept do
+		-- (a place is never before i)
+		source_data[i] = source_data[places[i]]
+	end for
+	return source_data[1 .. kept]
+end function
+
 --**
 -- removes duplicate elements.
 --
@@ -3024,10 +2998,12 @@ public function remove_dups(sequence source_data, integer proc_option = RD_PRESO
 	for i = 1 to length(source_data) do
 		if not find(source_data[i], lResult) then
 			lResult = append(lResult, source_data[i])
+			if length(lResult) > MANY_DIFFERENT then
+				return first_ones(source_data)
+			end if
 		end if
 	end for
 	return lResult
-
 end function
 
 public enum 

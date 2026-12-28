@@ -232,5 +232,40 @@ test_equal("insertion_sort single one", {2}, insertion_sort({2}))
 test_equal("insertion_sort single two", {2}, insertion_sort({}, 2))
 test_equal("insertion_sort single both", {1,2}, insertion_sort({1}, 2))
 
+---- custom_sort() keeps the order of equal elements ----
+function by_first(object a, object b)
+	return compare(a[1], b[1])
+end function
+function backwards(object a, object b)
+	return compare(b, a)
+end function
+for size = 0 to 70 do
+	sequence unsorted = {}, expected
+	for i = 1 to size do
+		unsorted = append(unsorted, {remainder(i * 37, 11), i})
+	end for
+	expected = sort(unsorted)
+	if not equal(expected, custom_sort(routine_id("by_first"), unsorted)) then
+		test_fail(sprintf("custom_sort() of %d in order", size))
+	end if
+	if not equal(expected, sort_columns(unsorted, {1})) then
+		test_fail(sprintf("sort_columns() of %d in order", size))
+	end if
+	if not equal(sort(unsorted, DESCENDING), custom_sort(routine_id("backwards"), unsorted)) then
+		test_fail(sprintf("custom_sort() of %d backwards", size))
+	end if
+end for
+test_equal("custom_sort() descending, equal ones in order", {{2, 1}, {2, 2}, {1, 1}, {1, 2}},
+	custom_sort(routine_id("by_first"), {{1, 1}, {2, 1}, {1, 2}, {2, 2}}, {}, DESCENDING))
+
+-- a comparison can hand something on to the next one
+integer most = 0
+function counting(object a, object b, integer count)
+	most = count
+	return {compare(a, b), count + 1}
+end function
+test_equal("custom_sort() with a count", {1, 2, 3, 4}, custom_sort(routine_id("counting"), {4, 2, 3, 1}, {1}))
+test_true("every comparison got the count", most >= 4)
+
 test_report()
 

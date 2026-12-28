@@ -1154,7 +1154,13 @@ end function
 -- </eucode>
 --
 public function fib(integer i)
-	return floor((power( mathcons:PHI, i) / mathcons:SQRT5) + 0.5)
+	atom number = 0, following = 1, sum
+	for n = 1 to i do
+		sum = number + following
+		number = following
+		following = sum
+	end for
+	return number
 end function
 
 --****
@@ -1925,18 +1931,18 @@ public function approx(object p, object q, atom epsilon = 0.005)
 				error:crash("approx(): Sequence arguments must be the same length")
 			end if
 			for i = 1 to length(p) do
-				p[i] = approx(p[i], q[i])
+				p[i] = approx(p[i], q[i], epsilon)
 			end for
 			return p
 		else
 			for i = 1 to length(p) do
-				p[i] = approx(p[i], q)
+				p[i] = approx(p[i], q, epsilon)
 			end for
 			return p
 		end if
 	elsif sequence(q) then
 			for i = 1 to length(q) do
-				q[i] = approx(p, q[i])
+				q[i] = approx(p, q[i], epsilon)
 			end for
 			return q
 	else
@@ -1952,6 +1958,9 @@ public function approx(object p, object q, atom epsilon = 0.005)
 	end if
 end function
 
+-- a power of two
+constant MANY_BITS = #40000000
+
 --**
 -- tests for power of 2.
 --
@@ -1961,7 +1970,7 @@ end function
 -- Returns:
 -- An **integer**,
 -- * 1 for each item in ##p## that is a power of two (like ## 2,4,8,16,32, ...##)
--- * 0 for each item in ##p## that is **not** a power of two (like ##3, 54.322, -2##)
+-- * 0 for each item in ##p## that is **not** a power of two (like ##0, 3, 54.322, -2##)
 --
 -- Example 1:
 -- <eucode>
@@ -1983,7 +1992,24 @@ end function
 --
 
 public function powof2(object p)
-	return not (and_bits(p, p-1))
+	if sequence(p) then
+		for i = 1 to length(p) do
+			p[i] = powof2(p[i])
+		end for
+		return p
+	end if
+	if p < 1 or p != floor(p) then
+		return 0
+	end if
+	-- too large for an integer: a smaller one with the same digits in binary
+	while not integer(p) do
+		p /= MANY_BITS
+		if p != floor(p) then
+			return 0
+		end if
+	end while
+	integer whole = p -- so that taking one from it is exact
+	return and_bits(whole, whole - 1) = 0
 end function
 
 

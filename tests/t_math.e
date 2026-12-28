@@ -251,7 +251,7 @@ po2 &= powof2({3, 54.322, -2})
 for i = -2 to 17 do
 	po2 &= powof2(i)
 end for
-test_equal("powof2", {0,0,0,0,0,1,1,1,0,1,0,0,0,1,0,0,0,0,0,0,0,1,0}, po2)
+test_equal("powof2", {0,0,0,0,0,0,1,1,0,1,0,0,0,1,0,0,0,0,0,0,0,1,0}, po2)
 
 
 test_equal("frac #1", 0.4, frac(9.4))
@@ -340,5 +340,12 @@ procedure bigmult64()
 end procedure
 bigmult64()
 end ifdef
+
+test_equal("approx with an epsilon in sequences", {{0, 0}, {0, {1}}, {0, -1}},
+	{approx({1, 2}, {1.4, 2.4}, 0.5), approx({1, {3}}, 1.4, 0.5), approx(1, {1.4, 2}, 0.5)})
+test_equal("fib is exact", {0, 1, 1, 308061521170129, 2111485077978050, 2880067194370816120},
+	{fib(0), fib(1), fib(2), fib(71), fib(75), fib(90)})
+test_equal("powof2, not powers", repeat(0, 7), powof2({0, 0.5, -4, 2.5, 6, #1000000000000002, 3 * power(2, 80)}))
+test_equal("powof2, large ones", {1, {1, 1}, 1}, powof2({1, {power(2, 60), power(2, 62)}, power(2, 100)}))
 
 test_report()

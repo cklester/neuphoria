@@ -182,6 +182,21 @@ public function at(stack sk, integer idx = 1)
 	return o[idx]
 end function
 
+-- The list has to be the only one there is while it is changed, or all of it is copied.
+-- So these take it out of the stack, and put_items() puts it back.
+function take_items(stack sk)
+	sequence whole = eumem:ram_space[sk], items
+	eumem:ram_space[sk] = 0
+	items = whole[data]
+	whole[data] = {}
+	eumem:ram_space[sk] = whole
+	return items
+end function
+
+procedure put_items(stack sk, sequence items)
+	eumem:ram_space[sk][data] = items
+end procedure
+
 --**
 -- adds something to a stack.
 --
@@ -220,21 +235,16 @@ end function
 --
 
 public procedure push(stack sk, object value)
-	-- The last element in the data sequence is always the top item, 
-	-- regardless of the stack type.
-	
+	sequence items
 	-- Type checking ensures type is either FIFO or FILO
-	switch eumem:ram_space[sk][stack_type] do
-		case FIFO then
-			eumem:ram_space[sk][data] = prepend(eumem:ram_space[sk][data], value)
-
-		case FILO then
-			eumem:ram_space[sk][data] = append(eumem:ram_space[sk][data], value)
-			
-		case else
-			error:crash("Internal error in stack.e: Stack %d has invalid stack type %d", {sk,eumem:ram_space[sk][stack_type]})
-			
-	end switch
+	integer kind = eumem:ram_space[sk][stack_type]
+	items = take_items(sk)
+	if kind = FIFO then
+		items = prepend(items, value)
+	else
+		items = append(items, value)
+	end if
+	put_items(sk, items)
 end procedure
 
 --**
@@ -418,7 +428,7 @@ public function pop(stack sk, integer idx = 1)
 	sequence t
 	
 	t = eumem:ram_space[sk][data]
-	if idx < 0 or idx > length(t) then
+	if idx < 1 or idx > length(t) then
 		if length(t) = 0 then
 			error:crash("stack is empty, cannot pop")
 		else
@@ -428,7 +438,10 @@ public function pop(stack sk, integer idx = 1)
 	idx = length(t) - idx + 1
 
 	object top_obj = t[idx]
-	eumem:ram_space[sk][data] = t[1 .. idx - 1] & t[idx + 1 .. $]
+	t = {}
+	sequence items = take_items(sk)
+	items = remove(items, idx)
+	put_items(sk, items)
 	return top_obj
 end function
 
@@ -490,7 +503,7 @@ public function peek_top(stack sk, integer idx = 1)
 	sequence t
 	
 	t = eumem:ram_space[sk][data]
-	if idx < 0 or idx > length(t) then
+	if idx < 1 or idx > length(t) then
 		if length(t) = 0 then
 			error:crash("stack is empty, cannot peek_top")
 		else
@@ -559,14 +572,13 @@ public function peek_end(stack sk, integer idx = 1)
 	sequence t
 	
 	t = eumem:ram_space[sk][data]
-	if idx < 0 or idx > length(t) then
+	if idx < 1 or idx > length(t) then
 		if length(t) = 0 then
 			error:crash("stack is empty, cannot peek_end")
 		else
 			error:crash("stack idx (%d) out of bounds in peek_end()", {idx})
 		end if
 	end if
-	idx = length(t) - idx + 1
 
 	object top_obj = t[idx]
 	return top_obj

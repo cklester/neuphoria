@@ -950,13 +950,13 @@ public function format(datetime d, sequence pattern = "%Y-%m-%d %H:%M:%S")
 			elsif ch = 'M' then
 				res &= sprintf("%02d", d[MINUTE])
 			elsif ch = 'p' then
-				if d[HOUR] <= 12 then
+				if d[HOUR] < 12 then
 					res &= ampm[1]
 				else
 					res &= ampm[2]
 				end if
 			elsif ch = 'P' then
-				if d[HOUR] <= 12 then
+				if d[HOUR] < 12 then
 					res &= tolower(ampm[1])
 				else
 					res &= tolower(ampm[2])
@@ -1175,6 +1175,14 @@ public function parse(sequence val, sequence fmt="%Y-%m-%d %H:%M:%S", integer yy
 	return new(res[1], res[2], res[3], res[4], res[5], res[6])
 end function
 
+function day_or_last(integer day, integer year, integer month)
+-- the day, or the last one of the month if that is before it
+	if day > daysInMonth(year, month) then
+		return daysInMonth(year, month)
+	end if
+	return day
+end function
+
 --**
 -- adds a number of //intervals// to a datetime.
 --
@@ -1194,7 +1202,9 @@ end function
 --
 --   When adding ##MONTHS##, it is a calendar based addition. For instance, a date of
 --   5/2/2008 with 5 ##MONTHS## added will become 10/2/2008. ##MONTHS## does not compute the number
---   of days per each month and the average number of days per month.
+--   of days per each month and the average number of days per month. If the month does not
+--   have the day, the result is the last day of that month: a month after January 31 is
+--   February 28 or 29.
 --
 --   When adding ##YEARS##, leap year is taken into account. Adding 4 ##YEARS## to a date may result
 --   in a different day of month number due to leap year.
@@ -1210,7 +1220,6 @@ end function
 --     [[:subtract]], [[:diff]]
 
 public function add(datetime dt, object qty, integer interval)
-	integer inc
 
 	if interval = SECONDS then
 	elsif interval = MINUTES then
@@ -1222,26 +1231,13 @@ public function add(datetime dt, object qty, integer interval)
 	elsif interval = WEEKS then
 		qty *= 604800
 	elsif interval = MONTHS then
-		if qty > 0 then
-			inc = 1
-		else
-			inc = -1
-			qty = -(qty)
+		if qty < 0 then
+			qty = -floor(-qty)
 		end if
-
-		for i = 1 to qty do
-			if inc = 1 and dt[MONTH] = 12 then
-				dt[MONTH] = 1
-				dt[YEAR] += 1
-			elsif inc = -1 and dt[MONTH] = 1 then
-				dt[MONTH] = 12
-				dt[YEAR] -= 1
-			else
-				dt[MONTH] += inc
-			end if
-		end for
-
-		return dt
+		integer months = dt[YEAR] * 12 + dt[MONTH] - 1 + floor(qty)
+		integer year = floor(months / 12), month = months - year * 12 + 1
+		-- all at once, because it has to be a date
+		return {year, month, day_or_last(dt[DAY], year, month)} & dt[HOUR .. SECOND]
 	elsif interval = YEARS then
 		dt[YEAR] += qty
 		if isLeap(dt[YEAR]) = 0 and dt[MONTH] = 2 and dt[DAY] = 29 then

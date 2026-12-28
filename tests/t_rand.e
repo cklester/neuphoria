@@ -97,5 +97,31 @@ sequence sample_result = sample( "abc", 4, 1 )
 sample_result[1] = sort( sample_result[1] )
 test_equal("full sample without replacement, also unselected", {"abc", {}}, sample_result )
 
+-- a wide range of integers gives integers, from all of it
+integer all_right = 1, low = 0, high = 0
+for i = 1 to 1000 do
+	atom one = rand_range(-power(2, 40), power(2, 40) - 1)
+	if not integer(one) or one < -power(2, 40) or one >= power(2, 40) then
+		all_right = 0
+	elsif one < 0 then
+		low += 1
+	else
+		high += 1
+	end if
+	if not integer(rand_range(1, power(2, 31))) then
+		all_right = 0
+	end if
+end for
+test_true("rand_range, wide", all_right and low > 350 and high > 350)
+sequence people = {}
+for i = 1 to 500 do
+	people &= i
+end for
+sequence chosen = sample(people, 200, 1)
+test_equal("sample and the rest are all there", people, sort(chosen[1] & chosen[2]))
+test_equal("the rest is in order", sort(chosen[2]), chosen[2])
+test_equal("no one is chosen twice", people, sort(sample(people, 500)))
+test_equal("with replacement", 600, length(sample(people, 600, -1)))
+
 test_report()
 
