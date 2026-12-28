@@ -35,6 +35,12 @@ When one case of a `switch` was a constant that is only known when the program r
 
 On Linux and macOS, a program started with `system()` or `system_exec()` did not show what the user typed, if `get_key()` or `wait_key()` had been used before. It now gets the terminal as it was at the start.
 
+## Finding packages
+
+`neupkg search` shows the packages that people offer on GitHub, and `neupkg search csv` those with that word in the name, topics or description. It also shows how many stars a package has on GitHub, and when it last changed. If you made a package, give its repository the topic `neuphoria-package` and it is in the list.
+
+Nobody has to approve a package. If one turns out to be junk, it is hidden from the search. If it is harmful, `neupkg` refuses to add, install or update it, and says why. The manual has the rules, and the list is `packaging/hidden-packages.txt`.
+
 ## Installing with Scoop or Homebrew
 
 On Windows, with [Scoop](https://scoop.sh):
