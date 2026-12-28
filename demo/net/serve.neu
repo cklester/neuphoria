@@ -1,0 +1,100 @@
+-- serve.neu: lets the phones and computers in your home network open the games
+-- that "neuc -web" made. Its page has a QR code for a phone's camera.
+--
+--   neu serve.neu folder           a page's folder, or a folder with several of those
+--   neu serve.neu folder address   if this computer has several addresses
+--
+-- Anyone in the network can open what is in the folder while this runs.
+-- Control+C stops it.
+
+include std/filesys.e
+include std/net/server.e
+include std/sequence.e
+include std/sort.e
+include qr.neu
+include share.neu
+
+constant PORT = 8123
+sequence cmd = command_line()
+if length(cmd) < 3 then
+	puts(2, "neu serve.neu folder [address]\n")
+	abort(1)
+end if
+constant FOLDER = cmd[3]
+sequence address = ""
+if length(cmd) > 3 then
+	address = cmd[4]
+else
+	sequence known = addresses()
+	if length(known) = 0 then
+		puts(2, "This computer seems to have no network address. Give it after the folder.\n")
+		abort(1)
+	end if
+	address = known[1]
+end if
+
+function picture(sequence qr)
+	sequence path = ""
+	for r = 1 to length(qr) do
+		for c = 1 to length(qr) do
+			if qr[r][c] then
+				path &= sprintf("M%d %dh1v1h-1z", {c + 3, r + 3}) -- with an edge of 4
+			end if
+		end for
+	end for
+	return sprintf(`<svg viewBox="0 0 %d %d" role="img" aria-label="QR code of this page's address"><path d="%s"/></svg>`,
+		{length(qr) + 8, length(qr) + 8, path})
+end function
+
+function start_page(map request)
+	sequence games = {}
+	object files = dir(FOLDER)
+	if file_exists(FOLDER & SLASH & "index.html") then
+		games = {{filebase(canonical_path(FOLDER)), "index.html"}}
+	elsif sequence(files) then
+		for file in files do
+			sequence name = file[D_NAME]
+			if find('d', file[D_ATTRIBUTES]) then
+				if file_exists(FOLDER & SLASH & name & SLASH & "index.html") then
+					games = append(games, {name, name & "/index.html"})
+				end if
+			elsif equal(fileext(name), "html") then
+				games = append(games, {filebase(name), name})
+			end if
+		end for
+	end if
+	sequence links = "", url = sprintf("http://%s:%d/", {address, PORT})
+	for game in sort(games) do
+		links &= sprintf(`<li><a href="/games/%s">%s</a></li>`, {escape_html(game[2]), escape_html(game[1])})
+	end for
+	return html_reply(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuphoria games</title>
+<link rel="icon" href="data:,">
+<style>
+	body { margin: 0 auto; max-width: 26rem; padding: 2rem 1.25rem; font: 1.05rem/1.5 system-ui, sans-serif; color: #1c2333; background: #f3f5fa; }
+	h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+	ul { list-style: none; margin: 0 0 2rem; padding: 0; display: grid; gap: .6rem; }
+	li a { display: block; padding: .9rem 1.1rem; border-radius: .6rem; background: #24408f; color: #fff; font-weight: 600; text-decoration: none; }
+	li a:hover, li a:focus-visible { background: #1a2f6b; }
+	svg { display: block; width: 100%; background: #fff; border-radius: .6rem; }
+	p { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>Neuphoria games</h1>
+<ul>` & links & `</ul>
+` & picture(qr_code(url)) & `
+<p>Point a phone's camera at the code. The phone has to be in the same network. The address is ` & url & `</p>
+</body>
+</html>
+`)
+end function
+
+route("GET /", routine_id("start_page"))
+static_files("/games/", FOLDER)
+printf(1, "http://%s:%d/\n", {address, PORT})
+serve(PORT, {"address" => address})

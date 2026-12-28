@@ -1,0 +1,5 @@
+-- an error that the page has to show
+puts(1, "before\n")
+sequence s = "abc"
+integer i = 5 + (time() < 0)
+? s[i]

@@ -1,5 +1,9 @@
 # Next release
 
+## Programs in a browser (experimental)
+
+`neuc -web game.neu` makes a folder with a web page that runs a raylib program on computers and phones, ready to upload. `-pack images` puts files with it, and `ifdef WEB` tells a program where it runs. 20 of the raylib demos run in a browser without a change. It needs Emscripten and a library that you build from Neuphoria's source: the manual's chapter "Programs in a browser" says how.
+
 ## Physics with Box2D
 
 `include box2d/helpers.e` binds [Box2D](https://box2d.org) 3.2, a library of physics in two dimensions: things fall, stack, roll and hang from joints. The Windows download has it, and `demo/raylib/README.md` says how to get it elsewhere. `demo/raylib/topple.neu` swings a wrecking ball into a castle.
@@ -61,6 +65,13 @@ The downloads still run from any folder, with nothing to install.
 - `integer a = sqrt(x)`, or another integer that came from a calculation with decimals, could crash the program when `a` was put in another variable or in a sequence.
 - 2 to the power 62, one more than the highest integer, is refused by an `integer` variable, as it was when interpreted.
 - A `for` loop whose variable the translator cannot prove to be an integer is faster.
+
+## Sockets
+
+- `receive_from()` gives the right port of the sender, so an answer sent there arrives. Its two bytes were the wrong way round. **A program that turned them round itself must stop doing so.**
+- `local_address(sock)` gives the address and port of a socket. Bind it to port 0, and this tells which free port the system picked.
+- Multicast, with which programs on a local network can find one another: `join_multicast()`, `leave_multicast()`, `set_multicast_ttl()`, `set_multicast_loop()` and `set_multicast_interface()`.
+- `connect()` to something that is no address kept a little memory each time.
 
 ## A long sequence joined to itself
 

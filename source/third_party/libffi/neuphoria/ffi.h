@@ -65,8 +65,12 @@ extern "C" {
 # ifndef X86_64
 #  define X86_64
 # endif
+#elif defined(__EMSCRIPTEN__)
+# ifndef WASM32
+#  define WASM32
+# endif
 #else
-# error "Neuphoria's libffi build supports x86-64 and arm64 only"
+# error "Neuphoria's libffi build supports x86-64, arm64 and WebAssembly only"
 #endif
 
 #if defined(__APPLE__) && defined(__aarch64__)

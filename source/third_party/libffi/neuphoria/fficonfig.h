@@ -15,8 +15,8 @@
 #ifndef NEU_FFICONFIG_H
 #define NEU_FFICONFIG_H
 
-#if !defined(__x86_64__) && !defined(__aarch64__)
-# error "Neuphoria's libffi build supports x86-64 and arm64 only"
+#if !defined(__x86_64__) && !defined(__aarch64__) && !defined(__EMSCRIPTEN__)
+# error "Neuphoria's libffi build supports x86-64, arm64 and WebAssembly only"
 #endif
 
 #define PACKAGE "libffi"
@@ -41,7 +41,11 @@
 #define HAVE_UNISTD_H 1
 
 #define SIZEOF_DOUBLE 8
-#define SIZEOF_SIZE_T 8
+#if defined(__EMSCRIPTEN__) && !defined(__wasm64__)
+# define SIZEOF_SIZE_T 4
+#else
+# define SIZEOF_SIZE_T 8
+#endif
 
 #if defined(__APPLE__) && defined(__aarch64__)
 # define SIZEOF_LONG_DOUBLE 8

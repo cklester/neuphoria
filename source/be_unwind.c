@@ -27,7 +27,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef __EMSCRIPTEN__
 #include <unwind.h>
+#endif
 #ifdef __APPLE__
 #include <dlfcn.h>
 #endif
@@ -47,6 +49,9 @@ struct try_frame {
 	int task;
 	object error;
 	void *unwinding;
+#ifdef __EMSCRIPTEN__
+	struct holder *holders;
+#endif
 };
 
 struct routine_place {         /* where the C function of a routine is */
@@ -54,6 +59,15 @@ struct routine_place {         /* where the C function of a routine is */
 	char *name;
 	char *file;
 };
+
+#ifdef __EMSCRIPTEN__
+struct holder {                /* a variable of a function that runs, or the function */
+	object *variable;
+	void *function;
+	struct holder *outer;
+};
+struct holder *neu_holders = NULL;  /* those of the current task */
+#endif
 
 extern int current_task;
 extern char *collect;
@@ -79,6 +93,7 @@ static int can(void)
 	return frame != NULL && frame->level == c_level;
 }
 
+#ifndef __EMSCRIPTEN__
 static uintptr_t function_start(struct _Unwind_Context *context, uintptr_t *here)
 /* where the function starts that context is about, and a place in it */
 {
@@ -176,10 +191,20 @@ static _Unwind_Reason_Code look(int version, _Unwind_Action actions, _Unwind_Exc
 	return _URC_NO_REASON;
 }
 
+#else /* __EMSCRIPTEN__ */
+static void find_out(void)
+{
+}
+#endif
+
 static void go(object error)
 {
 	struct try_frame **link = current_try(), *frame = *link;
+#ifdef __EMSCRIPTEN__
+	struct holder *h;
+#else
 	struct _Unwind_Exception *unwinding;
+#endif
 
 	JIT_WRITE_MODE(); /* the error may be from a call to C */
 	if (collect != NULL) {
@@ -192,11 +217,24 @@ static void go(object error)
 	catching--;
 	frame->error = error;
 
+#ifdef __EMSCRIPTEN__
+	frame->unwinding = NULL;
+	while ((h = neu_holders) != frame->holders) {
+		neu_holders = h->outer;
+		if (h->variable != NULL) {
+			object value = *h->variable;
+
+			*h->variable = NOVALUE;
+			DeRef(value);
+		}
+	}
+#else
 	/* (not on the stack: the cleanup functions overwrite that) */
 	unwinding = (struct _Unwind_Exception *)calloc(1, sizeof(struct _Unwind_Exception));
 	frame->unwinding = unwinding;
 	if (unwinding != NULL)
 		_Unwind_ForcedUnwind(unwinding, look, frame);
+#endif
 	/* A function without unwind tables is in the way. What the others had is lost. */
 	longjmp(frame->jump, 1);
 }
@@ -229,6 +267,7 @@ static void add_place(struct trace *trace, struct routine_place *place)
 	trace->list->base[trace->list->length] = call_map(NewString(place->name), NewString(place->file), line);
 }
 
+#ifndef __EMSCRIPTEN__
 static _Unwind_Reason_Code trace_function(struct _Unwind_Context *context, void *param)
 {
 	struct trace *trace = (struct trace *)param;
@@ -243,6 +282,8 @@ static _Unwind_Reason_Code trace_function(struct _Unwind_Context *context, void 
 	return trace->list->length == trace->most ? _URC_END_OF_STACK : _URC_NO_REASON;
 }
 
+#endif
+
 static object stack_maps(int skip_routines)
 /* The routines that the error is in. A small one may be missing: the C compiler
    can make it part of the routine that calls it. */
@@ -254,7 +295,21 @@ static object stack_maps(int skip_routines)
 	trace.list->length = 0;
 	trace.skip = skip_routines;
 	trace.most = MOST;
+#ifdef __EMSCRIPTEN__
+	{
+		struct holder *h;
+		int i;
+
+		for (h = neu_holders; h != NULL && trace.list->length < MOST; h = h->outer)
+			for (i = 0; h->variable == NULL && i < place_count; i++)
+				if (places[i].address == h->function) {
+					add_place(&trace, &places[i]);
+					break;
+				}
+	}
+#else
 	_Unwind_Backtrace(trace_function, &trace);
+#endif
 	if (current_task == 0 && trace.list->length < MOST)
 		add_place(&trace, &places[place_count]);
 	trace.list->base[trace.list->length + 1] = NOVALUE;
@@ -283,6 +338,9 @@ void TryBegin(struct try_frame *frame, void *place, void *function)
 	frame->level = c_level;
 	frame->task = current_task;
 	frame->outer = tries;
+#ifdef __EMSCRIPTEN__
+	frame->holders = neu_holders;
+#endif
 	tries = frame;
 	catching++;
 }
