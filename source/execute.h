@@ -646,6 +646,9 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_CRC32              125
 /* be_machine.c: where open_dll() looks first */
 #define M_LIBRARY_FOLDER     126
+/* be_socket.c */
+#define M_SOCK_LOCAL_ADDRESS 127
+#define M_SOCK_MULTICAST     128
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,
