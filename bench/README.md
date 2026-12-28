@@ -24,6 +24,7 @@ that records median times per commit.
 | `b_spell` | The spelling corrector of `demo/spell.neu`: maps, slices and many short strings |
 | `b_chip8` | The machine of `demo/raylib/chip8.neu`, without its window: integers, subscripts, a call for each instruction |
 | `b_lisp` | The interpreter of `demo/lisp.neu`, which runs a few small programs: sequences inside sequences, routines that call themselves |
+| `b_squares` | The search of `demo/squares.neu`: a tree of words, routines that call themselves, integers |
 | `b_rows` | The adding up of `demo/billion.neu`: half a million lines of a file, a map, integers |
 | `b_spectral` | Spectral norm, from the [Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/): floating point, a call for each sum. `b_fp_nbody` is another of its problems. |
 | `b_trees` | Binary trees, also from there: making and freeing small sequences |

@@ -1,0 +1,256 @@
+-- patchword_world.neu: the puzzles of patchword.neu, without its window.
+--
+-- Every row and every column of the square is patched together from two shorter words, and
+-- all the words are different. The words end at different places in the rows: if they all
+-- ended at the same one, it would be four small squares that have nothing to do with each
+-- other. Some letters are given, enough of them for only one solution.
+--
+-- A tree of words does the work, as in ../squaring.neu: a letter fits in a square when the
+-- word across and the word down can both go on with it. To make a puzzle, letters are
+-- tried in any order until the whole square is full. Then they are taken away again one at
+-- a time. A letter can go if no solution has another letter in its place.
+
+include std/data.e
+include std/rand.e
+include std/search.e
+include std/sequence.e
+include std/text.e
+include std/types.e
+include std/utils.e
+
+public constant SIDE = 7, SQUARES = SIDE * SIDE
+constant CUTS = {3, 4}         -- how long the first word of a row or column can be
+constant ODD = {"ass", "hes", "ifs", "ins", "mas", "ohs", "pas", "pis", "sex", "sic", "wes", "wot",
+	"anus", "bani", "ekes", "hows", "noes", "orgy", "sexy", "sics", "wees", "whys"} -- not in puzzles
+public constant LEVELS = {{"Easy", 28}, {"Medium", 21}, {"Hard", 0}} -- the name, and how many letters to leave
+
+public type enum puzzle_part
+	SOLUTION,  -- the letters, row by row
+	GIVEN,     -- the same, with 0 for a letter that the player has to find
+	WORDS      -- the squares of each word: first those across, then those down
+end type
+
+constant NO_BRANCHES = repeat(0, 26)
+sequence branches = {}, letters = {} -- the tree: where each letter leads, and which do
+sequence roots = {}                  -- where it starts, for each length of a word
+map real = {=>}                      -- all the words there are, also those not in puzzles
+
+-- Puts the words of the list in the tree, and says how many there are for the puzzles.
+public function patch_words(sequence lines)
+	integer count = 0
+	branches = {}
+	letters = {}
+	for i = 1 to CUTS[$] do
+		branches = append(branches, NO_BRANCHES)
+		letters = append(letters, "")
+	end for
+	roots = series(1, 1, CUTS[$])
+	for line in lines do
+		sequence word = trim_head(line, "*+")
+		if find(length(word), CUTS) and t_lower(word) then
+			real[word] = 1
+			if line[1] = '*' and not find(word, ODD) then
+				integer at = roots[length(word)]
+				for c in word do
+					integer letter = c - 'a' + 1
+					if branches[at][letter] = 0 then
+						branches = append(branches, NO_BRANCHES)
+						letters = append(letters, "")
+						branches[at][letter] = length(branches)
+						letters[at] &= letter
+					end if
+					at = branches[at][letter]
+				end for
+				count += 1
+			end if
+		end if
+	end for
+	return count
+end function
+
+public function is_real(sequence word)
+	return has(real, word)
+end function
+
+-- The search. Letters are 1 to 26 in here, and 0 is for none.
+sequence grid = {}, given = {}, words = {}, down = {}
+sequence starts_across = {}, starts_down = {} -- where a word starts in a square, its root; or 0
+integer other = 0               -- a square that must get another letter than the solution's
+sequence solution = {}
+integer steps = 0, most = 0     -- squares tried, and when to give up
+
+function all_different()
+	map seen = {=>}
+	for word in words do
+		sequence text = extract(grid, word)
+		if has(seen, text) then
+			return 0
+		end if
+		seen[text] = 1
+	end for
+	return 1
+end function
+
+-- Fills a square and all that come after it. Returns 1 when all are full.
+function fill(integer square, integer across)
+	steps += 1
+	if square > SQUARES then
+		return all_different()
+	end if
+	integer column = remainder(square - 1, SIDE) + 1, before = down[column], upright = before
+	if starts_across[square] then
+		across = starts_across[square]
+	end if
+	if starts_down[square] then
+		upright = starts_down[square]
+	end if
+	sequence tries = letters[across]
+	if given[square] then
+		tries = {given[square]}
+	elsif other = 0 then
+		tries = shuffle(tries)
+	end if
+	for letter in tries do
+		if branches[across][letter] and branches[upright][letter]
+				and not (square = other and letter = solution[square]) then
+			grid[square] = letter
+			down[column] = branches[upright][letter]
+			if fill(square + 1, branches[across][letter]) then
+				return 1
+			end if
+			if steps > most then
+				exit
+			end if
+		end if
+	end for
+	down[column] = before
+	return 0
+end function
+
+-- Is there a solution? 1: yes, it is in `grid`; 0: no; -1: it took too long to know.
+function search(integer patience)
+	steps = 0
+	most = patience
+	down = repeat(0, SIDE)
+	if fill(1, 0) then
+		return 1
+	end if
+	return -(steps > most)
+end function
+
+-- Where the first word ends in each row or column. Both lengths occur at least twice.
+function some_cuts()
+	while 1 do
+		sequence cuts = {}
+		for i = 1 to SIDE do
+			cuts &= CUTS[rand(length(CUTS))]
+		end for
+		integer short = length(find_all(CUTS[1], cuts))
+		if short >= 2 and short <= SIDE - 2 then
+			return cuts
+		end if
+	end while
+end function
+
+-- The squares of the words, when the rows and the columns are cut like this.
+public function word_squares(sequence row_cuts, sequence column_cuts)
+	sequence list = {}
+	for row, cut in row_cuts do
+		integer first = (row - 1) * SIDE + 1
+		list = append(list, series(first, 1, cut))
+		list = append(list, series(first + cut, 1, SIDE - cut))
+	end for
+	for column, cut in column_cuts do
+		list = append(list, series(column, SIDE, cut))
+		list = append(list, series(column + cut * SIDE, SIDE, SIDE - cut))
+	end for
+	return list
+end function
+
+procedure use_squares(sequence list)
+	words = list
+	starts_across = repeat(0, SQUARES)
+	starts_down = starts_across
+	for word in words do
+		if word[2] = word[1] + 1 then
+			starts_across[word[1]] = roots[length(word)]
+		else
+			starts_down[word[1]] = roots[length(word)]
+		end if
+	end for
+end procedure
+
+-- Makes a puzzle, with all of its first word and at least `leave` letters given.
+public function make_puzzle(integer leave)
+	given = repeat(0, SQUARES)
+	grid = given
+	other = 0
+	loop do
+		use_squares(word_squares(some_cuts(), some_cuts()))
+		until search(20_000) = 1
+	end loop
+	solution = grid
+	given = grid
+	integer left = SQUARES
+	for square in shuffle(series(length(words[1]) + 1, 1, SQUARES - length(words[1]))) do
+		if left <= leave then
+			exit
+		end if
+		given[square] = 0
+		other = square
+		if search(20_000) = 0 then
+			left -= 1
+		else
+			given[square] = solution[square]
+		end if
+	end for
+	sequence shown = given
+	for i = 1 to SQUARES do
+		if shown[i] then
+			shown[i] += 'a' - 1
+		end if
+	end for
+	return {solution + 'a' - 1, shown, words}
+end function
+
+-- Is this the only solution of the puzzle? 1: yes, 0: no, -1: it took too long to know.
+public function only_solution(sequence puzzle, integer patience = 1_000_000)
+	use_squares(puzzle[WORDS])
+	solution = puzzle[SOLUTION] - 'a' + 1
+	for i = 1 to SQUARES do
+		if puzzle[GIVEN][i] = 0 then
+			given = repeat(0, SQUARES)
+			for k = 1 to SQUARES do
+				if puzzle[GIVEN][k] then
+					given[k] = puzzle[GIVEN][k] - 'a' + 1
+				end if
+			end for
+			grid = given
+			other = i
+			integer answer = search(patience)
+			if answer then
+				return iff(answer = 1, 0, -1)
+			end if
+		end if
+	end for
+	return 1
+end function
+
+-- The squares of the words that are full but no words, or that are there twice.
+public function mistakes(sequence filled, sequence list)
+	sequence wrong = {}
+	map first = {=>}
+	for word in list do
+		sequence text = extract(filled, word)
+		if not find(0, text) then
+			if not is_real(text) then
+				wrong &= word
+			elsif has(first, text) then
+				wrong &= word & first[text]
+			else
+				first[text] = word
+			end if
+		end if
+	end for
+	return wrong
+end function
