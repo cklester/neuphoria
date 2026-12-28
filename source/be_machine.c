@@ -364,6 +364,7 @@ object get_int(object x)
 struct termios savetty; // initial tty state for STDIN
 struct termios newtty;  // current tty state for STDIN
 static int tty_known = FALSE;
+static int tty_changed = FALSE; // TRUE if STDIN may not be as it was at the start
 
 static void know_tty()
 /* STDIN can become a terminal after the program started */
@@ -382,6 +383,7 @@ void echo_wait()
 	newtty.c_lflag |= ICANON;
 	newtty.c_lflag |= ECHO;   // turns on echo
 	newtty.c_cc[VMIN] = 1;    // wait for input
+	tty_changed = TRUE;
 	tcsetattr(STDIN_FILENO, TCSANOW, &newtty);
 }
 
@@ -392,7 +394,19 @@ void noecho(int wait)
 	newtty.c_lflag &= ~ICANON;
 	newtty.c_lflag &= ~ECHO;   // turns off echo
 	newtty.c_cc[VMIN] = wait;  // wait for input, if wait = 1
+	tty_changed = TRUE;
 	tcsetattr(STDIN_FILENO, TCSANOW, &newtty);
+}
+
+void original_tty()
+/* The terminal as it was, for a program that this one starts: after get_key() and
+   wait_key() it would not show what is typed. Only if there is a need, for this stops
+   a program in the background. The next read of a key or a line sets it again. */
+{
+	if (tty_known && tty_changed) {
+		tcsetattr(STDIN_FILENO, TCSANOW, &savetty);
+		tty_changed = FALSE;
+	}
 }
 #endif
 

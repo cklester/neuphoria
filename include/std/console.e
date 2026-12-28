@@ -71,11 +71,13 @@ end function
 -- <eucode>
 -- include std/console.e
 --
+-- constant CONTROL_LEFT = KC_LEFT + KM_CONTROL -- a case cannot have a sum in it
+--
 -- integer key = wait_key()
 -- switch key do
 --     case KC_LEFT then
 --         move(-1)
---     case KC_LEFT + KM_CONTROL then
+--     case CONTROL_LEFT then
 --         move(-10)
 --     case KC_ESCAPE, 'q' then
 --         stop()

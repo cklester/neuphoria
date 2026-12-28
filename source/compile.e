@@ -3137,7 +3137,16 @@ procedure opSWITCH_RT()
 	integer all_ints = 1
 	sequence values = cases
 	for i = 1 to length( cases ) do
-		object c = ObjValue( cases[i] )
+		object c
+		if cases[i] < 0 then
+			-- a minus sign before the literal or constant
+			c = ObjValue( -cases[i] )
+			if is_integer( c ) then
+				c = -c -- the lowest integer becomes too large for one
+			end if
+		else
+			c = ObjValue( cases[i] )
+		end if
 		if not is_integer( c ) then
 			all_ints = 0
 			exit
@@ -3180,7 +3189,9 @@ procedure opSWITCH_RT()
 			if is_integer( ObjValue( -cases[i] ) ) then
 				c_stmt( sprintf("SEQ_PTR( @ )->base[%d] = -@;\n", i ), { Code[pc+2], -cases[i] } )
 			else
-				c_stmt( sprintf("SEQ_PTR( @ )->base[%d] = unary_op(UMINUS, @);\n", i ), { Code[pc+2], -cases[i] } )
+				-- unary_op() is not for integers
+				c_stmt( sprintf("SEQ_PTR( @ )->base[%d] = IS_ATOM_INT(@) ? uminus(@) : unary_op(UMINUS, @);\n", i ),
+					{ Code[pc+2], -cases[i], -cases[i], -cases[i] } )
 			end if
 		else
 			c_stmt( sprintf("SEQ_PTR( @ )->base[%d] = @;\n", i ), { Code[pc+2], cases[i] } )

@@ -1679,11 +1679,6 @@ void analyze_switch()
 				        all_ints = 0;
 				}
 			}
-			
-			if (all_ints) {
-				if (top>max) max = top;
-				if (top<min) min = top;
-			}
 		}
 		else{
 			all_ints = 0;
@@ -1703,6 +1698,11 @@ void analyze_switch()
 				top = PT(unary_op(UMINUS, top ));				
 				all_ints = 0;
 			}
+		}
+		if( all_ints ){
+			// after the minus sign, so that the table has a place for the value
+			if( top > max ) max = top;
+			if( top < min ) min = top;
 		}
 		Ref( top );
 		new_values->base[i] = top;
