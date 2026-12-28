@@ -31,7 +31,9 @@ enum
 	M_SOCK_RECVFROM,
 	M_SOCK_ERROR_CODE = 96,
 	M_SOCK_BLOCKING = 118,
-	M_SOCK_POLL
+	M_SOCK_POLL,
+	M_SOCK_LOCAL_ADDRESS = 127,
+	M_SOCK_MULTICAST
 
 constant M_SOCK_INFO = 4
 
@@ -1073,6 +1075,37 @@ public function set_option(socket sock, integer level, integer optname, object v
 	return machine_func(M_SOCK_SETSOCKOPT, { sock, level, optname, val })
 end function
 
+--**
+-- gets the address and the port that a socket has on this computer.
+--
+-- Parameters:
+--   # ##sock## : the socket
+--
+-- Returns:
+--   A **sequence**, ##{address, port}##, or an **atom**, an error code.
+--
+-- Comments:
+--   When you [[:bind]] a socket to port 0, the system picks a free port. This tells
+--   which one it is.
+--
+--   A socket has no address before [[:bind]], [[:connect]] or [[:send_to]]. Then
+--   this gives an error on //Windows//, and ##{"0.0.0.0", 0}## elsewhere.
+--
+-- Example 1:
+-- <eucode>
+-- if bind(server, "127.0.0.1", 0) = OK then
+--     sequence here = local_address(server)
+--     printf(1, "listening on port %d\n", here[2])
+-- end if
+-- </eucode>
+--
+-- See Also:
+--   [[:bind]]
+
+public function local_address(socket sock)
+	return machine_func(M_SOCK_LOCAL_ADDRESS, { sock })
+end function
+
 --****
 -- === Client Side Only
 
@@ -1226,12 +1259,125 @@ end function
 -- Returns:
 --   A ##sequence## containing { client_ip, client_port, data } or an ##atom## error code.
 --
+-- Comments:
+--   To answer, give the address and the port to [[:send_to]].
+--
 -- See Also:
 --   [[:send_to]]
 --
 
 public function receive_from(socket sock, atom flags=0)
     return machine_func(M_SOCK_RECVFROM, { sock, flags })
+end function
+
+--****
+-- ==== Multicast
+--
+-- A packet sent to the address of a group, from ##224.0.0.0## to
+-- ##239.255.255.255##, arrives at every socket that has joined the group. So
+-- programs on a local network can find one another without knowing an address. Use
+-- one from ##239.0.0.0## up for a program of your own.
+--
+-- Example 1:
+-- <eucode>
+-- -- hear what is sent to the group
+-- socket s = create(AF_INET, SOCK_DGRAM, 0)
+-- set_option(s, SOL_SOCKET, SO_REUSEADDR, 1) -- others here may listen too
+-- bind(s, "0.0.0.0", 45454)
+-- join_multicast(s, "239.10.20.30")
+-- object packet = receive_from(s)
+--
+-- -- in another program, on this computer or another
+-- socket t = create(AF_INET, SOCK_DGRAM, 0)
+-- send_to(t, "is anyone there?", "239.10.20.30", 45454)
+-- </eucode>
+--
+-- On //macOS// and the BSDs, several programs that listen on one port need
+-- [[:SO_REUSEPORT]] instead of ##SO_REUSEADDR##.
+
+enum
+	MULTICAST_JOIN,
+	MULTICAST_LEAVE,
+	MULTICAST_TTL,
+	MULTICAST_LOOP,
+	MULTICAST_INTERFACE
+
+--**
+-- joins a multicast group: the socket receives what is sent to the group.
+--
+-- Parameters:
+--   # ##sock## : the socket, of type [[:SOCK_DGRAM]]
+--   # ##group## : the address of the group
+--   # ##interface## : the address that this computer has on the network to listen
+--     to. By default the system chooses.
+--
+-- Returns:
+--   An **integer**, 0 on success and an error code if not.
+--
+-- See Also:
+--   [[:leave_multicast]], [[:receive_from]]
+
+public function join_multicast(socket sock, sequence group, sequence interface = "0.0.0.0")
+	return machine_func(M_SOCK_MULTICAST, { sock, MULTICAST_JOIN, group, interface })
+end function
+
+--**
+-- leaves a multicast group. A socket that is closed leaves its groups by itself.
+--
+-- Parameters:
+--   # ##sock## : the socket
+--   # ##group## : the address of the group
+--   # ##interface## : as it was given to [[:join_multicast]]
+--
+-- Returns:
+--   An **integer**, 0 on success and an error code if not.
+
+public function leave_multicast(socket sock, sequence group, sequence interface = "0.0.0.0")
+	return machine_func(M_SOCK_MULTICAST, { sock, MULTICAST_LEAVE, group, interface })
+end function
+
+--**
+-- sets how far the packets go that a socket sends to a group.
+--
+-- Parameters:
+--   # ##sock## : the socket
+--   # ##ttl## : an integer from 0 to 255: how many networks they may pass. With 1,
+--     as every new socket has, they stay on the local network.
+--
+-- Returns:
+--   An **integer**, 0 on success and an error code if not.
+
+public function set_multicast_ttl(socket sock, integer ttl)
+	return machine_func(M_SOCK_MULTICAST, { sock, MULTICAST_TTL, ttl, 0 })
+end function
+
+--**
+-- sets if programs on this computer get what is sent to a group from here too.
+--
+-- Parameters:
+--   # ##sock## : the socket. It is the one that sends on //Unix//, and the one that
+--     receives on //Windows//.
+--   # ##on## : an integer, 1 if they do, as with every new socket, or 0
+--
+-- Returns:
+--   An **integer**, 0 on success and an error code if not.
+
+public function set_multicast_loop(socket sock, integer on)
+	return machine_func(M_SOCK_MULTICAST, { sock, MULTICAST_LOOP, on, 0 })
+end function
+
+--**
+-- sets the network to which a socket sends its packets for a group.
+--
+-- Parameters:
+--   # ##sock## : the socket
+--   # ##interface## : the address that this computer has on that network
+--
+-- Returns:
+--   An **integer**, 0 on success and an error code if not.
+
+public function set_multicast_interface(socket sock, sequence interface)
+	return machine_func(M_SOCK_MULTICAST, { sock, MULTICAST_INTERFACE, 0, interface })
 end function
 
 --****

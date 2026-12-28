@@ -3693,6 +3693,12 @@ object machine(object opcode, object x)
 			case M_SOCK_POLL:
 				return eusock_poll(x);
 
+			case M_SOCK_LOCAL_ADDRESS:
+				return eusock_local_address(x);
+
+			case M_SOCK_MULTICAST:
+				return eusock_multicast(x);
+
             case M_SOCK_SENDTO:
                 return eusock_sendto(x);
 
