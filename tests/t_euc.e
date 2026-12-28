@@ -48,7 +48,9 @@ ifdef WINDOWS then
 	-- 2: a window program, 3: a console program, for which Windows opens a
 	-- console when it is started from Explorer. -1: not a program.
 	function subsystem(sequence program)
-		object image = read_file(program)
+		-- BINARY_MODE: as text, bytes that happen to be valid UTF-8 would become one
+		-- character, and move the rest. The linker puts 4 random ones in the header.
+		object image = read_file(program, BINARY_MODE)
 		if atom(image) or length(image) < #40 or not equal(image[1..2], "MZ") then
 			return -1
 		end if
