@@ -13,6 +13,8 @@ include std/text.e
 include std/hash.e
 include std/search.e as search
 include std/seqops.e
+include std/sequence.e as stdseq
+include std/map.e as map
 include std/utils.e
 include c_decl.e
 include c_out.e
@@ -324,7 +326,7 @@ export function adjust_for_command_line_passing(sequence long_path)
 		return long_path
 	elsifdef WINDOWS then
 		long_path = regex:find_replace(quote_pattern, long_path, "")
-		sequence longs = split( slash_pattern, long_path )
+		sequence longs = regex:split( slash_pattern, long_path )
 		if length(longs)=0 then
 			return long_path
 		end if
@@ -1025,6 +1027,239 @@ label "build_direct_cleanup"
 	end if
 end procedure
 
+procedure web_error(sequence text)
+	puts(2, text & "\n")
+	abort(1)
+end procedure
+
+function web_library()
+-- the folder that "make web-library" made
+	sequence folder
+	if length(user_library) then
+		folder = user_library
+		if file_type(folder) != FILETYPE_DIRECTORY then
+			folder = dirname(folder) & SLASH & "web"
+		end if
+	else
+		folder = get_eucompiledir() & SLASH & "bin" & SLASH & "web"
+	end if
+	folder = canonical_path(folder)
+	if not file_exists(folder & SLASH & "routines.txt") then
+		web_error("-web needs its own library, and there is none in\n  " & folder &
+			"\nIn Neuphoria's source folder, \"make web-library\" builds it; docs/web.txt\n" &
+			"tells what it needs. -lib names another folder.")
+	end if
+	return search:match_replace(`\`, folder, "/")
+end function
+
+export procedure check_web()
+-- finds mistakes before the program is translated
+	if build_system_type != BUILD_DIRECT then
+		return
+	end if
+	sequence library = web_library()
+	for i = 1 to length(web_files) do
+		if not file_exists(web_files[i]) then
+			web_error("-pack: there is no " & web_files[i])
+		end if
+	end for
+end procedure
+
+function emcc_command()
+	object sdk = getenv("EMSDK")
+	sequence name = "emcc"
+	ifdef WINDOWS then
+		name = "emcc.exe"
+	end ifdef
+	if sequence(sdk) then
+		sequence path = sdk & SLASH & "upstream" & SLASH & "emscripten" & SLASH & name
+		if file_exists(path) then
+			return quote_argument(path)
+		end if
+	end if
+	return "emcc"
+end function
+
+function linked_routines(sequence library)
+-- the C routines of raylib and raygui that the program may call
+	sequence named = {}, found = {}, always = {}
+	for i = 1 to length(web_routines) do
+		-- raylib.e's constant for InitWindow is InitWindow_, and the translator
+		-- made it InitWindow__123
+		named = append(named, text:trim_tail(text:trim_tail(web_routines[i], "0123456789"), "_"))
+	end for
+	-- A program can name a routine itself. Then it is somewhere in quotes. The
+	-- files that come with Neuphoria do not, but have such names in examples.
+	sequence own = search:match_replace(`\`, canonical_path(get_eucompiledir()), "/") & "/include/"
+	for i = 1 to length(known_files) do
+		sequence path = search:match_replace(`\`, canonical_path(known_files[i]), "/")
+		if not search:begins(own, path) then
+			object code = read_file(known_files[i])
+			if sequence(code) and (match("raylib", code) or match("raygui", code)) then
+				named &= stdseq:split(code, '"')
+			end if
+		end if
+	end for
+	map:map wanted = map:new()
+	for i = 1 to length(named) do
+		map:put(wanted, named[i], 1)
+	end for
+	object names = read_lines(library & "/routines.txt")
+	for i = 1 to length(names) do
+		if search:ends(" ...", names[i]) then
+			-- raylib.e reaches those with any number of arguments in another way
+			always = append(always, names[i][1..$-4])
+			names[i] = names[i][1..$-4]
+			if map:has(wanted, names[i]) then
+				found = append(found, names[i])
+			end if
+		elsif map:has(wanted, names[i]) then
+			found = append(found, names[i])
+		end if
+	end for
+	if length(found) then
+		for i = 1 to length(always) do
+			if not eu:find(always[i], found) then
+				found = append(found, always[i])
+			end if
+		end for
+	end if
+	return found
+end function
+
+function web_pack(sequence program_folder)
+-- emcc's options for the files that go with the program. It finds them where
+-- they are on this computer, seen from the program's own folder.
+	sequence options = {}
+	for i = 1 to length(web_files) do
+		sequence path = canonical_path(web_files[i])
+		if path[$] = SLASH then
+			path = path[1..$-1]
+		end if
+		if not search:begins(program_folder, path) then
+			web_error("-pack: " & web_files[i] & " is not in the program's folder,\n  " & program_folder)
+		end if
+		sequence inside = path[length(program_folder)+1..$]
+		-- "@" separates the two names
+		options = append(options, "--preload-file")
+		options = append(options, search:match_replace("@", search:match_replace(`\`, path, "/"), "@@") &
+			"@/" & search:match_replace("@", search:match_replace(`\`, inside, "/"), "@@"))
+	end for
+	return options
+end function
+
+function response_argument(sequence arg)
+	return `"` & search:match_replace(`"`, search:match_replace(`\`, arg, `\\`), `\"`) & `"`
+end function
+
+procedure build_web()
+-- -web: a folder with index.html, game.js, game.wasm and, with -pack, game.data
+	sequence library = web_library(), emcc = emcc_command(), cwd = current_dir()
+	sequence folder, program_folder = dirname(canonical_path(known_files[1])) & SLASH
+	if length(exe_name[D_NAME]) then
+		folder = exe_name[D_NAME]
+	else
+		folder = cwd & SLASH & program_name & "-web"
+	end if
+	folder = canonical_path(folder)
+	if file_type(folder) = FILETYPE_FILE then
+		web_error(folder & " is a file. -web makes a folder")
+	end if
+	sequence pack = web_pack(program_folder)
+	if file_type(folder) != FILETYPE_DIRECTORY and not create_directory(folder) then
+		web_error("Couldn't make the folder " & folder)
+	end if
+	sequence names = {"game.js", "game.wasm", "game.data", "index.html"}
+	for i = 1 to length(names) do
+		-- of an earlier build
+		delete_file(folder & SLASH & names[i])
+	end for
+
+	if length(output_dir) then
+		chdir(output_dir)
+	end if
+	sequence routines = linked_routines(library), table = {
+		"/* as web/linked.h has it */",
+		"struct neu_linked { const char *name; void *address; void (*call)(void *, void **); };"}
+	for i = 1 to length(routines) do
+		table = append(table, "extern const struct neu_linked neu_c_" & routines[i] & ";")
+	end for
+	table = append(table, "const struct neu_linked *const neu_linked_routines[] = {")
+	for i = 1 to length(routines) do
+		table = append(table, "\t&neu_c_" & routines[i] & ",")
+	end for
+	table &= {"\t0", "};", sprintf("const int neu_linked_count = %d;", length(routines))}
+	write_lines("web-routines.c", table)
+	-- the page shows the text of a program without a window
+	write_lines("web-page.js", {sprintf("Module.showsText = %d;", length(routines) = 0)})
+
+	sequence arguments = {"-O2", "-sMEMORY64=2", "-w", "-fsigned-char", "-ffp-contract=off", "-I" & get_eucompiledir(),
+		"-o", folder & SLASH & "game.html"}
+	for i = 1 to length(generated_files) do
+		if generated_files[i][$] = 'c' then
+			arguments = append(arguments, generated_files[i])
+		end if
+	end for
+	arguments = append(arguments, "web-routines.c")
+	arguments = append(arguments, library & "/eu.a")
+	if length(routines) then
+		arguments &= {library & "/raylib.a", "-sUSE_GLFW=3", "-sMIN_WEBGL_VERSION=2", "-sMAX_WEBGL_VERSION=2",
+			-- where raylib's JavaScript for sound calls C with addresses
+			"-sSIGNATURE_CONVERSIONS=ma_device_process_pcm_frames_playback__webaudio:_p_p," &
+			"ma_device_process_pcm_frames_capture__webaudio:_p_p,ma_device__on_notification_unlocked:_p"}
+	end if
+	-- Asyncify lets a program wait in the middle of its loop, but makes the
+	-- routines that may be waiting slower. So it only gets those that lead to a
+	-- wait. It cannot see where these lead: see web/linked.c. dynCall_vj is
+	-- Emscripten's own, and starts a task.
+	arguments &= {"--shell-file", library & "/shell.html", "--pre-js", "web-page.js", "-sASYNCIFY",
+		"-sASYNCIFY_IGNORE_INDIRECT", "-sASYNCIFY_ADD=neu_linked_call,neu_web_call" & iif(uses_tasks, ",dynCall_vj", ""),
+		"-sALLOW_MEMORY_GROWTH", "-sSTACK_SIZE=1MB", "-sASYNCIFY_STACK_SIZE=262144", "-sEXIT_RUNTIME=1"} & pack
+	if uses_try then
+		-- a routine with a try calls others through JavaScript
+		arguments = append(arguments, "-sASYNCIFY_IMPORTS=invoke_*")
+	end if
+	for i = 1 to length(arguments) do
+		arguments[i] = response_argument(arguments[i])
+	end for
+	write_lines("web.rsp", arguments)
+	sequence cmd = emcc & " @web.rsp"
+	if length(cflags) then
+		cmd &= " " & cflags
+	end if
+	cmd &= " " & extra_cflags & " " & lflags & " " & extra_lflags
+	if not silent then
+		printf(1, "Compiling %d C files with Emscripten\n", {length(generated_files)})
+	end if
+	integer status = system_exec(cmd, 0)
+	if status = 0 then
+		status = not rename_file(folder & SLASH & "game.html", folder & SLASH & "index.html", 1)
+	else
+		printf(2, "Emscripten couldn't build the page. The C files are in %s\n" &
+			"If there is no emcc on this computer, install Emscripten: docs/web.txt tells how.\n", {current_dir()})
+	end if
+	if status = 0 and not keep then
+		for i = 1 to length(generated_files) do
+			delete_file(generated_files[i])
+		end for
+		names = {"web-routines.c", "web-page.js", "web.rsp"}
+		for i = 1 to length(names) do
+			delete_file(names[i])
+		end for
+		chdir(cwd)
+		if remove_output_dir then
+			remove_directory(output_dir)
+		end if
+	end if
+	chdir(cwd)
+	if status != 0 then
+		Cleanup(1)
+	end if
+	if not silent then
+		printf(1, "The page is in %s\n", {abbreviate_path(folder)})
+	end if
+end procedure
+
 --**
 -- Call's a write_BUILDSYS procedure based on the compiler setting enum
 --
@@ -1057,6 +1292,10 @@ export procedure write_buildfile()
 			end if
 
 		case BUILD_DIRECT then
+			if TWEB then
+				build_web()
+				return
+			end if
 			build_direct()
 
 			if not silent then

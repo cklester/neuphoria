@@ -1,5 +1,9 @@
 # Next release
 
+## Programs in a browser (experimental)
+
+`neuc -web game.neu` makes a folder with a web page that runs a raylib program on computers and phones, ready to upload. `-pack images` puts files with it, and `ifdef WEB` tells a program where it runs. 20 of the raylib demos run in a browser without a change. It needs Emscripten and a library that you build from Neuphoria's source: the manual's chapter "Programs in a browser" says how.
+
 ## Physics with Box2D
 
 `include box2d/helpers.e` binds [Box2D](https://box2d.org) 3.2, a library of physics in two dimensions: things fall, stack, roll and hang from joints. The Windows download has it, and `demo/raylib/README.md` says how to get it elsewhere. `demo/raylib/topple.neu` swings a wrecking ball into a castle.

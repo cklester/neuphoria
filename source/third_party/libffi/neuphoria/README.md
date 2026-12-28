@@ -31,6 +31,10 @@ Static trampolines (`FFI_EXEC_STATIC_TRAMP`) are off, as with
 `--disable-exec-static-tramp`. Neuphoria builds for these 64-bit targets
 only; the hand-written `be_callc.c` that served 32-bit ones is gone.
 
+`ffi_arch_a.c` also builds libffi's WebAssembly file (`../src/wasm`, from the
+v3.8.3 tag) under Emscripten, with pointers of 64 or 32 bits. Only `neuc -web`
+(`source/web`) uses it.
+
 ## Updating libffi
 
 1. Download the release tarball from the libffi GitHub releases page.
