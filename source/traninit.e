@@ -62,6 +62,8 @@ sequence trans_opt_def = {
 	{ "plat",             0, GetMsgText(SET_THE_PLATFORM_FOR_THE_TRANSLATED_CODE,0), { HAS_PARAMETER, "platform" } },
 	{ "con",              0, GetMsgText(CREATE_A_CONSOLE_APPLICATION,0), { } },
 	{ "dll",              0, GetMsgText(CREATE_A_SHARED_LIBRARY,0), { } },
+	{ "web",              0, "Make a folder with a page that runs the program in a browser (needs Emscripten)", { } },
+	{ "pack",             0, "With -web: a file or folder that the program reads", { MULTIPLE, HAS_PARAMETER, "path" } },
 	{ "so",               0, GetMsgText(CREATE_A_SHARED_LIBRARY_A,0), { } },
 	{ "o",                0, GetMsgText(SET_THE_OUTPUT_FILENAME,0), { HAS_PARAMETER, "filename" } },
 	{ "build-dir",        0, GetMsgText(GENERATECOMPILE_ALL_FILES_IN_DIR,0), { HAS_PARAMETER, "dir" } },
@@ -111,7 +113,7 @@ end ifdef
 	handle_common_options(opts)
 
 	sequence opt_keys = map:keys(opts)
-	integer option_w = 0
+	integer option_w = 0, web = FALSE
 
 	for idx = 1 to length(opt_keys) do
 		
@@ -119,6 +121,12 @@ end ifdef
 		object val = map:get(opts, key)
 		
 		switch key do
+			case "web" then
+				web = TRUE
+
+			case "pack" then
+				web_files = val
+
 			case "silent" then
 				silent = TRUE
 
@@ -267,7 +275,9 @@ end ifdef
 	end for
 
 	-- validate user supplied libraries (if necessary)
-	if dll_option and not TWINDOWS and length( user_pic_library ) then
+	if web then
+		-- (buildsys.e looks for it)
+	elsif dll_option and not TWINDOWS and length( user_pic_library ) then
 		-- special fPIC library used
 		user_pic_library = check_library( user_pic_library,
 			"\nTranslating to a shared library needs it. In a Euphoria source tree,\n" &
@@ -291,6 +301,19 @@ end ifdef
 	end if
 	
 	OpDefines &= { "EUC" }
+	if web then
+		set_web()
+		OpDefines &= { "WEB" }
+		compiler_type = COMPILER_GCC
+		if dll_option then
+			puts(2, "-web cannot make a shared library\n")
+			abort(1)
+		end if
+		check_web()
+	elsif length( web_files ) then
+		puts(2, "-pack needs -web\n")
+		abort(1)
+	end if
 
 	if host_platform() = WIN32 and not con_option then
 		OpDefines = append( OpDefines, "GUI" )

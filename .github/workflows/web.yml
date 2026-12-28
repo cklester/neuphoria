@@ -1,0 +1,104 @@
+name: web
+
+# Makes pages of the raylib demos that need no network with "neuc -web", and
+# opens them in Chrome without a window (source/web/tests/check.mjs). Each has
+# to draw, with no error. The screenshots are uploaded.
+#
+# The setup and build steps follow neuphoria.yml's; keep them in step.
+
+on:
+  push:
+    branches: [main, 'neuphoria-*']
+    paths: &paths
+      - demo/raylib/**
+      - include/raylib/**
+      - include/euphoria.h
+      - source/be_*.c
+      - source/*.h
+      - source/buildsys.e
+      - source/c_decl.e
+      - source/compile.e
+      - source/platform.e
+      - source/traninit.e
+      - source/web/**
+      - source/Makefile.gnu
+      - source/third_party/libffi/**
+      - packaging/bootstrap.sh
+      - .github/workflows/web.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.17.1
+  EMSDK_VERSION: 7.0.5
+  RAYLIB_URL: https://github.com/raysan5/raylib/archive/refs/tags/6.2.tar.gz
+  RAYGUI_URL: https://raw.githubusercontent.com/raysan5/raygui/5.0/src/raygui.h
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Get the Neuphoria that builds this one
+        run: |
+          bin=$(bash packaging/bootstrap.sh "$RUNNER_TEMP/bootstrap")
+          echo "BOOTSTRAP_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Build the interpreter
+        working-directory: source
+        run: |
+          export PATH="$PWD/zig:$PATH"
+          ./configure --eubin "$BOOTSTRAP_BIN" --cc zig-cc --rc zig-rc \
+            --plat LINUX --arch x86_64 --build "$PWD/build"
+          make -j4 HOSTCC=zig-cc interpreter
+
+      - name: Install Emscripten, raylib and raygui
+        run: |
+          cd "$RUNNER_TEMP"
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk
+          ./emsdk/emsdk install "$EMSDK_VERSION" > /dev/null
+          ./emsdk/emsdk activate "$EMSDK_VERSION" > /dev/null
+          curl -sSfL --retry 3 --retry-all-errors -o raylib.tar.gz "$RAYLIB_URL"
+          mkdir raylib && tar -xzf raylib.tar.gz -C raylib --strip-components 1
+          curl -sSfLO --retry 3 --retry-all-errors "$RAYGUI_URL"
+          { echo "EMSDK=$RUNNER_TEMP/emsdk"; echo "RAYLIB=$RUNNER_TEMP/raylib"
+            echo "RAYGUI=$RUNNER_TEMP/raygui.h"; } >> "$GITHUB_ENV"
+
+      - name: Build the browser library
+        working-directory: source
+        run: make web-library
+
+      - name: Make the pages
+        run: bash source/web/tests/make-pages.sh source/build/neu "$RUNNER_TEMP/site"
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Open the pages
+        run: node source/web/tests/check.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/shots"
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-pages
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+
+      - name: Drop the zig cache of an unfinished run
+        if: failure() || cancelled()
+        run: rm -rf "$ZIG_GLOBAL_CACHE_DIR"

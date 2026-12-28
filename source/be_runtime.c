@@ -556,6 +556,17 @@ static void SimpleRTFatal(char *msg, va_list ap)
 
 #	endif
 
+#ifdef __EMSCRIPTEN__
+	if (!quiet) { /* the page shows what comes here: see web/shell.html */
+		if (crash_msg == NULL || crash_count > 0) {
+			fputs("Run-time error: ", stderr);
+			vfprintf(stderr, msg, aq);
+		}
+		else
+			fputs(crash_msg, stderr);
+		fputs("\n", stderr);
+	}
+#else
 	if (quiet) {
 	}
 	else if (crash_msg == NULL || crash_count > 0) {
@@ -566,6 +577,7 @@ static void SimpleRTFatal(char *msg, va_list ap)
 	else {
 		screen_output(stderr, crash_msg);
 	}
+#endif
 	va_end(aq);
 	if (TempErrFile == NULL && !quiet)
 	{
@@ -910,7 +922,7 @@ object Insert(object a,object b,int pos)
   * Assigns to *target a sequence object which is comprised of the first reqlen-1 elements of s1.
   * If s1->ref == 1 and *target == MAKESEQ(s1), the sequence will be processed in place.
   */
-void Head(s1_ptr s1, int reqlen, object_ptr target)
+void Head(s1_ptr s1, intptr_t reqlen, object_ptr target)
 {
 	int i;
 	object_ptr op, se;
@@ -954,7 +966,7 @@ void Head(s1_ptr s1, int reqlen, object_ptr target)
 	}
 }
 
-void Tail(s1_ptr s1, int start, object_ptr target)
+void Tail(s1_ptr s1, intptr_t start, object_ptr target)
 {
 
 	int newlen;
@@ -1387,12 +1399,12 @@ void udt_clean_rt( object o, int rid ){
 #ifdef _WIN32
 	if( rt00[rid].convention ){
 		// stdcall
-		(*(int (__stdcall *)())rt00[rid].addr)( o );
+		(*(void (__stdcall *)())rt00[rid].addr)( o );
 	}
 	else
 #endif
 	{ // cdecl
-		(*(int ( *)())rt00[rid].addr)( o );
+		(*(void ( *)())rt00[rid].addr)( o ); // WebAssembly wants the right type
 	}
 
 	LEAVE_C_LEVEL();
@@ -1727,7 +1739,8 @@ void de_reference(s1_ptr a)
 				if (t == NOVALUE) {
 					// end of sequence: back up a level
 					
-					p = (object_ptr)((uintptr_t)a->cleanup & ~(uintptr_t)7);
+					/* 32-bit elements are only 4 bytes apart; there is no compact text there */
+					p = (object_ptr)((uintptr_t)a->cleanup & ~(uintptr_t)(CAN_PACK ? 7 : 3));
 					temp = (intptr_t) &(a->ref);
 					t = *(object_ptr)temp;
 					if (IS_WIDENED(a))
@@ -2545,7 +2558,11 @@ static inline int worth_packing(s1_ptr s)
 #define WORTH_PACKING(a, b) ((IS_SEQUENCE(a) && worth_packing(SEQ_PTR(a))) \
                              || (IS_SEQUENCE(b) && worth_packing(SEQ_PTR(b))))
 
+#if INTPTR_MAX == INT32_MAX
+#define PACK_INT_MAX MAXINT
+#else
 #define PACK_INT_MAX ((intptr_t)1 << 53)  /* integers to here are exact as doubles */
+#endif
 #define PACK_BLOCK 256
 
 /* A new packed sequence of n elements, for the caller to fill in, with room
@@ -2607,7 +2624,12 @@ static inline intptr_t packed_place(s1_ptr s, object subscript)
 /* where in the program binary_op() or the like was called from */
 static void *this_statement;
 #	define THIS_STATEMENT this_statement
-#	define SET_STATEMENT() (this_statement = __builtin_return_address(0))
+#	ifdef __EMSCRIPTEN__
+/* a return address takes a whole JavaScript stack trace: do without the hint */
+#		define SET_STATEMENT() ((void)0)
+#	else
+#		define SET_STATEMENT() (this_statement = __builtin_return_address(0))
+#	endif
 #else
 #	define THIS_STATEMENT ((void *)tpc)
 #endif

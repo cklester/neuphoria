@@ -29,8 +29,15 @@
 #ifdef _WIN32
 #include <windows.h> /* for Sleep(), Fibers */
 #else
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <emscripten/fiber.h>
+#endif
 #include <ucontext.h> /* translated tasks switch stacks in-process */
 #include <sys/mman.h>
+#ifdef __EMSCRIPTEN__
+#include <malloc.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -77,8 +84,22 @@
 #define MAP_ANONYMOUS MAP_ANON
 #endif
 
+#ifdef __EMSCRIPTEN__
+// A browser has Emscripten's fibers for this. Each needs a second stack, where
+// Asyncify keeps what the C functions of a task that waits were doing.
+#define ASYNC_STACK_SIZE (64 * 1024)
+object neu_web_call(object address, int is_func, int count, object *args);
+struct holder;
+extern struct holder *neu_holders __attribute__((weak)); // be_unwind.c: not linked without a try
+#endif
+
 struct task_context {
+#ifdef __EMSCRIPTEN__
+	emscripten_fiber_t fiber;
+	struct holder *holders;
+#else
 	ucontext_t uc;
+#endif
 	char *map;          // guard page, then the stack; NULL for task 0
 	size_t map_size;
 	size_t guard_size;
@@ -105,6 +126,16 @@ static struct task_context *new_task_context( void ){
 	if( ctx == NULL ){
 		RTFatal("Couldn't allocate a task");
 	}
+#ifdef __EMSCRIPTEN__
+	ctx->guard_size = ASYNC_STACK_SIZE;
+	ctx->map_size = ASYNC_STACK_SIZE + TASK_STACK_SIZE;
+	ctx->map = (char *)memalign( 16, ctx->map_size );
+	if( ctx->map == NULL ){
+		free( ctx );
+		RTFatal("Couldn't allocate a stack for a task");
+	}
+	return ctx;
+#else
 	page = (size_t)sysconf( _SC_PAGESIZE );
 	ctx->guard_size = page;
 	ctx->map_size = page + ((TASK_STACK_SIZE + page - 1) / page) * page;
@@ -118,6 +149,7 @@ static struct task_context *new_task_context( void ){
 	// faults, instead of overwriting other memory.
 	mprotect( ctx->map, page, PROT_NONE );
 	return ctx;
+#endif
 }
 
 static void free_task_context( struct task_context *ctx ){
@@ -126,7 +158,11 @@ static void free_task_context( struct task_context *ctx ){
 		return;
 	}
 	if( ctx->map != NULL ){
+#ifdef __EMSCRIPTEN__
+		free( ctx->map );
+#else
 		munmap( ctx->map, ctx->map_size );
+#endif
 	}
 	free( ctx );
 }
@@ -410,6 +446,14 @@ void InitTask()
 	running_ctx->map = NULL;
 	running_ctx->map_size = 0;
 	running_ctx->guard_size = 0;
+#ifdef __EMSCRIPTEN__
+	{
+		static char async_stack[ASYNC_STACK_SIZE] __attribute__((aligned(16)));
+
+		running_ctx->holders = NULL;
+		emscripten_fiber_init_from_current_context( &running_ctx->fiber, async_stack, sizeof async_stack );
+	}
+#endif
 	running_ctx->tx = 0;
 	tcb[0].impl.translated.task = running_ctx;
 #endif
@@ -468,6 +512,10 @@ double Wait(double t)
 
 	Sleep( floor(1000.0 * t) );
 	
+#elif defined(__EMSCRIPTEN__)
+
+	emscripten_sleep((unsigned)floor(1000.0 * t)); // nanosleep() would freeze the page
+
 #else // _WIN32
 	
 	double t_int, t_frac;
@@ -509,27 +557,30 @@ static void call_task(int rid, object args)
 		Ref(*(base_ptr+i));
 	}
 	
+#ifdef __EMSCRIPTEN__
+	neu_web_call((object)proc_addr, 0, num_args, base_ptr + 1);
+#else
 	switch(num_args) {
 		case 0:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							);
 			break;
 		
 		case 1:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1)
 							);
 			break;
 		
 		case 2:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2)
 							);
 			break;
 		
 		case 3:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3)
@@ -537,7 +588,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 4:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -546,7 +597,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 5:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -556,7 +607,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 6:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -567,7 +618,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 7:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -579,7 +630,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 8:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -592,7 +643,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 9:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -606,7 +657,7 @@ static void call_task(int rid, object args)
 			break;
 		
 		case 10:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -621,7 +672,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 11:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -637,7 +688,7 @@ static void call_task(int rid, object args)
 			break;
 	
 		case 12:
-			(*(object (*)())proc_addr)(
+			(*(void (*)())proc_addr)(
 							*(base_ptr+1), 
 							*(base_ptr+2), 
 							*(base_ptr+3), 
@@ -657,6 +708,7 @@ static void call_task(int rid, object args)
 		default:
 			RTFatal("the Translator supports a maximum of 12 arguments for tasks"); 
 	}
+#endif
 	
 	// task returns (i.e. it's finished and should now be terminated)
 	terminate_task(current_task);
@@ -1297,7 +1349,11 @@ static void init_task( intptr_t tx ){
  * Where a new task's context starts: runs the task's procedure. call_task()
  * ends by switching to another task for good, so this never returns.
  */
+#ifdef __EMSCRIPTEN__
+static void exec_task( void *unused ){
+#else
 static void exec_task( void ){
+#endif
 	int tx = running_ctx->tx;
 
 	reap_zombie();
@@ -1312,6 +1368,11 @@ static void init_task( intptr_t tx ){
 	struct task_context *ctx = new_task_context();
 
 	ctx->tx = (int)tx;
+#ifdef __EMSCRIPTEN__
+	ctx->holders = NULL;
+	emscripten_fiber_init( &ctx->fiber, exec_task, NULL, ctx->map + ctx->guard_size, ctx->map_size - ctx->guard_size,
+		ctx->map, ctx->guard_size );
+#else
 	if( getcontext( &ctx->uc ) != 0 ){
 		RTFatal("Couldn't create task %d", (int)tx);
 	}
@@ -1320,6 +1381,7 @@ static void init_task( intptr_t tx ){
 	ctx->uc.uc_stack.ss_flags = 0;
 	ctx->uc.uc_link = NULL;
 	makecontext( &ctx->uc, exec_task, 0 );
+#endif
 	tcb[tx].impl.translated.task = ctx;
 }
 
@@ -1334,9 +1396,20 @@ static void run_current_task( int task ){
 
 	current_task = task;
 	running_ctx = to;
+#ifdef __EMSCRIPTEN__
+	if( &neu_holders != NULL ){
+		from->holders = neu_holders;
+		neu_holders = to->holders;
+	}
+	emscripten_fiber_swap( &from->fiber, &to->fiber );
+	if( &neu_holders != NULL ){
+		neu_holders = from->holders;
+	}
+#else
 	if( swapcontext( &from->uc, &to->uc ) != 0 ){
 		RTFatal("Couldn't switch to task %d", task);
 	}
+#endif
 	c_level = level;
 	reap_zombie();
 }

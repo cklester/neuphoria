@@ -152,6 +152,7 @@ end ifdef
 
 ../docs/debug.txt
 ../docs/e2c.txt
+../docs/web.txt
 ../docs/dynamic.txt
 ../docs/tasking.txt
 ../docs/database.txt

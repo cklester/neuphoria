@@ -118,7 +118,7 @@ static long trace_line;      /* current traced line */
 /**********************/
 /* Declared functions */
 /**********************/
-static void screen_blank();
+static void screen_blank(IFILE f, int nblanks);
 static void SaveDebugImage();
 static void RestoreDebugImage();
 static void ShowName();
