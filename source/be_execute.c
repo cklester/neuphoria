@@ -2307,31 +2307,47 @@ void Execute(intptr_t *start_index)
    two operands has b? */
 #define list_operand(pc, b) ((object_ptr)(*(object_ptr)(pc)[1] == (b) ? (pc)[1] : (pc)[2]))
 
-/* If that instruction is the middle one of g[n] = append(g[n], x), returns where g
-   is (for g[n][k], where g[n] is), and otherwise NULL. AppendElement() looks at the
-   values: here it is only about the code. The result has to go to an element next,
-   and after that the temporary that has b has to be let go of:
+/* If that instruction is the middle one of g[n] = append(g[n], x), returns the place
+   of g[n], and otherwise NULL. (See OwnPlace(): it is NULL too if g[n] must be
+   copied.) The result has to go to an element next, and after that the temporary
+   that has b has to be let go of:
 
        APPEND       temp x result
        ASSIGN_SUBS  g n result
-       DEREF_TEMP   temp                (among others) */
+       DEREF_TEMP   temp                (among others)
+
+   For g[n][k], this is between the first two, and PASSIGN_SUBS is the third:
+
+       LHS_SUBS1    g n pointer _       (and LHS_SUBS for each further subscript)
+
+   In g[n][k] &= x it is before them, and the pointer is there already. */
 static object_ptr element_target(intptr_t *pc, object b)
 {
 	const intptr_t deref_temp = (intptr_t)opcode(DEREF_TEMP), list = (intptr_t)list_operand(pc, b);
+	object x = *(object_ptr)((intptr_t)list == pc[1] ? pc[2] : pc[1]);
 	object_ptr parent;
-	intptr_t *next;
+	intptr_t *next = pc + 4, *after;
 
-	if (pc[4] == (intptr_t)opcode(ASSIGN_SUBS) || pc[4] == (intptr_t)opcode(ASSIGN_SUBS_CHECK))
-		parent = (object_ptr)pc[5];
-	else if (pc[4] == (intptr_t)opcode(PASSIGN_SUBS))
-		parent = *(object_ptr *)pc[5];
+	if (*next == (intptr_t)opcode(ASSIGN_SUBS) || *next == (intptr_t)opcode(ASSIGN_SUBS_CHECK))
+		parent = (object_ptr)next[1];
+	else if (*next == (intptr_t)opcode(PASSIGN_SUBS))
+		parent = *(object_ptr *)next[1];
+	else if (*next == (intptr_t)opcode(LHS_SUBS1)) {
+		parent = (object_ptr)next[1];
+		do {
+			parent = OwnPlace(parent, *(object_ptr)next[2], x);
+			next += 5;
+		} while (*next == (intptr_t)opcode(LHS_SUBS));
+		if (parent == NULL || *next != (intptr_t)opcode(PASSIGN_SUBS))
+			return NULL;
+	}
 	else
 		return NULL;
-	if (pc[7] != pc[3])
+	if (next[3] != pc[3])
 		return NULL;
-	for (next = pc + 8; *next == deref_temp; next += 2)
-		if (next[1] == list)
-			return parent;
+	for (after = next + 4; *after == deref_temp; after += 2)
+		if (after[1] == list)
+			return OwnPlace(parent, *(object_ptr)next[2], x);
 	return NULL;
 }
 
@@ -4981,7 +4997,7 @@ void do_exec(intptr_t *start_pc)
 				tpc = pc;
 				Ref(top);
 				if (SEQ_PTR(b)->ref == 2 && (place = element_target(pc, b)) != NULL)
-					AppendElement((object_ptr)pc[3], list_operand(pc, b), top, place, *(object_ptr)pc[6], 1);
+					AppendElement((object_ptr)pc[3], list_operand(pc, b), top, place, 1);
 				else
 					Append((object_ptr)pc[3], b, top);
 				PACK_TARGET((object_ptr)pc[3]);
@@ -5000,7 +5016,7 @@ void do_exec(intptr_t *start_pc)
 				tpc = pc;
 				Ref(top);
 				if (SEQ_PTR(b)->ref == 2 && (place = element_target(pc, b)) != NULL)
-					PrependElement((object_ptr)pc[3], list_operand(pc, b), top, place, *(object_ptr)pc[6], 1);
+					PrependElement((object_ptr)pc[3], list_operand(pc, b), top, place, 1);
 				else
 					Prepend((object_ptr)pc[3], b, top);
 				PACK_TARGET((object_ptr)pc[3]);
@@ -5177,7 +5193,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				tpc = pc;
 				if (IS_SEQUENCE(b) && SEQ_PTR(b)->ref == 2 && (place = element_target(pc, b)) != NULL)
-					ConcatElement((object_ptr)pc[3], (object_ptr)pc[1], top, place, *(object_ptr)pc[6], 1);
+					ConcatElement((object_ptr)pc[3], (object_ptr)pc[1], top, place, 1);
 				else
 					Concat((object_ptr)pc[3], b, top);
 				PACK_TARGET((object_ptr)pc[3]);

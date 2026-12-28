@@ -1300,10 +1300,15 @@ constant RUNS_CODE = {PROC, PROC_TAIL, PROC_FORWARD, FUNC_FORWARD, CALL_PROC, CA
 -- sequence lose that element before the temp is used? In g[1] & f(), f() could
 -- change g[1]. (An inlined f() is seen as assignments to variables.) Then the temp
 -- needs a reference of its own; otherwise it can do without.
+--
+-- It also needs one in g[1][2][3] = g[1]. The code goes into g before it uses the
+-- temp, and must see then that g[1] has another holder, or the list would end up
+-- inside itself.
 function outlives_element(integer pc, sequence code)
 	symtab_index temp = code[pc+3]
 	integer at = advance( pc, code )
-	while at <= length( code ) and code[at] != STARTLINE do
+	integer went_in = FALSE
+	while at <= length( code ) do -- (an inlined f() is several statements)
 		integer op = code[at]
 		sequence words = current_op( at, code )
 		sequence jumps = op_info[op][OP_ADDR]
@@ -1311,7 +1316,11 @@ function outlives_element(integer pc, sequence code)
 			words[jumps[i]+1] = 0
 		end for
 		if find( temp, words, 2 ) then
-			return FALSE
+			-- (as a subscript it is only looked at)
+			return went_in and (op = rw:CONCAT or (find( op, {PASSIGN_SUBS, PASSIGN_SLICE} ) and words[$] = temp))
+		end if
+		if find( op, {LHS_SUBS1, LHS_SUBS1_COPY} ) then
+			went_in = TRUE
 		end if
 		if find( op, RUNS_CODE ) then
 			return TRUE
@@ -1324,6 +1333,25 @@ function outlives_element(integer pc, sequence code)
 	end while
 	return FALSE
 end function
+
+-- the subscripts that the current routine's assignments go into lists with
+map:map lhs_subscripts = map:new()
+
+--**
+-- In g[i + 1][$] = x, i + 1 is used twice: first for the length of g[i + 1]. Only the
+-- instruction that goes into g may let go of it. Call this before the C code of a
+-- routine is made.
+export procedure FindSubscripts(symtab_index sub)
+	sequence code = SymTab[sub][S_CODE]
+	integer at = 1
+	map:clear( lhs_subscripts )
+	while at <= length( code ) do
+		if find( code[at], {LHS_SUBS, LHS_SUBS1, LHS_SUBS1_COPY} ) then
+			map:put( lhs_subscripts, code[at+2], 1 )
+		end if
+		at = advance( at, code )
+	end while
+end procedure
 
 export procedure FindTries(symtab_index sub)
 	try_sub = sub
@@ -1496,6 +1524,7 @@ procedure main_temps()
 		SymTab[sp][S_GTYPE] = TYPE_OBJECT
 		sp = SymTab[sp][S_NEXT]
 	end while
+	FindSubscripts(TopLevelSub)
 	if uses_try then
 		FindTries(TopLevelSub)
 		sequence code = SymTab[TopLevelSub][S_CODE]
@@ -3050,7 +3079,7 @@ procedure opRHS_SUBS()
 		end if
 	end if
 
-	if op != ASSIGN_OP_SUBS and op != PASSIGN_OP_SUBS then
+	if op != ASSIGN_OP_SUBS and op != PASSIGN_OP_SUBS and not map:has( lhs_subscripts, subs ) then
 		dispose_subscript( subs )
 	end if
 	dispose_temp( source, DISCARD_TEMP, REMOVE_FROM_MAP )
@@ -5703,23 +5732,38 @@ end procedure
 -- In g[n] = append(g[n], x), that sequence is a temporary, and the result goes to
 -- an element at once. Then AppendElement() and the others are told which element
 -- that is, so that they need not copy a list that only the element holds. See
--- own_element() in be_runtime.c.
+-- OwnPlace() in be_runtime.c.
 procedure add_to_list(sequence name, integer list_at)
 	symtab_index list = Code[pc+list_at], x = Code[pc+3-list_at], result = Code[pc+3]
-	if pc + 7 <= length(Code)
-	and find(Code[pc+4], {ASSIGN_SUBS, ASSIGN_SUBS_CHECK, PASSIGN_SUBS})
-	and Code[pc+7] = result
-	and is_temp(list) and not find(list, saved_temps)
-	and list != x and list != Code[pc+6] then
-		integer owned = map:get(dead_temp_walking, list, NO_REFERENCE) = NEW_REFERENCE
-		if Code[pc+4] = PASSIGN_SUBS then
-			-- _3 points to the sequence or map, see opLHS_SUBS()
-			c_stmt(name & "Element(&@, &@, @, (object_ptr)_3, @, " & ('0' + owned) & ");\n",
-				{result, list, x, Code[pc+6]}, result)
-		else
-			c_stmt(name & "Element(&@, &@, @, &@, @, " & ('0' + owned) & ");\n",
-				{result, list, x, Code[pc+5], Code[pc+6]}, result)
+	sequence operands = {result, list, x}
+	sequence place = ""
+	integer next = pc + 4
+	if next <= length(Code) and Code[next] = LHS_SUBS1 then
+		-- g[n][k] = append(g[n][k], x): the code goes into g next
+		place = "&@4"
+		operands &= Code[next+1]
+		while find(Code[next], {LHS_SUBS1, LHS_SUBS}) do
+			operands &= Code[next+2]
+			place = sprintf("OwnPlace(%s, @%d, @3)", {place, length(operands)})
+			next += 5
+		end while
+		if Code[next] != PASSIGN_SUBS or length(operands) > 8 then -- (c_stmt() can number 9)
+			place = ""
 		end if
+	elsif next <= length(Code) and Code[next] = PASSIGN_SUBS then
+		place = "(object_ptr)_3" -- see opLHS_SUBS()
+	elsif next <= length(Code) and find(Code[next], {ASSIGN_SUBS, ASSIGN_SUBS_CHECK}) then
+		place = "&@4"
+		operands &= Code[next+1]
+	end if
+	if length(place)
+	and Code[next+3] = result
+	and is_temp(list) and not find(list, saved_temps)
+	and not find(list, operands, 3) and list != Code[next+2] then
+		integer owned = map:get(dead_temp_walking, list, NO_REFERENCE) = NEW_REFERENCE
+		operands &= Code[next+2]
+		c_stmt(sprintf("%sElement(&@1, &@2, @3, OwnPlace(%s, @%d, @3), %d);\n",
+			{name, place, length(operands), owned}), operands, result)
 	else
 		c_stmt(name & "(&@, @, @);\n", {result, list, x})
 	end if

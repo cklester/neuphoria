@@ -1322,41 +1322,44 @@ void Concat_Ni(object_ptr target, object_ptr *source, int n)
    element, and the temporary is let go of. So if nobody else holds the list, it
    can grow where it is.
 
-   list is the temporary. It counts as a holder if owned (in a translated program
-   it may only borrow). parent is where g is, and subs is n. For g[n][k], parent is
-   the place of g[n], and subs is k.
-
-   Returns the place of the element, or NULL if there must be a copy. It must not
-   be called unless the result goes to that element next, and the temporary is not
-   used again. */
-static object_ptr own_element(object_ptr parent, object subs, object list, int owned)
+   OwnPlace() finds the place of the element: OwnPlace(&g, n, x), and for g[n][k],
+   OwnPlace(OwnPlace(&g, n, x), k, x). It returns NULL if there must be a copy:
+   when the list that the element is in has another holder, or is x itself. (x need
+   not have a reference of its own. With g[n] &= g, the list would end up inside
+   itself. If x only has one of these lists in it, that list has two holders.) */
+object_ptr OwnPlace(object_ptr parent, object subs, object x)
 {
-	s1_ptr s, p;
-	object_ptr element;
+	s1_ptr p;
 
-	if (!IS_SEQUENCE(list))
-		return NULL;
-	s = SEQ_PTR(list);
-	/* a list with a delete routine is not changed: it is let go of */
-	if (s->ref != 1 + owned || (s->cleanup != NULL && !IS_PACKED_S1(s) && !IS_WIDENED(s)))
+	if (parent == NULL || *parent == x)
 		return NULL;
 	if (IS_MAP(*parent)) {
 		if (MAP_PTR(*parent)->s.ref != 1 || subs == NOVALUE)
 			return NULL;
-		element = neu_map_find(MAP_PTR(*parent), subs);
-		if (element == NULL)
-			return NULL;
+		return neu_map_find(MAP_PTR(*parent), subs);
 	}
-	else {
-		if (!IS_SEQUENCE(*parent))
-			return NULL;
-		p = SEQ_PTR(*parent);
-		/* (a packed one has length 0 here) */
-		if (!UNIQUE(p) || (uintptr_t)(subs - 1) >= (uintptr_t)p->length)
-			return NULL;
-		element = p->base + subs;
-	}
-	return *element == list ? element : NULL;
+	if (!IS_SEQUENCE(*parent))
+		return NULL;
+	p = SEQ_PTR(*parent);
+	/* (a packed one has length 0 here) */
+	if (!UNIQUE(p) || (uintptr_t)(subs - 1) >= (uintptr_t)p->length)
+		return NULL;
+	return p->base + subs;
+}
+
+/* list is the temporary, and element is what OwnPlace() found. May the list grow
+   there? The temporary counts as a holder if owned (in a translated program it may
+   only borrow). The answer only holds if the result goes to that element next, and
+   the temporary is not used again. */
+static int may_grow(object_ptr element, object list, int owned)
+{
+	s1_ptr s;
+
+	if (element == NULL || *element != list || !IS_SEQUENCE(list))
+		return 0;
+	s = SEQ_PTR(list);
+	/* a list with a delete routine is not changed: it is let go of */
+	return s->ref == 1 + owned && (s->cleanup == NULL || IS_PACKED_S1(s) || IS_WIDENED(s));
 }
 
 /* While the list grows, the element is its only holder: if there is no memory for
@@ -1375,46 +1378,26 @@ static object_ptr own_element(object_ptr parent, object subs, object list, int o
 	DeRef(old_target); } while (0)
 
 /* As Append(), Prepend() and Concat(), with *list as the sequence to add to */
-void AppendElement(object_ptr target, object_ptr list, object a, object_ptr parent, object subs, int owned)
+void AppendElement(object_ptr target, object_ptr list, object a, object_ptr element, int owned)
 {
-	object_ptr element = own_element(parent, subs, *list, owned);
-
-	if (element == NULL)
+	if (!may_grow(element, *list, owned))
 		Append(target, *list, a);
 	else
 		GROW_ELEMENT(element, list, owned, target, Append(element, *element, a));
 }
 
-void PrependElement(object_ptr target, object_ptr list, object a, object_ptr parent, object subs, int owned)
+void PrependElement(object_ptr target, object_ptr list, object a, object_ptr element, int owned)
 {
-	object_ptr element = own_element(parent, subs, *list, owned);
-
-	if (element == NULL)
+	if (!may_grow(element, *list, owned))
 		Prepend(target, *list, a);
 	else
 		GROW_ELEMENT(element, list, owned, target, Prepend(element, *element, a));
 }
 
-void ConcatElement(object_ptr target, object_ptr list, object b, object_ptr parent, object subs, int owned)
+void ConcatElement(object_ptr target, object_ptr list, object b, object_ptr element, int owned)
 {
-	object_ptr element = own_element(parent, subs, *list, owned);
-
-	/* b has no reference of its own. If it is, or has in it, the list or what the
-	   list is in, as in g[n] &= g, the list would end up inside itself. */
-	if (element != NULL && (b == *list || !IS_SEQUENCE(b)))
-		element = NULL;
-	if (element != NULL) {
-		s1_ptr s = SEQ_PTR(b);
-		intptr_t i;
-
-		for (i = 1; i <= s->length; i++) {   /* (0 if it is packed) */
-			if (s->base[i] == *list || s->base[i] == *parent) {
-				element = NULL;
-				break;
-			}
-		}
-	}
-	if (element == NULL)
+	/* (b may be the list: see OwnPlace() for the lists around it) */
+	if (b == *list || !IS_SEQUENCE(b) || !may_grow(element, *list, owned))
 		Concat(target, *list, b);
 	else
 		GROW_ELEMENT(element, list, owned, target, Concat(element, *element, b));

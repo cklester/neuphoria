@@ -31,7 +31,7 @@ export integer last_routine_id = 0
 export integer max_params = 0  -- maximum number of parameters in user routines
 export integer last_max_params = 0
 export sequence current_sequence = {}  -- stack needed by $ operation
-export  boolean lhs_ptr = FALSE  -- are we parsing multiple LHS subscripts?
+export  boolean lhs_ptr = FALSE  -- are we parsing the subscripts of an assignment's left side?
 -- temps needed for LHS subscripting
 export symtab_index lhs_subs1_copy_temp, lhs_target_temp
 -- Code generation Stack
@@ -355,21 +355,25 @@ sequence derefs = {}
 
 --**
 -- Called by the parser after a complete statement.  Emits appropriate
--- opcode + temp sym to clean up after a temp.
+-- opcode + temp sym to clean up after a temp. Those in except_for wait for a
+-- later call.
 export procedure flush_temps( sequence except_for = {} )
 	if TRANSLATE then
 		return
 	end if
 -- 	sequence syms = map:keys( emitted_temps )
 	sequence
-		refs = {},
-		novalues = {}
+		novalues = {},
+		waiting = {},
+		waiting_referenced = {}
 
 	derefs = {}
 	for i = 1 to length( emitted_temps ) do
 		symtab_index sym = emitted_temps[i]
 
 		if find( sym, except_for ) then
+			waiting &= sym
+			waiting_referenced &= emitted_temp_referenced[i]
 			continue
 		end if
 
@@ -394,8 +398,8 @@ export procedure flush_temps( sequence except_for = {} )
 		emit( novalues[i] )
 	end for
 
-	emitted_temps = {}
-	emitted_temp_referenced = {}
+	emitted_temps = waiting
+	emitted_temp_referenced = waiting_referenced
 end procedure
 
 procedure flush_temp( symtab_index temp )
@@ -420,6 +424,17 @@ export procedure clear_temp( symtab_pointer tempsym )
 	if ix then
 		emitted_temps = remove( emitted_temps, ix )
 		emitted_temp_referenced = remove( emitted_temp_referenced, ix )
+	end if
+end procedure
+
+--**
+-- Lets go of a temp before the statement ends. (The translator does that itself.)
+export procedure let_go_of_temp( symtab_pointer tempsym )
+	if not TRANSLATE and find( tempsym, emitted_temps ) then
+		clear_last()
+		emit( DEREF_TEMP )
+		emit( tempsym )
+		clear_temp( tempsym )
 	end if
 end procedure
 
@@ -1315,7 +1330,6 @@ export procedure emit_op(integer op)
 			emit_addr(0) -- place holder
 		else
 			-- first LHS subscript
-			-- Note: LHS_SUBS1 might be patched later to LHS_SUBS1_COPY
 			lhs_target_temp = NewTempSym() -- use same temp for all subscripts
 			emit_addr(lhs_target_temp) -- target temp holds pointer to sequence
 			emit_temp(lhs_target_temp, NEW_REFERENCE )
@@ -1325,8 +1339,7 @@ export procedure emit_op(integer op)
 			emit_temp( lhs_subs1_copy_temp, NEW_REFERENCE )
 		end if
 
-		current_sequence = append(current_sequence, lhs_target_temp)
-		assignable = FALSE  -- need to update current_sequence like in RHS_SUBS
+		assignable = FALSE
 
 	case PEEK_LONGS then
 		if IWINDOWS or TWINDOWS or not (IX86_64 or TX86_64 or IARM64 or TARM64) then
@@ -1878,23 +1891,13 @@ export procedure emit_op(integer op)
 	-- 0 inputs, 1 output, special op
 	case DOLLAR then
 		if current_sequence[$] < 0 or SymTab[current_sequence[$]][S_SCOPE] = SC_UNDEFINED then
-			if lhs_ptr and length(current_sequence) = 1 then
-				c = PLENGTH
-			else
-				c = LENGTH
-			end if
-			c = - new_forward_reference( VARIABLE, current_sequence[$], c )
+			c = - new_forward_reference( VARIABLE, current_sequence[$], LENGTH )
 		else
 			c = current_sequence[$]
 		end if
 
-		-- length of the current sequence (or pointer to current sequence)
-		if lhs_ptr and length(current_sequence) = 1 then
-			emit_opcode(PLENGTH)
-		else
-			emit_opcode(LENGTH)
-		end if
-
+		-- length of the current sequence
+		emit_opcode(LENGTH)
 		emit_addr( c )
 
 		c = NewTempSym()

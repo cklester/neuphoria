@@ -1,5 +1,5 @@
 -- g[n] = append(g[n], x), and the same with prepend(), & and &=, add to the list
--- where it is, if only that element holds it (see own_element() in be_runtime.c).
+-- where it is, if only that element holds it (see OwnPlace() in be_runtime.c).
 -- It must not show anywhere else, and the result must be what a copy would give.
 include std/unittest.e
 include std/rand.e
