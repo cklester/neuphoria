@@ -62,7 +62,6 @@ cat > "$stage/bin/eu.cfg" <<'CFG'
 -i $CFGDIR/../include
 [translate]
 -plat WINDOWS
--con
 -lib $CFGDIR/eu.a
 CFG
 bash "$root/packaging/licences.sh" "$stage"
@@ -217,7 +216,7 @@ answer=$(run "$bin/neu.exe" -batch ok/ok.neu 2>&1 | tr -d '\r') || true
 [ "$answer" = "Hello from ok!" ] || { rm -f "$zip"; die "the project that neupkg made failed, so there is no release: $answer"; }
 echo "tried neupkg: ok"
 expect_ok "neu with libcurl, raylib, raygui, Box2D and Box3D" "$bin/neu.exe" -batch check.ex
-run "$bin/neuc.exe" -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
+run "$bin/neuc.exe" -batch -con check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; rm -f "$zip"; die "neuc failed, so there is no release"; }
 cp "$bin"/*.dll "$try/elsewhere/"
 expect_ok "a program made by neuc" "$try/elsewhere/check.exe"
 echo '#define FIVE 5' > "$try/elsewhere/small.h"

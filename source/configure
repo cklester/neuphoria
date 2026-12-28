@@ -657,7 +657,6 @@ fi
 	
 # The built translator defaults to zig cc; the bootstrap translator gets
 # -$XLTTARGETCC on its command line (see Makefile.gnu), so it is not written here.
-echo "-con " >> $BUILDDIR/eu.cfg
 echo "-com" $CYPTRUNKDIR >> $BUILDDIR/eu.cfg
 if [ $MIN_VER -gt 0 ]; then
 	echo "-lib-pic" $CYPBUILDDIR/euso.a >> $BUILDDIR/eu.cfg

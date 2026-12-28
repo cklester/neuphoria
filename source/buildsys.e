@@ -616,8 +616,9 @@ function setup_build()
 				end if				
 				if not con_option then
 					-- we must use this flag to prevent a new console from appearing
-					-- when running this program from explorer (the GUI)
-					l_flags &= " -mwindows"
+					-- when running this program from explorer (the GUI).
+					-- Not -mwindows, which zig cc ignores. gcc takes this too.
+					l_flags &= " -Wl,--subsystem,windows"
 				end if
 			end if
 			
