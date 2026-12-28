@@ -9,6 +9,7 @@
 #endif
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifdef __unix
 #ifndef timeval
@@ -760,6 +761,13 @@ int eusock_getsock_option(int x)
 	);
 	getsockopt_fntype getsockoptPtr;
 
+	typedef int WSAAPI (*getsockname_fntype)(
+	  SOCKET s,
+	  struct sockaddr FAR* name,
+	  int FAR* namelen
+	);
+	getsockname_fntype getsocknamePtr;
+
 	typedef int  WSAAPI (*WSACleanup_fntype) (void); 
 	WSACleanup_fntype WSACleanupPtr;
 	
@@ -921,6 +929,10 @@ int eusock_getsock_option(int x)
 		if (getsockoptPtr == NULL) {
 			RTFatal("Could not load routine getsockopt.");
 		}
+		getsocknamePtr = (getsockname_fntype)GetProcAddress(eusock_wsastarted, "getsockname");
+		if (getsocknamePtr == NULL) {
+			RTFatal("Could not load routine getsockname.");
+		}
 		getservbynamePtr = (getservbyname_fntype)GetProcAddress(eusock_wsastarted, "getservbyname");
 		if (getservbynamePtr == NULL) {
 			RTFatal("Could not load routine getservbyname.");
@@ -983,6 +995,7 @@ int eusock_getsock_option(int x)
 #define listen (*listenPtr)
 #define accept (*acceptPtr)
 #define getsockopt (*getsockoptPtr)
+#define getsockname (*getsocknamePtr)
 #define setsockopt (*setsockoptPtr)
 #define htons (*htonsPtr)
 #define ntohs (*ntohsPtr)
@@ -1642,14 +1655,13 @@ object eusock_connect(object x)
 	address = NewCString(SEQ_PTR_U(x)->base[2]);
 
 	addr->sin_addr.s_addr = inet_addr(address);
+	EFree(address);
 	if (addr->sin_addr.s_addr == INADDR_NONE)
 	{
 		return ERR_FAULT;
 	}
 
 	result = connect(s, (struct sockaddr const *)addr, sizeof(SOCKADDR));
-
-	EFree(address);
 
 	if (result == SOCKET_ERROR)
 	{
@@ -2120,7 +2132,7 @@ object eusock_recvfrom(object x)
 
         r = NewS1(3);
         r->base[1] = NewString(inet_ntoa(addr.sin_addr));
-        r->base[2] = addr.sin_port;
+        r->base[2] = ntohs(addr.sin_port);
         r->base[3] = NewSequence(buf, result);
 
         return MAKE_SEQ(r);
@@ -2328,3 +2340,116 @@ object eusock_setsockopt(object x)
 	return MAKE_INT(optval);
 }
 
+/*
+ * local_address(socket): the address and the port that the socket has
+ */
+
+object eusock_local_address(object x)
+{
+	SOCKET s;
+	union {
+		struct sockaddr any;
+		struct sockaddr_in in;
+		char room[128]; /* for the address of another family */
+	} addr;
+	socklen_t size = sizeof(addr);
+	s1_ptr r;
+
+	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
+		RTFatal("first argument to local_address must be a socket");
+	s = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
+
+	eusock_ensure_init();
+	memset(&addr, 0, sizeof(addr));
+	if (getsockname(s, &addr.any, &size) == SOCKET_ERROR)
+		return eusock_geterror();
+	if (addr.any.sa_family != AF_INET)
+		return ERR_AFNOSUPPORT;
+
+	r = NewS1(2);
+	r->base[1] = NewString(inet_ntoa(addr.in.sin_addr));
+	r->base[2] = ntohs(addr.in.sin_port);
+	return MAKE_SEQ(r);
+}
+
+/*
+ * multicast(socket, what, value, interface). what is a MULTICAST_ constant of
+ * std/socket.e; value is the address of a group for the first two, a number for
+ * the next two, and not used by the last.
+ */
+
+/* windows.h gives the numbers of Winsock 1, but ws2_32.dll has others */
+#ifdef _WIN32
+#	undef IP_MULTICAST_IF
+#	undef IP_MULTICAST_TTL
+#	undef IP_MULTICAST_LOOP
+#	undef IP_ADD_MEMBERSHIP
+#	undef IP_DROP_MEMBERSHIP
+#	define IP_MULTICAST_IF     9
+#	define IP_MULTICAST_TTL    10
+#	define IP_MULTICAST_LOOP   11
+#	define IP_ADD_MEMBERSHIP   12
+#	define IP_DROP_MEMBERSHIP  13
+	typedef DWORD multicast_number;
+#else
+	typedef unsigned char multicast_number; /* the BSDs take no other size */
+#endif
+
+static int multicast_address(object text, struct in_addr *address)
+{
+	char *c_text;
+
+	if (!IS_SEQUENCE(text))
+		RTFatal("an address for multicast must be a sequence");
+	c_text = NewCString(text);
+	address->s_addr = inet_addr(c_text);
+	EFree(c_text);
+	return address->s_addr != INADDR_NONE;
+}
+
+object eusock_multicast(object x)
+{
+	static const int options[] = {IP_ADD_MEMBERSHIP, IP_DROP_MEMBERSHIP,
+		IP_MULTICAST_TTL, IP_MULTICAST_LOOP, IP_MULTICAST_IF};
+	SOCKET s;
+	object_ptr arg = SEQ_PTR_U(x)->base;
+	object what, value;
+	struct { struct in_addr group, interface_; } member; /* struct ip_mreq */
+	multicast_number number;
+	const void *data;
+	socklen_t size;
+
+	if (!IS_SOCKET(arg[1]))
+		RTFatal("first argument to a multicast routine must be a socket");
+	s = ATOM_INT_VAL(SEQ_PTR_U(arg[1])->base[SOCK_SOCKET]);
+	what = arg[2];
+	if (!IS_ATOM_INT(what) || what < 1 || what > 5)
+		RTFatal("unknown multicast operation");
+
+	eusock_ensure_init();
+	if (what == 3 || what == 4) {
+		value = arg[3];
+		if (!IS_ATOM_INT(value) || value < 0 || value > 255)
+			return ERR_INVAL;
+		number = (multicast_number)value;
+		data = &number;
+		size = sizeof(number);
+	}
+	else {
+		if (!multicast_address(arg[4], &member.interface_))
+			return ERR_FAULT;
+		if (what == 5) {
+			data = &member.interface_;
+			size = sizeof(member.interface_);
+		}
+		else {
+			if (!multicast_address(arg[3], &member.group))
+				return ERR_FAULT;
+			data = &member;
+			size = sizeof(member);
+		}
+	}
+	if (setsockopt(s, IPPROTO_IP, options[what - 1], (const char *)data, size) == SOCKET_ERROR)
+		return eusock_geterror();
+	return ERR_OK;
+}

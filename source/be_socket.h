@@ -47,6 +47,8 @@ object eusock_connect(object x);
 object eusock_select(object x);
 object eusock_blocking(object x);
 object eusock_poll(object x);
+object eusock_local_address(object x);
+object eusock_multicast(object x);
 object eusock_send(object x);
 object eusock_recv(object x);
 object eusock_sendto(object x);
