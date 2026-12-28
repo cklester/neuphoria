@@ -11,6 +11,8 @@ global constant GET_SUCCESS = 0,
 		GET_EOF = -1,
 		GET_FAIL = 1
 
+include std/seqops.e
+
 constant M_WAIT_KEY = 26
 
 constant DIGITS = "0123456789",
@@ -135,10 +137,11 @@ end type
 function get_number()
 -- read a number
 -- ch is "live" at entry and exit
-    plus_or_minus sign, e_sign
+    plus_or_minus sign
     natural ndigits
     integer hex_digit
-    atom mantissa, dec, e_mag
+    atom mantissa
+    sequence number_string
 
     sign = +1
     mantissa = 0
@@ -173,20 +176,20 @@ function get_number()
     end if
     
     -- decimal integer or floating point
+    number_string = ""
     while ch >= '0' and ch <= '9' do
 	ndigits += 1
-	mantissa = mantissa * 10 + (ch - '0')
+	number_string &= ch
 	get_ch()
     end while
     
     if ch = '.' then
 	-- get fraction
+	number_string &= ch
 	get_ch()
-	dec = 10
 	while ch >= '0' and ch <= '9' do
 	    ndigits += 1
-	    mantissa += (ch - '0') / dec
-	    dec *= 10
+	    number_string &= ch
 	    get_ch()
 	end while
     end if
@@ -195,46 +198,25 @@ function get_number()
 	return {GET_FAIL, 0}
     end if
     
-    mantissa = sign * mantissa
-    
     if ch = 'e' or ch = 'E' then
 	-- get exponent sign
-	e_sign = +1
-	e_mag = 0
+	number_string &= ch
 	get_ch()
-	if ch = '-' then
-	    e_sign = -1
-	    get_ch()
-	elsif ch = '+' then
+	if ch = '-' or ch = '+' then
+	    number_string &= ch
 	    get_ch()
 	end if
 	-- get exponent magnitude 
-	if ch >= '0' and ch <= '9' then
-	    e_mag = ch - '0'
-	    get_ch()
-	    while ch >= '0' and ch <= '9' do
-		e_mag = e_mag * 10 + ch - '0'
-		get_ch()                          
-	    end while
-	else
+	if ch < '0' or ch > '9' then
 	    return {GET_FAIL, 0} -- no exponent
 	end if
-	e_mag *= e_sign 
-	if e_mag > 308 then
-	    -- rare case: avoid power() overflow
-	    mantissa *= power(10, 308)
-	    if e_mag > 1000 then
-		e_mag = 1000 
-	    end if
-	    for i = 1 to e_mag - 308 do
-		mantissa *= 10
-	    end for
-	else
-	    mantissa *= power(10, e_mag)
-	end if
+	while ch >= '0' and ch <= '9' do
+	    number_string &= ch
+	    get_ch()                          
+	end while
     end if
     
-    return {GET_SUCCESS, mantissa}
+    return {GET_SUCCESS, sign * seqops:plain_number(number_string, '.')}
 end function
 
 function Get()

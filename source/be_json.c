@@ -95,6 +95,22 @@ static object shared_tag(object *cached, object tag)
 	return *cached;
 }
 
+/* The double nearest to a decimal number, for be_seqops.c: digits, a point with digits
+   after it if there is one, and an exponent if there is one, as JSON has them (so no
+   zero in front of other digits). Infinite if it is too large. text ends with a NUL. */
+double neu_nearest_double(const char *text)
+{
+	yyjson_val v;
+	/* yyjson refuses a number only for its form, or for being too large */
+	if (yyjson_read_number(text, &v, 0, NULL, NULL) == NULL) {
+		static const uint64_t infinite = (uint64_t)0x7FF << 52;
+		double d;   /* made from its bits: -ffast-math has no infinity */
+		memcpy(&d, &infinite, sizeof d);
+		return d;
+	}
+	return unsafe_yyjson_get_num(&v);
+}
+
 static object string_object(yyjson_val *v)
 {
 	return neu_utf8_to_sequence((const unsigned char *)unsafe_yyjson_get_str(v),

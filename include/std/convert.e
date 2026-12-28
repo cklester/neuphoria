@@ -606,6 +606,8 @@ end function
 -- and ##3845%%## gives a value of ##(3845 / 1000) ==> 3.845##.
 -- # You can have single currency symbol before the first digit or after the last
 -- digit. A currency symbol is any character of the string: "$£¤¥".
+-- # A number with nothing but a sign, digits and a decimal mark can have an exponent,
+-- such as ##"6.02e23"## or ##"1E-9"##.
 -- # You can have any number of whitespace characters before the first digit and
 -- after the last digit.
 -- # The currency, sign and base symbols can appear in any order. Thus ##"$ -21.10"## is
@@ -628,6 +630,8 @@ end function
 -- val = to_number("12.34a", 1)  ---> {12.34, 6} -- Error at position 6
 -- val = to_number("12.34a", -1) ---> {6} -- Error at position 6
 -- val = to_number("12.34a")     ---> 0 because its not a valid number
+--
+-- val = to_number("2.5e-3")       --> 0.0025
 --
 -- val = to_number("#f80c")        --> 63500
 -- val = to_number("#f80c.7aa")    --> 63500.47900390625
@@ -664,6 +668,7 @@ public function to_number( sequence text_in, integer return_bad_pos = 0)
 	integer lCurrencyFound = 0
 	integer lLastDigit = 0
 	integer lChar
+	sequence lDigits = ""  -- the number without signs, separators and the like
 
 	for i = 1 to length(text_in) do
 		if not integer(text_in[i]) then
@@ -727,6 +732,7 @@ public function to_number( sequence text_in, integer return_bad_pos = 0)
 					if decimal_mark = lChar then
 						if lDotFound = 0 then
 							lDotFound = 1
+							lDigits &= '.'
 						else
 							lBadPos = i
 						end if
@@ -770,6 +776,9 @@ public function to_number( sequence text_in, integer return_bad_pos = 0)
 	            elsif lLastDigit != 0 then  -- shouldn't be any more digits
 					lBadPos = i
 
+				elsif lBase = 10 then
+					lDigits &= lChar
+					lDigitCount += 1
 				elsif lDotFound = 1 then
 					lRightSize *= lBase
 					lRightValue = (lRightValue * lBase) + lCharValue
@@ -798,6 +807,10 @@ public function to_number( sequence text_in, integer return_bad_pos = 0)
 
 	if return_bad_pos = 0 and lBadPos != 0 then
 		return 0
+	end if
+
+	if lBase = 10 and lDigitCount > 0 then
+		lLeftValue = seqops:plain_number(lDigits, '.')
 	end if
 
 	if lRightValue = 0 then

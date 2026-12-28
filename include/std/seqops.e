@@ -97,8 +97,9 @@ export function trimmed_part(sequence s, object unwanted, integer ends)
 	return machine_func(M_SEQOPS, {TRIM, s, unwanted, ends, 1})
 end function
 
--- the number in text, if there is only a sign, digits and a decimal mark in it, and
--- not too many digits; else ""
+-- the number in text, if there is only a sign, digits, a decimal mark and an exponent in
+-- it; else "". It is the integer, or the atom nearest to it. The compiler reads the
+-- numbers in programs with this too.
 export function plain_number(sequence text, integer decimal_mark)
 	return machine_func(M_SEQOPS, {PLAIN_NUMBER, text, decimal_mark})
 end function

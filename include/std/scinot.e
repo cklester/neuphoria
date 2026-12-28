@@ -6,6 +6,8 @@ elsedef
 end ifdef
 
 include std/convert.e
+include std/error.e
+include std/seqops.e
 include std/dll.e
 include std/fenv.e as fenv
 include std/mathcons.e
@@ -277,12 +279,6 @@ function trim_bits( sequence bits )
 end function
 
 constant
-	DOUBLE_SIGNIFICAND   =    52,
-	DOUBLE_EXPONENT      =    11,
-	DOUBLE_MIN_EXP       = -1023,
-	DOUBLE_EXP_BIAS      =  1023,
-	DOUBLE_MAX_EXP       =  1023,
-	
 	EXTENDED_SIGNIFICAND =     64,
 	EXTENDED_EXPONENT    =     15,
 	EXTENDED_MIN_EXP     = -16382,
@@ -291,6 +287,14 @@ constant
 	-- not sure about this one.
 	$
 
+
+function nearest_atom( sequence s )
+	object number = seqops:plain_number( s, '.' )
+	if sequence( number ) then
+		error:crash( "'%s' is not a number in scientific notation", { s } )
+	end if
+	return number
+end function
 
 --**
 -- Description:
@@ -328,19 +332,13 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 		fp = NATIVE_FORMAT
 	end if
 	if fp = DOUBLE then
-		significand = DOUBLE_SIGNIFICAND   --    52,
-		exponent    = DOUBLE_EXPONENT      --    11,
-		min_exp     = DOUBLE_MIN_EXP       -- -1023,
-		exp_bias    = DOUBLE_EXP_BIAS      --  1023,
-		max_exp     = DOUBLE_MAX_EXP       --  1023,
-		
-	elsif fp = EXTENDED then
-		significand = EXTENDED_SIGNIFICAND
-		exponent    = EXTENDED_EXPONENT
-		min_exp     = EXTENDED_MIN_EXP
-		exp_bias    = EXTENDED_EXP_BIAS
-		max_exp     = EXTENDED_MAX_EXP
+		return atom_to_float64( nearest_atom( s ) )
 	end if
+	significand = EXTENDED_SIGNIFICAND
+	exponent    = EXTENDED_EXPONENT
+	min_exp     = EXTENDED_MIN_EXP
+	exp_bias    = EXTENDED_EXP_BIAS
+	max_exp     = EXTENDED_MAX_EXP
 	integer base10_ceiling = floor((exponent+1+max_exp) * log(2) / log(10))
 	integer base10_floor   = floor((min_exp+1-significand)*log(2)/log(10))
 	
@@ -401,11 +399,7 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 	
 	-- If LHS only consists of zeros, then return zero.
 	if not find(0, s = 0) then
-		if fp = DOUBLE then
-			return atom_to_float64(0)
-		elsif fp = EXTENDED then
-			return atom_to_float80(0)
-		end if
+		return atom_to_float80(0)
 	end if
 	
 	if exp + length(s) - 1 > base10_ceiling then
@@ -417,20 +411,12 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 			inf = MINF
 		end if
 		
-		if fp = DOUBLE then
-			return atom_to_float64( inf )
-		else
-			return atom_to_float80( inf )
-		end if
+		return atom_to_float80( inf )
 		
 	elsif exp + length(s) - 1 < base10_floor then
 		-- make 0
 		fenv:raise(FE_UNDERFLOW)
-		if fp = DOUBLE then
-			return atom_to_float64( 0 )
-		else
-			return atom_to_float80( 0 )
-		end if
+		return atom_to_float80( 0 )
 	elsif exp >= 0 then
 		-- We have a large exponent, so it's all integral.  Pad it to account for 
 		-- the positive exponent.
@@ -450,13 +436,8 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 	if length(int_bits) > significand then
 		-- Can disregard the fractional component, because the integral 
 		-- component takes up all of the precision for which we have room.
-		if fp = DOUBLE then
-			-- the first 1 is implicit in a double
-			mbits = int_bits[$-significand..$-1]
-		else
-			-- EXTENDED precision floats don't have an implicit bit
-			mbits = int_bits[$-significand+1..$]
-		end if
+		-- EXTENDED precision floats don't have an implicit bit
+		mbits = int_bits[$-significand+1..$]
 		
 		if length(int_bits) > significand + 1 and int_bits[$-(significand+1)] then
 			-- If the first bit that missed the precision is '1', then round up
@@ -471,13 +452,7 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 				--    --------------
 				-- + 10.000000000000 (implicit 1)
 				--    0.000000000000 (new mbits)
-				if fp = DOUBLE then
-					-- When fp is DOUBLE, mbits should be 52 zeroes and it so 
-					-- happens mbits[1..$-1] is just that.
-					mbits = mbits[1..$-1]
-				elsif fp = EXTENDED then
-					mbits = mbits[2..$]
-				end if
+				mbits = mbits[2..$]
 				-- set carried flag so we increment exp later.
 				carried = 1
 			end if
@@ -521,13 +496,8 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 					carried = 1
 				end if
 			end if
-			if fp = DOUBLE then
-				-- the first 1 is implicit in a double
-				mbits = mbits[$-significand..$-1]
-			else
-				-- EXTENDED precision floats don't have an implicit bit
-				mbits = remove( mbits, 1, length(mbits) - significand )
-			end if
+			-- EXTENDED precision floats don't have an implicit bit
+			mbits = remove( mbits, 1, length(mbits) - significand )
 		else
 			-- denormalized
 			if mbits[$-significand] then
@@ -586,16 +556,7 @@ end function
 -- Euphoria atom floating point number.
 
 public  function scientific_to_atom( sequence s, floating_point fp = NATIVE )
-	if fp = NATIVE then
-		fp = NATIVE_FORMAT
-	end if
-	sequence float = scientific_to_float( s, fp )
-	if fp = DOUBLE then
-		return float64_to_atom( float )
-	elsif fp = EXTENDED then
-		return float80_to_atom( float )
-	end if
+	-- an atom is a double, so fp makes no difference: this is the one nearest to s
+	fp = fp
+	return nearest_atom( s )
 end function
-
-
-

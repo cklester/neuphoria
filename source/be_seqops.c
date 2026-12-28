@@ -25,6 +25,9 @@
 #include "be_unicode.h"
 #include "be_text.h"
 
+/* be_json.c */
+extern double neu_nearest_double(const char *text);
+
 /***********/
 /* Sorting */
 /***********/
@@ -660,45 +663,75 @@ static object trim(object s, object unwanted, object ends, int where)
 /* Numbers */
 /***********/
 
-/* So many digits are an integer that can be worked with exactly. */
-#if INTPTR_MAX == INT64_MAX
-#define MAX_DIGITS 18
-#else
-#define MAX_DIGITS 15
-#endif
+/* So many digits always fit in a uint64_t. */
+#define MAX_DIGITS 19
 
-/* The number in a text, if there is nothing but a sign, digits and a decimal mark
-   in it; else NOVALUE. The arithmetic is that of to_number() in std/convert.e. */
+/* A number that is longer than this gets a buffer of its own. */
+#define SHORT_NUMBER 64
+
+/* The number in a text, if there is nothing but a sign, digits, a decimal mark and an
+   exponent in it; else NOVALUE. It is the integer, or the double that is nearest to
+   what the text says. The compiler reads the numbers in programs with this too. */
 #define PLAIN_NUMBER_IN(NAME, ELEMENT) \
 static object NAME(const ELEMENT *p, intptr_t n, object mark) \
 { \
 	const ELEMENT *end = p + n; \
-	int64_t whole = 0, part = 0, size = 1; \
-	int digits = 0, minus = 0; \
-	eudouble d; \
+	char small[SHORT_NUMBER], *buffer = small, *out; \
+	const ELEMENT *start; \
+	uint64_t whole = 0; \
+	intptr_t digits = 0, places = 0, zeros = 0; \
+	int minus = 0; \
+	double d; \
 	if (p < end && (*p == '-' || *p == '+')) \
 		minus = *p++ == '-'; \
+	for ( ; p < end && *p == '0'; p++) \
+		zeros++; \
+	/* most numbers are short integers */ \
+	start = p; \
 	for ( ; p < end && (uintptr_t)((object)*p - '0') < 10; p++) { \
-		if (++digits > MAX_DIGITS) \
-			return NOVALUE; \
-		whole = whole * 10 + (*p - '0'); \
+		if (++digits <= MAX_DIGITS) \
+			whole = whole * 10 + (*p - '0'); \
 	} \
+	if (p == end && zeros + digits > 0 && digits <= MAX_DIGITS && whole <= (uint64_t)MAXINT) \
+		return minus ? -(object)whole : (object)whole; \
+	if (n > SHORT_NUMBER - 4) \
+		buffer = EMalloc(n + 4); \
+	out = buffer; \
+	/* in the form of JSON, which has a digit before the point and after it */ \
+	if (digits == 0) \
+		*out++ = '0'; \
+	while (start < p) \
+		*out++ = (char)*start++; \
 	if (p < end && (object)*p == mark) { \
-		for (p++; p < end && (uintptr_t)((object)*p - '0') < 10; p++) { \
-			if (++digits > MAX_DIGITS) \
-				return NOVALUE; \
-			part = part * 10 + (*p - '0'); \
-			size *= 10; \
-		} \
+		*out++ = '.'; \
+		for (p++; p < end && (uintptr_t)((object)*p - '0') < 10; p++, places++) \
+			*out++ = (char)*p; \
+		if (places == 0) \
+			*out++ = '0'; \
 	} \
-	if (p < end || digits == 0) \
+	digits += zeros + places; \
+	if (p < end && digits > 0 && (*p == 'e' || *p == 'E')) { \
+		*out++ = 'e'; \
+		p++; \
+		if (p < end && (*p == '-' || *p == '+')) \
+			*out++ = (char)*p++; \
+		if (p == end) \
+			digits = 0;   /* no exponent after the e */ \
+		for ( ; p < end && (uintptr_t)((object)*p - '0') < 10; p++) \
+			*out++ = (char)*p; \
+	} \
+	*out = 0; \
+	if (p < end || digits == 0) { \
+		if (buffer != small) \
+			EFree(buffer); \
 		return NOVALUE; \
-	if (part == 0 && whole <= MAXINT) \
-		return (object)(minus ? -whole : whole); \
-	d = (eudouble)whole; \
-	if (part != 0) \
-		d += (eudouble)part / (eudouble)size; \
-	return NewDouble(minus ? -d : d); \
+	} \
+	d = neu_nearest_double(buffer); \
+	if (buffer != small) \
+		EFree(buffer); \
+	if (d < MAXINT_DBL_PLUS1 && (double)(int64_t)d == d) \
+		return (object)(minus ? -(int64_t)d : (int64_t)d); \
+	return NewDouble((eudouble)(minus ? -d : d)); \
 }
 
 PLAIN_NUMBER_IN(plain_number, object)
