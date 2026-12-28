@@ -463,8 +463,9 @@ jobs:
             printf '#!/bin/sh\nexec "%s" -coverage-db "%s" -coverage "%s" "%s" -D FEW_ROUNDS "$@"\n' \
               "$B/neu" "$P/front-end.edb" "$R/source" "$R/source/eu.ex" > "$P/eui-front-end"
             chmod +x "$P/eui-front-end"
-            # a test that hangs: stop the part, so that its log is shown below
-            ( cd "tests_$k" && timeout 2400 "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
+            # a test that hangs: stop the part, so that its log is shown below (a slow
+            # runner needs about 40 minutes)
+            ( cd "tests_$k" && timeout 4200 "$B/neu" -batch -i "$R/include" "$R/source/eutest.ex" \
                 -i "$R/include" -exe "$P/eui-front-end" -d NOINET_TESTS $(cat "$P/files") \
                 > "$P/log" 2>&1 || true ) &
           done
