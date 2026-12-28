@@ -16,7 +16,7 @@ ROOT=$root
 mkdir -p "$2"
 SITE=$(native "$(cd "$2" && pwd)")
 shift 2
-names=${*:-language error touch birds bounce bricks chip8 flight fractal galaxy life mandelbrot
+names=${*:-language error touch saved birds bounce bricks chip8 flight fractal galaxy life mandelbrot
 	maze meteors music orbit3d paint particles plants plot quarry raytrace terrain
 	filters sand sudoku}
 
@@ -24,7 +24,7 @@ make_page() {
 	local program=$ROOT/demo/raylib/$1.neu pack=()
 	case $1 in
 		language) program=$ROOT/source/web/tests/$1.neu; pack=(-pack "$ROOT/source/web/tests/words.txt") ;;
-		error|touch) program=$ROOT/source/web/tests/$1.neu ;;
+		error|touch|saved) program=$ROOT/source/web/tests/$1.neu ;;
 		chip8)    pack=(-pack "$ROOT/demo/raylib/chip8") ;;
 	esac
 	cd "$SITE" || exit 1

@@ -140,5 +140,5 @@ emar -rcs "$(native "$out")/raylib.a" "$BUILD"/raylib/*.o
 # neuc reads these
 grep -oE 'neu_linked neu_c_[A-Za-z0-9_]+ = .*' "$BUILD/made/thunks.c" |
 	sed -E 's/^neu_linked neu_c_([A-Za-z0-9_]+) = .*, 0\};$/\1 .../; s/^neu_linked neu_c_([A-Za-z0-9_]+) = .*/\1/' > "$out/routines.txt"
-cp "$here/shell.html" "$out/"
+cp "$here/shell.html" "$here/saved.js" "$out/"
 echo "made $out"

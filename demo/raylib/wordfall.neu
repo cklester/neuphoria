@@ -9,7 +9,7 @@
 -- mouse, or click them, or type the word and press Enter. Ctrl+Z puts a word back, Space
 -- gives a hint, F2 is for the sound, Esc goes back to the start, and Tab lets the computer
 -- play. A grid hides common words, less common ones too, or any at all: that is the
--- level. The words are in ../words_enable.txt.
+-- level. The words are in ../words_enable.txt. The best points are kept for next time.
 --
 -- With a number of frames, the computer plays in silence, and the program saves
 -- wordfall.png after that many frames and stops.
@@ -19,6 +19,7 @@ include std/filesys.e
 include std/machine.e
 include std/math.e
 include std/rand.e
+include std/savedata.e
 include std/sequence.e
 include std/text.e
 include raylib/raylib.e
@@ -73,6 +74,9 @@ sequence above = {}, speeds = {} -- how far each tile is above its place, and ho
 sequence colours = {}           -- of the tiles, as numbers in LEAVES
 sequence news = "", news_colour = GOLD
 sequence best = repeat(repeat({0, 0, 0}, 3), 3) -- for each way, size and level
+if not shot_at then
+	best = load_data("WordFall", "best", best)
+end if
 sequence leaves = {}            -- {x, y, speed right, speed down, angle, size, colour, life}
 
 function mixed(sequence a, sequence b, atom part)
@@ -290,8 +294,9 @@ procedure take_chosen()
 	elsif state = STUCK then
 		play(sad)
 	end if
-	if state != PLAYING and not helped then
-		best[rule][menu_size][level] = max({best[rule][menu_size][level], score()})
+	if state != PLAYING and not helped and score() > best[rule][menu_size][level] then
+		best[rule][menu_size][level] = score()
+		save_data("WordFall", "best", best)
 	end if
 end procedure
 

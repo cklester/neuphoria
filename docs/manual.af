@@ -201,6 +201,7 @@ end ifdef
 ../include/std/search.e
 ../include/std/sequence.e
 ../include/std/serialize.e
+../include/std/savedata.e
 ../include/std/sort.e
 
 # String Routines

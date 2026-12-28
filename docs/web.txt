@@ -65,6 +65,10 @@ The program opens them as before, with ##"images/ship.png"##. They have to be in
 the program or below it. The program can write files too, but they are gone when the page
 closes.
 
+Those that a program should still have next time, such as best scores, go in its
+[[:data_folder]]. [[:save_data]] and [[:load_data]] put any value there. The page keeps them in
+the browser's database, and the same program works on a computer.
+
 === What is different
 
 ##ifdef WEB## is for code that only a page needs, or that it cannot have. ##LINUX## and

@@ -1,0 +1,33 @@
+-- saved.neu: does what its argument says, and tells what earlier visits saved.
+-- check.mjs opens it several times.
+include std/filesys.e
+include std/io.e
+include std/savedata.e
+
+sequence cmd = command_line(), folder = data_folder("Neuphoria test") & SLASH, file = "no"
+if file_exists(folder & "a file.txt") then
+	file = "yes"
+elsif equal(read_file(folder & "inside/moved.txt"), "some text") then
+	file = "moved"
+end if
+integer one = load_data("Neuphoria test", "one"), two = load_data("Neuphoria test", "two")
+
+sequence what = ""
+if length(cmd) > 2 then
+	what = cmd[3]
+end if
+switch what do
+	case "one" then
+		save_data("Neuphoria test", "one", one + 5)
+	case "two" then
+		save_data("Neuphoria test", "two", two + 7)
+	case "file" then
+		write_file(folder & "a file.txt", "some text")
+	case "move" then
+		create_directory(folder & "inside")
+		rename_file(folder & "a file.txt", folder & "inside/moved.txt")
+	case "delete" then
+		delete_file(folder & "inside/moved.txt")
+end switch
+printf(1, "found one %d two %d file %s\n", {one, two, file})
+puts(1, "passed\n")

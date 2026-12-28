@@ -32,7 +32,20 @@ static int make_folder(const char *path, int mode) { return mkdir(path, (mode_t)
 static int change_mode(const char *path, int mode) { return chmod(path, (mode_t)mode); }
 static int set_flags(const fexcept_t *flags, int which) { return 0; }
 
+/* std/filesys.e looks at places of the structure that Linux has */
+static int stat_linux(int version, const char *path, uint64_t *found)
+{
+	struct stat s;
+
+	if (stat(path, &s) != 0)
+		return -1;
+	found[0] = s.st_dev;
+	found[7] = s.st_blksize;
+	return 0;
+}
+
 static const struct neu_linked libc_routines[] = {
+	{"__xstat", (void *)stat_linux, 0},
 	{"access", (void *)access, 0},
 	{"chmod", (void *)change_mode, 0},
 	{"feclearexcept", (void *)feclearexcept, 0},
@@ -76,12 +89,13 @@ void *neu_linked_routine(void *library, const char *name)
 	int low = 0, high = neu_linked_count, middle, way;
 
 	missing = 0;
-	if (library != NULL && library != (void *)neu_linked_routines) { /* or -1: wherever it is */
+	/* NULL is what open_dll("") gives; there, and with -1, it is wherever it is */
+	if (library != (void *)neu_linked_routines) {
 		for (r = libc_routines; r->name != NULL; r++)
 			if (strcmp(r->name, name) == 0)
 				return r->address;
 	}
-	else if (library != NULL) {
+	else {
 		if (sorted == NULL) { /* raylib.e asks for more than 600 */
 			sorted = malloc((neu_linked_count + 1) * sizeof *sorted);
 			memcpy(sorted, neu_linked_routines, neu_linked_count * sizeof *sorted);

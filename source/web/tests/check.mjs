@@ -8,6 +8,7 @@
 // "language" has to end with "passed". The screenshots go to shots. Then the
 // page gets the size of a phone, and a finger drags over it: still no error, and
 // the page "touch" has to see the movements of the finger and no others.
+// The page "saved" opens again and again, also in two tabs, and has to find what it saved.
 // BROWSER names the browser's program.
 //
 // On Windows it uses Playwright's chrome-headless-shell when that is installed
@@ -143,10 +144,51 @@ async function look(page) {
 	return !problem;
 }
 
+// The page "saved" does what its argument says, and tells what it found.
+async function check_saved() {
+	const visit = async (what, leave = true) => {
+		const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {method: 'PUT'})).json();
+		const socket = new WebSocket(tab.webSocketDebuggerUrl);
+		await new Promise(done => socket.onopen = done);
+		let answer;
+		const answered = new Promise(done => answer = done);
+		const send = (method, params = {}) => socket.send(JSON.stringify({id: 1, method, params}));
+		const close = () => fetch(`http://127.0.0.1:${port}/json/close/${tab.id}`);
+		socket.onmessage = message => {
+			const data = JSON.parse(message.data);
+			if (data.method !== 'Runtime.consoleAPICalled') return;
+			const text = data.params.args.map(a => a.value).join(' ');
+			if (text.startsWith('found ')) answer(text.slice(6));
+		};
+		send('Runtime.enable');
+		send('Page.enable');
+		send('Page.addScriptToEvaluateOnNewDocument', {source: `{ let kept; Object.defineProperty(window, 'Module', {
+			get: () => kept, set: value => { kept = value; kept.arguments = [${JSON.stringify(what)}]; }}); }`});
+		send('Page.navigate', {url: `${address}/saved/index.html`});
+		const text = await Promise.race([answered, wait(20000).then(() => 'no answer')]);
+		if (leave) { await close(); return text; }
+		return {text, close};
+	};
+	const steps = [];
+	const step = async (what, wanted) => { const found = await visit(what); if (found !== wanted) steps.push(`${what}: ${found}, not ${wanted}`); };
+	await step('one', 'one 0 two 0 file no');
+	await step('one', 'one 5 two 0 file no');  // each page closes right after it saved
+	const other = await visit('', false);      // a tab that knows nothing of what comes
+	await step('two', 'one 10 two 0 file no');
+	await step('file', 'one 10 two 7 file no');
+	await other.close();
+	await step('move', 'one 10 two 7 file yes');
+	await step('delete', 'one 10 two 7 file moved');
+	await step('', 'one 10 two 7 file no');
+	console.log(steps.length ? `FAILED  saved again: ${steps.join('; ')}` : 'ok      saved again');
+	return !steps.length;
+}
+
 fs.mkdirSync(shots, {recursive: true});
 let failed = 0;
 for (const page of fs.readdirSync(site).sort())
 	if (fs.existsSync(path.join(site, page, 'index.html')) && !await look(page)) failed++;
+if (fs.existsSync(path.join(site, 'saved', 'index.html')) && !await check_saved()) failed++;
 server.close();
 child.kill();
 await wait(500);

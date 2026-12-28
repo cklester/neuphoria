@@ -1,6 +1,7 @@
 -- language.neu: what is different inside for a program in a browser, and has to
 -- give the same as on a computer. The last line is "passed".
 include std/convert.e
+include std/filesys.e
 include std/io.e
 include std/task.e
 
@@ -16,6 +17,21 @@ end procedure
 ifdef WEB then
 	check("a packed file", read_file("words.txt"), "some words")
 end ifdef
+
+-- folders and files
+sequence place = "language-test"
+remove_directory(place, 1)
+check("make folders", create_directory(place & SLASH & "a" & SLASH & "b"), 1)
+check("a folder", file_type(place & SLASH & "a" & SLASH & "b"), FILETYPE_DIRECTORY)
+write_file(place & SLASH & "one", "text")
+check("a file is there", {file_exists(place & SLASH & "one"), file_exists(place & SLASH & "two")}, {1, 0})
+check("rename", rename_file(place & SLASH & "one", place & SLASH & "two"), 1)
+check("move", move_file(place & SLASH & "two", place & SLASH & "a" & SLASH & "three"), 1)
+check("copy", copy_file(place & SLASH & "a" & SLASH & "three", place & SLASH & "one"), 1)
+check("replace", move_file(place & SLASH & "one", place & SLASH & "a" & SLASH & "three", 1), 1)
+check("the text", read_file(place & SLASH & "a" & SLASH & "three"), "text")
+check("delete", {delete_file(place & SLASH & "a" & SLASH & "three"), file_exists(place & SLASH & "a" & SLASH & "three")}, {1, 0})
+check("remove folders", {remove_directory(place, 1), file_type(place)}, {1, FILETYPE_NOT_FOUND})
 
 -- numbers as on other computers with 64 bits
 integer large = 4294108625

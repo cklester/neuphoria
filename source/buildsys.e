@@ -1215,6 +1215,13 @@ procedure build_web()
 	arguments &= {"--shell-file", library & "/shell.html", "--pre-js", "web-page.js", "-sASYNCIFY",
 		"-sASYNCIFY_IGNORE_INDIRECT", "-sASYNCIFY_ADD=neu_linked_call,neu_web_call" & iif(uses_tasks, ",dynCall_vj", ""),
 		"-sALLOW_MEMORY_GROWTH", "-sSTACK_SIZE=1MB", "-sASYNCIFY_STACK_SIZE=262144", "-sEXIT_RUNTIME=1"} & pack
+	sequence saved = search:match_replace(`\`, canonical_path(get_eucompiledir()), "/") & "/include/std/savedata.e"
+	for i = 1 to length(known_files) do
+		if equal(search:match_replace(`\`, canonical_path(known_files[i]), "/"), saved) then
+			arguments &= {"--pre-js", library & "/saved.js",
+				"-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=$FS,$addRunDependency,$removeRunDependency"}
+		end if
+	end for
 	if uses_try then
 		-- a routine with a try calls others through JavaScript
 		arguments = append(arguments, "-sASYNCIFY_IMPORTS=invoke_*")

@@ -12,6 +12,7 @@ on:
     paths: &paths
       - demo/raylib/**
       - include/raylib/**
+      - include/std/savedata.e
       - include/euphoria.h
       - source/be_*.c
       - source/*.h
