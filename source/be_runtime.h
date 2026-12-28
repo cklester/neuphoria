@@ -63,7 +63,7 @@ __attribute__ ((noreturn))
 void RTFatal_va(char *msg, va_list ap)
 __attribute__ ((noreturn))
 ;
-void Cleanup()
+void Cleanup(int status)
 __attribute__ ((noreturn))
 ;
 
@@ -132,8 +132,8 @@ void AssignSlice(object start, object end, object val);
 void cleanup_object( object x );
 void cleanup_double( d_ptr dbl );
 void cleanup_sequence( s1_ptr seq );
-void Tail(s1_ptr s1, int start, object_ptr target);
-void Head(s1_ptr s1, int reqlen, object_ptr target);
+void Tail(s1_ptr s1, intptr_t start, object_ptr target);
+void Head(s1_ptr s1, intptr_t reqlen, object_ptr target);
 object Remove_elements(int start, int stop, int in_place );
 object find_from(object a, object bobj, object c);
 object e_match_from(object aobj, object bobj, object c);

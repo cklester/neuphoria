@@ -246,4 +246,14 @@ procedure unchecked()
 end procedure
 unchecked()
 
+-- An integer variable that gets a double with a whole value: a translated program
+-- took it for a double afterwards, and crashed
+integer whole = 7
+function next_half(atom unused)
+	whole = remainder(whole * 3, 1e20)
+	return whole / 2
+end function
+test_equal("a double becomes an integer when it is assigned #1", 10.5, next_half(0))
+test_equal("a double becomes an integer when it is assigned #2", 31.5, next_half(0))
+
 test_report()

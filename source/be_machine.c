@@ -95,6 +95,16 @@
 #define MAP_ANONYMOUS MAP_ANON
 #endif
 
+#ifdef __EMSCRIPTEN__
+/* A browser has no shared libraries. The C libraries that a program uses are
+   linked into it, and their routines are found in a table: web/linked.c. */
+#include "web/linked.h"
+#include <emscripten.h>
+#define dlopen(name, mode) neu_linked_library(name)
+#define dlsym(lib, name) neu_linked_routine(lib, name)
+#define dlerror() neu_linked_error()
+#endif
+
 #ifndef LOCK_SH
 #define LOCK_SH  1 /* shared lock */
 #define LOCK_EX  2 /* exclusive lock */
@@ -1797,6 +1807,9 @@ static object e_sleep(object x)
 double current_time()
 /* return value for time() function */
 {
+#ifdef __EMSCRIPTEN__
+	return emscripten_get_now() / 1000; /* times() is always 0 there */
+#endif
 #ifdef __unix
 	struct tms buf;
 #endif
@@ -3692,6 +3705,12 @@ object machine(object opcode, object x)
 
 			case M_SOCK_POLL:
 				return eusock_poll(x);
+
+			case M_SOCK_LOCAL_ADDRESS:
+				return eusock_local_address(x);
+
+			case M_SOCK_MULTICAST:
+				return eusock_multicast(x);
 
             case M_SOCK_SENDTO:
                 return eusock_sendto(x);

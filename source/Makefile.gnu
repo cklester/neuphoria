@@ -666,6 +666,11 @@ pgo : $(BUILDDIR)/$(EECUA)
 
 library : $(BUILDDIR)/$(EECUA)
 
+# what "neuc -web" needs: EMSDK, RAYLIB and RAYGUI say where to find the sources
+.PHONY : web-library
+web-library : $(BUILDDIR)/include/be_ver.h
+	bash $(TRUNKDIR)/source/web/build-library.sh $(BUILDDIR)/web
+
 debug-library : $(BUILDDIR)/$(EECUDBGA)
 
 builddirs : | $(BUILD_DIRS)

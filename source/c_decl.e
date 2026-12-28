@@ -23,6 +23,7 @@ include std/text.e
 include buildsys.e
 include global.e
 include platform.e
+include std/utils.e
 include reswords.e
 include symtab.e
 include compile.e
@@ -1629,10 +1630,17 @@ end procedure
 function c_type(symtab_index sym)
 -- what a variable is declared as in a C function
 	if uses_try and Owns(sym) then
-		return "OWNED "
+		return iif(TWEB, "object ", "OWNED ")
 	end if
 	return "object "
 end function
+
+procedure hold(symtab_index sym, sequence name)
+-- after the declaration of a variable: see HOLD in euphoria.h
+	if TWEB and uses_try and Owns(sym) then
+		c_stmt0("HOLD(" & name & ");\n")
+	end if
+end procedure
 
 export procedure GenerateUserRoutines()
 	symtab_index s, sp
@@ -1791,11 +1799,15 @@ export procedure GenerateUserRoutines()
 					c_stmt0("{\n")
 
 					FindTries(s)
+					if TWEB and uses_try then
+						c_stmt("IN_ROUTINE(@);\n", s)
+					end if
 					if uses_try then
 						-- (only a local variable can have a cleanup function)
 						symtab_index arg = SymTab[s][S_NEXT]
 						for p = 1 to SymTab[s][S_NUM_ARGS] do
 							c_stmt0(c_type(arg) & "_" & SymTab[arg][S_NAME] & " = p_" & SymTab[arg][S_NAME] & ";\n")
+							hold(arg, "_" & SymTab[arg][S_NAME])
 							arg = SymTab[arg][S_NEXT]
 						end for
 					end if
@@ -1817,6 +1829,7 @@ export procedure GenerateUserRoutines()
 								-- an undefined var is a forward reference
 								if uses_try and scope = SC_LOOP_VAR then
 									c_stmt0(c_type(sp) & "_" & SymTab[sp][S_NAME] & " = NOVALUE;\n")
+									hold(sp, "_" & SymTab[sp][S_NAME])
 								end if
 								break
 
@@ -1826,6 +1839,7 @@ export procedure GenerateUserRoutines()
 								c_puts(SymTab[sp][S_NAME])
 								-- avoid DeRef in 1st BB
 								c_puts(" = NOVALUE;\n")
+								hold(sp, "_" & SymTab[sp][S_NAME])
 								if IsUnboxed( sp ) then
 									if run_time_checks then
 										c_stmt0("eudouble ud_" & SymTab[sp][S_NAME] & " = NOT_SET;\n")
@@ -1869,6 +1883,7 @@ export procedure GenerateUserRoutines()
 								elsedef
 									c_puts(";\n")
 								end ifdef
+								hold(temps, name)
 								names = prepend( names, name )
 								if IsUnboxed( temps ) then
 									c_stmt0("eudouble ud" & name & " = 0;\n")

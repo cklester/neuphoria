@@ -6,4 +6,6 @@
 # include "../src/x86/ffiw64.c"
 #elif defined(__x86_64__)
 # include "../src/x86/ffi64.c"
+#elif defined(__EMSCRIPTEN__)
+# include "../src/wasm/ffi.c"
 #endif
