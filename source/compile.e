@@ -126,7 +126,8 @@ constant M_COMPLETE = 0,    -- determine Complete Edition
 		M_CRASH        = 67,
 		M_PCRE_COMPILE = 68,
 		M_SQLITE = 120,
-		M_UNICODE = 122
+		M_UNICODE = 122,
+		M_ARGON2 = 130
 		--, M_WARNING_FILE = 72
 		-- M_GET_RAND     = 98
 
@@ -6966,6 +6967,9 @@ procedure opMACHINE_FUNC()
 		-- called by name, so that only a program that uses the Unicode tables
 		-- is linked with them (see be_unicode.c)
 		c_stmt("@ = neu_unicode(@);\n", {Code[pc+3], Code[pc+2]})
+	elsif equal(ObjValue(Code[pc+1]), M_ARGON2) then
+		-- the same for std/password.e (see be_argon2.c)
+		c_stmt("@ = neu_argon2(@);\n", {Code[pc+3], Code[pc+2]})
 	else
 		c_stmt("@ = machine(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
 	end if

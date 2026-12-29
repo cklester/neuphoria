@@ -57,6 +57,7 @@ telling you what to use instead.
 | `news.neu` | Counts a word on several news sites, reading all the pages at the same time with `std/async.e`. |
 | `notes.neu` | Keeps notes in an SQLite or PostgreSQL database with `std/sql.e`: adds, lists, finds, counts and deletes them. |
 | `net/live.neu` | A program that works, and a Web page that shows its numbers and a chart live, with buttons that change what it does. `neu live.neu share` lets a phone in your network see it too. It uses the WebSockets of `std/net/server.e`. |
+| `net/login.neu` | A small web site with accounts, made with `std/net/server.e`, `std/password.e` and `std/sqlite.e`: sign up, log in, log out, and a page that only you can see. |
 | `net/web_app.neu` | A small web app made with `std/net/server.e`: a guest book with pages, a form, a cookie, and the same entries as JSON. |
 | `net/wget.neu` | Downloads a Web page. |
 | `net/webget.neu` | Downloads a page, or listens to a WebSocket. |

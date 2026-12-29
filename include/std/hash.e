@@ -87,7 +87,8 @@ constant HEX_DIGITS = "0123456789abcdef"
 --   Text with other characters than those of English has to be made bytes first, with
 --   [[:utf8_encode]]. A sequence with anything but bytes in it is an error.
 --
---   This is not a way to store passwords: it is fast, so many can be tried.
+--   This is not a way to store passwords: it is fast, so many can be tried. Use
+--   [[:hash_password]] for them.
 --
 -- Example 1:
 -- <eucode>

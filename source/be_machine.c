@@ -51,6 +51,7 @@
 #include "be_syncolor.h"
 #include "be_debug.h"
 #include "be_bytes.h"
+#include "be_secret.h"
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -3471,6 +3472,18 @@ object machine(object opcode, object x)
 
 			case M_CRC32:
 				return neu_crc32(x);
+
+			case M_RANDOM_BYTES:
+				return neu_random_bytes(x);
+
+			case M_ARGON2:
+#ifdef ERUNTIME
+				/* neuc calls neu_argon2() itself: see be_argon2.c */
+				RTFatal("this program was translated without std/password.e");
+				return ATOM_0;
+#else
+				return neu_argon2(x);
+#endif
 
 			case M_JSON_TEXT:
 				return neu_json_text(x);

@@ -649,6 +649,9 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 /* be_socket.c */
 #define M_SOCK_LOCAL_ADDRESS 127
 #define M_SOCK_MULTICAST     128
+/* std/rand.e and std/password.e: be_secret.c and be_argon2.c */
+#define M_RANDOM_BYTES       129
+#define M_ARGON2             130
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

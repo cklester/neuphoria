@@ -354,6 +354,11 @@ MINIZ_FLAGS = -DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_DEFLATE_APIS \
 	-DMINIZ_NO_MALLOC -I$(MINIZ_DIR)/src
 MINIZ_OBJECTS = $(BUILDDIR)/$(OBJDIR)/miniz/miniz.o
 
+# std/password.e (be_argon2.c) uses Argon2 from Monocypher, vendored in
+# third_party/monocypher: see third_party/monocypher/neuphoria/README.md.
+MONOCYPHER_DIR = $(TRUNKDIR)/source/third_party/monocypher
+MONOCYPHER_OBJECTS = $(BUILDDIR)/$(OBJDIR)/monocypher/monocypher.o
+
 # SQLite (be_sqlite.c), vendored in third_party/sqlite and built here. It is in
 # neu and in the runtime library, but not in neuc. A translated program gets it
 # from the library only if it uses std/sqlite.e: see be_sqlite.c.
@@ -454,6 +459,8 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_inline.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_bytes.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_secret.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_argon2.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_json.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_machine.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_manifest.o \
@@ -475,6 +482,7 @@ EU_BACKEND_OBJECTS = \
 	$(LIBFFI_OBJECTS) \
 	$(YYJSON_OBJECTS) \
 	$(MINIZ_OBJECTS) \
+	$(MONOCYPHER_OBJECTS) \
 	$(NEU_SQLITE_OBJECTS) \
 	$(PREFIXED_PCRE_OBJECTS)
 
@@ -488,6 +496,8 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_alloc.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_inline.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_bytes.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_secret.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_argon2.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_json.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_pcre.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_socket.o \
@@ -510,6 +520,7 @@ EU_LIB_OBJECTS = \
 	$(LIBFFI_OBJECTS) \
 	$(YYJSON_OBJECTS) \
 	$(MINIZ_OBJECTS) \
+	$(MONOCYPHER_OBJECTS) \
 	$(SQLITE_OBJECTS) \
 	$(PREFIXED_PCRE_OBJECTS)
 
@@ -1234,6 +1245,23 @@ $(BUILDDIR)/$(OBJDIR)/back/be_bytes.o : $(TRUNKDIR)/source/be_bytes.c $(TRUNKDIR
 		$(MINIZ_DIR)/src/miniz.h $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) $(BE_FLAGS) $(EBSDFLAG) $(MINIZ_FLAGS) $(TRUNKDIR)/source/be_bytes.c -o$(BUILDDIR)/$(OBJDIR)/back/be_bytes.o
 
+$(BUILDDIR)/$(OBJDIR)/back/be_secret.o : $(TRUNKDIR)/source/be_secret.c $(TRUNKDIR)/source/be_secret.h $(TRUNKDIR)/source/be_bytes.h $(TRUNKDIR)/source/be_value.h \
+		$(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h \
+		$(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+	$(CC) $(BE_FLAGS) $(EBSDFLAG) $(TRUNKDIR)/source/be_secret.c -o$(BUILDDIR)/$(OBJDIR)/back/be_secret.o
+
+$(BUILDDIR)/$(OBJDIR)/back/be_argon2.o : $(TRUNKDIR)/source/be_argon2.c $(TRUNKDIR)/source/be_secret.h $(TRUNKDIR)/source/be_bytes.h $(TRUNKDIR)/source/be_value.h \
+		$(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h \
+		$(MONOCYPHER_DIR)/src/monocypher.h $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I$(MONOCYPHER_DIR)/src $(TRUNKDIR)/source/be_argon2.c -o$(BUILDDIR)/$(OBJDIR)/back/be_argon2.o
+
+# Monocypher itself (see third_party/monocypher/neuphoria)
+$(BUILDDIR)/$(OBJDIR)/monocypher/monocypher.o : $(MONOCYPHER_DIR)/src/monocypher.c $(MONOCYPHER_DIR)/src/monocypher.h | $(BUILDDIR)/$(OBJDIR)/monocypher/
+	$(CC) -c $(MSIZE) $(FPIC) -O3 $< -o $@
+
+$(BUILDDIR)/$(OBJDIR)/monocypher/ :
+	mkdir -p $@
+
 # miniz itself (see third_party/miniz/neuphoria)
 $(BUILDDIR)/$(OBJDIR)/miniz/miniz.o : $(MINIZ_DIR)/src/miniz.c $(MINIZ_DIR)/src/miniz.h | $(BUILDDIR)/$(OBJDIR)/miniz/
 	$(CC) -c $(MSIZE) $(FPIC) -O2 -ffunction-sections $(MINIZ_FLAGS) $< -o $@
@@ -1308,7 +1336,7 @@ $(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_pcre.h $(TRUNKDIR)/s
 $(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_socket.h
 $(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_syncolor.h $(TRUNKDIR)/source/be_debug.h
 $(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_map.h
-$(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_unicode.h
+$(BUILDDIR)/intobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_bytes.h $(TRUNKDIR)/source/be_secret.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/intobj/back/be_seqops.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/intobj/back/be_seqops.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/intobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_seqops.h
@@ -1408,7 +1436,7 @@ $(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR
 $(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_syncolor.h
 $(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_debug.h
 $(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_map.h
-$(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_unicode.h
+$(BUILDDIR)/transobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_bytes.h $(TRUNKDIR)/source/be_secret.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/transobj/back/be_seqops.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/transobj/back/be_seqops.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/transobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_seqops.h
@@ -1509,7 +1537,7 @@ $(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_pcre.h $(TRUNKDIR)/s
 $(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_execute.h $(TRUNKDIR)/source/be_socket.h
 $(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_coverage.h $(TRUNKDIR)/source/be_syncolor.h $(TRUNKDIR)/source/be_debug.h
 $(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_map.h
-$(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_unicode.h
+$(BUILDDIR)/libobj/back/be_machine.o: $(TRUNKDIR)/source/be_seqops.h $(TRUNKDIR)/source/be_bytes.h $(TRUNKDIR)/source/be_secret.h $(TRUNKDIR)/source/be_unicode.h
 $(BUILDDIR)/libobj/back/be_seqops.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_seqops.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h
 $(BUILDDIR)/libobj/back/be_seqops.o: $(TRUNKDIR)/source/be_rterror.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_seqops.h

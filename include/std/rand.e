@@ -7,6 +7,7 @@
 namespace random
 include std/seqops.e
 
+include std/error.e
 include std/types.e
 
 --****
@@ -37,6 +38,8 @@ include std/types.e
 --
 -- See Also:
 -- 		[[:set_rand]], [[:ceil]]
+
+constant M_RANDOM_BYTES = 129
 
 -- the range of two calls to rand(#40000000)
 constant WIDE_RANGE = #40000000 * #40000000
@@ -258,6 +261,83 @@ public function get_rand()
 -- Get the generator's current seed values.
 	return machine_func(M_GET_RAND, {})
 end function
+
+--****
+-- === Numbers nobody can guess
+--
+-- [[:rand]] and the routines made with it are for games and simulations. They are fast,
+-- but someone who sees a few of the numbers can work out the next. For a secret, use
+-- these: the numbers are the operating system's own, made for this purpose.
+--
+
+--**
+-- returns random bytes that nobody can guess.
+--
+-- Parameters:
+--   # ##how_many## : an integer, how many bytes, from 0 to 268_435_456
+--
+-- Returns:
+--   A **sequence** of that many numbers from 0 to 255
+--
+-- Comments:
+--   [[:set_rand]] has no effect on them, so they are never the same again. If the system
+--   has none to give, which should not happen, the program stops with an error.
+--
+-- Example 1:
+-- <eucode>
+-- sequence key = random_bytes(32)
+-- </eucode>
+--
+-- See Also:
+--   [[:random_token]], [[:rand]]
+
+public function random_bytes(integer how_many)
+	return machine_func(M_RANDOM_BYTES, how_many)
+end function
+
+constant TOKEN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+--**
+-- returns a random text that nobody can guess, for a login cookie, a link to set a new
+-- password, or a key for a program.
+--
+-- Parameters:
+--   # ##size## : an integer, how many letters, at least 22. The default, 43, has as many
+--     possibilities as 32 bytes.
+--
+-- Returns:
+--   A **sequence** of letters, digits, ##-## and ##_##, which can go in an address, a
+--   cookie or a file name as they are
+--
+-- Comments:
+--   If you keep tokens in a database, keep their [[:sha256]] there, and look for that. Then
+--   someone who sees the database cannot log in with what is in it. For passwords that is
+--   not enough: see [[:hash_password]].
+--
+-- Example 1:
+-- <eucode>
+-- sequence token = random_token()
+-- -- such as "q3Zr0aXx7-kV1mZC2oW9cBf_uT5yHdPj8nLsEiGvRQA"
+-- </eucode>
+--
+-- See Also:
+--   [[:random_bytes]], [[:hash_password]], [[:sha256]]
+
+public function random_token(integer size = 43)
+	if size < 22 then
+		crash("random_token: %d letters are too few to be safe. Use at least 22.", {size})
+	end if
+	sequence token = random_bytes(size)
+	for i = 1 to size do
+		-- 64 letters, so each of them is as likely as the others
+		token[i] = TOKEN_LETTERS[and_bits(token[i], 63) + 1]
+	end for
+	return token
+end function
+
+--****
+-- === Chances and choices
+--
 
 --**
 -- simulates the probability of a desired outcome.

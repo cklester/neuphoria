@@ -216,6 +216,11 @@ No test is expected to fail, on any platform.
   once. An error in one of your functions gives that visitor an error page, and is
   written down; the server goes on. `neu bin/neuserve.neu folder` shows a folder in the browser with nothing to
   write. `demo/net/web_app.neu` is a small example.
+- **`std/password.e` is new**: `hash_password()` makes a text to keep in place of a
+  password, and `check_password()` tells whether a password is right. It uses Argon2id,
+  as is advised today. `random_token()` and `random_bytes()` in `std/rand.e` give random
+  numbers that nobody can guess, for logins and keys. `demo/net/login.neu` is a small web
+  site with accounts.
 - **`std/sqlite.e` is new**: [SQLite](https://sqlite.org/) databases, with nothing to
   install. `sqlite_query(db, "select name from friend where age > ?", {30})` returns
   the rows as sequences or maps. SQLite is part of `neu`, and of a program made with

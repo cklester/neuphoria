@@ -995,8 +995,8 @@ end function
 --   A **map**, the reply with the cookie. The one it was given does not change.
 --
 -- Comments:
---   The visitor can read and change a cookie. For a login, keep a long random
---   number in it, and what belongs to that number on the server.
+--   The visitor can read and change a cookie. For a login, keep a [[:random_token]] in
+--   it, and what belongs to that token on the server. ##demo/net/login.neu## does that.
 --
 -- Example 1:
 -- <eucode>

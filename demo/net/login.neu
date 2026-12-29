@@ -1,0 +1,246 @@
+--****
+-- === net/login.neu
+--
+-- A small web site with accounts: sign up, log in, log out, and a page that only
+-- you can see, with a note on it. Start here for a site of your own with users.
+--
+-- ==== Usage
+-- {{{
+-- neu login.neu [port] [file] [https]
+-- }}}
+--
+-- Then open http:~//127.0.0.1:8080 in a browser. Users and notes are kept in the file,
+-- which is login.db if you do not name one. Say https if the site is on the internet:
+-- the browser then never sends the login over a connection that others can read. The
+-- server itself speaks http, so put it behind one that does https, such as Caddy.
+--
+-- ==== What makes it safe
+--
+-- * Passwords are not kept, only what hash_password() makes of them.
+-- * A login is a long random text in a cookie. The file has its SHA-256, so someone
+--   who reads the file cannot log in with it.
+-- * JavaScript cannot read the cookie, and other sites cannot send forms with it.
+-- * Every form that changes something is a POST.
+-- * What people typed goes through escape_html() on its way into a page, and through
+--   a ? on its way into SQL.
+-- * After five wrong passwords for a name, that name has to wait a minute. (So someone
+--   can keep you out for as long as they keep trying: a larger site also looks at where
+--   the requests come from.)
+--
+
+include std/convert.e
+include std/data.e
+include std/hash.e
+include std/net/server.e
+include std/password.e
+include std/rand.e
+include std/sqlite.e
+include std/text.e
+include std/unicode.e
+
+constant DAYS = 30             -- how long a login lasts
+constant DAY = 86400
+constant MOST_TRIES = 5, PAUSE = 60
+
+sequence cmd = command_line()
+integer port = 8080, https = 0
+sequence file = "login.db"
+if length(cmd) > 2 then
+	port = to_number(cmd[3])
+end if
+if length(cmd) > 3 then
+	file = cmd[4]
+end if
+if length(cmd) > 4 then
+	https = equal(cmd[5], "https")
+end if
+
+atom db = sqlite_must(sqlite_open(file))
+sqlite_must(sqlite_exec(db, `
+	create table if not exists users (
+		id integer primary key,
+		name text not null unique,
+		password text not null,
+		note text not null default ''
+	)`))
+sqlite_must(sqlite_exec(db, `
+	create table if not exists logins (
+		token text primary key,
+		user integer not null references users(id) on delete cascade,
+		ends integer not null
+	)`))
+
+-- Pages ---------------------------------------------------------------------
+
+function page(sequence title, sequence content, integer status = 200)
+	return html_reply(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>` & escape_html(title) & `</title>
+<style>
+	body { font: 1.05rem/1.6 system-ui, sans-serif; max-width: 26rem; margin: 3rem auto; padding: 0 1rem;
+		color: #1d2733; background: #f4f6f8 }
+	input, textarea, button { font: inherit; width: 100%; box-sizing: border-box; padding: .5rem;
+		margin: .2rem 0 .9rem; border: 1px solid #b8c2cc; border-radius: .3rem }
+	button { background: #175c8c; color: #fff; border: 0; cursor: pointer }
+	.sorry { background: #fde8e6; border-left: 3px solid #b3261e; padding: .4rem .8rem } a { color: #175c8c }
+</style>
+<h1>` & escape_html(title) & "</h1>" & content & "</html>", status)
+end function
+
+-- The form for a name and a password. problem says why it is shown again.
+function form(sequence title, sequence address, sequence other, sequence name = "", sequence problem = "")
+	sequence sorry = "", kind = "current-password"
+	integer status = 200
+	if length(problem) then
+		sorry = `<p class="sorry" role="alert">` & escape_html(problem) & "</p>"
+		status = 400
+	end if
+	if equal(address, "/signup") then
+		-- so that the browser offers to make up a password
+		kind = "new-password"
+	end if
+	return page(title, sorry & `<form method="post" action="` & address & `">
+		<label>Name <input name="name" required maxlength="40" autocomplete="username" value="` & escape_html(name) & `"></label>
+		<label>Password <input name="password" type="password" required autocomplete="` & kind & `"></label>
+		<button>` & escape_html(title) & "</button></form><p>" & other & "</p>", status)
+end function
+
+function signup_form(sequence name = "", sequence problem = "")
+	return form("Sign up", "/signup", `Have an account? <a href="/login">Log in</a>`, name, problem)
+end function
+
+function login_form(sequence name = "", sequence problem = "")
+	return form("Log in", "/login", `No account yet? <a href="/signup">Sign up</a>`, name, problem)
+end function
+
+-- Logins --------------------------------------------------------------------
+
+-- Log this user in: the reply sends the browser to its page, with a new cookie.
+function start_login(atom user)
+	sequence token = random_token()
+	sqlite_must(sqlite_exec(db, "delete from logins where ends < unixepoch()"))
+	sqlite_must(sqlite_exec(db, "insert into logins (token, user, ends) values (?, ?, unixepoch() + ?)",
+		{sha256(token), user, DAYS * DAY}))
+	return set_cookie(redirect_reply("/"), "login", token, {"max_age" => DAYS * DAY, "secure" => https})
+end function
+
+-- Before every request: find out who it is from.
+function find_user(map request)
+	request["user"] = sqlite_must(sqlite_value(db,
+		"select user from logins where token = ? and ends >= unixepoch()",
+		{sha256(utf8_encode(cookie(request, "login")))}, 0))
+	return request
+end function
+
+-- For each name: how often it had a wrong password, and when it may try again
+map tries = {=>}
+
+function must_wait(sequence name)
+	sequence so_far = data:get(tries, name, {0, 0})
+	return so_far[1] >= MOST_TRIES and time() < so_far[2]
+end function
+
+procedure count_wrong(sequence name)
+	sequence so_far = data:get(tries, name, {0, 0})
+	if time() > so_far[2] then
+		so_far[1] = 0
+	end if
+	if length(tries) > 10_000 then
+		-- someone is trying many names
+		tries = {=>}
+	end if
+	tries[name] = {so_far[1] + 1, time() + PAUSE}
+end procedure
+
+-- Names that differ only in capitals or in how an accent is written are the same.
+function clean_name(map request)
+	return fold_case(normalize(trim(param(request, "name"))))
+end function
+
+-- What the addresses do -----------------------------------------------------
+
+-- GET /
+function home(map request)
+	if request["user"] = 0 then
+		return redirect_reply("/login")
+	end if
+	sequence user = sqlite_must(sqlite_query(db, "select name, note from users where id = ?", {request["user"]}))
+	return page("Hello, " & user[1][1], `<form method="post" action="/note">
+		<label>A note that only you can see <textarea name="note" rows="6" maxlength="5000">` & escape_html(user[1][2]) & `</textarea></label>
+		<button>Keep it</button></form>
+		<form method="post" action="/logout"><button>Log out</button></form>`)
+end function
+
+-- POST /note
+function keep_note(map request)
+	if request["user"] = 0 then
+		return redirect_reply("/login")
+	end if
+	sequence note = param(request, "note")
+	if length(note) > 10_000 then
+		return error_reply(400, "That note is too long.")
+	end if
+	sqlite_must(sqlite_exec(db, "update users set note = ? where id = ?", {note, request["user"]}))
+	return redirect_reply("/")
+end function
+
+-- GET /signup and GET /login
+function show_signup(map request)
+	return signup_form()
+end function
+
+function show_login(map request)
+	return login_form()
+end function
+
+-- POST /signup
+function sign_up(map request)
+	sequence name = clean_name(request), password = param(request, "password")
+	if length(name) = 0 or length(name) > 40 then
+		return signup_form(name, "Please give a name of at most 40 letters.")
+	elsif length(password) < 8 then
+		return signup_form(name, "Please make the password at least 8 characters long.")
+	elsif sqlite_must(sqlite_value(db, "select count(*) from users where name = ?", {name})) then
+		return signup_form(name, "That name is taken.")
+	end if
+	sqlite_must(sqlite_exec(db, "insert into users (name, password) values (?, ?)", {name, hash_password(password)}))
+	return start_login(sqlite_last_id(db))
+end function
+
+-- POST /login
+function log_in(map request)
+	sequence name = clean_name(request), password = param(request, "password")
+	if must_wait(name) then
+		return login_form(name, "Too many wrong passwords. Please wait a minute.")
+	end if
+	-- saved is 0 if there is no such user, which check_password() knows about
+	object saved = sqlite_must(sqlite_value(db, "select password from users where name = ?", {name}, 0))
+	if not check_password(password, saved) then
+		count_wrong(name)
+		-- do not tell which of the two is wrong
+		return login_form(name, "That name and password do not belong together.")
+	end if
+	tries = remove_in(tries, {name})
+	atom user = sqlite_must(sqlite_value(db, "select id from users where name = ?", {name}))
+	if needs_rehash(saved) then
+		sqlite_must(sqlite_exec(db, "update users set password = ? where id = ?", {hash_password(password), user}))
+	end if
+	return start_login(user)
+end function
+
+-- POST /logout
+function log_out(map request)
+	sqlite_must(sqlite_exec(db, "delete from logins where token = ?", {sha256(utf8_encode(cookie(request, "login")))}))
+	return set_cookie(redirect_reply("/login"), "login", "", {"max_age" => 0, "secure" => https})
+end function
+
+before_each(routine_id("find_user"))
+route("GET /", routine_id("home"))
+route("POST /note", routine_id("keep_note"))
+route("GET /signup", routine_id("show_signup"))
+route("POST /signup", routine_id("sign_up"))
+route("GET /login", routine_id("show_login"))
+route("POST /login", routine_id("log_in"))
+route("POST /logout", routine_id("log_out"))
+
+serve(port)

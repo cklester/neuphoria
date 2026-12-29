@@ -25,7 +25,7 @@
 /* The bytes of x in *bytes, or 0 if x is not a sequence of whole numbers from 0
    to 255. Free them with EFree() if *owned is set afterwards: those of compact
    text are used where they are. */
-static int get_bytes(object x, const unsigned char **bytes, size_t *n, int *owned)
+int neu_get_bytes(object x, const unsigned char **bytes, size_t *n, int *owned)
 {
 	s1_ptr s;
 	unsigned char *to;
@@ -51,6 +51,17 @@ static int get_bytes(object x, const unsigned char **bytes, size_t *n, int *owne
 	*bytes = to;
 	*owned = 1;
 	return 1;
+}
+
+/* A sequence of these bytes */
+object neu_from_bytes(const unsigned char *bytes, size_t n)
+{
+	s1_ptr s = NewS1((intptr_t)n);
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		s->base[i + 1] = bytes[i];
+	return MAKE_SEQ(s);
 }
 
 /***********/
@@ -111,7 +122,7 @@ object neu_sha256(object x)
 	int i, owned;
 	s1_ptr result;
 
-	if (!get_bytes(x, &bytes, &n, &owned))
+	if (!neu_get_bytes(x, &bytes, &n, &owned))
 		RTFatal("hash(x, SHA256) needs a sequence of bytes, 0 to 255");
 	sha256_blocks(h, bytes, n / 64);
 	rest = n % 64;
@@ -155,7 +166,7 @@ object neu_inflate(object x)
 
 	if (!IS_SEQUENCE(x) || (s = SEQ_PTR_U(x))->length != 3
 			|| !int_value(s->base[2], &start) || !int_value(s->base[3], &most)
-			|| !get_bytes(s->base[1], &bytes, &n, &owned))
+			|| !neu_get_bytes(s->base[1], &bytes, &n, &owned))
 		RTFatal("decompression needs a sequence of bytes, 0 to 255, a place in it and a size");
 	if (start < 1 || (size_t)start > n + 1 || most < 0) {
 		if (owned)
@@ -218,7 +229,7 @@ object neu_crc32(object x)
 	uint32_t c;
 	int owned, k;
 
-	if (!get_bytes(x, &bytes, &n, &owned))
+	if (!neu_get_bytes(x, &bytes, &n, &owned))
 		RTFatal("a checksum needs a sequence of bytes, 0 to 255");
 	if (table[1] == 0) {
 		for (i = 0; i < 256; i++) {

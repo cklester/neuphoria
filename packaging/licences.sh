@@ -15,6 +15,7 @@ while read -r name file; do
 done <<'LIST'
 libffi   third_party/libffi/LICENSE
 miniz    third_party/miniz/LICENSE
+monocypher third_party/monocypher/LICENSE
 pcre     pcre/LICENSE
 sqlite   third_party/sqlite/LICENSE
 unicode  unicode/LICENSE

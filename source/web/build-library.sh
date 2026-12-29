@@ -42,7 +42,7 @@ runtime="$common -DWrap=neu_wrap -DERUNTIME -DELINUX -DESIMPLE_MALLOC -DEUFFI -D
 	-I$S/third_party/yyjson/src
 	-DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_DEFLATE_APIS -DMINIZ_NO_ARCHIVE_APIS
 	-DMINIZ_NO_ZLIB_APIS -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -DMINIZ_NO_MALLOC
-	-I$S/third_party/miniz/src"
+	-I$S/third_party/miniz/src -I$S/third_party/monocypher/src"
 graphics="$common -I$B/made -I$S/web -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES3 -D_GNU_SOURCE -w -I$R/src"
 
 # compile <objects' folder> <flags>: compiles the C files named on stdin, in parallel
@@ -68,7 +68,7 @@ mkdir -p "$BUILD/include"
 cmp -s "$out/../include/be_ver.h" "$BUILD/include/be_ver.h" || cp "$out/../include/be_ver.h" "$BUILD/include/"
 headers_changed=$(find "$src" -name '*.h' -newer "$BUILD/runtime.done" 2>/dev/null | head -1 || true)
 units="unwind decompress machine map seqops coverage w alloc inline bytes json pcre socket syncolor
-	runtime try manifest task ffi debug symtab letters text unicode utf8 execute rterror main"
+	runtime secret argon2 try manifest task ffi debug symtab letters text unicode utf8 execute rterror main"
 {
 	for u in $units; do echo "$src/be_$u.c"; done
 	echo "$here/linked.c"
@@ -76,6 +76,7 @@ units="unwind decompress machine map seqops coverage w alloc inline bytes json p
 	echo "$src/third_party/libffi/neuphoria/ffi_arch_a.c"
 	echo "$src/third_party/yyjson/src/yyjson.c"
 	echo "$src/third_party/miniz/src/miniz.c"
+	echo "$src/third_party/monocypher/src/monocypher.c"
 } | compile runtime "$(one_line "$runtime")"
 objects=$(grep -oE 'pcre[a-z0-9_]*\.o' "$src/pcre/objects.mak" | sed 's/\.o$//' | sort -u)
 for u in $objects; do echo "$src/pcre/$u.c"; done |

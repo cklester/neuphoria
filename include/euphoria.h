@@ -547,6 +547,7 @@ object DoubleToInt(object);
 object machine(object, object);
 object neu_sqlite(object);
 object neu_unicode(object);
+object neu_argon2(object);
 object Repeat(object, object);
 void RepeatElem(object*, object, int);
 object CopyObject(object);

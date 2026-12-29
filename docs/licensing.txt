@@ -41,6 +41,7 @@ notices when you distribute such a program. A release has the texts in its
 * PCRE, for regular expressions
 * yyjson, for JSON
 * miniz, which decompresses archives
+* Monocypher, for passwords
 * tables from the Unicode Character Database
 
 Some additional 3rd-party legal restrictions might apply when you use the

@@ -141,6 +141,7 @@ ifdef HTML
 ../demo/net/chat_server.neu
 ../demo/net/google_tts.neu
 ../demo/net/httpd.ex
+../demo/net/login.neu
 ../demo/net/pastey.neu
 ../demo/net/sock_client.ex
 ../demo/net/sock_server.ex
@@ -217,6 +218,7 @@ end ifdef
 ../include/std/math.e
 ../include/std/mathcons.e
 ../include/std/rand.e
+../include/std/password.e
 ../include/std/stats.e
 
 # Data Routines
