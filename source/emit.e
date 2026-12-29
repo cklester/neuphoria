@@ -1291,7 +1291,7 @@ export procedure emit_op(integer op)
 				c > 0 and
 				(SymTab[c][S_MODE] != M_NORMAL or
 				(not find(SymTab[c][S_VTYPE], {sequence_type, string_type}) and
-				(SymTab[c][S_VTYPE] > 0 and
+				(SymTab[c][S_VTYPE] <= 0 or -- a type that comes later could be anything
 				SymTab[SymTab[SymTab[c][S_VTYPE]][S_NEXT]][S_VTYPE] !=
 				sequence_type ))) then
 				op = ASSIGN_SUBS_CHECK
