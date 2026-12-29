@@ -555,7 +555,14 @@ void cleanup_object(object);
 
 /* maps: see source/be_map.h */
 object MapLiteral(object);
+object MapRecord(object);
 object MapGet(object, object);
+struct map_shape;
+struct map;
+struct map_shape *MapShape(uint32_t, const object *);
+struct map *NewRecord(struct map_shape *);
+object MapGetAt(object, object, uint32_t *);
+void MapSetAt(object_ptr, object, object, uint32_t *);
 void MapSet(object_ptr, object, object);
 object MapFind(object, object, object);
 int MapHas(object, object);
@@ -721,6 +728,62 @@ extern int in_from_keyb;
 extern int TraceOn;
 void check_has_console();
 void ThrowAt(object value, int line);
+
+/* Maps: see source/be_map.h, which has the same. */
+/* The keys of a map that was made with fixed names, such as a record: all maps made
+   with the same names in the same order share them. A shape is never changed or let go. */
+struct map_shape {
+	struct map_shape *next;     /* the next one in shapes[] */
+	uint64_t *index;            /* as in struct map */
+	uint32_t mask;
+	uint32_t count;             /* 0 in the shape of all other maps */
+	object keys[];
+};
+
+struct map {
+	struct s1 s;
+	struct map_row *rows;
+	intptr_t count;
+	uint64_t *index;
+	uint32_t mask;
+	uint32_t used;
+	uint32_t capacity;
+	object end;
+	struct map_shape *shape;
+	object fields[];
+};
+#ifdef MAP_MARK
+#define MAKE_MAP(x) MAKE_SEQ(x)
+#else
+#define MAKE_MAP(x) ( (object) (((uintptr_t)(x) >> 3) | MAP_MASK) )
+#endif
+#define MAP_PTR(ob) ( (struct map *) OBJ_ADDRESS(ob) )
+
+/* m.name: *at is where the name was the last time, and nearly always is again. */
+static inline object MapField(object m, object key, uint32_t *at)
+{
+	struct map *p = MAP_PTR(m);
+	uint32_t i = *at;
+
+	if (__builtin_expect(i < p->shape->count && p->shape->keys[i] == key, 1))
+		return p->fields[i];
+	return MapGetAt(m, key, at);
+}
+
+/* m.name = value, which takes over a reference to value */
+static inline void MapSetField(object_ptr m, object key, object value, uint32_t *at)
+{
+	struct map *p = MAP_PTR(*m);
+	uint32_t i = *at;
+
+	if (__builtin_expect(i < p->shape->count && p->shape->keys[i] == key && p->s.ref == 1, 1)) {
+		object old = p->fields[i];
+		p->fields[i] = value;
+		DeRef(old);         /* last: this can run a clean-up routine */
+	}
+	else
+		MapSetAt(m, key, value, at);
+}
 
 /* Has s an element at place, and is it a map? (see source/be_map.h) */
 static inline int MapAt(object s, object place)

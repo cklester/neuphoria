@@ -2919,6 +2919,25 @@ procedure element_to_integer( symtab_index target )
 	c_stmt0( "}\n" )
 end procedure
 
+function place_of_name( symtab_index subs )
+-- If a map is read or written with a name that is in the program, the C code keeps where
+-- it was: declare that, and return the argument for it, or return "".
+	if is_text_sym( subs ) then
+		c_stmt0("static uint32_t at;\n")
+		return ", &at"
+	end if
+	return ""
+end function
+
+procedure map_read( sequence m, sequence syms, symtab_index subs, symtab_index target )
+	sequence at = place_of_name( subs )
+	if length( at ) then
+		c_stmt( "@ = MapField(" & m & ", @" & at & ");\n", syms, target )
+	else
+		c_stmt( "@ = MapGet(" & m & ", @);\n", syms, target )
+	end if
+end procedure
+
 procedure opRHS_SUBS()
 -- RHS_SUBS / RHS_SUBS_CHECK / RHS_SUBS_I / ASSIGN_SUBS / PASSIGN_SUBS
 -- var[subs] op= expr
@@ -2955,12 +2974,12 @@ procedure opRHS_SUBS()
 	integer maybe_map = op = PASSIGN_OP_SUBS or TypeIsNot( source, TYPE_SEQUENCE )
 	if op = PASSIGN_OP_SUBS then
 		c_stmt0("if (IS_MAP(*(object_ptr)_3)) {\n")
-		c_stmt("@ = MapGet(*(object_ptr)_3, @);\n", {target, subs}, target)
+		map_read( "*(object_ptr)_3", {target, subs}, subs, target )
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
 	elsif maybe_map then
 		c_stmt("if (IS_MAP(@)) {\n", source)
-		c_stmt("@ = MapGet(@, @);\n", {target, source, subs}, target)
+		map_read( "@", {target, source, subs}, subs, target )
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
 	end if
@@ -3490,21 +3509,28 @@ procedure opASSIGN_SUBS()
 	integer maybe_map = opcode = PASSIGN_SUBS or TypeIsNot( Code[pc+1], TYPE_SEQUENCE )
 	if maybe_map then
 		SymTab[Code[pc+2]][S_ONE_REF] = FALSE
+		sequence at, map_set = "MapSet"
 		if opcode = PASSIGN_SUBS then
 			c_stmt0("if (IS_MAP(*(object_ptr)_3)) {\n")
-			if direct then
-				c_stmt("_1 = " & boxed_value & ";\n", {0, rhs}, rhs)
-				c_stmt("MapSet((object_ptr)_3, @, _1);\n", Code[pc+2])
-			else
-				c_stmt("MapSet((object_ptr)_3, @, @);\n", {Code[pc+2], rhs})
-			end if
-		elsif direct then
-			c_stmt("if (IS_MAP(@)) {\n", Code[pc+1])
-			c_stmt("_1 = " & boxed_value & ";\n", {0, rhs}, rhs)
-			c_stmt("MapSet(&@, @, _1);\n", {Code[pc+1], Code[pc+2]}, Code[pc+1])
 		else
 			c_stmt("if (IS_MAP(@)) {\n", Code[pc+1])
-			c_stmt("MapSet(&@, @, @);\n", {Code[pc+1], Code[pc+2], rhs}, Code[pc+1])
+		end if
+		at = place_of_name( Code[pc+2] )
+		if length( at ) then
+			map_set = "MapSetField"
+		end if
+		if opcode = PASSIGN_SUBS then
+			if direct then
+				c_stmt("_1 = " & boxed_value & ";\n", {0, rhs}, rhs)
+				c_stmt(map_set & "((object_ptr)_3, @, _1" & at & ");\n", Code[pc+2])
+			else
+				c_stmt(map_set & "((object_ptr)_3, @, @" & at & ");\n", {Code[pc+2], rhs})
+			end if
+		elsif direct then
+			c_stmt("_1 = " & boxed_value & ";\n", {0, rhs}, rhs)
+			c_stmt(map_set & "(&@, @, _1" & at & ");\n", {Code[pc+1], Code[pc+2]}, Code[pc+1])
+		else
+			c_stmt(map_set & "(&@, @, @" & at & ");\n", {Code[pc+1], Code[pc+2], rhs}, Code[pc+1])
 		end if
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
@@ -3840,9 +3866,47 @@ procedure opEXIT()
 	pc += 2
 end procedure
 
+procedure record_of_values( integer count )
+-- RIGHT_BRACE_N and MAP_RECORD: a map with these names, straight from its values
+	symtab_index made = Code[pc+len+3]
+	CSaveStr("_0", made, made, 0, 0)
+	c_stmt0("{\n")
+	c_stmt0("static struct map_shape *shape;\n")
+	c_stmt0("if (shape == NULL) {\n")
+	c_stmt0("object names[" & sprintf("%d", count) & "];\n")
+	for i = 1 to count do
+		c_stmt(sprintf("names[%d] = @;\n", i - 1), Code[pc+len-2*i+1])
+	end for
+	c_stmt0(sprintf("shape = MapShape(%d, names);\n", count))
+	c_stmt0("}\n")
+	c_stmt0("_1 = (object)NewRecord(shape);\n")
+	c_stmt0("}\n")
+	c_stmt0("_2 = (object)((struct map *)_1)->fields;\n")
+	integer has_delete = 0
+	for i = 1 to count do
+		t = Code[pc+len-2*i]
+		SymTab[t][S_ONE_REF] = FALSE
+		has_delete = has_delete or HasDelete( t )
+		if map:get( dead_temp_walking, t, NO_REFERENCE ) = NO_REFERENCE then
+			CRef(t)
+		end if
+		c_stmt( sprintf( "((intptr_t*)_2)[%d] = @;\n", i - 1), t )
+	end for
+	c_stmt("@ = MAKE_MAP(_1);\n", made)
+	CDeRefStr("_0")
+	SetBBType(made, TYPE_OBJECT, novalue, TYPE_OBJECT, has_delete)
+	dispose_temps( pc + 2, Code[pc+1], SAVE_TEMP, REMOVE_FROM_MAP )
+	create_temp( made, NEW_REFERENCE )
+	pc += len + 4
+end procedure
+
 procedure opRIGHT_BRACE_N()
 -- form a sequence of any length
 	len = Code[pc+1]+2
+	if pc + len + 2 <= length( Code ) and Code[pc+len+1] = MAP_RECORD and Code[pc+len+2] = Code[pc+len] then
+		record_of_values( Code[pc+1] / 2 )
+		return
+	end if
 	if Code[pc+1] = 0 then
 		CSaveStr("_0", Code[pc+len], 0, 0, 0) -- no need to delay DeRef
 	else
@@ -4452,9 +4516,13 @@ procedure opSTRING_CHECK()
 end procedure
 
 procedure opMAP_LITERAL()
--- a map from the sequence {key, value, key, value, ...}
+-- MAP_LITERAL / MAP_RECORD: a map from the sequence {key, value, key, value, ...}
 	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
-	c_stmt("@ = MapLiteral(@);\n", {Code[pc+2], Code[pc+1]})
+	if opcode = MAP_RECORD then
+		c_stmt("@ = MapRecord(@);\n", {Code[pc+2], Code[pc+1]})
+	else
+		c_stmt("@ = MapLiteral(@);\n", {Code[pc+2], Code[pc+1]})
+	end if
 	CDeRefStr("_0")
 	-- there is no type for maps, so all that is known is that it is an object
 	SetBBType(Code[pc+2], TYPE_OBJECT, novalue, TYPE_OBJECT, HasDelete( Code[pc+1] ))
@@ -7719,7 +7787,7 @@ export procedure init_opcodes()
 			case "SIZEOF" then
 				operation[i] = routine_id("opSIZEOF")
 
-			case "MAP_LITERAL" then
+			case "MAP_LITERAL", "MAP_RECORD" then
 				operation[i] = routine_id("opMAP_LITERAL")
 
 			case "MAP_GET" then

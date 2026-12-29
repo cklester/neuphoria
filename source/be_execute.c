@@ -1066,6 +1066,11 @@ struct IL fe;
 #define SET_OPERAND(word) ((intptr_t *)(((word) == 0) ? 0 : (&fe.st[(intptr_t)(word)])))
 
 #define SET_JUMP(word) ((intptr_t *)(&code[(intptr_t)(word)]))
+/* Where the instruction at pc found a field in the last record: see MapField(). Two may
+   share a place in this table; then it is right less often. */
+static uint32_t field_places[1024];
+#define FIELD_PLACE(pc) (&field_places[((uintptr_t)(pc) / sizeof(intptr_t)) % 1024])
+
 #define JUMP_INDEX(word) (((intptr_t*)word) - ((symtab_ptr)expr_top[-1])->u.subp.code)
 
 void code_set_pointers(intptr_t **code)
@@ -1164,6 +1169,7 @@ void code_set_pointers(intptr_t **code)
 			case IS_A_MAP:
 			case IS_A_STRING:
 			case MAP_LITERAL:
+			case MAP_RECORD:
 			case UMINUS:
 			case GETS:
 			case GETC:
@@ -1470,6 +1476,9 @@ void code_set_pointers(intptr_t **code)
 					code[i+j] = SET_OPERAND(code[i+j]);
 				}
 
+				if (word == PROC && fe.st[sub].token == TYPE && n == 1)
+					code[i] = (intptr_t *)opcode(RECORD_TYPE); /* or so it may be */
+
 				if (fe.st[sub].token != PROC) {
 					code[i+2+n] = SET_OPERAND(code[i+2+n]);
 					i += 1;
@@ -1480,6 +1489,19 @@ void code_set_pointers(intptr_t **code)
 
 			case RIGHT_BRACE_N:
 				n = (intptr_t)code[i+1];
+				if (i + n + 5 <= len && (intptr_t)code[i+n+3] == MAP_RECORD
+				&& code[i+n+4] == code[i+n+2]) {
+					/* do both at once: L_RECORD_N keeps the shape in the operand
+					   that would be the list */
+					code[i] = (intptr_t *)opcode(RECORD_N);
+					for (j = 1; j <= n+1; j++)
+						code[i+1+j] = SET_OPERAND(code[i+1+j]);
+					code[i+n+3] = (intptr_t *)opcode(MAP_RECORD);
+					code[i+n+4] = NULL;
+					code[i+n+5] = SET_OPERAND(code[i+n+5]);
+					i += n + 6;
+					break;
+				}
 				for (j = 1; j <= n+1; j++) {
 					word = (intptr_t)code[i+1+j];
 					code[i+1+j] = SET_OPERAND(word);
@@ -2499,7 +2521,9 @@ void do_exec(intptr_t *start_pc)
 /* 230 (previous) */
   &&L_MAP_AT, &&L_LIST_CHECK, &&L_LIST_START, &&L_LIST_NEXT,
 /* 234 (previous) */
-  &&L_SC1_AND_ANY, &&L_SC1_OR_ANY
+  &&L_SC1_AND_ANY, &&L_SC1_OR_ANY,
+/* 236 (previous) */
+  &&L_MAP_RECORD, &&L_RECORD_N, &&L_RECORD_TYPE
   };
 #endif
 	if (start_pc == NULL) {
@@ -2546,7 +2570,7 @@ void do_exec(intptr_t *start_pc)
 						goto subsfail;
 				  rhs_map:
 					tpc = pc;
-					top = MapGet(*(object_ptr)pc[1], *(object_ptr)pc[2]);
+					top = MapField(*(object_ptr)pc[1], *(object_ptr)pc[2], FIELD_PLACE(pc));
 					goto rhs_done;
 				}
 				/* FALL THROUGH */
@@ -2596,7 +2620,7 @@ void do_exec(intptr_t *start_pc)
 					/* possibly bad subscript */
 					tpc = pc;
 					if (IS_MAP(*(object_ptr)pc[1])) {
-						top = MapGet(*(object_ptr)pc[1], top);
+						top = MapField(*(object_ptr)pc[1], top, FIELD_PLACE(pc));
 						goto rhs_i;
 					}
 					if (IS_LETTER_OF(top, (s1_ptr)obj_ptr)) {
@@ -2650,7 +2674,7 @@ void do_exec(intptr_t *start_pc)
 					if (!IS_MAP(top))
 						goto subsfail;
 					tpc = pc;
-					top = MapGet(top, *(object_ptr)pc[2]);
+					top = MapField(top, *(object_ptr)pc[2], FIELD_PLACE(pc));
 					pc[9] = pc[1];
 					goto aos_done;
 				}
@@ -2723,7 +2747,7 @@ void do_exec(intptr_t *start_pc)
 					tpc = pc;
 					top = *(object_ptr)pc[3];
 					Ref(top);   /* first, in case it is the map itself */
-					MapSet(obj_ptr, *(object_ptr)pc[2], top);
+					MapSetField(obj_ptr, *(object_ptr)pc[2], top, FIELD_PLACE(pc));
 					pc += 4;
 					thread();
 					BREAK;
@@ -3210,6 +3234,38 @@ void do_exec(intptr_t *start_pc)
 				thread();
 				BREAK;
 
+			case L_RECORD_N: /* form a map from names and values */
+			deprintf("case L_RECORD_N:");
+			{
+				struct map_shape *shape;
+				map_ptr record;
+
+				nvars = pc[1];
+				tpc = pc;
+				shape = (struct map_shape *)pc[nvars + 4];
+				if (shape == NULL) {
+					object *names = (object *)EMalloc((nvars / 2) * sizeof(object));
+					/* the last one comes first */
+					for (a = 0; a < nvars / 2; a++)
+						names[a] = *(object_ptr)pc[nvars + 1 - 2 * a];
+					shape = MapShape((uint32_t)(nvars / 2), names);
+					EFree((char *)names);
+					pc[nvars + 4] = (intptr_t)shape;
+				}
+				record = NewRecord(shape);
+				for (a = 0; a < nvars / 2; a++) {
+					top = *(object_ptr)pc[nvars - 2 * a];
+					Ref(top);
+					record->fields[a] = top;
+				}
+				pc += nvars + 5;
+				DeRef(*(object_ptr)pc[0]);
+				*(object_ptr)pc[0] = MAKE_MAP(record);
+				pc++;
+				thread();
+				BREAK;
+			}
+
 			case L_RIGHT_BRACE_2: /* form a sequence of length 2 */
 			deprintf("case L_RIGHT_BRACE_2:");
 				tpc = pc;
@@ -3240,7 +3296,7 @@ void do_exec(intptr_t *start_pc)
 				else if (IS_ATOM_INT(top)) {
 					if (top == ATOM_0) {
 						/* before this is: the call, the type, its argument, the result */
-						if (pc[-5] == (intptr_t)opcode(PROC)) {
+						if (pc[-5] == (intptr_t)opcode(PROC) || pc[-5] == (intptr_t)opcode(RECORD_TYPE)) {
 							explain_map_type(((symtab_ptr)pc[-3])->obj, (symtab_ptr)pc[-4]);
 							explain_record(((symtab_ptr)pc[-3])->obj, (symtab_ptr)pc[-4]);
 						}
@@ -3552,6 +3608,16 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_MAP_LITERAL:");
 				tpc = pc;
 				top = MapLiteral(*(object_ptr)pc[1]);
+				DeRef(*(object_ptr)pc[2]);
+				*(object_ptr)pc[2] = top;
+				inc3pc();
+				thread();
+				BREAK;
+
+			case L_MAP_RECORD: /* the same, if the keys are names in the program */
+			deprintf("case L_MAP_RECORD:");
+				tpc = pc;
+				top = MapRecord(*(object_ptr)pc[1]);
 				DeRef(*(object_ptr)pc[2]);
 				*(object_ptr)pc[2] = top;
 				inc3pc();
@@ -4702,6 +4768,20 @@ void do_exec(intptr_t *start_pc)
 				pc = sub->u.subp.code;         // start executing the sub
 				thread();
 				BREAK;
+
+			case L_RECORD_TYPE: /* a type that may have been declared with record */
+			deprintf("case L_RECORD_TYPE:");
+				a = is_record(*(object_ptr)pc[2], (symtab_ptr)pc[1]);
+				if (a > 0) {
+					DeRef(*(object_ptr)pc[3]);
+					*(object_ptr)pc[3] = ATOM_1;
+					pc += 4;
+					thread();
+					BREAK;
+				}
+				if (a < 0)
+					*pc = (intptr_t)opcode(PROC); /* never ask again */
+				/* else the type itself has to tell. fall through */
 
 			case L_PROC:  // Normal subroutine call
 			deprintf("case L_PROC:");

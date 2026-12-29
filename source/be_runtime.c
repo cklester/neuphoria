@@ -5565,7 +5565,7 @@ static void print_map(map_ptr m)
 /* print {key=>value,...}, or {=>} if it is empty */
 {
 	uint32_t pos = 0;
-	struct map_row *row;
+	struct map_row row;
 	int first = TRUE, multi_line = FALSE;
 
 	cut_line(1);
@@ -5573,8 +5573,8 @@ static void print_map(map_ptr m)
 		return;
 	if (print_pretty) {
 		/* put each entry on a line of its own if any holds a structure */
-		while ((row = neu_map_next(m, &pos)) != NULL) {
-			object v = row->value;
+		while (neu_map_next(m, &pos, &row)) {
+			object v = row.value;
 			if (IS_MAP(v) || (IS_SEQUENCE(v) && SEQ_LEN(v) > 0 && !is_text(v))) {
 				multi_line = TRUE;
 				break;
@@ -5585,7 +5585,7 @@ static void print_map(map_ptr m)
 	screen_output(print_file, "{");
 	print_chars++;
 	print_level++;
-	while ((row = neu_map_next(m, &pos)) != NULL) {
+	while (neu_map_next(m, &pos, &row)) {
 		if (!first) {
 			screen_output(print_file, ",");
 			print_chars++;
@@ -5596,12 +5596,12 @@ static void print_map(map_ptr m)
 		first = FALSE;
 		if (multi_line)
 			indent();
-		rPrint(row->key);
+		rPrint(row.key);
 		if (print_chars == -1)
 			return;
 		screen_output(print_file, "=>");
 		print_chars += 2;
-		rPrint(row->value);
+		rPrint(row.value);
 		if (print_chars == -1)
 			return;
 	}

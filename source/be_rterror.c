@@ -53,6 +53,7 @@
 #include "be_task.h"
 #include "be_debug.h"
 #include "be_map.h"
+#include "be_text.h"
 
 
 /******************/
@@ -1599,6 +1600,111 @@ static int fits(object value, const char *type)
 	return 1;
 }
 
+/* what is known of a type that was declared with record */
+struct record_type {
+	struct record_type *next;
+	symtab_ptr type;
+	int count;                  /* of its fields, or -1 if a call has to check them */
+	struct map_shape *shape;    /* of the last map */
+	struct {
+		object name;
+		uint32_t place;         /* in that shape */
+		char kind;              /* what fits() goes by, but 't' is a string */
+	} field[];
+};
+
+static struct record_type *record_types[64];
+
+static const char *record_fields(symtab_ptr type)
+/* The fields of a record, as in explain_record(), or NULL if type is not one. */
+{
+	symtab_ptr s;
+
+	if (type == NULL || type->name == NULL || (s = type->next) == NULL || (s = s->next) == NULL
+	|| s->name == NULL || strncmp(s->name, " record ", 8) != 0)
+		return NULL;
+	return s->name + 8;
+}
+
+static struct record_type *new_record_type(symtab_ptr type)
+{
+	struct record_type *r, **list = &record_types[((uintptr_t)type / sizeof *type) % 64];
+	const char *fields = record_fields(type), *p, *end;
+	int n = 0;
+
+	for (r = *list; r != NULL; r = r->next)
+		if (r->type == type)
+			return r;
+	for (p = fields; p != NULL && (p = strchr(p, ',')) != NULL; p++)
+		n++;
+	r = (struct record_type *)EMalloc(sizeof *r + n * sizeof r->field[0]);
+	r->type = type;
+	r->shape = NULL;
+	r->count = n > 0 ? n : -1;
+	n = 0;
+	for (p = fields; r->count > 0 && (end = strchr(p, ',')) != NULL; p = end + 1) {
+		char name[200];
+		const char *colon = strchr(p, ':');
+		if (*p == '?' || end - colon > (int)sizeof name) {
+			r->count = -1;
+			break;
+		}
+		snprintf(name, sizeof name, "%.*s", (int)(end - colon - 1), colon + 1);
+		r->field[n].name = NewString(name);
+		r->field[n].kind = p[0] == 's' ? p[1] : p[0];
+		n++;
+	}
+	r->next = *list;
+	*list = r;
+	return r;
+}
+
+int is_record(object value, symtab_ptr type)
+/* A quick look whether value is of a type that was declared with record: 1 if so, 0 if
+   the type has to be called to know, and -1 if it always has to be. */
+{
+	struct record_type *r = record_types[((uintptr_t)type / sizeof *type) % 64];
+	map_ptr m;
+	int i;
+
+	if (r == NULL || r->type != type)
+		r = new_record_type(type);
+	if (r->count < 0)
+		return -1;
+	if (!IS_MAP(value))
+		return 0;
+	m = MAP_PTR(value);
+	if (m->shape != r->shape) {
+		if (m->shape->count == 0)
+			return 0;
+		r->shape = NULL;
+		for (i = 0; i < r->count; i++) {
+			object_ptr found = neu_map_find(m, r->field[i].name);
+			if (found == NULL)
+				return 0;
+			r->field[i].place = (uint32_t)(found - m->fields);
+		}
+		r->shape = m->shape;
+	}
+	for (i = 0; i < r->count; i++) {
+		object x = m->fields[r->field[i].place];
+		if (IS_ATOM_INT(x)) {
+			if (r->field[i].kind != 'a' && r->field[i].kind != 'i' && r->field[i].kind != 'o')
+				return 0;
+			continue;
+		}
+		switch (r->field[i].kind) {
+			case 'o': break;
+			case 'a': if (!IS_ATOM(x)) return 0; break;
+			case 'm': if (!IS_MAP(x)) return 0; break;
+			case 'e': if (!IS_SEQUENCE(x)) return 0; break;
+			case 't': if (!IS_SEQUENCE(x) || !is_text(x)) return 0; break;
+			default: return 0;
+		}
+	}
+	return 1;
+}
+
 void explain_record(object value, symtab_ptr type)
 /* Say why a value is not one of a type that was declared with record. After the
    parameter of such a type comes a hidden variable, whose name tells the fields:
@@ -1606,18 +1712,17 @@ void explain_record(object value, symtab_ptr type)
 {
 	static char msg[TPTEMP_BUFF_SIZE];
 	char what[100], fields[TPTEMP_BUFF_SIZE], other[100] = "", *field, *name, *end;
-	symtab_ptr s;
+	const char *all = record_fields(type);
 	object found;
 
-	if (type == NULL || type->name == NULL || (s = type->next) == NULL || (s = s->next) == NULL
-	|| s->name == NULL || strncmp(s->name, " record ", 8) != 0)
+	if (all == NULL)
 		return;
 	if (!IS_MAP(value)) {
 		snprintf(msg, sizeof msg, "\na %s is a map with fields:\ntype_check failure, ", type->name);
 		type_error_msg = msg;
 		return;
 	}
-	snprintf(fields, sizeof fields, "%s", s->name + 8);
+	snprintf(fields, sizeof fields, "%s", all);
 	for (field = fields; (end = strchr(field, ',')) != NULL; field = end + 1) {
 		object key;
 		*end = 0;

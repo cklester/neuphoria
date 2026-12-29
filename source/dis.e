@@ -757,6 +757,10 @@ procedure opMAP_LITERAL()
 	unary()
 end procedure
 
+procedure opMAP_RECORD()
+	unary()
+end procedure
+
 procedure opMAP_CHECK()
 	check()
 end procedure

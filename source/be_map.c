@@ -27,6 +27,13 @@
  * marked as removed; such rows are dropped when the rows fill up or when more
  * than half of them are removed.
  *
+ * A map that is made with names from the program, such as a record, is stored in
+ * another way, for as long as it keeps those keys. Its values are in an array
+ * at the end of the map itself, and the keys are in a shape, which all maps
+ * made with the same names share. So a copy has only the values to copy, and
+ * the place of a name is the same in all of them. Adding or removing a key
+ * makes it a map with rows (see give_rows).
+ *
  * Keys are the same if equal() says so, with two differences, both so that the
  * same key always has the same hash: large integers are compared exactly with
  * doubles, not after rounding, and a NaN is the same key as any other NaN.
@@ -47,8 +54,8 @@
 
 #define SMALL_MAP 8                 /* the most entries without an index */
 #define MIN_ROWS 4
+#define MAX_SHAPE 64                /* as in map_literal_opcode() in emit.e */
 #define MAX_SLOTS (UINT32_C(1) << 31)
-#define NAMED_ROWS 16               /* the most rows to look through for a name */
 /* Rows for an index of this many slots: it is at most 5/8 full. */
 #define ROWS_FOR(slots) ((slots) / 2 + (slots) / 8)
 
@@ -57,6 +64,11 @@
 #define SLOT_ROW(slot) ((uint32_t)(slot) - 1)
 
 #define IS_REMOVED(row) ((row)->key == NOVALUE)
+
+/* the shape of maps that have rows */
+static struct map_shape no_shape;
+
+#define HAS_SHAPE(m) ((m)->shape->count != 0)
 
 /********/
 /* Keys */
@@ -223,10 +235,10 @@ static uint64_t hash_map(map_ptr m)
 {
 	uint64_t h = K1;
 	uint32_t pos = 0;
-	struct map_row *row;
+	struct map_row row;
 
-	while ((row = neu_map_next(m, &pos)) != NULL)
-		h += mix(hash_word(row->key) ^ K0, hash_word(row->value) ^ K1);
+	while (neu_map_next(m, &pos, &row))
+		h += mix(hash_word(row.key) ^ K0, hash_word(row.value) ^ K1);
 	return mix(h ^ K0, (uint64_t)m->count ^ K2);
 }
 
@@ -387,17 +399,29 @@ static inline uint32_t find_row(map_ptr m, object key, uint32_t hash, uint32_t *
 	}
 }
 
-/* The row whose key is this very object, in a map that has an index but is as
-   small as most records are, or NOT_FOUND, which does not mean that the key is
-   not there. For the name of a field, this saves making its hash. */
-static inline uint32_t find_named(map_ptr m, object key)
+/* Return the place of key in a shape, or NOT_FOUND. */
+static uint32_t find_field(struct map_shape *shape, object key)
 {
-	uint32_t i;
+	uint32_t i, n = shape->count;
 
-	if (m->index && m->used <= NAMED_ROWS && IS_SEQUENCE(key))
-		for (i = 0; i < m->used; i++)
-			if (m->rows[i].key == key)
+	if (!IS_SEQUENCE(key))
+		return NOT_FOUND;
+	/* the parser makes one object of each name, so it is nearly always that */
+	for (i = 0; i < n; i++)
+		if (shape->keys[i] == key)
+			return i;
+	if (shape->index) {
+		uint32_t hash = hash_key(key);
+		uint64_t s;
+		for (i = hash & shape->mask; (s = shape->index[i]) != 0; i = (i + 1) & shape->mask)
+			if (SLOT_HASH(s) == hash && same_key(shape->keys[SLOT_ROW(s)], key))
+				return SLOT_ROW(s);
+	}
+	else {
+		for (i = 0; i < n; i++)
+			if (same_key_quick(shape->keys[i], key))
 				return i;
+	}
 	return NOT_FOUND;
 }
 
@@ -405,22 +429,31 @@ object_ptr neu_map_find(map_ptr m, object key)
 {
 	uint32_t row, slot;
 
-	row = find_named(m, key);
-	if (row != NOT_FOUND)
-		return &m->rows[row].value;
+	if (HAS_SHAPE(m)) {
+		row = find_field(m->shape, key);
+		return row == NOT_FOUND ? NULL : &m->fields[row];
+	}
 	key = plain_key(key);
 	row = find_row(m, key, m->index ? hash_key(key) : 0, &slot);
 	return row == NOT_FOUND ? NULL : &m->rows[row].value;
 }
 
-struct map_row *neu_map_next(map_ptr m, uint32_t *pos)
+int neu_map_next(map_ptr m, uint32_t *pos, struct map_row *row)
 {
-	while (*pos < m->used) {
-		struct map_row *row = &m->rows[(*pos)++];
-		if (!IS_REMOVED(row))
-			return row;
+	if (HAS_SHAPE(m)) {
+		if (*pos >= m->shape->count)
+			return 0;
+		row->key = m->shape->keys[*pos];
+		row->value = m->fields[*pos];
+		++*pos;
+		return 1;
 	}
-	return NULL;
+	while (*pos < m->used) {
+		*row = m->rows[(*pos)++];
+		if (!IS_REMOVED(row))
+			return 1;
+	}
+	return 0;
 }
 
 /***********/
@@ -482,6 +515,7 @@ map_ptr neu_map_new(intptr_t size)
 	start_map(m);
 	m->count = 0;
 	m->used = 0;
+	m->shape = &no_shape;
 	allocate(m, size > 0 ? (uintptr_t)size : 0);
 	return m;
 }
@@ -533,12 +567,100 @@ static void resize(map_ptr m, uintptr_t size)
 	EFree((char *)old_rows);
 }
 
+/**********/
+/* Shapes */
+/**********/
+
+#define SHAPE_LISTS 256
+static struct map_shape *shapes[SHAPE_LISTS];
+
+struct map_shape *MapShape(uint32_t count, const object *keys)
+{
+	struct map_shape *shape, **list;
+	uint64_t h = count;
+	uint32_t i;
+
+	for (i = 0; i < count; i++)
+		h = (h ^ (uint64_t)keys[i]) * K0;
+	list = &shapes[(h >> 32) % SHAPE_LISTS];
+	for (shape = *list; shape != NULL; shape = shape->next)
+		if (shape->count == count && memcmp(shape->keys, keys, count * sizeof(object)) == 0)
+			return shape;
+
+	shape = (struct map_shape *)EMalloc(sizeof(struct map_shape) + count * sizeof(object));
+	shape->count = count;
+	shape->index = NULL;
+	shape->mask = 0;
+	for (i = 0; i < count; i++) {
+		shape->keys[i] = keys[i];
+		Ref(keys[i]);
+	}
+	if (count > SMALL_MAP) {
+		uint32_t slots = 16;
+		while (ROWS_FOR(slots) < count)
+			slots *= 2;
+		shape->mask = slots - 1;
+		shape->index = (uint64_t *)EMalloc(slots * sizeof(uint64_t));
+		memset(shape->index, 0, slots * sizeof(uint64_t));
+		for (i = 0; i < count; i++)
+			add_slot(shape->index, shape->mask, SLOT(hash_key(keys[i]), i));
+	}
+	shape->next = *list;
+	*list = shape;
+	return shape;
+}
+
+map_ptr NewRecord(struct map_shape *shape)
+{
+	map_ptr m = (map_ptr)EMalloc(sizeof(struct map) + shape->count * sizeof(object));
+
+	start_map(m);
+	m->rows = NULL;
+	m->index = NULL;
+	m->mask = 0;
+	m->capacity = 0;
+	m->used = 0;
+	m->count = shape->count;
+	m->shape = shape;
+	return m;
+}
+
+/* Before a key is added or removed: put the fields in rows. */
+static void give_rows(map_ptr m, uintptr_t size)
+{
+	struct map_shape *shape = m->shape;
+	uint32_t i;
+
+	allocate(m, size);
+	m->shape = &no_shape;
+	m->used = shape->count;
+	for (i = 0; i < shape->count; i++) {
+		m->rows[i].key = shape->keys[i];
+		Ref(m->rows[i].key);
+		m->rows[i].value = m->fields[i];
+		if (m->index)
+			add_slot(m->index, m->mask, SLOT(hash_key(shape->keys[i]), i));
+	}
+}
+
 /* A copy with one reference; it shares the keys and values. */
 static map_ptr copy_map(map_ptr m)
 {
-	map_ptr c = (map_ptr)EMalloc(sizeof(struct map));
+	map_ptr c;
 	size_t bytes = (size_t)m->capacity * sizeof(struct map_row);
 	uint32_t i;
+
+	if (HAS_SHAPE(m)) {
+		uint32_t n = m->shape->count;
+		c = NewRecord(m->shape);
+		for (i = 0; i < n; i++) {
+			object value = m->fields[i];
+			Ref(value);
+			c->fields[i] = value;
+		}
+		return c;
+	}
+	c = (map_ptr)EMalloc(sizeof(struct map));
 
 	*c = *m;
 	start_map(c);
@@ -591,6 +713,16 @@ void neu_map_free(map_ptr m)
 				continue;           /* the clean-up routine kept it */
 		}
 		freeing = 1;
+		if (HAS_SHAPE(m)) {
+			uint32_t n = m->shape->count;
+			for (i = 0; i < n; i++) {
+				object value = m->fields[i];
+				DeRef(value);
+			}
+			freeing = 0;
+			EFree((char *)m);
+			continue;
+		}
 		for (i = 0; i < m->used; i++) {
 			object key = m->rows[i].key;
 			if (key != NOVALUE) {
@@ -617,16 +749,22 @@ void neu_map_free(map_ptr m)
 void neu_map_put(map_ptr *mp, object key, object value)
 {
 	map_ptr m = make_unique(mp);
-	object plain = key;
-	uint32_t hash = 0;
-	uint32_t slot;
-	uint32_t row = find_named(m, key);
+	object plain;
+	uint32_t hash, slot, row;
 
-	if (row == NOT_FOUND) {
-		plain = plain_key(key);
-		hash = m->index ? hash_key(plain) : 0;
-		row = find_row(m, plain, hash, &slot);
+	if (HAS_SHAPE(m)) {
+		row = find_field(m->shape, key);
+		if (row != NOT_FOUND) {
+			object old = m->fields[row];
+			m->fields[row] = value;
+			DeRef(old);
+			return;
+		}
+		give_rows(m, m->shape->count + 1);
 	}
+	plain = plain_key(key);
+	hash = m->index ? hash_key(plain) : 0;
+	row = find_row(m, plain, hash, &slot);
 	if (row != NOT_FOUND) {
 		object old = m->rows[row].value;
 		m->rows[row].value = value;
@@ -684,6 +822,12 @@ int neu_map_remove(map_ptr *mp, object key)
 	uint32_t hash, slot, row;
 	object old_key, old_value;
 
+	if (HAS_SHAPE(m)) {
+		if (find_field(m->shape, key) == NOT_FOUND)
+			return 0;
+		m = make_unique(mp);
+		give_rows(m, m->shape->count);
+	}
 	key = plain_key(key);
 	hash = m->index ? hash_key(key) : 0;
 	row = find_row(m, key, hash, &slot);
@@ -715,20 +859,21 @@ int neu_map_remove(map_ptr *mp, object key)
 static int same_map(map_ptr a, map_ptr b, int (*same)(object, object))
 {
 	uint32_t pos = 0;
-	struct map_row *row;
+	struct map_row row;
 
 	if (a == b)
 		return 1;
 	if (a->count != b->count)
 		return 0;
-	while ((row = neu_map_next(a, &pos)) != NULL) {
-		object_ptr value = neu_map_find(b, row->key);
+	while (neu_map_next(a, &pos, &row)) {
+		object_ptr value = HAS_SHAPE(a) && a->shape == b->shape ? &b->fields[pos - 1]
+			: neu_map_find(b, row.key);
 		if (value == NULL)
 			return 0;
-		if (*value != row->value) {
-			if (IS_ATOM_INT(*value) && IS_ATOM_INT(row->value))
+		if (*value != row.value) {
+			if (IS_ATOM_INT(*value) && IS_ATOM_INT(row.value))
 				return 0;
-			if (!same(*value, row->value))
+			if (!same(*value, row.value))
 				return 0;
 		}
 	}
@@ -779,24 +924,24 @@ static int compare_any(object a, object b)
 
 static int compare_rows(const void *a, const void *b)
 {
-	return compare_any((*(struct map_row *const *)a)->key, (*(struct map_row *const *)b)->key);
+	return compare_any(((const struct map_row *)a)->key, ((const struct map_row *)b)->key);
 }
 
-static struct map_row **sorted_rows(map_ptr m)
+static struct map_row *sorted_rows(map_ptr m)
 {
-	struct map_row **rows = (struct map_row **)EMalloc((size_t)m->count * sizeof *rows);
+	struct map_row *rows = (struct map_row *)EMalloc((size_t)m->count * sizeof *rows);
 	uint32_t pos = 0;
 	intptr_t i;
 
 	for (i = 0; i < m->count; i++)
-		rows[i] = neu_map_next(m, &pos);
+		neu_map_next(m, &pos, &rows[i]);
 	qsort(rows, (size_t)m->count, sizeof *rows, compare_rows);
 	return rows;
 }
 
 int neu_map_compare(map_ptr a, map_ptr b)
 {
-	struct map_row **ra, **rb;
+	struct map_row *ra, *rb;
 	intptr_t i, n = a->count;
 	int c = 0;
 
@@ -807,9 +952,9 @@ int neu_map_compare(map_ptr a, map_ptr b)
 	ra = sorted_rows(a);
 	rb = sorted_rows(b);
 	for (i = 0; i < n && c == 0; i++)
-		c = compare_any(ra[i]->key, rb[i]->key);
+		c = compare_any(ra[i].key, rb[i].key);
 	for (i = 0; i < n && c == 0; i++)
-		c = compare_any(ra[i]->value, rb[i]->value);
+		c = compare_any(ra[i].value, rb[i].value);
 	EFree((char *)ra);
 	EFree((char *)rb);
 	return c;
@@ -820,11 +965,11 @@ object neu_map_keys(map_ptr m)
 	s1_ptr s = NewS1(m->count);
 	object_ptr to = s->base;
 	uint32_t pos = 0;
-	struct map_row *row;
+	struct map_row row;
 
-	while ((row = neu_map_next(m, &pos)) != NULL) {
-		Ref(row->key);
-		*++to = row->key;
+	while (neu_map_next(m, &pos, &row)) {
+		Ref(row.key);
+		*++to = row.key;
 	}
 	return MAKE_SEQ(s);
 }
@@ -834,11 +979,11 @@ object neu_map_values(map_ptr m)
 	s1_ptr s = NewS1(m->count);
 	object_ptr to = s->base;
 	uint32_t pos = 0;
-	struct map_row *row;
+	struct map_row row;
 
-	while ((row = neu_map_next(m, &pos)) != NULL) {
-		Ref(row->value);
-		*++to = row->value;
+	while (neu_map_next(m, &pos, &row)) {
+		Ref(row.value);
+		*++to = row.value;
 	}
 	return MAKE_SEQ(s);
 }
@@ -848,14 +993,14 @@ object neu_map_pairs(map_ptr m)
 	s1_ptr s = NewS1(m->count);
 	object_ptr to = s->base;
 	uint32_t pos = 0;
-	struct map_row *row;
+	struct map_row row;
 
-	while ((row = neu_map_next(m, &pos)) != NULL) {
+	while (neu_map_next(m, &pos, &row)) {
 		s1_ptr pair = NewS1(2);
-		Ref(row->key);
-		Ref(row->value);
-		pair->base[1] = row->key;
-		pair->base[2] = row->value;
+		Ref(row.key);
+		Ref(row.value);
+		pair->base[1] = row.key;
+		pair->base[2] = row.value;
 		*++to = MAKE_SEQ(pair);
 	}
 	return MAKE_SEQ(s);
@@ -911,6 +1056,58 @@ object MapLiteral(object pairs)
 	return MAKE_MAP(m);
 }
 
+object MapRecord(object pairs)
+{
+	s1_ptr s = SEQ_PTR_U(pairs);
+	uint32_t i, n = (uint32_t)(s->length / 2);
+	object keys[MAX_SHAPE];
+	map_ptr m;
+
+	if (n == 0 || n > MAX_SHAPE)
+		return MapLiteral(pairs);
+	for (i = 0; i < n; i++)
+		keys[i] = s->base[2 * i + 1];
+	m = NewRecord(MapShape(n, keys));
+	for (i = 0; i < n; i++) {
+		object value = s->base[2 * i + 2];
+		Ref(value);
+		m->fields[i] = value;
+	}
+	return MAKE_MAP(m);
+}
+
+object MapGetAt(object m, object key, uint32_t *at)
+{
+	map_ptr p = MAP_PTR(m);
+	uint32_t i;
+
+	if (HAS_SHAPE(p) && (i = find_field(p->shape, key)) != NOT_FOUND) {
+		*at = i;
+		return p->fields[i];
+	}
+	return MapGet(m, key);
+}
+
+void MapSetAt(object_ptr m, object key, object value, uint32_t *at)
+{
+	map_ptr p = MAP_PTR(*m);
+	uint32_t i = *at;
+	object old;
+
+	if (!(i < p->shape->count && p->shape->keys[i] == key)) {
+		if (!HAS_SHAPE(p) || (i = find_field(p->shape, key)) == NOT_FOUND) {
+			MapSet(m, key, value);
+			return;
+		}
+		*at = i;
+	}
+	p = make_unique(&p);
+	*m = MAKE_MAP(p);
+	old = p->fields[i];
+	p->fields[i] = value;
+	DeRef(old);
+}
+
 object MapGet(object m, object key)
 {
 	object_ptr value = neu_map_find(MAP_PTR(m), key);
@@ -943,20 +1140,19 @@ int MapHas(object m, object key)
 int MapNext(object m, object_ptr row, object_ptr key, object_ptr value)
 {
 	uint32_t pos = (uint32_t)*row;
-	struct map_row *r;
+	struct map_row r;
 	object old_key, old_value;
 
 	if (!IS_MAP(m))
 		RTFatal("a for loop with => goes through a map, not %s", IS_ATOM(m) ? "an atom" : "a sequence");
-	r = neu_map_next(MAP_PTR(m), &pos);
-	if (r == NULL)
+	if (!neu_map_next(MAP_PTR(m), &pos, &r))
 		return 0;
 	*row = pos;
 	old_key = *key;
 	old_value = *value;
-	*key = r->key;
+	*key = r.key;
 	Ref(*key);
-	*value = r->value;
+	*value = r.value;
 	Ref(*value);
 	DeRef(old_key);         /* last, as this can run a clean-up routine */
 	DeRef(old_value);
@@ -1037,6 +1233,17 @@ static int check_map(map_ptr m)
 {
 	uint32_t i, slot, live = 0, slots = 0;
 
+	if (HAS_SHAPE(m)) {
+		struct map_shape *shape = m->shape;
+		for (i = 0; i < shape->count; i++)
+			if (find_field(shape, shape->keys[i]) != i)
+				return 2;
+		if (m->count != shape->count)
+			return 3;
+		if (m->s.length != 0 || m->s.base[1] != NOVALUE)
+			return 5;
+		return m->rows || m->index || m->used || (shape->index == NULL) != (shape->count <= SMALL_MAP) ? 9 : 0;
+	}
 	if (m->used > m->capacity)
 		return 1;
 	for (i = 0; i < m->used; i++) {

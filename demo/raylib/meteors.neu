@@ -56,7 +56,7 @@ end record
 sequence stars = {}
 for i = 1 to 260 do
 	integer layer = 1 + (i > 130) + (i > 210)
-	stars = append(stars, star(x => rand(SPACE_W), y => rand(SPACE_H), layer => layer, light => 60 + rand(110)))
+	stars = append(stars, star(x => rand(SPACE_W), y => rand(SPACE_H), layer, light => 60 + rand(110)))
 end for
 atom seen_x = 0, seen_y = 0
 
@@ -161,8 +161,7 @@ end record
 sequence sparks = {}
 procedure fly(atom x, atom y, atom vx, atom vy, atom life, atom size, sequence colour)
 	if length(sparks) < 1500 then
-		sparks = append(sparks, spark(x => x, y => y, vx => vx, vy => vy,
-			life => life, left => life, size => size, colour => colour))
+		sparks = append(sparks, spark(x, y, vx, vy, life, size, colour, left => life))
 	end if
 end procedure
 
@@ -229,13 +228,13 @@ procedure happened(sequence events)
 			case E_ROCK then
 				explode(x, y, 12 * size, 90 + 50 * size, {255, 190, 120})
 				explode(x, y, 10 * size, 60 + 30 * size, {170, 160, 150})
-				rings = append(rings, circle(x => x, y => y, size => RADIUS[size] * 2))
+				rings = append(rings, circle(x, y, size => RADIUS[size] * 2))
 				shaking = max({shaking, size * 0.09})
 				play_at(crash[size], x)
 			case E_SHIP then
 				explode(x, y, 120, 330, {120, 210, 255})
 				explode(x, y, 80, 220, {255, 240, 200})
-				rings = append(rings, circle(x => x, y => y, size => 190))
+				rings = append(rings, circle(x, y, size => 190))
 				shaking = 0.6
 				play_at(lost, x)
 			case E_GIFT then

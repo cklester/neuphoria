@@ -176,6 +176,7 @@ procedure init_op_info()
 	op_info[PEEK                ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[SIZEOF              ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[MAP_LITERAL         ] = { FIXED_SIZE, 3, {}, {2}, {} }
+	op_info[MAP_RECORD          ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[IS_A_MAP            ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[MAP_CHECK           ] = { FIXED_SIZE, 2, {}, {}, {} }
 	op_info[IS_A_STRING         ] = { FIXED_SIZE, 3, {}, {2}, {} }

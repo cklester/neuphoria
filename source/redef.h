@@ -228,3 +228,6 @@
 #define L_LIST_NEXT     LIST_NEXT
 #define L_SC1_AND_ANY   SC1_AND_ANY
 #define L_SC1_OR_ANY    SC1_OR_ANY
+#define L_MAP_RECORD    MAP_RECORD
+#define L_RECORD_N      RECORD_N
+#define L_RECORD_TYPE   RECORD_TYPE

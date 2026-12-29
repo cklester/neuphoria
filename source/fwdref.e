@@ -243,10 +243,51 @@ procedure patch_forward_goto( token tok, integer ref )
 	resolved_reference( ref )
 end procedure
 
-procedure order_named_args( symtab_index sub, integer ref, integer pc, integer code_sub )
+function given_names( symtab_index sub, integer maker, integer ref )
+-- The names of the arguments of a forward call, or 0 if there are none, now that it is
+-- known whether it makes a record. An argument that is just a variable came with the name
+-- of that in a list, and only a field gets its name from there: see arg_name() in parser.e.
+	object given = forward_references[ref][FR_ARG_NAMES]
+	integer named = 0, short = 0
+	if atom( given ) then
+		return 0
+	end if
+	for i = 1 to length( given ) do
+		if atom( given[i] ) then
+			-- this one has no name
+		elsif sequence( given[i][1] ) then
+			short += 1
+		else
+			named += 1
+		end if
+	end for
+	integer fields = maker and named + short = length( given ) and (named or short > 1)
+	if maker and named and not fields then
+		prep_forward_error( ref )
+		CompileErr( "to make a [1], name all the fields. It has: [2]",
+			{SymTab[sub][S_NAME], join( record_field_names( maker ), ", " )} )
+	end if
+	for i = 1 to length( given ) do
+		if sequence( given[i] ) and sequence( given[i][1] ) then
+			if fields then
+				given[i] = given[i][1]
+			elsif i > 1 and sequence( given[i-1] ) then
+				prep_forward_error( ref )
+				CompileErr( "an argument after one with a name needs a name too, such as [1] => ...", {given[i-1]} )
+			else
+				given[i] = 0
+			end if
+		end if
+	end for
+	if fields or named then
+		return given
+	end if
+	return 0
+end function
+
+procedure order_named_args( symtab_index sub, sequence given, integer ref, integer pc, integer code_sub )
 -- Put the arguments of a forward call, some of which have names, where the parameters
 -- are, now that those are known. What was not given is 0, like an argument left out.
-	sequence given = forward_references[ref][FR_ARG_NAMES]
 	sequence names = {}, args = {}
 	symtab_index s = SymTab[sub][S_NEXT]
 	for i = 1 to SymTab[sub][S_NUM_ARGS] do
@@ -307,12 +348,13 @@ procedure patch_forward_call( token tok, integer ref )
 	
 	integer pc = fr[FR_PC]
 	symtab_pointer maker = record_maker( sub )
-	if maker and (sequence( fr[FR_ARG_NAMES] ) or Code[pc+2] = 0) then
+	object given = given_names( sub, maker, ref )
+	if maker and (sequence( given ) or Code[pc+2] = 0) then
 		sub = maker -- person(name => "Ann") makes one
 		args = SymTab[sub][S_NUM_ARGS]
 	end if
-	if sequence( fr[FR_ARG_NAMES] ) then
-		order_named_args( sub, ref, pc, code_sub )
+	if sequence( given ) then
+		order_named_args( sub, given, ref, pc, code_sub )
 	end if
 	sequence code = Code
 	integer next_pc = pc

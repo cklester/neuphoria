@@ -124,7 +124,8 @@ map size = {"width" => 10, "height" => 20}
 size.width += 5          -- the same as size["width"] += 5
 </eucode>
 
-Where every nanosecond counts, a list with names for the places is faster:
+Fields are about as fast as the elements of a list. Where every nanosecond counts, a list with
+names for the places is still quicker to make and to copy:
 
 <eucode>
 enum NAME, AGE

@@ -535,6 +535,7 @@ sequence op_temp_ref = repeat( NO_REFERENCE, MAX_OPCODE )
 op_temp_ref[RIGHT_BRACE_N]    = NEW_REFERENCE
 op_temp_ref[RIGHT_BRACE_2]    = NEW_REFERENCE
 op_temp_ref[MAP_LITERAL]      = NEW_REFERENCE
+op_temp_ref[MAP_RECORD]       = NEW_REFERENCE
 op_temp_ref[MAP_GET]          = NEW_REFERENCE
 op_temp_ref[PLUS1]            = NEW_REFERENCE
 op_temp_ref[ASSIGN]           = NEW_REFERENCE
@@ -730,6 +731,43 @@ function map_opcode()
 	end for
 	emit_addr( target )
 	return opcode
+end function
+
+constant MAX_SHAPE = 64 -- as in be_map.c
+
+function map_literal_opcode()
+-- MAP_RECORD if the list {key, value, ...} that was just emitted has only names as keys,
+-- each of them once, or else MAP_LITERAL
+	symtab_pointer target = cg_stack[cgi]
+	sequence elements -- in reverse order
+
+	if length( Code ) = 0 or Code[$] != target then
+		return MAP_LITERAL
+	elsif previous_op = RIGHT_BRACE_2 then
+		elements = Code[$-2..$-1]
+	elsif previous_op = RIGHT_BRACE_N then
+		integer at = last_pc
+		if Code[at] != RIGHT_BRACE_N or Code[at+1] = 0 or Code[at+1] > 2 * MAX_SHAPE then
+			return MAP_LITERAL
+		end if
+		elements = Code[at+2..$-1]
+	else
+		return MAP_LITERAL
+	end if
+	sequence names = {}
+	for i = 2 to length( elements ) by 2 do
+		symtab_pointer sym = elements[i]
+		if sym <= 0 or not is_text_sym( sym ) or find( SymTab[sym][S_OBJ], names ) then
+			return MAP_LITERAL
+		end if
+		names = append( names, SymTab[sym][S_OBJ] )
+	end for
+	-- the same names have to be the same objects
+	integer first = length( Code ) - length( elements )
+	for i = 1 to length( names ) do
+		Code[first + 2 * i - 1] = field_name( names[i] )
+	end for
+	return MAP_RECORD
 end function
 
 function good_string(sequence elements)
@@ -1179,7 +1217,7 @@ export procedure emit_op(integer op)
 
 	case MAP_CHECK then
 		assignable = FALSE
-		if previous_op = MAP_LITERAL then
+		if previous_op = MAP_LITERAL or previous_op = MAP_RECORD then
 			last_op = last_op_backup
 			last_pc = last_pc_backup
 		else
@@ -1420,6 +1458,12 @@ export procedure emit_op(integer op)
 		cont11ii(op, FALSE)
 
 	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_A_MAP, IS_A_STRING, IS_AN_OBJECT, MAP_LITERAL then
+		if op = MAP_LITERAL then
+			last_pc = last_pc_backup
+			op = map_literal_opcode()
+			last_op = op
+			last_pc = length(Code) + 1
+		end if
 		cont11ii(op, FALSE)
 -- 		clear_temp( Code[$-1] )
 

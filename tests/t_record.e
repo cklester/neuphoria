@@ -136,6 +136,54 @@ record comes_later
 end record
 test_equal( "a record that comes later", {6, 1, 1, 0}, made_later() )
 
+-- a variable with the name of a field is enough
+record block
+	atom x, y, size = 1
+	string tag = "none"
+end record
+function new_block( atom x, atom y, string tag )
+	return block( x, y, tag )
+end function
+test_equal( "short", {"x" => 3, "y" => 4, "size" => 1, "tag" => "b"}, new_block( 3, 4, "b" ) )
+function mixed( atom y, atom size )
+	return {block( y, size, x => 0 ), block( x => 1, y ), block( size, y => 9, x => 8, tag => "q" )}
+end function
+test_equal( "by name, in any order", {{0, 5, 7}, {1, 5, 1}, {8, 9, 7}}, places( mixed( 5, 7 ) ) )
+function places( sequence blocks )
+	for i = 1 to length( blocks ) do
+		blocks[i] = {blocks[i].x, blocks[i].y, blocks[i].size}
+	end for
+	return blocks
+end function
+function in_a_default( atom x, atom y = x + 1, block made = block( x, y ) )
+	return {made.x, made.y}
+end function
+test_equal( "short in a default value", {5, 6}, in_a_default( 5 ) )
+integer some_number = 8
+test_equal( "it goes by the name of the parameter", {8, 8}, in_a_default( some_number, some_number ) )
+test_equal( "also for a list", {1, 8}, in_a_default( ({1, 2})[1], some_number ) )
+function later_default( atom n = 4, person who = person( name => "D" ), comes_last made = comes_last( n, who ) )
+	return {made.n, made.who.name}
+end function
+test_equal( "with a record that comes later", {{4, "D"}, {8, "D"}}, {later_default(), later_default( some_number )} )
+for x = 2 to 2 do
+	atom y = 3
+	test_equal( "a loop variable", {2, 3}, {block( x, y ).x, block( x, y ).y} )
+	test_equal( "one variable asks what it is", 0, block( x ) )
+end for
+function short_later( atom n, person who )
+	return {comes_last( who, n ).n, comes_last( n => 1, who ).who.name, comes_last( who ), minus( n, who.age ),
+		minus( b => n, a => 1 )}
+end function
+record comes_last
+	integer n = 1
+	person who
+end record
+function minus( atom a, atom b )
+	return a - b
+end function
+test_equal( "short, of a record that comes later", {5, "Q", 0, 3, -4}, short_later( 5, person( name => "Q", age => 2 ) ) )
+
 -- fields named with reserved words, and with those of other things
 record odd
 	string type = "t", label
@@ -230,6 +278,12 @@ ifdef EUI then
 	finds( `write ["agee"] in place of .agee`, "p.agee = 1" )
 	finds( "a person has no field nam. It has: name, age", `p = person( nam => "x" )` )
 	finds( "Argument 1 was omitted", "p = person()" )
+	finds( "a person has no field b. It has: name, age", "integer age = 1, b = 2\np = person( age, b )" )
+	finds( "gets its argument age twice", "integer age = 1\np = person( age, age )" )
+	finds( "needs a name too", "integer age = 1\np = person( age, \"x\" )" )
+	finds( "a late has no field k", "integer k = 1, n = 2\n? late( k, n )\nrecord late\n\tatom n\nend record" )
+	finds( "to make a late, name all the fields", "? late( 1, n => 2 )\nrecord late\n\tatom m, n\nend record" )
+	finds( "needs a name too", "integer k = 1\n? late( n => 2, k )\nfunction late( atom n, atom m )\n\treturn n\nend function" )
 	finds( "To make a person, name the fields: person(name => ..., age => ...)", `p = person( "x", 3 )` )
 	finds( "cannot be called", "p.name(3)" )
 	finds( "outside of routines", "procedure x()\n\trecord y\n\t\tatom z\n\tend record\nend procedure" )

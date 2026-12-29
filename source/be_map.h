@@ -1,6 +1,7 @@
 #ifndef BE_MAP_H_
 #define BE_MAP_H_
 
+#include "be_runtime.h" /* de_reference() */
 #include "execute.h"
 
 /* Maps: see be_map.c. */
@@ -8,6 +9,16 @@
 struct map_row {
 	object key;                 /* NOVALUE if this row's entry was removed */
 	object value;
+};
+
+/* The keys of a map that was made with fixed names, such as a record: all maps made
+   with the same names in the same order share them. A shape is never changed or let go. */
+struct map_shape {
+	struct map_shape *next;     /* the next one in shapes[] */
+	uint64_t *index;            /* as in struct map */
+	uint32_t mask;
+	uint32_t count;             /* 0 in the shape of all other maps */
+	object keys[];
 };
 
 struct map {
@@ -22,6 +33,8 @@ struct map {
 	uint32_t used;              /* rows in use, counting removed entries */
 	uint32_t capacity;          /* rows allocated */
 	object end;                 /* NOVALUE, the end marker of the empty sequence */
+	struct map_shape *shape;    /* if it has any keys, rows and index are not used */
+	object fields[];            /* and these are the values of the shape's keys */
 };
 typedef struct map *map_ptr;
 
@@ -51,8 +64,9 @@ void neu_map_put(map_ptr *mp, object key, object value);
 /* Remove key's entry; return 1 if there was one. */
 int neu_map_remove(map_ptr *mp, object key);
 
-/* The next entry at or after row *pos, or NULL at the end. Start with *pos = 0. */
-struct map_row *neu_map_next(map_ptr m, uint32_t *pos);
+/* Put the next entry at or after row *pos in *row and return 1, or return 0 at the
+   end. Start with *pos = 0. The references stay the map's. */
+int neu_map_next(map_ptr m, uint32_t *pos, struct map_row *row);
 
 /* 1 if both maps have the same keys with equal values, in any order. */
 int neu_map_equal(map_ptr a, map_ptr b);
@@ -75,6 +89,46 @@ object neu_map_pairs(map_ptr m);
 
 /* A map from a sequence {key, value, key, value, ...}. */
 object MapLiteral(object pairs);
+
+/* The same, if the keys are names that are written in the program: the map gets the
+   shape for them. */
+object MapRecord(object pairs);
+
+/* The shape for these names, and a map with it whose fields are still to be filled in. */
+struct map_shape *MapShape(uint32_t count, const object *keys);
+map_ptr NewRecord(struct map_shape *shape);
+
+/* MapGet() and MapSet() for a name that is written in the program: at is where it was in
+   the last map. MapField() and MapSetField() are the quick part of these.
+   (include/euphoria.h has the same.) */
+object MapGetAt(object m, object key, uint32_t *at);
+void MapSetAt(object_ptr m, object key, object value, uint32_t *at);
+
+/* m.name: *at is where the name was the last time, and nearly always is again. */
+static inline object MapField(object m, object key, uint32_t *at)
+{
+	struct map *p = MAP_PTR(m);
+	uint32_t i = *at;
+
+	if (__builtin_expect(i < p->shape->count && p->shape->keys[i] == key, 1))
+		return p->fields[i];
+	return MapGetAt(m, key, at);
+}
+
+/* m.name = value, which takes over a reference to value */
+static inline void MapSetField(object_ptr m, object key, object value, uint32_t *at)
+{
+	struct map *p = MAP_PTR(*m);
+	uint32_t i = *at;
+
+	if (__builtin_expect(i < p->shape->count && p->shape->keys[i] == key && p->s.ref == 1, 1)) {
+		object old = p->fields[i];
+		p->fields[i] = value;
+		DeRef(old);         /* last: this can run a clean-up routine */
+	}
+	else
+		MapSetAt(m, key, value, at);
+}
 
 /* m[key]: the value, without a new reference. A run-time error if key is missing. */
 object MapGet(object m, object key);

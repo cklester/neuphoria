@@ -245,5 +245,6 @@ export constant opnames = {
 	"LIST_NEXT",
 	"SC1_AND_ANY",
 	"SC1_OR_ANY",
+	"MAP_RECORD",
 	$
 }

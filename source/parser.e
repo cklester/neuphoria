@@ -735,7 +735,8 @@ function next_token()
 	    	InternalErr(266)
 		end if
 		if t[T_ID] = RECORDED then
-			t=read_recorded_token(t[T_SYM])
+			-- with its name, as the symbol may be that of the argument: see arg_name()
+			t = append( read_recorded_token(t[T_SYM]), Recorded[t[T_SYM]] )
 		elsif t[T_ID] = DEF_PARAM then
         	for i=length(nested_calls) to 1 by -1 do
         	    if nested_calls[i] = t[T_SYM][2] then
@@ -996,7 +997,7 @@ procedure Named_args( symtab_index subsym, symtab_index param, integer first, se
 			tok_match( RIGHT_ROUND )
 			exit
 		end if
-		next_name = arg_name()
+		next_name = arg_name( is_maker( subsym ) )
 	end while
 	s = param
 	for i = first to n do
@@ -1038,7 +1039,7 @@ procedure ParseArgs(symtab_index subsym)
 
 	short_circuit -= 1
 	for i = 1 to n do
-		object arg = arg_name()
+		object arg = arg_name( is_maker( subsym ) )
 		if sequence( arg ) then
 			Named_args( subsym, s, i, arg )
 			short_circuit += 1
@@ -1209,9 +1210,12 @@ function is_reserved( token tok )
 	return SymTab[tok[T_SYM]][S_SCOPE] = SC_KEYWORD
 end function
 
-function arg_name()
+function arg_name( integer short = 0 )
 -- If the next argument has a name, as in f(size => 5), return the name, and leave the
 -- parser after the =>. Otherwise return 0.
+-- With short, for the fields of a record, an argument that is just a variable has the name
+-- of the variable: rock(x, y) is rock(x => x, y => y). The parser stays before it. With
+-- short = 2 it is not known yet whether this makes a record, and the name is in a list.
 	token tok = next_token(), arrow
 	sequence name
 	if tok[T_ID] = ARG_NAME then
@@ -1227,7 +1231,21 @@ function arg_name()
 	if arrow[T_ID] != MAP_ARROW then
 		putback( arrow )
 		putback( tok )
-		return 0
+		if not short or not find( arrow[T_ID], {COMMA, RIGHT_ROUND} )
+		or not find( tok[T_ID], {VARIABLE, RECORDED} ) then
+			return 0
+		end if
+		if tok[T_ID] = RECORDED then
+			name = Recorded[tok[T_SYM]]
+		elsif length( tok ) > T_SYM then
+			name = tok[$]
+		else
+			name = SymTab[tok[T_SYM]][S_NAME]
+		end if
+		if short = 2 then
+			return {name}
+		end if
+		return name
 	end if
 	if tok[T_ID] = RECORDED then
 		name = Recorded[tok[T_SYM]]
@@ -1252,10 +1270,12 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 	remove_symbol( proc )
 	short_circuit -= 1
 	sequence names = {}
-	integer any_name = 0
+	integer any_name = 0, any_short = 0
 	while 1 do
-		object name = arg_name()
-		if sequence( name ) then
+		object name = arg_name( 2 )
+		if sequence( name ) and sequence( name[1] ) then
+			any_short = 1
+		elsif sequence( name ) then
 			any_name = 1
 		else
 			tok = next_token()
@@ -1295,7 +1315,7 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 		set_qualified_fwd( -1 )
 	end if
 	forward_call_recorded_name = recorded_name
-	if any_name then
+	if any_name or any_short then
 		forward_call_arg_names = names
 	end if
 	-- it may change any variable
@@ -1312,13 +1332,15 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 end procedure
 
 function has_names()
--- Do the arguments of a call have names, or are there none? The parser is after the (.
+-- Is this call one that makes a record: do its arguments have names, or are there none? The
+-- parser is after the (. A single variable is no name: person(x) asks whether x is a person.
 	token first = next_token()
 	integer found = first[T_ID] = RIGHT_ROUND
 	if not found and (find( first[T_ID], {VARIABLE, FUNC, PROC, TYPE, RECORDED, ARG_NAME} )
 	or is_reserved( first )) then
 		token second = next_token()
 		found = second[T_ID] = MAP_ARROW
+			or (second[T_ID] = COMMA and find( first[T_ID], {VARIABLE, RECORDED} ))
 		putback( second )
 	end if
 	putback( first )

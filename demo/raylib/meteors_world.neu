@@ -84,8 +84,8 @@ public function new_rock(atom x, atom y, atom vx, atom vy, integer size)
 	for i = 1 to CORNERS do
 		corners = append(corners, RADIUS[size] * (0.78 + 0.32 * chance()))
 	end for
-	return rock(x => x, y => y, vx => vx, vy => vy, size => size, angle => chance() * 2 * PI,
-		spin => (chance() - 0.5) * 2.4 / size, corners => corners, tint => chance())
+	return rock(x, y, vx, vy, size, corners, angle => chance() * 2 * PI,
+		spin => (chance() - 0.5) * 2.4 / size, tint => chance())
 end function
 
 procedure next_wave()
@@ -167,7 +167,7 @@ procedure break_rock(integer i)
 				kind = G_LIFE
 			end if
 		end if
-		gifts = append(gifts, gift(x => r.x, y => r.y, kind => kind))
+		gifts = append(gifts, gift(x => r.x, y => r.y, kind))
 	end if
 end procedure
 
@@ -220,7 +220,7 @@ public function step_meteors(atom passed, controls keys = controls())
 		end for
 		if hit then
 			integer size = rocks[hit].size
-			events = append(events, event(what => E_ROCK, x => rocks[hit].x, y => rocks[hit].y, size => size))
+			events = append(events, event(what => E_ROCK, x => rocks[hit].x, y => rocks[hit].y, size))
 			score += POINTS[size]
 			break_rock(hit)
 		elsif s.left > 0 then
@@ -305,5 +305,5 @@ public function autopilot()
 		atom way = around(flee - player.angle + PI, 2 * PI) - PI
 		thrust = abs(way) < 1.2
 	end if
-	return controls(turn => max({-1, min({1, off * 8})}), thrust => thrust, trigger => abs(off) < 0.12)
+	return controls(turn => max({-1, min({1, off * 8})}), thrust, trigger => abs(off) < 0.12)
 end function

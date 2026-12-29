@@ -1882,6 +1882,24 @@ one, ##person()## will do.
 * A type, for variables, parameters, and the fields of other records. ##person(x)##
 tells whether ##x## is one: a map that has each of the fields, with a value of its type.
 
+If you have a variable with the name of a field, the variable alone is enough:
+##rock(x, y, spin => 0)## is short for ##rock(x => x, y => y, spin => 0)##:
+
+<eucode>
+record rock
+    atom x, y, spin
+end record
+
+function new_rock(atom x, atom y)
+    return rock(x, y, spin => 0)
+end function
+</eucode>
+
+It goes by the name and not by the place, so ##rock(y, x, spin => 0)## makes the same rock.
+A variable that has no field of its name is an error, and so is a value without a name, as in
+##rock(5, y, spin => 0)##. One variable and nothing else, as in ##rock(x)##, is a question:
+is ##x## a rock? To fill one field, write its name: ##rock(x => x)##.
+
 It does not matter where a map comes from, or what else is in it. This one is a
 ##person## too:
 
@@ -1915,6 +1933,11 @@ work as with types.
 ##a person has no field agee. It has: name, age##.
 * The type of a field is checked when you change the field. In a program that is made by
 ##neuc##, a whole map that goes into the variable is not checked, as with other types of your own.
+* Records are fast: those that are made in the same way share one list of names, so a field
+is read or changed about as fast as an element of a list. To make or copy one takes two to four
+times as long as a list of the same size. This holds for each map that is written with
+names, up to 64 of them, such as ##{"x" => 1, "y" => 2}##. When you add or remove a key, it becomes
+an ordinary map.
 
 @[field|]
 ===== The dot

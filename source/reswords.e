@@ -246,7 +246,8 @@ export constant
 	LIST_NEXT           = 234,  -- the end of a loop over a list: to the top with the next element
 	SC1_AND_ANY         = 235,  -- "and" outside a condition: skip the right side after a 0
 	SC1_OR_ANY          = 236,  -- the same for "or", after another number. A list goes on.
-	MAX_OPCODE          = 236
+	MAP_RECORD          = 237,  -- MAP_LITERAL with names as keys: maps with the same ones share them
+	MAX_OPCODE          = 237
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),

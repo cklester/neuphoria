@@ -304,6 +304,11 @@ export function call_name( symtab_index sub )
 	return SymTab[sub][S_NAME]
 end function
 
+export function is_maker( symtab_index sub )
+-- Does this function make a record?
+	return eu:find( sub, record_makers ) != 0
+end function
+
 export function no_such_name( symtab_index sub )
 -- the message for an argument with a name that is not one of a parameter
 	if eu:find( sub, record_makers ) then

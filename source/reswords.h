@@ -247,7 +247,11 @@
 #define LIST_NEXT           234
 #define SC1_AND_ANY         235
 #define SC1_OR_ANY          236
-#define MAX_OPCODE          236
+#define MAP_RECORD          237
+/* only made by code_set_pointers() in be_execute.c: */
+#define RECORD_N            238
+#define RECORD_TYPE         239
+#define MAX_OPCODE          239
 
 /* remember to update reswords.e, opnames.e,
    opnames.h, optable[], localjumptab[]

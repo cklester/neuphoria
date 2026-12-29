@@ -19,6 +19,7 @@ extern int trace_enabled;      /* flag to disable tracing */
 extern char *type_error_msg;   /* changeable message */
 void explain_map_type(object value, symtab_ptr type);
 void explain_record(object value, symtab_ptr type);
+int is_record(object value, symtab_ptr type);
 void explain_string(object value);
 const char *why_not_string(object value);
 

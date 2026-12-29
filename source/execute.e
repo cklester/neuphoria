@@ -4984,7 +4984,7 @@ procedure run_code()
 			case MAP_NEXT then
 				opMAP_NEXT()
 
-			case MAP_LITERAL then
+			case MAP_LITERAL, MAP_RECORD then
 				opMAP_LITERAL()
 
 			case IS_A_MAP then
