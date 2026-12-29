@@ -278,7 +278,8 @@ export constant
 	TEXT_FORMAT   = -34, -- %.2f
 	TEXT_PART     = -35, -- } text {
 	TEXT_END      = -36,  -- } text"
-	SAME          = -37   -- ==
+	SAME          = -37,  -- ==
+	FIELD         = -38   -- .name after a value
 
 -- codes for classes of characters that the scanner
 -- has to process in some way
@@ -399,6 +400,7 @@ export constant token_category = {
 	{LEFT_BRACE, TC_PUNC},
 	{MAP_ARROW, TC_PUNC},
 	{SAME, TC_OPER},
+	{FIELD, TC_PUNC},
 	{TEXT_START, TC_PUNC},
 	{TEXT_FORMAT, TC_PUNC},
 	{TEXT_PART, TC_PUNC},

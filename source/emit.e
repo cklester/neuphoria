@@ -89,6 +89,7 @@ constant token_name =
 	{LEFT_BRACE, "{"},
 	{MAP_ARROW, "=>"},
 	{SAME, "=="},
+	{FIELD, "."},
 	{TEXT_START, "a character string"},
 	{TEXT_FORMAT, "%"},
 	{TEXT_PART, "}"},
@@ -675,7 +676,7 @@ procedure cont21ii(integer op, boolean ii)
 	cont21d(op, a, b, ii)
 end procedure
 
-constant
+export constant
 	M_MAP = 115, -- as in std/data.e
 	DATA_HAS = 1,
 	DATA_GET = 2,

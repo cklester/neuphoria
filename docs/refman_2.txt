@@ -1853,6 +1853,90 @@ this bug goes away~--but he presented this version as being correct.
 extra speed. You might also consider turning it off for just a few
 heavily-executed routines.  [[:Profiling]] can help with this decision.
 
+@[record|]
+@[records|]
+==== Records
+
+A **record** says which fields a value has, and the type of each:
+
+<eucode>
+record person
+    string name
+    integer age = 0
+end record
+
+person ann = person(name => "Ann", age => 31)
+ann.age += 1
+puts(1, $"{ann.name} is {ann.age}\n")     -- Ann is 32
+</eucode>
+
+A record is a map whose keys are the names of its fields, so all that works with a map
+works with it: ##ann["age"]## is the same as ##ann.age##, and
+##for key => value in ann do## goes through the fields.
+
+##record person## gives you two things with the name ##person##:
+
+* A routine that makes one. Name the fields, in any order, as in
+[[:named arguments]]. Those with a default value can be left out. If all of them have
+one, ##person()## will do.
+* A type, for variables, parameters, and the fields of other records. ##person(x)##
+tells whether ##x## is one: a map that has each of the fields, with a value of its type.
+
+It does not matter where a map comes from, or what else is in it. This one is a
+##person## too:
+
+<eucode>
+person bob = {"name" => "Bob", "age" => 27, "shoe size" => 44}
+</eucode>
+
+A record can be in a record:
+
+<eucode>
+record point
+    atom x = 0, y = 0
+end record
+
+record ship
+    string name = "ship"
+    point pos = point()
+end record
+
+ship s = ship()
+s.pos.x += 5
+</eucode>
+
+As with every value, ##ship t = s## makes ##t## a ship of its own: a change of ##t.name##
+does not change ##s##. A routine that changes a ship returns the new one.
+
+* Records are declared outside of routines. ##public##, ##export## and ##global##
+work as with types.
+* ##record## is not a reserved word. Your variables can still have that name.
+* A field that is not in the declaration is found before the program runs:
+##a person has no field agee. It has: name, age##.
+* The type of a field is checked when you change the field. In a program that is made by
+##neuc##, a whole map that goes into the variable is not checked, as with other types of your own.
+
+@[field|]
+===== The dot
+
+##x.name## is short for ##x["name"]##, for any map and not only for a record:
+
+<eucode>
+map m = {"width" => 10}
+m.width *= 2           -- m is {"width" => 20}
+</eucode>
+
+There is one difference: with a dot you cannot add a key. ##m.widht = 5## stops the program
+with ##key "widht" is not in the map##, while ##m["widht"] = 5## adds it.
+
+A key that is no name, such as ##"shoe size"##, needs ##[]##. To call a routine whose id is
+in a field, take it out first:
+
+<eucode>
+integer on_click = b.on_click
+call_proc(on_click, {b})
+</eucode>
+
 ==== integer
 
 An Euphoria ##integer## is a mathematical integer restricted to the range

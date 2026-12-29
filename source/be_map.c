@@ -361,8 +361,13 @@ static inline uint32_t find_row(map_ptr m, object key, uint32_t hash, uint32_t *
 	if (m->index == NULL) {
 		struct map_row *row = m->rows;
 		uint32_t used = m->used;
+		/* The name of a field is nearly always the same object as the key: the
+		   parser makes one of each name. So first only see whether it is that. */
+		for (i = 0; i < used; i++)
+			if (row[i].key == key)
+				return i;
 		for (i = 0; i < used; i++, row++) {
-			if (row->key == key || (!IS_REMOVED(row) && same_key_quick(row->key, key)))
+			if (!IS_REMOVED(row) && same_key_quick(row->key, key))
 				return i;
 		}
 		return NOT_FOUND;

@@ -88,6 +88,12 @@ int file_trace;                 /* log statements to ctrace.out */
 int trace_enabled = TRUE;       /* flag to disable tracing */
 char *type_error_msg = "\ntype_check failure, ";   /* changeable message */
 
+static const char *field_or_name(symtab_ptr var)
+/* The parser puts a space before the name of a hidden variable. */
+{
+	return var->name[0] == ' ' ? var->name + 1 : var->name;
+}
+
 /*******************/
 /* Local variables */
 /*******************/
@@ -1341,7 +1347,7 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 			}
 			else {
 				sf_output(type_error_msg); // test
-				snprintf(TPTempBuff, TPTEMP_BUFF_SIZE, "%s is ", s_ptr->name);
+				snprintf(TPTempBuff, TPTEMP_BUFF_SIZE, "%s is ", field_or_name(s_ptr));
 				TPTempBuff[TPTEMP_BUFF_SIZE-1] = 0;
 				sf_output(TPTempBuff);
 				if (screen_err_out)
@@ -1580,6 +1586,71 @@ void explain_map_type(object value, symtab_ptr type)
 	type_error_msg = msg;
 }
 
+static int fits(object value, const char *type)
+/* Is it of this built-in type? Of another type, "?", that is not known here. */
+{
+	switch (type[0]) {
+		case 'i': return IS_ATOM_INT(value)
+			|| (IS_ATOM(value) && DBL_PTR(value)->dbl == (eudouble)(object)DBL_PTR(value)->dbl);
+		case 'a': return IS_ATOM(value);
+		case 'm': return IS_MAP(value);
+		case 's': return type[1] == 't' ? *why_not_string(value) == 0 : IS_SEQUENCE(value);
+	}
+	return 1;
+}
+
+void explain_record(object value, symtab_ptr type)
+/* Say why a value is not one of a type that was declared with record. After the
+   parameter of such a type comes a hidden variable, whose name tells the fields:
+   " record string:name,integer:age,?:address," */
+{
+	static char msg[TPTEMP_BUFF_SIZE];
+	char what[100], fields[TPTEMP_BUFF_SIZE], other[100] = "", *field, *name, *end;
+	symtab_ptr s;
+	object found;
+
+	if (type == NULL || type->name == NULL || (s = type->next) == NULL || (s = s->next) == NULL
+	|| s->name == NULL || strncmp(s->name, " record ", 8) != 0)
+		return;
+	if (!IS_MAP(value)) {
+		snprintf(msg, sizeof msg, "\na %s is a map with fields:\ntype_check failure, ", type->name);
+		type_error_msg = msg;
+		return;
+	}
+	snprintf(fields, sizeof fields, "%s", s->name + 8);
+	for (field = fields; (end = strchr(field, ',')) != NULL; field = end + 1) {
+		object key;
+		*end = 0;
+		name = strchr(field, ':');
+		*name++ = 0;
+		key = NewString(name);
+		found = MapFind(value, key, NOVALUE);
+		DeRef(key);
+		if (found == NOVALUE) {
+			snprintf(msg, sizeof msg, "\na %s has a field %s, and this map has none:\ntype_check failure, ",
+				type->name, name);
+			type_error_msg = msg;
+			return;
+		}
+		describe(found, what, sizeof what);
+		if (!fits(found, field)) {
+			snprintf(msg, sizeof msg, "\nthe field %s of a %s is of type %s, and here it is %s:\ntype_check failure, ",
+				name, type->name, field, what);
+			DeRef(found);
+			type_error_msg = msg;
+			return;
+		}
+		DeRef(found);
+		if (field[0] == '?')
+			snprintf(other + strlen(other), sizeof other - strlen(other), "%s%s", *other ? " or " : "", name);
+	}
+	if (*other) {
+		snprintf(msg, sizeof msg, "\nthe field %s of a %s is not of its type:\ntype_check failure, ",
+			other, type->name);
+		type_error_msg = msg;
+	}
+}
+
 void explain_string(object value)
 /* Say which element of a list keeps it from being a string. */
 {
@@ -1603,7 +1674,7 @@ static void catch_type_error(symtab_ptr var, intptr_t op)
 	describe(value, what, sizeof what);
 	if (*msg == '\n')
 		msg++;
-	snprintf(buff, sizeof buff, "%s%s is %s", msg, var->name, what);
+	snprintf(buff, sizeof buff, "%s%s is %s", msg, field_or_name(var), what);
 	for (p = buff; *p; p++)
 		if (*p == '\n')
 			*p = ' ';

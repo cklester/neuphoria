@@ -432,7 +432,7 @@ static void check_subscript(object s, object i, int writing)
 		                : "attempt to subscript an atom\n(reading from it)");
 	if (!IS_ATOM(i))
 		RTFatal(writing ? "subscript must be an atom\n(assigning to subscript of a sequence)"
-		                : "subscript must be an atom\n(reading an element of a sequence)");
+		                : "subscript must be an atom\n(reading an element of a sequence: only a map or a record has fields)");
 	length = SEQ_LEN(s);
 	at = IS_ATOM_INT(i) ? i : (intptr_t)DBL_PTR(i)->dbl;
 	if (at >= 1 && at <= length)

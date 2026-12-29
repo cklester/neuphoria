@@ -1712,7 +1712,7 @@ export function Scanner()
 				end if
 			else -- not a known namespace
 				set_qualified_fwd( -1 )
-			    if Parser_mode = PAM_RECORD then
+			    if Parser_mode = PAM_RECORD and SymTab[tok[T_SYM]][S_SCOPE] != SC_KEYWORD then
 	                Ns_recorded_sym &= 0
 						Recorded = append(Recorded, yytext)
 		                Ns_recorded &= 0
@@ -1783,11 +1783,18 @@ export function Scanner()
 		elsif class = DOT or class = DIGIT then
 			integer basetype
 			if class = DOT then
-				if getch() = '.' then
+				integer after = getch()
+				if after = '.' then
 					return {SLICE, 0}
-				else
+				elsif char_class[after] = LETTER or after = '_' then
+					sp = bp
+					while id_char[after] do
+						after = getch()
+					end while
 					ungetch()
+					return {FIELD, field_name( ThisLine[sp-1..bp-1] )}
 				end if
+				ungetch()
 			end if
 
 			yytext = {ch}

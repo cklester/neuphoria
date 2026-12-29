@@ -259,11 +259,11 @@ procedure order_named_args( symtab_index sub, integer ref, integer pc, integer c
 			place = find( given[i], names )
 			if place = 0 then
 				prep_forward_error( ref )
-				CompileErr( "[1] has no parameter named [2]. It has: [3]",
-					{SymTab[sub][S_NAME], given[i], join( names, ", " )} )
+				CompileErr( no_such_name( sub ),
+					{call_name( sub ), given[i], join( names, ", " )} )
 			elsif place <= length( args ) and args[place] then
 				prep_forward_error( ref )
-				CompileErr( "[1] gets its argument [2] twice", {SymTab[sub][S_NAME], given[i]} )
+				CompileErr( "[1] gets its argument [2] twice", {call_name( sub ), given[i]} )
 			end if
 		end if
 		if place > length( args ) then
@@ -306,6 +306,11 @@ procedure patch_forward_call( token tok, integer ref )
 	integer temp_sub = CurrentSub
 	
 	integer pc = fr[FR_PC]
+	symtab_pointer maker = record_maker( sub )
+	if maker and (sequence( fr[FR_ARG_NAMES] ) or Code[pc+2] = 0) then
+		sub = maker -- person(name => "Ann") makes one
+		args = SymTab[sub][S_NUM_ARGS]
+	end if
 	if sequence( fr[FR_ARG_NAMES] ) then
 		order_named_args( sub, ref, pc, code_sub )
 	end if

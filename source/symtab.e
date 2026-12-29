@@ -252,6 +252,88 @@ end function
 
 constant SEARCH_LIMIT = 20 + 500 * TRANSLATE
 
+-- The names of fields, and the literal for each. There is just one for a name, because
+-- finding a key in a small map is quickest if it is the very same object.
+sequence field_names = {}, field_literals = {}
+
+export function field_name( sequence name )
+	integer at = eu:find( name, field_names )
+	if at = 0 then
+		field_names = append( field_names, name )
+		field_literals &= NewStringSym( name, 1 )
+		at = length( field_names )
+	end if
+	return field_literals[at]
+end function
+
+export function predefined( sequence name )
+-- the symbol of a built-in routine, also if the program has one of that name
+	for i = 1 to length( SymTab ) do
+		if length( SymTab[i] ) >= S_NAME and SymTab[i][S_SCOPE] = SC_PREDEF
+		and equal( SymTab[i][S_NAME], name ) then
+			return i
+		end if
+	end for
+	return 0
+end function
+
+-- The types that were declared with record. For each, record_makers has the function that
+-- makes one: its parameters are the fields.
+sequence record_types = {}, record_makers = {}
+
+export procedure new_record( symtab_index record_type, symtab_index maker )
+	record_types &= record_type
+	record_makers &= maker
+end procedure
+
+export function record_maker( symtab_pointer record_type )
+-- the function that makes one, or 0 if this type is not a record
+	integer at = eu:find( record_type, record_types )
+	if at then
+		return record_makers[at]
+	end if
+	return 0
+end function
+
+export function call_name( symtab_index sub )
+-- the name by which a program calls a routine: for the maker of a record, that of the type
+	integer at = eu:find( sub, record_makers )
+	if at then
+		return SymTab[record_types[at]][S_NAME]
+	end if
+	return SymTab[sub][S_NAME]
+end function
+
+export function no_such_name( symtab_index sub )
+-- the message for an argument with a name that is not one of a parameter
+	if eu:find( sub, record_makers ) then
+		return "a [1] has no field [2]. It has: [3]"
+	end if
+	return "[1] has no parameter named [2]. It has: [3]"
+end function
+
+export function record_field( symtab_index maker, sequence name )
+-- the parameter that is this field, or 0
+	symtab_index field = maker
+	for i = 1 to SymTab[maker][S_NUM_ARGS] do
+		field = SymTab[field][S_NEXT]
+		if equal( SymTab[field][S_NAME], name ) then
+			return field
+		end if
+	end for
+	return 0
+end function
+
+export function record_field_names( symtab_index maker )
+	sequence names = {}
+	symtab_index field = maker
+	for i = 1 to SymTab[maker][S_NUM_ARGS] do
+		field = SymTab[field][S_NEXT]
+		names = append( names, SymTab[field][S_NAME] )
+	end for
+	return names
+end function
+
 -- For each symbol of a constant: 1 if its value is text, written as "abc", and not a list
 -- of characters such as {'a','b','c'}. The two are equal, but only text is a string.
 sequence text_marks = {}
@@ -1359,13 +1441,15 @@ ifdef EU_EX then
 		return {buckets, literal_init, last_sym, lastintval, lastintsym, e_routine,
 			temps_allocated, text_marks, just_mark_everything_from, dynamic_rid_files,
 			map:copy(recheck_routines), include_warnings, builtin_warnings,
-			Resolve_unincluded_globals, No_new_entry}
+			Resolve_unincluded_globals, No_new_entry,
+			field_names, field_literals, record_types, record_makers}
 	end function
 
 	export procedure set_symtab_state(sequence state)
 		{buckets, literal_init, last_sym, lastintval, lastintsym, e_routine,
 			temps_allocated, text_marks, just_mark_everything_from, dynamic_rid_files,
 			recheck_routines, include_warnings, builtin_warnings,
-			Resolve_unincluded_globals, No_new_entry} = state
+			Resolve_unincluded_globals, No_new_entry,
+			field_names, field_literals, record_types, record_makers} = state
 	end procedure
 end ifdef

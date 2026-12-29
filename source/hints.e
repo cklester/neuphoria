@@ -43,7 +43,7 @@ constant WORDS = {
 	{{"except", "rescue"},
 		"Write \"catch e\"."},
 	{{"struct", "class"},
-		"Neuphoria has none. Keep the values in a map, {\"name\" => \"Ann\"}, or in a list with an enum for the places."},
+		"Declare what it consists of as a record: record person, then a line for each field such as string name, and end record."},
 	{{"iif", "ternary"},
 		"Neuphoria has no choice within an expression. Use an if statement."}
 }

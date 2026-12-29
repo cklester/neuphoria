@@ -880,7 +880,7 @@ static intptr_t recover_rhs_subscript(object subscript, s1_ptr s)
 	}
 	else {
 		/* SEQUENCE */
-		RTFatal("subscript must be an atom\n(reading an element of a sequence)");
+		RTFatal("subscript must be an atom\n(reading an element of a sequence: only a map or a record has fields)");
 	}
 	return 0; // not reached
 }
@@ -3240,8 +3240,10 @@ void do_exec(intptr_t *start_pc)
 				else if (IS_ATOM_INT(top)) {
 					if (top == ATOM_0) {
 						/* before this is: the call, the type, its argument, the result */
-						if (pc[-5] == (intptr_t)opcode(PROC))
+						if (pc[-5] == (intptr_t)opcode(PROC)) {
 							explain_map_type(((symtab_ptr)pc[-3])->obj, (symtab_ptr)pc[-4]);
+							explain_record(((symtab_ptr)pc[-3])->obj, (symtab_ptr)pc[-4]);
+						}
 						RTFatalType(pc-3);
 					}
 				}

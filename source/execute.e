@@ -28,6 +28,7 @@ include std/types.e
 include std/text.e
 include std/data.e as data
 include std/search.e as search
+include std/sequence.e
 
 include global.e
 include opnames.e
@@ -996,6 +997,48 @@ procedure stop_after_error(sequence msg)
 	quit_after_error()
 end procedure
 
+function why_no_record(object value, symtab_index type_sym)
+-- say why a value is not one of a type that was declared with record
+	symtab_pointer maker = record_maker(type_sym), field
+	sequence name = SymTab[type_sym][S_NAME], others = {}
+	if maker = 0 then
+		return ""
+	elsif not is_map(value) then
+		return sprintf("a %s is a map with fields:", {name})
+	end if
+	field = maker
+	for i = 1 to SymTab[maker][S_NUM_ARGS] do
+		field = SymTab[field][S_NEXT]
+		sequence field_name = SymTab[field][S_NAME]
+		integer t = SymTab[field][S_VTYPE], fits = TRUE
+		if not neu:machine_func(M_MAP, {DATA_HAS, value, field_name}) then
+			return sprintf("a %s has a field %s, and this map has none:", {name, field_name})
+		end if
+		object x = value[field_name]
+		if t = integer_type then
+			fits = is_integer(x)
+		elsif t = atom_type then
+			fits = atom(x)
+		elsif t = map_type then
+			fits = is_map(x)
+		elsif t = sequence_type then
+			fits = sequence(x) and not is_map(x)
+		elsif t = string_type then
+			fits = sequence(x) and not is_map(x) and not_character(x) = 0
+		elsif t != object_type then
+			others = append(others, field_name)
+		end if
+		if not fits then
+			return sprintf("the field %s of a %s is of type %s, and here it is %s:",
+				{field_name, name, SymTab[t][S_NAME], describe(x)})
+		end if
+	end for
+	if length(others) then
+		return sprintf("the field %s of a %s is not of its type:", {join(others, " or "), name})
+	end if
+	return ""
+end function
+
 procedure RTFatalType(integer x, object plain = NOVALUE)
 -- handle a run-time type-check error. If the program goes on, at a catch or a
 -- prompt, the variable gets the plain value: what follows may count on its type
@@ -1009,7 +1052,16 @@ procedure RTFatalType(integer x, object plain = NOVALUE)
 	else
 		vname = "inlined variable"
 	end if
+	if length(vname) and vname[1] = ' ' then
+		vname = vname[2..$] -- a hidden variable: see hidden_var() in parser.e
+	end if
 	msg = sprintf("type_check failure, %s is ", {vname})
+	if x > 2 and Code[x-2] = PROC then
+		sequence why = why_no_record(val[a], Code[x-1])
+		if length(why) then
+			msg = why & "\n" & msg
+		end if
+	end if
 	if is_map(val[a]) and x > 2 and Code[x-2] = PROC
 	and equal(SymTab[Code[x-1]][S_NAME], "map") then
 		-- see explain_map_type() in be_rterror.c
@@ -2017,7 +2069,7 @@ procedure opRHS_SUBS()
 		return
 	end if
 	if not atom(sub) then
-		RTFatal("subscript must be an atom\n(reading an element of a sequence)")
+		RTFatal("subscript must be an atom\n(reading an element of a sequence: only a map or a record has fields)")
 	end if
 	sub = floor(sub)
 	if sub < 1 or sub > length(x) then

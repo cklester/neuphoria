@@ -2901,9 +2901,9 @@ function plain_name(symtab_index sym)
 -- the name in the program: BackEnd() has added the number of the symbol to it
 	sequence name = SymTab[sym][S_NAME], suffix = sprintf( "_%d", sym )
 	if length( name ) > length( suffix ) and equal( name[$-length(suffix)+1..$], suffix ) then
-		return name[1..$-length(suffix)]
+		name = name[1..$-length(suffix)]
 	end if
-	return name
+	return match_replace( "_DOT_", name, "." ) -- a field: see hidden_var() in parser.e
 end function
 
 procedure element_to_integer( symtab_index target )
@@ -2944,9 +2944,13 @@ procedure opRHS_SUBS()
 
 	CSaveStr("_0", target, subs, source, prev_opnd )
 	SymTab[target][S_ONE_REF] = FALSE
+	-- In f(x)[1], the list is let go right after this, and with it what the temp refers to.
+	integer takes_from_temp = is_temp( source ) and not IsUnboxed( source )
+		and not find( source, saved_temps )
+		and map:get( dead_temp_walking, source, 0 ) = NEW_REFERENCE
 	integer keeps_element = is_temp( target )
 		and ((uses_try and not find( SymTab[target][S_TEMP_NAME], borrowing ))
-			or outlives_element( pc, Code ))
+			or outlives_element( pc, Code ) or takes_from_temp)
 
 	integer maybe_map = op = PASSIGN_OP_SUBS or TypeIsNot( source, TYPE_SEQUENCE )
 	if op = PASSIGN_OP_SUBS then
@@ -2966,7 +2970,7 @@ procedure opRHS_SUBS()
 	-- stack. READ_AT(), any other read, unpacks the sequence first. A letter of a
 	-- text can always be read as it is.
 	integer may_be_packed = op = PASSIGN_OP_SUBS or SeqElem( source ) != TYPE_INTEGER
-	integer borrows = may_be_packed and op != RHS_SUBS_I and IsBorrower( target )
+	integer borrows = may_be_packed and op != RHS_SUBS_I and IsBorrower( target ) and not takes_from_temp
 	-- the usual read does the check and the read together
 	integer checked_read = run_time_checks and not borrows and TypeIs( subs, TYPE_INTEGER )
 	if not checked_read then

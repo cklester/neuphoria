@@ -78,7 +78,7 @@ number: ##"abc"[1]## is ##'a'##, or 97.
 | ##raise##, ##except##                        | ##throw(x)##, ##try ... catch e ... end try## |
 | ##import json##                              | ##include std/json.e##                       |
 | a function as a value                        | ##routine_id("name")##, which ##call_func(id, {x})## calls |
-| a struct or a class                          | a map, or a list with an ##enum## for the places |
+| a struct or a class                          | ##record person ... end record##, see below  |
 
 === Types
 
@@ -106,12 +106,25 @@ percent done = 50
 === Something with fields
 
 <eucode>
-map ann = {"name" => "Ann", "age" => 31}
-ann["age"] += 1
-puts(1, $"{ann["name"]} is {ann["age"]}\n")
+record person
+    string name
+    integer age = 0
+end record
+
+person ann = person(name => "Ann", age => 31)
+ann.age += 1
+puts(1, $"{ann.name} is {ann.age}\n")
 </eucode>
 
-or, faster, with names for the places in a list:
+A record has no routines of its own: give it to one that returns the changed record, as in
+##ann = birthday(ann)##. It is a map with a fixed set of keys, and the dot works for every map:
+
+<eucode>
+map size = {"width" => 10, "height" => 20}
+size.width += 5          -- the same as size["width"] += 5
+</eucode>
+
+Where every nanosecond counts, a list with names for the places is faster:
 
 <eucode>
 enum NAME, AGE
