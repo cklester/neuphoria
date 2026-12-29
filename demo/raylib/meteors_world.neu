@@ -8,23 +8,57 @@ include std/math.e
 
 public constant SPACE_W = 1200, SPACE_H = 760
 
--- a rock has 14 corners at different distances, and SIZE goes from 3 down to 1
-public enum R_X, R_Y, R_VX, R_VY, R_SIZE, R_ANGLE, R_SPIN, R_CORNERS, R_TINT
+-- A rock has 14 corners at different distances, and its size goes from 3 down to 1.
 public constant RADIUS = {17, 34, 62}, POINTS = {100, 50, 20}, CORNERS = 14
--- the ship. S_SAFE is how long nothing can hurt it, S_TRIPLE how long it has three guns
-public enum S_X, S_Y, S_VX, S_VY, S_ANGLE, S_SAFE, S_TRIPLE, S_RELOAD, S_THRUST
-public constant SHIP_RADIUS = 14
-public enum B_X, B_Y, B_VX, B_VY, B_LEFT          -- a shot, and how long it still flies
-public enum G_X, G_Y, G_KIND, G_LEFT              -- something to collect
-public enum G_GUNS, G_SHIELD, G_LIFE
+public record rock
+	atom x, y, vx, vy
+	integer size
+	atom angle, spin
+	sequence corners
+	atom tint
+end record
 
-public sequence rocks = {}, shots = {}, gifts = {}, ship = {}
+public constant SHIP_RADIUS = 14
+public record ship
+	atom x = SPACE_W / 2, y = SPACE_H / 2, vx = 0, vy = 0, angle = -PI / 2
+	integer here = 1, thrust = 0
+	atom safe = 2.5                               -- how long nothing can hurt it
+	atom triple = 0                               -- how long it has three guns
+	atom reload = 0
+end record
+
+public record shot
+	atom x, y, vx, vy
+	atom left = 1                                 -- how long it still flies
+end record
+
+public enum G_GUNS, G_SHIELD, G_LIFE
+public record gift                                -- something to collect
+	atom x, y
+	integer kind
+	atom left = 9
+end record
+
+-- What happened in a step. `size` is that of a rock, the kind of a gift, or the number
+-- of a wave.
+public enum E_SHOT, E_ROCK, E_SHIP, E_GIFT, E_WAVE
+public record event
+	integer what
+	atom x = 0, y = 0
+	integer size = 0
+end record
+
+-- what the player, or the computer, does with the ship: `turn` is from -1 (left) to 1
+public record controls
+	atom turn = 0
+	integer thrust = 0, trigger = 0
+end record
+
+public sequence rocks = {}, shots = {}, gifts = {}
+public ship player = ship(here => 0)
 public integer lives = 0, score = 0, wave = 0, is_over = 1
 atom absent = 0                                   -- how long until a new ship comes
 atom calm = 0                                     -- how long until the next wave
-
--- What happened in a step, as {what, x, y, size}
-public enum E_SHOT, E_ROCK, E_SHIP, E_GIFT, E_WAVE
 
 public function around(atom x, atom size)
 	return x - size * floor(x / size)
@@ -50,12 +84,9 @@ public function new_rock(atom x, atom y, atom vx, atom vy, integer size)
 	for i = 1 to CORNERS do
 		corners = append(corners, RADIUS[size] * (0.78 + 0.32 * chance()))
 	end for
-	return {x, y, vx, vy, size, chance() * 2 * PI, (chance() - 0.5) * 2.4 / size, corners, chance()}
+	return rock(x => x, y => y, vx => vx, vy => vy, size => size, angle => chance() * 2 * PI,
+		spin => (chance() - 0.5) * 2.4 / size, corners => corners, tint => chance())
 end function
-
-procedure new_ship()
-	ship = {SPACE_W / 2, SPACE_H / 2, 0, 0, -PI / 2, 2.5, 0, 0, 0}
-end procedure
 
 procedure next_wave()
 	wave += 1
@@ -70,7 +101,7 @@ procedure next_wave()
 				x = 0
 				y = chance() * SPACE_H
 			end if
-			if length(ship) = 0 or not touches(x, y, ship[S_X], ship[S_Y], 220) then
+			if not player.here or not touches(x, y, player.x, player.y, 220) then
 				exit
 			end if
 		end for
@@ -88,40 +119,44 @@ public procedure start_meteors()
 	is_over = 0
 	absent = 0
 	calm = 0
-	new_ship()
+	player = ship()
 	next_wave()
 end procedure
 
-function drift(sequence thing, atom passed)
-	thing[1] = around(thing[1] + thing[3] * passed, SPACE_W)
-	thing[2] = around(thing[2] + thing[4] * passed, SPACE_H)
+-- a rock, a shot or the ship: anything with a place and a speed
+function drift(map thing, atom passed)
+	thing.x = around(thing.x + thing.vx * passed, SPACE_W)
+	thing.y = around(thing.y + thing.vy * passed, SPACE_H)
 	return thing
 end function
 
 procedure fire()
-	atom a = ship[S_ANGLE]
+	atom a = player.angle
 	sequence angles = {a}
-	if ship[S_TRIPLE] > 0 then
+	if player.triple > 0 then
 		angles = {a, a - 0.16, a + 0.16}
 	end if
 	for i = 1 to length(angles) do
-		shots = append(shots, {around(ship[S_X] + cos(a) * 20, SPACE_W), around(ship[S_Y] + sin(a) * 20, SPACE_H),
-			ship[S_VX] + cos(angles[i]) * 620, ship[S_VY] + sin(angles[i]) * 620, 1.0})
+		shots = append(shots, shot(
+			x => around(player.x + cos(a) * 20, SPACE_W),
+			y => around(player.y + sin(a) * 20, SPACE_H),
+			vx => player.vx + cos(angles[i]) * 620,
+			vy => player.vy + sin(angles[i]) * 620))
 	end for
-	ship[S_RELOAD] = 0.19
+	player.reload = 0.19
 end procedure
 
 -- the rock breaks into two smaller ones, or into dust
 procedure break_rock(integer i)
-	sequence r = rocks[i]
-	integer size = r[R_SIZE]
+	rock r = rocks[i]
+	integer size = r.size
 	rocks = remove(rocks, i)
 	if size > 1 then
 		atom a = chance() * 2 * PI
 		for side = 0 to 1 do
 			atom v = 45 + chance() * 60, b = a + side * PI + (chance() - 0.5)
-			sequence small = new_rock(r[R_X], r[R_Y], r[R_VX] + cos(b) * v, r[R_VY] + sin(b) * v, size - 1)
-			small[R_TINT] = r[R_TINT]
+			rock small = new_rock(r.x, r.y, r.vx + cos(b) * v, r.vy + sin(b) * v, size - 1)
+			small.tint = r.tint
 			rocks = append(rocks, small)
 		end for
 	elsif rand(9) = 1 and length(gifts) < 2 then
@@ -132,63 +167,63 @@ procedure break_rock(integer i)
 				kind = G_LIFE
 			end if
 		end if
-		gifts = append(gifts, {r[R_X], r[R_Y], kind, 9})
+		gifts = append(gifts, gift(x => r.x, y => r.y, kind => kind))
 	end if
 end procedure
 
--- `turn` is from -1 (left) to 1 (right). The result is a list of what happened. A step
--- should be short: at most a thirtieth of a second.
-public function step_meteors(atom passed, atom turn = 0, integer thrust = 0, integer trigger = 0)
+-- The result is a list of what happened. A step should be short: at most a thirtieth of
+-- a second.
+public function step_meteors(atom passed, controls keys = controls())
 	sequence events = {}
 	if is_over then
-		ship = {}
-	elsif length(ship) = 0 then
+		player.here = 0
+	elsif not player.here then
 		absent -= passed
 		if absent <= 0 then
-			new_ship()
+			player = ship()
 		end if
 	else
-		ship[S_ANGLE] += turn * 4.2 * passed
-		ship[S_THRUST] = thrust
-		if thrust then
-			ship[S_VX] += cos(ship[S_ANGLE]) * 420 * passed
-			ship[S_VY] += sin(ship[S_ANGLE]) * 420 * passed
+		player.angle += keys.turn * 4.2 * passed
+		player.thrust = keys.thrust
+		if keys.thrust then
+			player.vx += cos(player.angle) * 420 * passed
+			player.vy += sin(player.angle) * 420 * passed
 		end if
 		atom slower = power(0.62, passed)
-		ship[S_VX] *= slower
-		ship[S_VY] *= slower
-		ship = drift(ship, passed)
-		ship[S_SAFE] = max({0, ship[S_SAFE] - passed})
-		ship[S_TRIPLE] = max({0, ship[S_TRIPLE] - passed})
-		ship[S_RELOAD] -= passed
-		if trigger and ship[S_RELOAD] <= 0 then
+		player.vx *= slower
+		player.vy *= slower
+		player = drift(player, passed)
+		player.safe = max({0, player.safe - passed})
+		player.triple = max({0, player.triple - passed})
+		player.reload -= passed
+		if keys.trigger and player.reload <= 0 then
 			fire()
-			events = append(events, {E_SHOT, ship[S_X], ship[S_Y], 0})
+			events = append(events, event(what => E_SHOT, x => player.x, y => player.y))
 		end if
 	end if
 
 	for i = 1 to length(rocks) do
 		rocks[i] = drift(rocks[i], passed)
-		rocks[i][R_ANGLE] += rocks[i][R_SPIN] * passed
+		rocks[i].angle += rocks[i].spin * passed
 	end for
 
 	sequence flying = {}
 	for i = 1 to length(shots) do
-		sequence s = drift(shots[i], passed)
-		s[B_LEFT] -= passed
+		shot s = drift(shots[i], passed)
+		s.left -= passed
 		integer hit = 0
 		for k = 1 to length(rocks) do
-			if touches(s[B_X], s[B_Y], rocks[k][R_X], rocks[k][R_Y], RADIUS[rocks[k][R_SIZE]] + 3) then
+			if touches(s.x, s.y, rocks[k].x, rocks[k].y, RADIUS[rocks[k].size] + 3) then
 				hit = k
 				exit
 			end if
 		end for
 		if hit then
-			integer size = rocks[hit][R_SIZE]
-			events = append(events, {E_ROCK, rocks[hit][R_X], rocks[hit][R_Y], size})
+			integer size = rocks[hit].size
+			events = append(events, event(what => E_ROCK, x => rocks[hit].x, y => rocks[hit].y, size => size))
 			score += POINTS[size]
 			break_rock(hit)
-		elsif s[B_LEFT] > 0 then
+		elsif s.left > 0 then
 			flying = append(flying, s)
 		end if
 	end for
@@ -196,30 +231,30 @@ public function step_meteors(atom passed, atom turn = 0, integer thrust = 0, int
 
 	sequence left = {}
 	for i = 1 to length(gifts) do
-		sequence g = gifts[i]
-		g[G_LEFT] -= passed
-		if length(ship) and touches(g[G_X], g[G_Y], ship[S_X], ship[S_Y], SHIP_RADIUS + 18) then
-			events = append(events, {E_GIFT, g[G_X], g[G_Y], g[G_KIND]})
-			if g[G_KIND] = G_GUNS then
-				ship[S_TRIPLE] = 10
-			elsif g[G_KIND] = G_SHIELD then
-				ship[S_SAFE] = 8
+		gift g = gifts[i]
+		g.left -= passed
+		if player.here and touches(g.x, g.y, player.x, player.y, SHIP_RADIUS + 18) then
+			events = append(events, event(what => E_GIFT, x => g.x, y => g.y, size => g.kind))
+			if g.kind = G_GUNS then
+				player.triple = 10
+			elsif g.kind = G_SHIELD then
+				player.safe = 8
 			else
 				lives += 1
 			end if
-		elsif g[G_LEFT] > 0 then
+		elsif g.left > 0 then
 			left = append(left, g)
 		end if
 	end for
 	gifts = left
 
-	if length(ship) and ship[S_SAFE] = 0 then
+	if player.here and player.safe = 0 then
 		for i = 1 to length(rocks) do
-			if touches(ship[S_X], ship[S_Y], rocks[i][R_X], rocks[i][R_Y], RADIUS[rocks[i][R_SIZE]] * 0.9 + SHIP_RADIUS) then
-				events = append(events, {E_SHIP, ship[S_X], ship[S_Y], 0})
-				events = append(events, {E_ROCK, rocks[i][R_X], rocks[i][R_Y], rocks[i][R_SIZE]})
+			if touches(player.x, player.y, rocks[i].x, rocks[i].y, RADIUS[rocks[i].size] * 0.9 + SHIP_RADIUS) then
+				events = append(events, event(what => E_SHIP, x => player.x, y => player.y))
+				events = append(events, event(what => E_ROCK, x => rocks[i].x, y => rocks[i].y, size => rocks[i].size))
 				break_rock(i)
-				ship = {}
+				player.here = 0
 				absent = 1.6
 				lives -= 1
 				is_over = lives = 0
@@ -233,25 +268,26 @@ public function step_meteors(atom passed, atom turn = 0, integer thrust = 0, int
 		if calm > 1.5 then
 			calm = 0
 			next_wave()
-			events = append(events, {E_WAVE, 0, 0, wave})
+			events = append(events, event(what => E_WAVE, size => wave))
 		end if
 	end if
 	return events
 end function
 
--- What the computer would do: {turn, thrust, trigger}. It turns to where the most urgent
--- rock will be when a shot gets there, and flies away from one that comes too near.
+-- What the computer would do. It turns to where the most urgent rock will be when a shot
+-- gets there, and flies away from one that comes too near.
 public function autopilot()
-	if length(ship) = 0 or length(rocks) = 0 then
-		return {0, 0, 0}
+	if not player.here or length(rocks) = 0 then
+		return controls()
 	end if
-	atom best = 1e9, aim = ship[S_ANGLE], danger = 0, flee = 0
+	atom best = 1e9, aim = player.angle, danger = 0, flee = 0
 	for i = 1 to length(rocks) do
-		sequence r = rocks[i], d = way_to(ship[S_X], ship[S_Y], r[R_X], r[R_Y])
-		atom away = sqrt(d[1] * d[1] + d[2] * d[2]) - RADIUS[r[R_SIZE]] - SHIP_RADIUS
-		atom vx = r[R_VX] - ship[S_VX], vy = r[R_VY] - ship[S_VY]
+		rock r = rocks[i]
+		sequence d = way_to(player.x, player.y, r.x, r.y)
+		atom away = sqrt(d[1] * d[1] + d[2] * d[2]) - RADIUS[r.size] - SHIP_RADIUS
+		atom vx = r.vx - player.vx, vy = r.vy - player.vy
 		-- how fast it comes nearer
-		atom nearer = -(d[1] * vx + d[2] * vy) / (away + RADIUS[r[R_SIZE]] + SHIP_RADIUS)
+		atom nearer = -(d[1] * vx + d[2] * vy) / (away + RADIUS[r.size] + SHIP_RADIUS)
 		atom urgent = away - nearer * 1.5
 		if urgent < best then
 			best = urgent
@@ -263,11 +299,11 @@ public function autopilot()
 			end if
 		end if
 	end for
-	atom off = around(aim - ship[S_ANGLE] + PI, 2 * PI) - PI
+	atom off = around(aim - player.angle + PI, 2 * PI) - PI
 	integer thrust = 0
 	if danger then
-		atom way = around(flee - ship[S_ANGLE] + PI, 2 * PI) - PI
+		atom way = around(flee - player.angle + PI, 2 * PI) - PI
 		thrust = abs(way) < 1.2
 	end if
-	return {max({-1, min({1, off * 8})}), thrust, abs(off) < 0.12}
+	return controls(turn => max({-1, min({1, off * 8})}), thrust => thrust, trigger => abs(off) < 0.12)
 end function
