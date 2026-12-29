@@ -2192,7 +2192,9 @@ procedure Assignment(token left_var)
 		if is_field and checked_subs != subs and assign_op = EQUALS then
 			-- .name does not add a key to a map. This stops if it is not there.
 			Read_path(subs)
-			let_go_of_temp(Pop())
+			symtab_pointer there = Pop()
+			let_go_of_temp(there)
+			Ignore_result(there)
 		end if
 
 		Expr() -- RHS expression

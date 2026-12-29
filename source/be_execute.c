@@ -5046,6 +5046,9 @@ void do_exec(intptr_t *start_pc)
 				else{ // sequence or map
 					if( is_text(a) || (!UNIQUE(SEQ_PTR_U(a)) && !SEQ_PTR_U(a)->cleanup) || (IS_SEQUENCE(a) && IS_WIDENED(SEQ_PTR(a))) ||
 					(((symtab_ptr)pc[1])->mode == M_CONSTANT && ((symtab_ptr)pc[1])->name == 0) ){
+						if( ((symtab_ptr)pc[1])->mode != M_TEMP ){
+							RefDS( a ); // the copy lets go of one, and a literal or variable keeps its own
+						}
 						a = CopyObject(a);
 						b = 0;
 					}
