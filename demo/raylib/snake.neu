@@ -65,25 +65,29 @@ procedure remove_computer()
 	end if
 end procedure
 
--- What flies around when something happens: {x, y, speed right, speed down, life, colour}
+-- what flies around when something happens
+record spark
+	atom x, y, vx, vy, life
+	sequence colour
+end record
 sequence sparks = {}
 procedure burst(integer cell, sequence colour, integer count)
 	for i = 1 to count do
 		atom a = rand(360) * PI / 180, v = 20 + rand(140)
-		sparks = append(sparks, {(remainder(cell, WIDE) + 0.5) * CELL, (floor(cell / WIDE) + 0.5) * CELL,
-			cos(a) * v, sin(a) * v, 0.3 + rand(50) / 100, colour})
+		sparks = append(sparks, spark(colour, x => (remainder(cell, WIDE) + 0.5) * CELL,
+			y => (floor(cell / WIDE) + 0.5) * CELL, vx => cos(a) * v, vy => sin(a) * v, life => 0.3 + rand(50) / 100))
 	end for
 end procedure
 
 procedure draw_sparks(atom passed)
 	sequence left = {}
 	for i = 1 to length(sparks) do
-		sequence s = sparks[i]
-		s[1] += s[3] * passed
-		s[2] += s[4] * passed
-		s[5] -= passed
-		if s[5] > 0 then
-			disc({s[1], s[2] + BAR}, 1 + s[5] * 5, s[6])
+		spark s = sparks[i]
+		s.x += s.vx * passed
+		s.y += s.vy * passed
+		s.life -= passed
+		if s.life > 0 then
+			disc({s.x, s.y + BAR}, 1 + s.life * 5, s.colour)
 			left = append(left, s)
 		end if
 	end for
@@ -125,15 +129,15 @@ function piece(integer from, integer next, atom a, atom b, atom thick, sequence 
 end function
 
 -- `part` is how far everybody is on the way from one cell to the next
-procedure draw_snake(sequence one, atom part)
-	sequence body = one[P_BODY], colour = COLOURS[one[P_COLOUR]], q
+procedure draw_snake(snake one, atom part)
+	sequence body = one.body, colour = COLOURS[one.colour], q
 	integer n = length(body)
 	if n = 1 then
 		q = middle(body[1])
 	else
 		-- the tail follows the cell that it has left
-		if one[P_OLD] != body[n] then
-			q = piece(one[P_OLD], body[n], part, 1, CELL * 0.55, colour)
+		if one.old != body[n] then
+			q = piece(one.old, body[n], part, 1, CELL * 0.55, colour)
 		end if
 		for i = n to 3 by -1 do
 			q = piece(body[i], body[i - 1], 0, 1, CELL * (0.55 + 0.3 * (n - i) / n), colour)
@@ -143,7 +147,7 @@ procedure draw_snake(sequence one, atom part)
 	disc(q, CELL * 0.52, colour)
 	-- eyes, looking ahead
 	sequence ahead = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
-	ahead = ahead[one[P_WAY] + 1]
+	ahead = ahead[one.way + 1]
 	for side = -1 to 1 by 2 do
 		sequence eye = q + ahead * 3 + {-ahead[2], ahead[1]} * side * 4.5
 		disc(eye, 3.4, WHITE)
@@ -169,7 +173,7 @@ procedure draw_field(atom part, atom passed)
 	end for
 	sequence all = snakes()
 	for i = 1 to length(all) do
-		if all[i][P_ALIVE] then
+		if all[i].alive then
 			draw_snake(all[i], part)
 		end if
 	end for
@@ -185,24 +189,25 @@ procedure draw_side()
 	y += 34
 	sequence all = snakes(), order = {}
 	for i = 1 to length(all) do
-		order = append(order, {-all[i][P_SCORE], i})
+		order = append(order, {-all[i].score, i})
 	end for
 	order = sort(order)
 	for k = 1 to length(order) do
-		sequence one = all[order[k][2]], colour = COLOURS[one[P_COLOUR]], score = sprintf("%d", one[P_SCORE])
+		snake one = all[order[k][2]]
+		sequence colour = COLOURS[one.colour], score = sprintf("%d", one.score)
 		disc({x + 7, y + 10}, 7, colour)
-		sequence name = for_font(one[P_NAME])
+		sequence name = for_font(one.name)
 		while MeasureText(name, 20) > 130 do
 			name = name[1 .. $ - 1]
 		end while
-		if one[P_ALIVE] then
+		if one.alive then
 			DrawText(name, x + 24, y, 20, RAYWHITE)
 		else
 			DrawText(name, x + 24, y, 20, SOFT)
 		end if
 		DrawText(score, W - 18 - MeasureText(score, 20), y, 20, RAYWHITE)
 		DrawRectangle(x, y + 26, SIDE - 36, 4, EDGE)
-		DrawRectangle(x, y + 26, floor((SIDE - 36) * min({1, one[P_SCORE] / GOAL})), 4, colour)
+		DrawRectangle(x, y + 26, floor((SIDE - 36) * min({1, one.score / GOAL})), 4, colour)
 		y += 46
 	end for
 	y = H - 150
@@ -293,11 +298,12 @@ while not WindowShouldClose() do
 		waited -= STEP
 		sequence events = step_snakes()
 		for i = 1 to length(events) do
-			object one = snake_of(events[i][2])
-			if events[i][1] = CRASHED then
-				burst(events[i][3], COLOURS[one[P_COLOUR]], 60)
+			event e = events[i]
+			if e.what = CRASHED then
+				snake one = snake_of(e.id)
+				burst(e.cell, COLOURS[one.colour], 60)
 			else
-				burst(events[i][3], {255, 120, 100, 255}, 10)
+				burst(e.cell, {255, 120, 100, 255}, 10)
 			end if
 		end for
 		snake_tell()

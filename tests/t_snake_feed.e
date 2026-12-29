@@ -33,7 +33,7 @@ end procedure
 function names()
 	sequence list = {}, all = snakes()
 	for i = 1 to length(all) do
-		list = append(list, all[i][P_NAME])
+		list = append(list, all[i].name)
 	end for
 	return list
 end function
@@ -48,13 +48,13 @@ test_true("the first state", match(`"score":0`, until_text(ann, `"state"`)))
 test_equal("she plays", {"Ann"}, names())
 
 -- turning
-sequence one = snakes()
-atom id = one[1][P_ID]
+sequence all_snakes = snakes()
+atom id = all_snakes[1].id
 place_snake(id, {500, 499, 498}, TO_RIGHT)
 say(ann, `{"do": "turn", "way": 2}`)
 settle()
-one = snake_of(id)
-test_equal("a turn waits for the next step", {DOWNWARDS}, one[P_TURNS])
+snake one = snake_of(id)
+test_equal("a turn waits for the next step", {DOWNWARDS}, one.turns)
 
 -- what makes no sense changes nothing
 sequence nonsense = {"", "x", "[", "[]", "5", "null", "{}", `{"do": 5}`, `{"do": "dance"}`, `{"do": "turn"}`,
@@ -65,7 +65,7 @@ for i = 1 to length(nonsense) do
 end for
 settle()
 one = snake_of(id)
-test_equal("nonsense", {DOWNWARDS}, one[P_TURNS])
+test_equal("nonsense", {DOWNWARDS}, one.turns)
 
 -- an apple, and the phone hears of it
 place_food({beside(500, DOWNWARDS), 1, 2, 3})
@@ -77,8 +77,8 @@ object bob = enter("/snake")
 say(bob, `{"do": "hello", "name": ["a", 1]}`)
 test_true("another colour", match(`"colour":2`, until_text(bob, `"you"`)))
 test_true("behind Ann", match(`"place":2`, until_text(bob, `"state"`)))
-one = names()
-test_true("a name that is none", match("Player ", one[2]))
+sequence playing = names()
+test_true("a name that is none", match("Player ", playing[2]))
 say(bob, `{"do": "hello", "name": "  Zo\u00EB with a very long name"}`)
 settle()
 test_equal("another name, cut", {"Ann", "Zo" & #EB & " with a v"}, names())
@@ -92,8 +92,8 @@ say(cat, `{"do": "hello", "name": "Cat"}`)
 test_true("no room", match("full", until_text(cat, `"full"`)))
 ignored = sock:close(ann)
 settle()
-one = names()
-test_equal("who hangs up is gone", 0, find("Ann", one))
+playing = names()
+test_equal("who hangs up is gone", 0, find("Ann", playing))
 say(cat, `{"do": "hello", "name": "Cat"}`)
 test_true("then there is room", match(`"colour":1`, until_text(cat, `"you"`)))
 ignored = sock:close(bob)

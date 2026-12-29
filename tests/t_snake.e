@@ -16,8 +16,8 @@ test_equal("the field goes round", {c(0, HIGH - 1), c(WIDE - 1, 0), c(0, 5), c(7
 test_equal("the first player", 1, join_snakes(5, "Ann"))
 test_equal("the second", 2, join_snakes(6, "Bob"))
 test_equal("another name, the same colour", 1, join_snakes(5, "Anna"))
-sequence s = snake_of(5)
-test_equal("the name", "Anna", s[P_NAME])
+snake s = snake_of(5)
+test_equal("the name", "Anna", s.name)
 test_equal("nobody", 0, snake_of(99))
 test_equal("apples", 5, length(food()))
 
@@ -25,12 +25,12 @@ procedure at(atom id, sequence body, integer way)
 	place_snake(id, body, way)
 end procedure
 function body(atom id)
-	sequence one = snake_of(id)
-	return one[P_BODY]
+	snake one = snake_of(id)
+	return one.body
 end function
 function score(atom id)
-	sequence one = snake_of(id)
-	return one[P_SCORE]
+	snake one = snake_of(id)
+	return one.score
 end function
 
 -- far from each other
@@ -41,7 +41,7 @@ sequence events = step_snakes()
 test_equal("nothing happens", {}, events)
 test_equal("a step", {c(11, 5), c(10, 5), c(9, 5)}, body(5))
 events = step_snakes()
-test_equal("an apple", {{EATEN, 5, c(12, 5)}}, events)
+test_equal("an apple", {event(what => EATEN, id => 5, cell => c(12, 5))}, events)
 test_equal("it counts", {1, 0}, {score(5), score(6)})
 test_equal("and the snake grows", 4, length(body(5)))
 test_equal("there is a new apple", 5, length(food()))
@@ -67,15 +67,15 @@ test_equal("where the tail just was is free", {}, events)
 at(5, {c(20, 10), c(20, 11), c(21, 11), c(21, 10), c(21, 9), c(20, 9)}, UPWARDS)
 turn_snake(5, TO_RIGHT)
 events = step_snakes()
-test_equal("but not where the body is", {{CRASHED, 5, c(21, 10)}}, events)
+test_equal("but not where the body is", {event(what => CRASHED, id => 5, cell => c(21, 10))}, events)
 s = snake_of(5)
-test_equal("half is lost", {0, 0}, {s[P_ALIVE], s[P_SCORE]})
+test_equal("half is lost", {0, 0}, {s.alive, s.score})
 integer steps = 0
 while steps < 100 do
 	events = step_snakes()
 	s = snake_of(5)
 	steps += 1
-	if s[P_ALIVE] then
+	if s.alive then
 		exit
 	end if
 end while
@@ -85,7 +85,7 @@ test_true("it comes back", steps > 5 and steps < 30)
 at(5, {c(30, 10), c(29, 10)}, TO_RIGHT)
 at(6, {c(32, 10), c(33, 10)}, TO_LEFT)
 events = step_snakes()
-test_equal("both crash in the same cell", {{CRASHED, 5, c(31, 10)}, {CRASHED, 6, c(31, 10)}}, events)
+test_equal("both crash in the same cell", {event(what => CRASHED, id => 5, cell => c(31, 10)), event(what => CRASHED, id => 6, cell => c(31, 10))}, events)
 at(5, {c(30, 10), c(29, 10)}, TO_RIGHT)
 at(6, {c(31, 10), c(32, 10)}, TO_LEFT)
 events = step_snakes()
@@ -93,7 +93,7 @@ test_equal("and when they pass through each other", 2, length(events))
 at(5, {c(30, 10), c(29, 10)}, TO_RIGHT)
 at(6, {c(31, 8), c(31, 9), c(31, 10), c(31, 11), c(31, 12)}, UPWARDS)
 events = step_snakes()
-test_equal("only who runs into the other", {{CRASHED, 5, c(31, 10)}}, events)
+test_equal("only who runs into the other", {event(what => CRASHED, id => 5, cell => c(31, 10))}, events)
 
 -- how many can play
 for i = 1 to 6 do
@@ -121,13 +121,13 @@ while steps < 20000 and length(won_by()) = 0 do
 	steps += 1
 	events = step_snakes()
 	for i = 1 to length(events) do
-		eaten += events[i][1] = EATEN
-		crashes += events[i][1] = CRASHED
+		eaten += events[i].what = EATEN
+		crashes += events[i].what = CRASHED
 	end for
 	sequence all = snakes(), apples = food()
 	for i = 1 to length(all) do
-		if all[i][P_ALIVE] then
-			sequence b = all[i][P_BODY]
+		if all[i].alive then
+			sequence b = all[i].body
 			for k = 2 to length(b) do
 				-- each piece is beside the one before it
 				if not find(b[k], {beside(b[k - 1], 0), beside(b[k - 1], 1), beside(b[k - 1], 2), beside(b[k - 1], 3)}) then

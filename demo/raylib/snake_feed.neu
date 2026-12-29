@@ -62,12 +62,12 @@ public procedure snake_tell()
 	sequence best = snakes()
 	for who => before in told do
 		object one = snake_of(who)
-		if sequence(one) then
+		if map(one) then
 			integer place = 1
 			for i = 1 to length(best) do
-				place += best[i][P_SCORE] > one[P_SCORE]
+				place += best[i].score > one.score
 			end for
-			map state = {"do" => "state", "score" => one[P_SCORE], "alive" => one[P_ALIVE], "place" => place,
+			map state = {"do" => "state", "score" => one.score, "alive" => one.alive, "place" => place,
 				"players" => length(best), "won" => won_by()}
 			if not equal(state, before) then
 				told[who] = state
