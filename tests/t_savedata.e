@@ -89,7 +89,7 @@ end for
 test_true("other names are fine", save_data("Neu Test", "Level 1.b - com10", 1))
 
 -- where nothing can be saved
-write_file(PLACE & SLASH & "in the way", "x")
+write_file(dirname(folder) & SLASH & "in the way", "x") -- on a Mac not in PLACE itself
 test_equal("a file in the way", "", data_folder("in the way"))
 test_false("saving fails", save_data("in the way", "best", 1))
 test_equal("loading gives the other", 9, load_data("in the way", "best", 9))
