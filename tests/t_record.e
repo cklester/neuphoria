@@ -244,4 +244,23 @@ ifdef EUI then
 	delete_file( "ex.err" )
 end ifdef
 
+-- with more than eight fields, a map has an index
+record large
+	integer a1 = 1, a2 = 2, a3 = 3, a4 = 4, a5 = 5, a6 = 6, a7 = 7, a8 = 8, a9 = 9, a10 = 10
+end record
+large big = large(a9 => 90)
+large twin = big
+big.a1 += 100
+big.a10 = 0
+test_equal("a large record", {101, 90, 0}, {big.a1, big.a9, big.a10})
+test_equal("its copy", {1, 90, 10}, {twin.a1, twin.a9, twin.a10})
+sequence made = "a" & sprintf("%d", 9)
+test_equal("a name made by the program", 90, big[made])
+big[made] = 91
+test_equal("changes the same field", {91, 10}, {big.a9, length(big)})
+for i = 11 to 20 do
+	big["a" & sprintf("%d", i)] = i
+end for
+test_equal("with many keys more", {101, 91, 20, 20}, {big.a1, big.a9, big["a20"], length(big)})
+
 test_report()

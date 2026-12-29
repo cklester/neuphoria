@@ -48,6 +48,7 @@
 #define SMALL_MAP 8                 /* the most entries without an index */
 #define MIN_ROWS 4
 #define MAX_SLOTS (UINT32_C(1) << 31)
+#define NAMED_ROWS 16               /* the most rows to look through for a name */
 /* Rows for an index of this many slots: it is at most 5/8 full. */
 #define ROWS_FOR(slots) ((slots) / 2 + (slots) / 8)
 
@@ -386,10 +387,27 @@ static inline uint32_t find_row(map_ptr m, object key, uint32_t hash, uint32_t *
 	}
 }
 
+/* The row whose key is this very object, in a map that has an index but is as
+   small as most records are, or NOT_FOUND, which does not mean that the key is
+   not there. For the name of a field, this saves making its hash. */
+static inline uint32_t find_named(map_ptr m, object key)
+{
+	uint32_t i;
+
+	if (m->index && m->used <= NAMED_ROWS && IS_SEQUENCE(key))
+		for (i = 0; i < m->used; i++)
+			if (m->rows[i].key == key)
+				return i;
+	return NOT_FOUND;
+}
+
 object_ptr neu_map_find(map_ptr m, object key)
 {
 	uint32_t row, slot;
 
+	row = find_named(m, key);
+	if (row != NOT_FOUND)
+		return &m->rows[row].value;
 	key = plain_key(key);
 	row = find_row(m, key, m->index ? hash_key(key) : 0, &slot);
 	return row == NOT_FOUND ? NULL : &m->rows[row].value;
@@ -599,11 +617,16 @@ void neu_map_free(map_ptr m)
 void neu_map_put(map_ptr *mp, object key, object value)
 {
 	map_ptr m = make_unique(mp);
-	object plain = plain_key(key);
-	uint32_t hash = m->index ? hash_key(plain) : 0;
+	object plain = key;
+	uint32_t hash = 0;
 	uint32_t slot;
-	uint32_t row = find_row(m, plain, hash, &slot);
+	uint32_t row = find_named(m, key);
 
+	if (row == NOT_FOUND) {
+		plain = plain_key(key);
+		hash = m->index ? hash_key(plain) : 0;
+		row = find_row(m, plain, hash, &slot);
+	}
 	if (row != NOT_FOUND) {
 		object old = m->rows[row].value;
 		m->rows[row].value = value;
