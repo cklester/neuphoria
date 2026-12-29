@@ -527,6 +527,13 @@ export procedure check_inline( symtab_index sub )
 				replace_code( "", pc, pc + 1 )
 				continue
 			
+			case LHS_SUBS1 then
+				-- in x[i][j] = y it makes x a list of its own, and goes into that
+				if check_for_param( pc + 1 ) then
+
+				end if
+				goto "inline op"
+
 			case STRING_CHECK then
 				-- it can turn a list into a string, which must not happen to the
 				-- caller's variable
