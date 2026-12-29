@@ -8233,6 +8233,54 @@ cleanup_ptr ChainDeleteRoutine( cleanup_ptr old, cleanup_ptr prev ){
 	return new_cup;
 }
 
+object AddCleanup( object x, cleanup_ptr cup, int from ){
+/* What delete_routine( x, id ) returns: x with this clean-up routine, or a copy if something
+   else holds x. The result has a reference of its own. */
+	cleanup_ptr before;
+	int copy;
+
+	if( IS_ATOM_INT( x ) ){
+		x = NewDouble( (eudouble)x );
+		DBL_PTR( x )->cleanup = cup;
+		return x;
+	}
+	if( from != CLEANUP_OF_TEMP ){
+		RefDS( x ); /* the literal or the variable keeps the one that it has */
+	}
+	if( IS_ATOM_DBL( x ) ){
+		before = DBL_PTR( x )->cleanup;
+		copy = !before && DBL_PTR( x )->ref > (from == CLEANUP_OF_TEMP ? 1 : 2);
+	}
+	else if( is_text( x ) || (IS_SEQUENCE( x ) && IS_WIDENED( SEQ_PTR( x ) )) ){
+		before = NULL; /* there is no room for one in a compact text */
+		copy = 1;
+	}
+	else{
+		before = SEQ_PTR_U( x )->cleanup;
+		copy = !before && SEQ_PTR_U( x )->ref > (from == CLEANUP_OF_TEMP ? 1 : 2);
+	}
+	if( copy || from == CLEANUP_OF_LITERAL ){
+		if( IS_ATOM_DBL( x ) ){
+			object same = NewDouble( DBL_PTR( x )->dbl );
+			DeRefDS( x );
+			x = same;
+		}
+		else{
+			x = CopyObject( x );
+		}
+	}
+	else if( before ){
+		cup = ChainDeleteRoutine( cup, before );
+	}
+	if( IS_ATOM_DBL( x ) ){
+		DBL_PTR( x )->cleanup = cup;
+	}
+	else{
+		SEQ_PTR_U( x )->cleanup = cup;
+	}
+	return x;
+}
+
 object eu_sizeof( object data_type ){
 	long dt;
 	if( IS_ATOM_INT( data_type ) ){

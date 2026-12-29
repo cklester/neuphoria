@@ -7060,75 +7060,6 @@ procedure opMACHINE_PROC()
 	pc += 3
 end procedure
 
-procedure delete_double( symtab_index obj )
-	c_stmt("if(DBL_PTR(@)->cleanup != 0 ){\n", obj )
-		c_stmt("_1 = (object) ChainDeleteRoutine( (cleanup_ptr)_1, DBL_PTR(@)->cleanup );\n", obj )
-	c_stmt0("}\n")
-	c_stmt("else if( !UNIQUE(DBL_PTR(@)) ){\n", obj )
-		c_stmt("_2 = NewDouble( DBL_PTR(@)->dbl );\n", obj )
-		CDeRef( obj )
-		c_stmt("@ = _2;\n", obj )
-	c_stmt0("}\n")
-	c_stmt("DBL_PTR(@)->cleanup = (cleanup_ptr)_1;\n", obj )
-end procedure
-
-procedure delete_sequence( symtab_index obj )
-	c_stmt("if(SEQ_PTR_U(@)->cleanup != 0 ){\n", obj )
-		c_stmt("_1 = (object) ChainDeleteRoutine( (cleanup_ptr)_1, SEQ_PTR_U(@)->cleanup );\n", obj )
-	c_stmt0("}\n")
-	c_stmt("else if( !UNIQUE(SEQ_PTR_U(@)) ){\n", obj )
-		c_stmt("@ = CopyObject(@);\n", {obj, obj} )
-	c_stmt0("}\n")
-	c_stmt("SEQ_PTR_U(@)->cleanup = (cleanup_ptr)_1;\n", obj )
-end procedure
-
-procedure promote_integer_delete( symtab_index obj, symtab_index target )
-	c_stmt("@ = NewDouble( (eudouble) @ );\n", {target, obj})
-	SetBBType( target, TYPE_DOUBLE, ObjMinMax( obj ), TYPE_OBJECT, 1)
-end procedure
-
-procedure assign_delete_target( symtab_index target, symtab_index obj )
-	CDeRef( target )
-
-	if TypeIsIn( obj, TYPES_AO ) then
-		c_stmt( "if( IS_ATOM_INT(@) ){\n", obj )
-			promote_integer_delete( obj, target )
-		c_stmt0("}\n")
-		c_stmt0("else {\n")
-	end if
-
-	c_stmt( "if( !UNIQUE(SEQ_PTR_U(@)) ){\n", obj )
-		if TypeIs( obj, TYPE_DOUBLE ) then
-			c_stmt( "@ = NewDouble( DBL_PTR(@)->dbl );\n", {target, obj})
-		elsif TypeIs( obj, TYPE_SEQUENCE ) then
-			c_stmt( "@ = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", {target, obj} )
-		else
-			c_stmt( "if( IS_ATOM_DBL( @ ) ){\n", obj )
-				c_stmt( "@ = NewDouble( DBL_PTR(@)->dbl );\n", {target, obj})
-			c_stmt0( "}\n")
-			c_stmt0( "else {\n" )
-				c_stmt("RefDS(@);\n", obj )
-				c_stmt( "@ = CopyObject(@);\n", {target, obj} )
-			c_stmt0( "}\n" )
-		end if
-	c_stmt0( "}\n")
-	c_stmt0( "else {\n" )
-		c_stmt( "@ = @;\n", {target, obj})
-	c_stmt0( "}\n")
-
-	if TypeIsIn( obj, TYPES_AO ) then
-		c_stmt0("}\n")
-	end if
-
-	if TypeIsIn( obj, TYPES_SO) then
-		SetBBType(target, GType(obj), {SeqLen(Code[pc+1]), 0}, SeqElem(obj), 1)
-	else
-		SetBBType(target, GType(obj), ObjMinMax(obj), TYPE_OBJECT, 1)
-	end if
-
-end procedure
-
-
 procedure DeleteRoutine( symtab_index rid )
 	c_stmt("_1 = (object) _00[@].cleanup;\n", rid )
 	c_stmt0("if( _1 == 0 ){\n")
@@ -7150,86 +7081,31 @@ procedure opDELETE_ROUTINE()
 	delete_routine_seen = TRUE
 	cleanup_seen = TRUE
 
-	if (sym_mode( obj ) = M_TEMP and eu:compare( sym_obj( obj ), NOVALUE ))
-	then
-		-- make a copy of a literal
-		DeleteRoutine( rid )
+	sequence from = "CLEANUP_OF_VARIABLE"
+	if sym_mode( obj ) = M_TEMP and eu:compare( sym_obj( obj ), NOVALUE ) then
+		from = "CLEANUP_OF_LITERAL"
+	elsif obj = target or (is_temp( obj )
+	and map:get( dead_temp_walking, obj, NO_REFERENCE ) = NEW_REFERENCE) then
+		from = "CLEANUP_OF_TEMP"
+	end if
 
-		if SymTab[target][S_MODE] != M_TEMP then
-			CDeRef( target )
-		end if
+	if obj != target then
+		CSaveStr( "_0", target, obj, rid, 0 )
+	end if
+	DeleteRoutine( rid )
+	c_stmt( "@ = AddCleanup( @, (cleanup_ptr)_1, " & from & " );\n", {target, obj}, target )
+	if obj != target then
+		CDeRefStr( "_0" )
+	end if
+	SymTab[target][S_ONE_REF] = FALSE
+	SymTab[obj][S_ONE_REF] = FALSE
 
-		object val = SymTab[obj][S_OBJ]
-		if atom(val) then
-			if integer(val) then
-				c_stmt( "_2 = NewDouble( (eudouble) @ );\n", obj )
-			elsif atom(val) then
-				c_stmt( "_2 = NewDouble( DBL_PTR(@)->dbl );\n", obj )
-			end if
-			c_stmt0("DBL_PTR(_2)->cleanup = (cleanup_ptr)_1;\n")
-			SetBBType(target, GType(obj), ObjMinMax(obj), TYPE_OBJECT, 1)
-		else
-			c_stmt("RefDS(@);\n", obj )
-			c_stmt("_2 = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", obj )
-			c_stmt0("SEQ_PTR_U(_2)->cleanup = (cleanup_ptr)_1;\n")
-			SetBBType(target, GType(obj), {SeqLen(obj), 0}, SeqElem(obj), 1)
-		end if
-
-		c_stmt( "@ = _2;\n", target )
-
+	if TypeIs( obj, TYPE_INTEGER ) then
+		SetBBType( target, TYPE_DOUBLE, ObjMinMax( obj ), TYPE_OBJECT, 1 )
+	elsif TypeIsIn( obj, TYPES_SO ) then
+		SetBBType( target, GType( obj ), {SeqLen( obj ), 0}, SeqElem( obj ), 1 )
 	else
-		-- b = (pc[1] != pc[3]) && (((symtab_ptr)pc[1])->mode != M_TEMP);
-		if TypeIs( obj, TYPE_INTEGER ) then
-			if obj != target then
-				CSaveStr( "_0", target, obj, 0, 0 )
-			end if
-			promote_integer_delete( obj, target )
-			if obj != target then
-				CDeRefStr( "_0" )
-			end if
-
-		elsif TypeIs( obj, TYPE_ATOM ) and not TypeIsNot( obj, TYPE_DOUBLE ) then
-			c_stmt("if( !IS_ATOM_DBL(@) ){\n", obj )
-				c_stmt("@ = NewDouble( @ );\n", {target, obj})
-			c_stmt0("}\n")
-			c_stmt0("else{\n")
-				assign_delete_target( target, obj )
-			c_stmt0("}\n")
-		elsif obj != target then
-			assign_delete_target( target, obj )
-		end if
-
-
-		DeleteRoutine( rid )
-
-		if TypeIs( target, TYPE_DOUBLE ) then
-			delete_double( target )
-		elsif TypeIs( target, TYPE_SEQUENCE ) then
-			delete_sequence( target )
-		else
-			c_stmt("if( IS_ATOM(@) ){\n", target )
-				c_stmt("if( IS_ATOM_INT(@) ){\n", target )
-					promote_integer_delete( obj, target )
-				c_stmt0("}\n")
-				delete_double( target )
-			c_stmt0("}\n")
-			c_stmt0("else{\n")
-				delete_sequence( target )
-			c_stmt0("}\n")
-		end if
-
-		if obj != target and sym_mode( obj ) = M_NORMAL then
-			if not TypeIs( obj, TYPE_INTEGER ) then
-				if TypeIsNotIn( obj, TYPES_DS ) then
-					c_stmt( "if( !IS_ATOM_INT(@) ){\n", obj )
-						c_stmt("RefDS(@);\n", target )
-					c_stmt0("}\n")
-				else
-					c_stmt("RefDS(@);\n", target )
-				end if
-
-			end if
-		end if
+		SetBBType( target, GType( obj ), ObjMinMax( obj ), TYPE_OBJECT, 1 )
 	end if
 	dispose_temps( pc+1, 2, SAVE_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+3], NEW_REFERENCE )

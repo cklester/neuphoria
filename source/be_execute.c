@@ -5019,59 +5019,20 @@ void do_exec(intptr_t *start_pc)
                 		    RTFatal("Expected a routine_id of a procedure which takes only one argument, not %s which takes %d.", sub->name, sub->u.subp.num_args);
                 		}
                 
-				obj_ptr = (object_ptr) DeleteRoutine( b );
-
-				// Only ref if source and target are different, and the source
-				// isn't a temp.  If copied below, then don't ref, either.
-				b = (pc[1] != pc[3]) && (((symtab_ptr)pc[1])->mode != M_TEMP);
-				if( IS_ATOM_INT(a) ){
-					a = NewDouble( (eudouble)a );
-					DBL_PTR(a)->cleanup = (cleanup_ptr) obj_ptr;
-					b = 0;
+				sym = (symtab_ptr)pc[1];
+				if( sym->mode == M_CONSTANT && sym->name == 0 ){
+					a = AddCleanup( a, DeleteRoutine( b ), CLEANUP_OF_LITERAL );
 				}
-				else if( IS_ATOM_DBL(a) ){
-					if( (!UNIQUE(DBL_PTR(a)) && !DBL_PTR(a)->cleanup) ||
-					(((symtab_ptr)pc[1])->mode == M_CONSTANT && ((symtab_ptr)pc[1])->name == 0) ){
-						a = NewDouble( DBL_PTR(a)->dbl );
-						b = 0;
-					}
-					else{
-						c = (object) DBL_PTR( a )->cleanup;
-						if( c != 0 ){
-							obj_ptr = (object_ptr) ChainDeleteRoutine( (cleanup_ptr)obj_ptr, (cleanup_ptr)c );
-						}
-					}
-					DBL_PTR(a)->cleanup = (cleanup_ptr) obj_ptr;
+				else if( sym->mode == M_TEMP || pc[1] == pc[3] ){
+					a = AddCleanup( a, DeleteRoutine( b ), CLEANUP_OF_TEMP );
+					*(object_ptr)pc[1] = NOVALUE; // it gave its reference away
 				}
-				else{ // sequence or map
-					if( is_text(a) || (!UNIQUE(SEQ_PTR_U(a)) && !SEQ_PTR_U(a)->cleanup) || (IS_SEQUENCE(a) && IS_WIDENED(SEQ_PTR(a))) ||
-					(((symtab_ptr)pc[1])->mode == M_CONSTANT && ((symtab_ptr)pc[1])->name == 0) ){
-						if( ((symtab_ptr)pc[1])->mode != M_TEMP ){
-							RefDS( a ); // the copy lets go of one, and a literal or variable keeps its own
-						}
-						a = CopyObject(a);
-						b = 0;
-					}
-					else{
-						c = (object) SEQ_PTR_U( a )->cleanup;
-						if( c != 0 ){
-							obj_ptr = (object_ptr) ChainDeleteRoutine( (cleanup_ptr)obj_ptr, (cleanup_ptr)c );
-						}
-					}
-					SEQ_PTR_U(a)->cleanup = (cleanup_ptr)obj_ptr;
+				else{
+					a = AddCleanup( a, DeleteRoutine( b ), CLEANUP_OF_VARIABLE );
 				}
 				obj_ptr = (object_ptr)pc[3];
-				if( a != *obj_ptr ){
-					DeRef( *obj_ptr );
-					*obj_ptr = a;
-				}
-
-				if( b != 0 ){
-					RefDS( a );
-				}
-				else if( ((symtab_ptr)pc[1])->mode == M_TEMP ){
-					*(object_ptr)pc[1] = NOVALUE;
-				}
+				DeRef( *obj_ptr );
+				*obj_ptr = a;
 				thread4();
 				BREAK;
 

@@ -37,23 +37,29 @@ for i = 1 to 3000 do
 end for
 test_equal( "literals", {15000, 0}, {cleaned, wrong_others()} )
 
-ifdef EUI then
-	-- (in a translated program, delete_routine() does not copy the value of a variable yet)
-	sequence kept = {}
-	constant NAME = "constant"
-	procedure variables( integer i )
-		sequence s = "abc" & i, t = {i}
-		kept = {s, t}
-		object a = delete_routine( s, id ), b = delete_routine( t, id ), c = delete_routine( NAME, id )
-		if not equal( {a, b, c, s, t}, {"abc" & i, {i}, "constant", kept[1], kept[2]} ) then
-			cleaned += 1000000
-		end if
-	end procedure
-	cleaned = 0
-	for i = 1 to 3000 do
-		variables( i )
-	end for
-	test_equal( "variables", {9000, 0, {"abc" & 3000, {3000}}, "constant"}, {cleaned, wrong_others(), kept, NAME} )
-end ifdef
+sequence kept = {}
+constant NAME = "constant", WIDE = "\u20ac uro"
+procedure variables( integer i )
+	sequence s = "abc" & i, t = {i}, u = {i / 3, "in a list"}
+	map m = {"a" => i}
+	atom n = i + 0.5
+	kept = {s, t, m, n, u}
+	object a = delete_routine( s, id ), b = delete_routine( t, id ), c = delete_routine( NAME, id ),
+		d = delete_routine( m, id ), e = delete_routine( n, id ), f = delete_routine( WIDE, id ),
+		g = delete_routine( u[2], id ), h = delete_routine( i, id )
+	if not equal( {a, b, c, d, e, f, g, h}, {s, t, NAME, m, n, WIDE, u[2], i} )
+	or not equal( kept, {"abc" & i, {i}, {"a" => i}, i + 0.5, {i / 3, "in a list"}} ) then
+		cleaned += 1000000
+	end if
+	s = delete_routine( s, id )
+	t = delete_routine( delete_routine( t, id ), id )
+	n = delete_routine( n, id )
+end procedure
+cleaned = 0
+for i = 1 to 3000 do
+	variables( i )
+end for
+test_equal( "variables", {36000, 0, {"abc" & 3000, {3000}, {"a" => 3000}, 3000.5, {1000, "in a list"}}, "constant", "\u20ac uro"},
+	{cleaned, wrong_others(), kept, NAME, WIDE} )
 
 test_report()

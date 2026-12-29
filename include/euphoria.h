@@ -641,6 +641,10 @@ object Dor(object a, object b);
 object Xor(object a, object b);
 object Date();
 cleanup_ptr ChainDeleteRoutine( cleanup_ptr old, cleanup_ptr prev );
+/* where the value of AddCleanup() comes from: a variable, a literal, or a temp, which gives
+   its reference away */
+enum { CLEANUP_OF_VARIABLE, CLEANUP_OF_LITERAL, CLEANUP_OF_TEMP };
+object AddCleanup( object x, cleanup_ptr cup, int from );
 cleanup_ptr DeleteRoutine( object e_index );
 void DeRef1(object a);
 void Replace(replace_ptr rb);

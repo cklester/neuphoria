@@ -131,6 +131,10 @@ extern int held_count;
 void Hold(object x);
 void DropHeld(void);
 cleanup_ptr ChainDeleteRoutine( cleanup_ptr old, cleanup_ptr prev );
+/* where the value of AddCleanup() comes from: a variable, a literal, or a temp, which gives
+   its reference away */
+enum { CLEANUP_OF_VARIABLE, CLEANUP_OF_LITERAL, CLEANUP_OF_TEMP };
+object AddCleanup( object x, cleanup_ptr cup, int from );
 cleanup_ptr DeleteRoutine( int e_index );
 void AssignSlice(object start, object end, object val);
 void cleanup_object( object x );
