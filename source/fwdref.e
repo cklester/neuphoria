@@ -301,7 +301,7 @@ procedure order_named_args( symtab_index sub, sequence given, integer ref, integ
 			if place = 0 then
 				prep_forward_error( ref )
 				CompileErr( no_such_name( sub ),
-					{call_name( sub ), given[i], join( names, ", " )} )
+					{maker_or_name( sub ), given[i], join( names, ", " )} )
 			elsif place <= length( args ) and args[place] then
 				prep_forward_error( ref )
 				CompileErr( "[1] gets its argument [2] twice", {call_name( sub ), given[i]} )
@@ -760,6 +760,9 @@ procedure patch_forward_type_check( token tok, integer ref )
 						insert_code( { INTEGER_CHECK, var }, pc, fr[FR_SUBPROG] )
 						
 						pc += 2
+					elsif element_type( which_type ) then
+						insert_code( { SEQUENCE_CHECK, var }, pc, fr[FR_SUBPROG] )
+						pc += 2
 					end if
 					symtab_index c = NewTempSym()
 					SymTab[fr[FR_SUBPROG]][S_STACK_SPACE] += 1
@@ -864,6 +867,16 @@ export function name_of( symtab_pointer sym )
 		return ""
 	end if
 	return SymTab[sym][S_NAME]
+end function
+
+export function forward_type( integer ref )
+-- the record, or sequence of records, that this forward reference will be, if that is
+-- known by now, or 0
+	sequence fr = forward_references[ref]
+	if fr[FR_QUALIFIED] != -1 then
+		return 0
+	end if
+	return record_type_named( fr[FR_NAME], fr[FR_FILE] )
 end function
 
 export function new_forward_reference( integer fwd_op, symtab_index sym, integer op = fwd_op  )

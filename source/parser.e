@@ -282,6 +282,42 @@ function starts_record( token tok )
 	return find( after[T_ID], ADDR_TOKS ) != 0
 end function
 
+function Sequence_of( token tok )
+-- After the word sequence of a declaration there may be: of person. That is the type of a
+-- sequence of these records. The word of is not reserved: sequence of declares a variable.
+	if tok[T_SYM] != sequence_type or tok[T_ID] != TYPE then
+		return tok
+	end if
+	token of_tok = next_token()
+	if not find( of_tok[T_ID], ADDR_TOKS ) or not equal( SymTab[of_tok[T_SYM]][S_NAME], "of" ) then
+		putback( of_tok )
+		return tok
+	end if
+	-- does a name follow on the same line? (If it was read here, and is the variable that
+	-- this declares, it would be read too early.)
+	integer at = bp
+	while sequence( ThisLine ) and at <= length( ThisLine ) and find( ThisLine[at], " \t" ) do
+		at += 1
+	end while
+	if atom( ThisLine ) or at > length( ThisLine )
+	or not (ThisLine[at] = '_' or (ThisLine[at] >= 'a' and ThisLine[at] <= 'z') or (ThisLine[at] >= 'A' and ThisLine[at] <= 'Z')) then
+		putback( of_tok )
+		return tok
+	end if
+	token record_tok = next_token()
+	if not find( record_tok[T_ID], ADDR_TOKS & {QUALIFIED_VARIABLE, QUALIFIED_TYPE} ) then
+		CompileErr( "after \"sequence of\" comes the name of a record" )
+	end if
+	symtab_index record_sym = record_tok[T_SYM]
+	symtab_pointer list_type = record_list( record_sym )
+	if list_type then
+		return {TYPE, list_type}
+	elsif SymTab[record_sym][S_SCOPE] != SC_UNDEFINED then
+		CompileErr( "after \"sequence of\" comes the name of a record, and [1] is not one", {SymTab[record_sym][S_NAME]} )
+	end if
+	return keyfind( list_name( SymTab[record_sym][S_NAME] ), -1 ) -- it comes later
+end function
+
 function ends_part( token tok )
 -- Does the catch or the finally of the try that we are in start here?
 	if at_try() then
@@ -772,13 +808,85 @@ function List_item()
 	return found
 end function
 
+-- What is known, without running the program, of the value on top of the stack when Code
+-- was this long: that it is a record or a sequence of records. Each statement starts anew.
+constant ANY_RECORDS = -1000000000 -- the type of {}: a sequence of whichever records
+enum AS_IT_IS = 0, NEW_LAST, NEW_FIRST -- or only one element is not known yet
+integer noted_sym = 0, noted_type = 0, noted_part = AS_IT_IS, noted_at = 0
+integer known_part = AS_IT_IS
+sequence arg_types = {}     -- for each call that is being parsed: of the first and last argument
+integer literal_type = 0
+
+procedure note_type( integer value_type, integer part = AS_IT_IS )
+	noted_sym = Top()
+	noted_type = value_type
+	noted_part = part
+	noted_at = length( Code )
+end procedure
+
+function settled( integer value_type )
+-- A record can be used in its own declaration, before its type is there.
+	if value_type < 0 then
+		symtab_pointer found = forward_type( -value_type )
+		if found then
+			return found
+		end if
+	end if
+	return value_type
+end function
+
+function type_of( symtab_pointer sym )
+-- the declared type of a variable, or 0
+	if sym > 0 and SymTab[sym][S_MODE] = M_NORMAL and length( SymTab[sym] ) >= S_VTYPE then
+		return settled( SymTab[sym][S_VTYPE] )
+	end if
+	return 0
+end function
+
+function known_type_of_top()
+-- the type of the value on the stack: a record, a sequence of records, ANY_RECORDS, or 0
+	symtab_pointer value = Top()
+	known_part = AS_IT_IS
+	if value = noted_sym and length( Code ) = noted_at then
+		known_part = noted_part
+		return noted_type
+	end if
+	integer value_type = type_of( value )
+	if value_type > 0 and (element_type( value_type ) or record_maker( value_type )) then
+		return value_type
+	end if
+	return 0
+end function
+
+function joined_type( integer a, integer b )
+-- the type of a & b, if both are such sequences, or one is and the other an element for it
+	if a = 0 or b = 0 then
+		return 0
+	elsif element_type( a ) then
+		if b = a or b = ANY_RECORDS or b = element_type( a ) then
+			return a
+		end if
+	elsif element_type( b ) then
+		if a = ANY_RECORDS or a = element_type( b ) then
+			return b
+		end if
+	elsif a = ANY_RECORDS and b != ANY_RECORDS then
+		return record_list( b )
+	elsif b = ANY_RECORDS then
+		return record_list( a )
+	end if
+	return 0
+end function
+
 function Expr_list()
 -- parse a (possibly empty) list of expressions, or of key => value pairs;
 -- => alone is an empty list of pairs
 	token tok
 	integer n, item, is_map
+	integer list_type = ANY_RECORDS -- of which all elements so far are
 
 	is_map = FALSE
+	literal_type = 0
 	tok = next_token()
 	if tok[T_ID] = MAP_ARROW then
 		is_map_literal = TRUE
@@ -787,6 +895,7 @@ function Expr_list()
 	putback(tok)
 	if tok[T_ID] = RIGHT_BRACE then
 		is_map_literal = FALSE
+		literal_type = ANY_RECORDS
 		return 0
 	else
 		n = 0
@@ -794,6 +903,15 @@ function Expr_list()
 		while TRUE do
 			item = List_item()
 			n += item
+			if item and list_type then
+				integer one = known_type_of_top()
+				if known_part = AS_IT_IS and record_list( one )
+				and (list_type = ANY_RECORDS or list_type = record_list( one )) then
+					list_type = record_list( one )
+				else
+					list_type = 0
+				end if
+			end if
 			tok = next_token()
 			if n = 1 and item and tok[T_ID] = MAP_ARROW then
 				is_map = TRUE
@@ -815,6 +933,10 @@ function Expr_list()
 	end if
 	putback(tok)
 	is_map_literal = is_map
+	if is_map then
+		list_type = 0
+	end if
+	literal_type = list_type
 	return n
 end function
 
@@ -983,7 +1105,7 @@ procedure Named_args( symtab_index subsym, symtab_index param, integer first, se
 		integer place = find( next_name, names )
 		if place = 0 then
 			CompileErr( no_such_name( subsym ),
-				{call_name( subsym ), next_name, join( names, ", " )} )
+				{maker_or_name( subsym ), next_name, join( names, ", " )} )
 		elsif place < first or values[place] != 0 then
 			CompileErr( "[1] gets its argument [2] twice", {call_name( subsym ), next_name} )
 		end if
@@ -1104,6 +1226,16 @@ procedure ParseArgs(symtab_index subsym)
 			use_private_list = Parser_mode != PAM_NORMAL
 			putback(tok)
 			Expr()
+			if length( arg_types ) then
+				integer arg_type = known_type_of_top()
+				if known_part != AS_IT_IS then
+					arg_type = 0
+				end if
+				if on_arg = 0 then
+					arg_types[$][1] = arg_type
+				end if
+				arg_types[$][2] = arg_type
+			end if
 			on_arg += 1
 			private_list = append(private_list,name)
 			private_sym &= Top()
@@ -1406,6 +1538,7 @@ end procedure
 procedure Function_call( token tok )
 --	token tok2, tok3
 	integer id, scope, opcode, e
+	sequence types = {0, 0}
 
 	id = tok[T_ID]
 	if id = FUNC or id = TYPE then
@@ -1440,11 +1573,30 @@ procedure Function_call( token tok )
 		Object_call( tok )
 
 	else
+		arg_types = append( arg_types, {0, 0} )
 		ParseArgs(tok[T_SYM])
+		types = arg_types[$]
+		arg_types = eu:remove( arg_types, length( arg_types ) )
 	end if
 
 	if scope = SC_PREDEF then
 		emit_op(opcode)
+		if types[1] then
+			if find( opcode, {reserved:APPEND, PREPEND} ) and types[1] = ANY_RECORDS then
+				if record_list( types[2] ) then
+					note_type( record_list( types[2] ) )
+				end if
+			elsif not element_type( types[1] ) then
+				-- it is a record
+			elsif find( opcode, {HEAD, TAIL, REMOVE} )
+			or (find( opcode, {reserved:APPEND, PREPEND} ) and types[2] = element_type( types[1] )) then
+				note_type( types[1] )
+			elsif opcode = reserved:APPEND then
+				note_type( types[1], NEW_LAST )
+			elsif opcode = PREPEND then
+				note_type( types[1], NEW_FIRST )
+			end if
+		end if
 		if opcode = MACHINE_FUNC and Last_op() != MAP_AT then
 			-- MAP_AT only looks. The type map of std/map.e is made of it, and the
 			-- translator leaves out the calls to types without side-effects.
@@ -1458,6 +1610,9 @@ procedure Function_call( token tok )
 			if OpTrace then
 				emit_op(UPDATE_GLOBALS)
 			end if
+		end if
+		if is_maker( tok[T_SYM] ) then
+			note_type( made_type( tok[T_SYM] ) )
 		end if
 	end if
 end procedure
@@ -1501,14 +1656,6 @@ function Subscript()
 	return slice
 end function
 
-function type_of( symtab_pointer sym )
--- the declared type of a variable, or 0
-	if sym > 0 and SymTab[sym][S_MODE] = M_NORMAL and length( SymTab[sym] ) >= S_VTYPE then
-		return SymTab[sym][S_VTYPE]
-	end if
-	return 0
-end function
-
 function Field( token tok, symtab_pointer record_type )
 -- Parse the rest of .name, after a value of this type, or 0 if that is not known. Its
 -- name goes on the stack, as a subscript. Return the type of the field, or 0.
@@ -1517,11 +1664,15 @@ function Field( token tok, symtab_pointer record_type )
 	if maker then
 		symtab_pointer field = record_field( maker, name )
 		if field = 0 then
-			CompileErr( "a [1] has no field [2]. It has: [3]\n" &
+			CompileErr( "[1] has no field [2]. It has: [3]\n" &
 				"(If it may have [2] all the same, write [4] in place of .[2].)",
-				{call_name( maker ), name, join( record_field_names( maker ), ", " ), `["` & name & `"]`} )
+				{with_article( call_name( maker ) ), name, join( record_field_names( maker ), ", " ), `["` & name & `"]`} )
 		end if
-		field_type = SymTab[field][S_VTYPE]
+		field_type = settled( SymTab[field][S_VTYPE] )
+	elsif element_type( record_type ) then
+		CompileErr( "a sequence has no field [1]. Each [2] in it has: [3]. Say which one, as in [4]",
+			{name, call_name( record_maker( element_type( record_type ) ) ),
+			join( record_field_names( record_maker( element_type( record_type ) ) ), ", " ), "x[i]." & name} )
 	end if
 	token after = next_token()
 	if after[T_ID] = LEFT_ROUND then
@@ -1550,7 +1701,11 @@ procedure Subscripts( symtab_pointer list )
 				known_type = Field( tok, known_type )
 			else
 				slice = Subscript()
-				known_type = 0
+				if not slice then
+					known_type = element_type( known_type )
+				elsif not element_type( known_type ) then
+					known_type = 0
+				end if
 			end if
 			current_sequence = eu:remove( current_sequence, length( current_sequence ) )
 			if slice then
@@ -1564,6 +1719,9 @@ procedure Subscripts( symtab_pointer list )
 		current_sequence = eu:remove( current_sequence, length( current_sequence ) )
 		short_circuit += 1
 		lhs_ptr = old_lhs_ptr
+		if known_type > 0 and (record_maker( known_type ) or element_type( known_type )) then
+			note_type( known_type )
+		end if
 	end if
 	putback( tok )
 end procedure
@@ -1668,9 +1826,12 @@ procedure Factor()
 			tok_match(RIGHT_BRACE)
 			op_info1 = n
 			n = is_map_literal
+			integer list_type = literal_type
 			emit_op(RIGHT_BRACE_N)
 			if n then
 				emit_op(MAP_LITERAL) -- from {key, value, key, value, ...}
+			elsif list_type then
+				note_type( list_type )
 			end if
 			Subscripts( Top() )
 
@@ -1752,12 +1913,24 @@ end function
 function cexpr()
 -- Parse a concatenation expression
 	token tok
-	integer concat_count
+	integer concat_count, value_type = 0
 
 	tok = aexpr()
 	concat_count = 0
+	if tok[T_ID] = reserved:CONCAT then
+		value_type = known_type_of_top()
+		if known_part != AS_IT_IS then
+			value_type = 0
+		end if
+	end if
 	while tok[T_ID] = reserved:CONCAT do
 		tok = aexpr()
+		if value_type then
+			value_type = joined_type( value_type, known_type_of_top() )
+			if known_part != AS_IT_IS then
+				value_type = 0
+			end if
+		end if
 		concat_count += 1
 	end while
 
@@ -1767,6 +1940,9 @@ function cexpr()
 	elsif concat_count > 1 then
 		op_info1 = concat_count+1
 		emit_op(CONCAT_N)
+	end if
+	if value_type and concat_count then
+		note_type( value_type )
 	end if
 
 	return tok
@@ -1963,6 +2139,9 @@ procedure TypeCheck(symtab_index var)
 						   integer_type then
 							op_info1 = var
 							emit_op(INTEGER_CHECK) -- need integer conversion
+						elsif element_type( which_type ) then
+							op_info1 = var
+							emit_op(SEQUENCE_CHECK) -- its own parameter has that type
 						end if
 						emit_opnd(var)
 						op_info1 = which_type
@@ -2005,11 +2184,29 @@ procedure emit_lhs_length()
 end procedure
 lhs_length_rid = routine_id("emit_lhs_length")
 
+function subscript_text( symtab_pointer subs )
+-- a subscript, for the message about a value of the wrong type
+	if subs > 0 then
+		if length( SymTab[subs] ) >= S_NAME and sequence( SymTab[subs][S_NAME] )
+		and length( SymTab[subs][S_NAME] ) and SymTab[subs][S_MODE] != M_TEMP then
+			return "[" & SymTab[subs][S_NAME] & "]"
+		elsif SymTab[subs][S_MODE] = M_CONSTANT and integer( SymTab[subs][S_OBJ] )
+		and SymTab[subs][S_OBJ] > 0 then
+			return sprintf( "[%d]", SymTab[subs][S_OBJ] )
+		end if
+	end if
+	return "[...]"
+end function
+
 function hidden_var( sequence name, symtab_index type_sym = object_type )
 -- a variable that the program cannot refer to
 	symtab_index sym
 	if TRANSLATE then
-		name = match_replace( ".", name, "_DOT_" ) -- see plain_name() in compile.e
+		-- see plain_name() in compile.e
+		name = match_replace( ".", name, "_DOT_" )
+		name = match_replace( "[", name, "_OPEN_" )
+		name = match_replace( "]", name, "_CLOSE_" )
+		name = match_replace( "$", name, "_LAST_" )
 	else
 		name = " " & name -- the space keeps it out of ex.err
 	end if
@@ -2039,23 +2236,7 @@ procedure Read_path( integer subs )
 	end for
 end procedure
 
-function Checked_value( symtab_pointer field_type, sequence name )
--- Check the type of the value on the stack, which is for a field of a record. Put a
--- variable with the value there instead, and return the variable.
-	symtab_index value = hidden_var( name, field_type )
-	if TRANSLATE then
-		SymTab[value][S_GTYPE] = TYPE_OBJECT -- it becomes 0 below
-	end if
-	symtab_pointer given = Pop()
-	TempKeep( given )
-	emit_opnd( value )
-	emit_opnd( given )
-	emit_op( ASSIGN )
-	TypeCheck( value )
-	emit_opnd( value )
-	return value
-end function
-
+integer checked_value_rid
 procedure Let_go( symtab_index value )
 -- A hidden variable that keeps a list or a map would make the next change copy it.
 	if not find( SymTab[value][S_VTYPE], {integer_type, atom_type} ) then
@@ -2072,6 +2253,50 @@ function needs_check( symtab_pointer field_type )
 	return not TRANSLATE or field_type < 0 or SymTab[field_type][S_EFFECT] != 0
 		or find( field_type, {integer_type, atom_type, sequence_type, map_type, string_type} )
 end function
+
+procedure Check_given( symtab_pointer var, integer var_type, integer given_type, integer part, sequence name )
+-- Check the type of a variable that has just got a value of which given_type is known, and
+-- which part of it is not. To look at each element of a long sequence after every append()
+-- would take too long, and they are known already.
+	integer one = element_type( var_type )
+	if one = 0 or (given_type != var_type and given_type != ANY_RECORDS) then
+		TypeCheck( var )
+	elsif part != AS_IT_IS and needs_check( one ) then
+		emit_opnd( var )
+		if part = NEW_LAST then
+			name &= "[$]"
+			emit_opnd( var )
+			emit_op( LENGTH )
+		else
+			name &= "[1]"
+			emit_opnd( NewIntSym( 1 ) )
+		end if
+		emit_op( RHS_SUBS ) -- adds to current_sequence
+		current_sequence = eu:remove( current_sequence, length( current_sequence ) )
+		symtab_index value = call_func( checked_value_rid, {one, name, 0, AS_IT_IS} )
+		if Pop() then end if
+		Let_go( value )
+	end if
+end procedure
+
+function Checked_value( symtab_pointer field_type, sequence name, integer given_type = 0, integer part = 0 )
+-- Check the type of the value on the stack, which is for a field of a record or an element
+-- of a sequence of them. Put a variable with the value there instead, and return the
+-- variable. The last two arguments are what is known: see Check_given().
+	symtab_index value = hidden_var( name, field_type )
+	if TRANSLATE then
+		SymTab[value][S_GTYPE] = TYPE_OBJECT -- it becomes 0 below
+	end if
+	symtab_pointer given = Pop()
+	TempKeep( given )
+	emit_opnd( value )
+	emit_opnd( given )
+	emit_op( ASSIGN )
+	Check_given( value, field_type, given_type, part, name )
+	emit_opnd( value )
+	return value
+end function
+checked_value_rid = routine_id("Checked_value")
 
 procedure Assignment(token left_var)
 -- parse an assignment statement
@@ -2141,7 +2366,12 @@ procedure Assignment(token left_var)
 			end if
 		else
 			slice = Subscript()
-			known_type = 0
+			known_type = element_type(known_type)
+			if known_type and not slice then
+				checked_type = known_type
+				checked_subs = subs
+				path &= subscript_text(Top())
+			end if
 		end if
 		if slice then
 			tok = next_token()
@@ -2172,9 +2402,11 @@ procedure Assignment(token left_var)
 
 	if subs = 0 then
 		-- not subscripted
-		integer temp_len = length(Code)
+		integer var_type = known_type, given_type, given_part
 		if assign_op = EQUALS then
 			Expr() -- RHS expression
+			given_type = known_type_of_top()
+			given_part = known_part
 			InitCheck(left_sym, FALSE)
 		else
 			InitCheck(left_sym, TRUE)
@@ -2183,10 +2415,18 @@ procedure Assignment(token left_var)
 			end if
 			emit_opnd(left_sym)
 			Expr() -- RHS expression
+			given_type = 0
+			given_part = AS_IT_IS
+			if assign_op = CONCAT_EQUALS and element_type(var_type) then
+				given_type = joined_type(var_type, known_type_of_top())
+				if known_part != AS_IT_IS then
+					given_type = 0
+				end if
+			end if
 			emit_assign_op(assign_op)
 		end if
 		emit_op(ASSIGN)
-		TypeCheck(left_sym)
+		Check_given(left_sym, var_type, given_type, given_part, path)
 	else
 		-- subscripted
 		if is_field and checked_subs != subs and assign_op = EQUALS then
@@ -2198,11 +2438,17 @@ procedure Assignment(token left_var)
 		end if
 
 		Expr() -- RHS expression
+		integer given_type = known_type_of_top(), given_part = known_part
 
 		symtab_pointer checked_value = 0
 		integer check_later = FALSE
 		if checked_subs then
 			check_later = needs_check(checked_type)
+			if checked_subs = subs and given_part = AS_IT_IS and element_type(checked_type)
+			and ((assign_op = EQUALS and (given_type = checked_type or given_type = ANY_RECORDS))
+			or (assign_op = CONCAT_EQUALS and joined_type(checked_type, given_type) = checked_type)) then
+				check_later = FALSE -- each element is known to be right
+			end if
 		end if
 		if check_later and checked_subs = subs then
 			if assign_op != EQUALS and find(checked_type, {integer_type, atom_type}) then
@@ -2214,7 +2460,7 @@ procedure Assignment(token left_var)
 				assign_op = EQUALS
 			end if
 			if assign_op = EQUALS then
-				checked_value = Checked_value(checked_type, path)
+				checked_value = Checked_value(checked_type, path, given_type, given_part)
 				check_later = FALSE
 			end if
 		elsif find(checked_type, {map_type, sequence_type}) then
@@ -4103,6 +4349,10 @@ procedure List_loop( token place_var, token tok )
 	list_sym = hidden_var( "loop_list", sequence_type )
 	emit_opnd( list_sym )
 	Expr()
+	integer element = element_type( known_type_of_top() )
+	if element = 0 or known_part != AS_IT_IS then
+		element = object_type
+	end if
 	emit_op( ASSIGN )
 	flush_temps()
 
@@ -4110,6 +4360,7 @@ procedure List_loop( token place_var, token tok )
 		emit_op( LIST_CHECK )
 		emit_addr( list_sym )
 		element_sym = new_loop_var( element_var[T_SYM] )
+		SymTab[element_sym][S_VTYPE] = element
 		Start_block( FOR )
 		if has_place then
 			place_sym = counting_var( place_var[T_SYM] )
@@ -4146,6 +4397,7 @@ procedure List_loop( token place_var, token tok )
 			place_sym = hidden_var( "loop_place", integer_type )
 		end if
 		element_sym = new_loop_var( element_var[T_SYM] )
+		SymTab[element_sym][S_VTYPE] = element
 		Start_block( FOR )
 		exit_base = length( exit_list )
 		next_base = length( continue_list )
@@ -4202,6 +4454,7 @@ procedure List_loop( token place_var, token tok )
 		scope = SC_LOCAL
 	end if
 	SymTab[element_sym][S_SCOPE] = scope
+	SymTab[element_sym][S_VTYPE] = object_type
 	if has_place and not TRANSLATE then
 		SymTab[place_sym][S_SCOPE] = scope
 	end if
@@ -5017,7 +5270,8 @@ procedure Statement_list()
 
 	stmt_nest += 1
 	while TRUE do
-		tok = next_token()
+		tok = Sequence_of( next_token() )
+		noted_sym = 0
 		id = tok[T_ID]
 		if ends_part( tok ) then
 			putback( tok )
@@ -5215,7 +5469,8 @@ forward_Statement_list = routine_id("Statement_list")
 enum
 	MAKES_NONE,     -- an ordinary routine
 	MAKES_RECORD,   -- the function that makes one
-	CHECKS_RECORD   -- the type
+	CHECKS_RECORD,  -- the type
+	CHECKS_RECORDS  -- the type of a sequence of them
 integer record_part = MAKES_NONE
 sequence field_type_toks  -- the type of each field, as the scanner gave it
 sequence record_text      -- the fields and their types, for error messages
@@ -5384,6 +5639,7 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 	symtab_index last_link = p
 	while tok[T_ID] != params_end do
 		-- parse the parameter declarations
+		tok = Sequence_of(tok)
 		field_type = tok
 		if tok[T_ID] != TYPE and tok[T_ID] != QUALIFIED_TYPE then
 			if tok[T_ID] = VARIABLE or tok[T_ID] = QUALIFIED_VARIABLE then
@@ -5513,7 +5769,7 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 			body &= {{STRING, field_name(SymTab[sym][S_NAME])}, {MAP_ARROW, 0}, {VARIABLE, sym}}
 		end for
 		putback_all(body & {{RIGHT_BRACE, 0}, {END, 0}, {FUNCTION, 0}})
-	elsif part = CHECKS_RECORD then
+	elsif part = CHECKS_RECORD or part = CHECKS_RECORDS then
 		record_type_sym = p
 	end if
 	Code = {} -- removes any spurious code emitted while recording parameters
@@ -5531,6 +5787,8 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 	end if
 	if part = CHECKS_RECORD and not TRANSLATE then
 		sym = hidden_var("record " & record_text) -- see explain_record() in be_rterror.c
+	elsif part = CHECKS_RECORDS and not TRANSLATE then
+		sym = hidden_var("elements")
 	end if
 
 	include_routine()
@@ -5548,10 +5806,10 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 	-- parse private variable declarations
 	-- (parameters are numbered: 0, 1, ... num_args-1 and
 	--  other privates are numbered: num_args, num_args+1, ...)
-	tok = next_token()
+	tok = Sequence_of(next_token())
 	while tok[T_ID] = TYPE or tok[T_ID] = QUALIFIED_TYPE do
 		Private_declaration(tok[T_SYM])
-		tok = next_token()
+		tok = Sequence_of(next_token())
 	end while
 
 	if not TRANSLATE then
@@ -5662,6 +5920,46 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 	end if
 end procedure
 
+function new_type_sym( symtab_index sym )
+-- a new symbol with the same name: the parameter of a routine has to come after its symbol
+	integer hashval = SymTab[sym][S_HASHVAL]
+	sequence name = SymTab[sym][S_NAME]
+	if SymTab[sym][S_SCOPE] = SC_UNDEFINED then
+		remove_symbol( sym )
+	end if
+	sym = NewEntry( name, 0, SC_UNDEFINED, VARIABLE, hashval, buckets[hashval], 0 )
+	buckets[hashval] = sym
+	return sym
+end function
+
+procedure Records_type( symtab_index record_type, integer scope, integer deprecated )
+-- The type of a sequence of these records. Its name has spaces, and Sequence_of() finds it.
+--     type sequence of person( sequence value )
+--         for each = 1 to length( value ) do
+--             if not person( value[each] ) then
+--                 return 0
+--             end if
+--         end for
+--         return 1
+--     end type
+	token name_tok = keyfind( list_name( SymTab[record_type][S_NAME] ), -1 )
+	symtab_index sym = new_type_sym( name_tok[T_SYM] )
+	symtab_index value = NewEntry( "value", 0, SC_UNDEFINED, VARIABLE, NBUCKETS + 1, 0, 0 )
+	symtab_index each = NewEntry( "each", 0, SC_UNDEFINED, VARIABLE, NBUCKETS + 1, 0, 0 )
+	putback_all( {{VARIABLE, sym}, {LEFT_ROUND, 0}, {TYPE, sequence_type}, {VARIABLE, value}, {RIGHT_ROUND, 0},
+		{FOR, 0}, {VARIABLE, each}, {EQUALS, 0}, {ATOM, NewIntSym( 1 )}, {TO, 0},
+			{FUNC, predefined( "length" )}, {LEFT_ROUND, 0}, {VARIABLE, value}, {RIGHT_ROUND, 0}, {DO, 0},
+		{IF, 0}, {NOT, 0}, {TYPE, record_type}, {LEFT_ROUND, 0}, {VARIABLE, value},
+			{LEFT_SQUARE, 0}, {VARIABLE, each}, {RIGHT_SQUARE, 0}, {RIGHT_ROUND, 0}, {THEN, 0},
+		{RETURN, 0}, {ATOM, NewIntSym( 0 )}, {END, 0}, {IF, 0}, {END, 0}, {FOR, 0},
+		{RETURN, 0}, {ATOM, NewIntSym( 1 )}, {END, 0}, {TYPE_DECL, 0}} )
+	record_part = CHECKS_RECORDS
+	SubProg( TYPE_DECL, scope, deprecated )
+	new_record_list( record_type_sym )
+	SymTab[record_type_sym][S_EFFECT] = SymTab[record_type][S_EFFECT]
+	SymTab[record_type_sym][S_USAGE] = or_bits( SymTab[record_type_sym][S_USAGE], U_USED )
+end procedure
+
 procedure Record_declaration( integer scope, integer deprecated )
 -- record person                It becomes a function that is only used for person(name => x),
 --     string name             and a type that looks at the fields of a map:
@@ -5687,13 +5985,7 @@ procedure Record_declaration( integer scope, integer deprecated )
 	SubProg( FUNCTION, SC_LOCAL, 0 )
 	SymTab[maker][S_USAGE] = or_bits( SymTab[maker][S_USAGE], U_USED )
 
-	-- a new symbol for the type: the parameter of a routine has to come after its symbol
-	integer hashval = SymTab[sym][S_HASHVAL]
-	if SymTab[sym][S_SCOPE] = SC_UNDEFINED then
-		remove_symbol( sym )
-	end if
-	sym = NewEntry( name, 0, SC_UNDEFINED, VARIABLE, hashval, buckets[hashval], 0 )
-	buckets[hashval] = sym
+	sym = new_type_sym( sym )
 	symtab_index value = NewEntry( "value", 0, SC_UNDEFINED, VARIABLE, NBUCKETS + 1, 0, 0 )
 	token machine_tok = {FUNC, predefined( "machine_func" )}
 	sequence body = {{LEFT_ROUND, 0}, {TYPE, object_type}, {VARIABLE, value}, {RIGHT_ROUND, 0},
@@ -5740,13 +6032,17 @@ procedure Record_declaration( integer scope, integer deprecated )
 	-- the calls to types that only look.
 	integer effect = E_PURE
 	for i = 1 to length( field_types ) do
-		if field_types[i][T_ID] = VARIABLE or field_types[i][T_ID] = QUALIFIED_VARIABLE then
+		sequence type_name = SymTab[field_types[i][T_SYM]][S_NAME]
+		if equal( type_name, name ) or equal( type_name, list_name( name ) ) then
+			-- it does what the others do
+		elsif field_types[i][T_ID] = VARIABLE or field_types[i][T_ID] = QUALIFIED_VARIABLE then
 			effect = SymTab[record_type_sym][S_EFFECT] -- it comes later
 		else
 			effect = or_bits( effect, SymTab[field_types[i][T_SYM]][S_EFFECT] )
 		end if
 	end for
 	SymTab[record_type_sym][S_EFFECT] = effect
+	Records_type( record_type_sym, scope, deprecated )
 end procedure
 
 export procedure InitGlobals()
@@ -6036,7 +6332,8 @@ export procedure real_parser(integer nested)
 			CompileErr("OpInline went nuts: [1]", OpInline )
 		end if
 		start_index = length(Code)+1
-		tok = next_token()
+		tok = Sequence_of( next_token() )
+		noted_sym = 0
 		id = tok[T_ID]
 		if is_word( tok, "try" ) then
 			StartSourceLine(TRUE)
@@ -6081,7 +6378,7 @@ export procedure real_parser(integer nested)
 			
 			-- Did we parse a scope modifier? If so, advance to the next token
 			if scope != SC_LOCAL then
-				tok = next_token()
+				tok = Sequence_of( next_token() )
 				id = tok[T_ID]
 			end if
 

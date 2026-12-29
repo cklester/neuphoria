@@ -34,7 +34,8 @@ public record event
 	integer cell
 end record
 
-sequence players = {}, apples = {}
+sequence of snake players = {}
+sequence apples = {}
 sequence taken = {}                         -- for each cell: is there a snake?
 sequence winner = ""
 
@@ -252,7 +253,7 @@ end procedure
 -- Everybody moves by one cell. Who runs into a snake loses half of the apples, which
 -- lie where the snake was, and comes back a little later. The result is a list of events.
 public function step_snakes()
-	sequence events = {}
+	sequence of event events = {}
 	if length(winner) then
 		return events
 	end if

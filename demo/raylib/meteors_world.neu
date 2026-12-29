@@ -54,7 +54,9 @@ public record controls
 	integer thrust = 0, trigger = 0
 end record
 
-public sequence rocks = {}, shots = {}, gifts = {}
+public sequence of rock rocks = {}
+public sequence of shot shots = {}
+public sequence of gift gifts = {}
 public ship player = ship(here => 0)
 public integer lives = 0, score = 0, wave = 0, is_over = 1
 atom absent = 0                                   -- how long until a new ship comes
@@ -174,7 +176,7 @@ end procedure
 -- The result is a list of what happened. A step should be short: at most a thirtieth of
 -- a second.
 public function step_meteors(atom passed, controls keys = controls())
-	sequence events = {}
+	sequence of event events = {}
 	if is_over then
 		player.here = 0
 	elsif not player.here then
@@ -207,7 +209,7 @@ public function step_meteors(atom passed, controls keys = controls())
 		rocks[i].angle += rocks[i].spin * passed
 	end for
 
-	sequence flying = {}
+	sequence of shot flying = {}
 	for i = 1 to length(shots) do
 		shot s = drift(shots[i], passed)
 		s.left -= passed
@@ -229,7 +231,7 @@ public function step_meteors(atom passed, controls keys = controls())
 	end for
 	shots = flying
 
-	sequence left = {}
+	sequence of gift left = {}
 	for i = 1 to length(gifts) do
 		gift g = gifts[i]
 		g.left -= passed

@@ -59,7 +59,7 @@ end procedure
 
 -- tell each phone what is new for its player; call it after each step
 public procedure snake_tell()
-	sequence best = snakes()
+	sequence of snake best = snakes()
 	for who => before in told do
 		object one = snake_of(who)
 		if map(one) then

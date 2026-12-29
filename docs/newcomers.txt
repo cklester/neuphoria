@@ -116,6 +116,8 @@ ann.age += 1
 puts(1, $"{ann.name} is {ann.age}\n")
 </eucode>
 
+For many of them, write ##sequence of person staff = {}##: see [[:sequence of]].
+
 A record has no routines of its own: give it to one that returns the changed record, as in
 ##ann = birthday(ann)##. It is a map with a fixed set of keys, and the dot works for every map:
 

@@ -279,12 +279,69 @@ end function
 
 -- The types that were declared with record. For each, record_makers has the function that
 -- makes one: its parameters are the fields.
-sequence record_types = {}, record_makers = {}
+-- record_lists has the type of a sequence of them, as in: sequence of person staff
+sequence record_types = {}, record_makers = {}, record_lists = {}
 
 export procedure new_record( symtab_index record_type, symtab_index maker )
 	record_types &= record_type
 	record_makers &= maker
+	record_lists &= 0
 end procedure
+
+export procedure new_record_list( symtab_index list_type )
+-- for the last record
+	record_lists[$] = list_type
+end procedure
+
+export function record_list( symtab_pointer record_type )
+-- the type of a sequence of these records, or 0 if this type is not a record
+	integer at = eu:find( record_type, record_types )
+	if at then
+		return record_lists[at]
+	end if
+	return 0
+end function
+
+export function element_type( symtab_pointer list_type )
+-- the record that each element is, or 0 if this is not the type of a sequence of records
+	if list_type <= 0 then
+		return 0
+	end if
+	integer at = eu:find( list_type, record_lists )
+	if at then
+		return record_types[at]
+	end if
+	return 0
+end function
+
+export function list_name( sequence name )
+-- the name of the type of a sequence of these records
+	if TRANSLATE then
+		return "sequence_OF_" & name -- in C it needs a name without spaces
+	end if
+	return "sequence of " & name
+end function
+
+export function record_type_named( sequence name, integer file_no )
+-- the record with this name, or the type of a sequence of them, in this file, or 0
+	for i = 1 to length( record_types ) do
+		if SymTab[record_types[i]][S_FILE_NO] = file_no then
+			if equal( SymTab[record_types[i]][S_NAME], name ) then
+				return record_types[i]
+			elsif equal( list_name( SymTab[record_types[i]][S_NAME] ), name ) then
+				return record_lists[i]
+			end if
+		end if
+	end for
+	return 0
+end function
+
+export function with_article( sequence name )
+	if length( name ) and find( name[1], "aeiouAEIOU" ) then
+		return "an " & name
+	end if
+	return "a " & name
+end function
 
 export function record_maker( symtab_pointer record_type )
 -- the function that makes one, or 0 if this type is not a record
@@ -309,10 +366,23 @@ export function is_maker( symtab_index sub )
 	return eu:find( sub, record_makers ) != 0
 end function
 
+export function made_type( symtab_index maker )
+-- the record that this function makes
+	return record_types[eu:find( maker, record_makers )]
+end function
+
+export function maker_or_name( symtab_index sub )
+-- how no_such_name() starts
+	if eu:find( sub, record_makers ) then
+		return with_article( call_name( sub ) )
+	end if
+	return call_name( sub )
+end function
+
 export function no_such_name( symtab_index sub )
 -- the message for an argument with a name that is not one of a parameter
 	if eu:find( sub, record_makers ) then
-		return "a [1] has no field [2]. It has: [3]"
+		return "[1] has no field [2]. It has: [3]"
 	end if
 	return "[1] has no parameter named [2]. It has: [3]"
 end function
@@ -1447,7 +1517,7 @@ ifdef EU_EX then
 			temps_allocated, text_marks, just_mark_everything_from, dynamic_rid_files,
 			map:copy(recheck_routines), include_warnings, builtin_warnings,
 			Resolve_unincluded_globals, No_new_entry,
-			field_names, field_literals, record_types, record_makers}
+			field_names, field_literals, record_types, record_makers, record_lists}
 	end function
 
 	export procedure set_symtab_state(sequence state)
@@ -1455,6 +1525,6 @@ ifdef EU_EX then
 			temps_allocated, text_marks, just_mark_everything_from, dynamic_rid_files,
 			recheck_routines, include_warnings, builtin_warnings,
 			Resolve_unincluded_globals, No_new_entry,
-			field_names, field_literals, record_types, record_makers} = state
+			field_names, field_literals, record_types, record_makers, record_lists} = state
 	end procedure
 end ifdef

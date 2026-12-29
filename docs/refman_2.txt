@@ -1939,6 +1939,55 @@ times as long as a list of the same size. This holds for each map that is writte
 names, up to 64 of them, such as ##{"x" => 1, "y" => 2}##. When you add or remove a key, it becomes
 an ordinary map.
 
+@[sequence of|]
+===== Sequences of records
+
+A sequence can hold anything, so it cannot know that you want only persons in it. Write
+**sequence of**, and the name of a record, to say so:
+
+<eucode>
+sequence of person staff = {}
+
+staff = append(staff, person(name => "Ann"))
+staff[1].age = 31
+staff[1].agee = 31            -- an error, before the program runs
+staff[1].age = "31"           -- stops here
+staff = append(staff, 5)      -- stops here
+
+for p in staff do
+    puts(1, p.name & "\n")    -- p is known to be a person
+end for
+</eucode>
+
+It works for variables, for parameters, and for the fields of records. A field can even
+hold more records of its own kind, as in a family tree. An empty sequence says that there
+are none:
+
+<eucode>
+record member
+    string name
+    sequence of member children = {}
+end record
+
+member ann = member(name => "Ann")
+ann.children = append(ann.children, member(name => "Bob"))
+puts(1, ann.children[1].name & "\n")     -- Bob
+</eucode>
+
+* It is still a sequence like any other. All that works with one works with it, and
+you can give it to a plain ##sequence##, or a plain one to it if each element is right.
+* The sequence itself has no fields: write ##staff[1].name##, not ##staff.name##.
+* Only records can follow ##of##. The word is not reserved: ##sequence of = {}## declares
+a variable with that name.
+* A plain ##sequence## costs nothing more than before. When you add a record to a
+##sequence of##, only that one is checked. When you give it a sequence of which nothing is
+known, such as the result of a function, each element is. So is a parameter, with each call: for a
+small routine that is called often with thousands of records, plain ##sequence## is faster.
+* A function does not say what it returns, so ##staff_of(x)[1].agee## is found only when it
+runs. Put the result in a ##sequence of person## first.
+* A program that is made by ##neuc## checks each field that you change, but not whole
+records or sequences, as with records.
+
 @[field|]
 ===== The dot
 

@@ -53,7 +53,7 @@ record star
 	atom x, y
 	integer layer, light
 end record
-sequence stars = {}
+sequence of star stars = {}
 for i = 1 to 260 do
 	integer layer = 1 + (i > 130) + (i > 210)
 	stars = append(stars, star(x => rand(SPACE_W), y => rand(SPACE_H), layer, light => 60 + rand(110)))
@@ -158,7 +158,7 @@ record spark
 	atom x, y, vx, vy, life, left, size
 	sequence colour
 end record
-sequence sparks = {}
+sequence of spark sparks = {}
 procedure fly(atom x, atom y, atom vx, atom vy, atom life, atom size, sequence colour)
 	if length(sparks) < 1500 then
 		sparks = append(sparks, spark(x, y, vx, vy, life, size, colour, left => life))
@@ -173,7 +173,7 @@ procedure explode(atom x, atom y, integer count, atom speed, sequence colour)
 end procedure
 
 procedure draw_sparks(atom passed)
-	sequence left = {}
+	sequence of spark left = {}
 	for i = 1 to length(sparks) do
 		spark s = sparks[i]
 		s.x += s.vx * passed
@@ -192,9 +192,9 @@ end procedure
 record circle
 	atom x, y, size, age = 0
 end record
-sequence rings = {}
+sequence of circle rings = {}
 procedure draw_rings(atom passed)
-	sequence left = {}
+	sequence of circle left = {}
 	for i = 1 to length(rings) do
 		circle r = rings[i]
 		r.age += passed
@@ -217,7 +217,7 @@ atom shaking = 0, news_left = 0
 integer best = 0, auto = shot_at > 0, paused = 0, playing = 0
 sequence news = ""
 
-procedure happened(sequence events)
+procedure happened(sequence of event events)
 	for i = 1 to length(events) do
 		event e = events[i]
 		atom x = e.x, y = e.y

@@ -70,7 +70,7 @@ record spark
 	atom x, y, vx, vy, life
 	sequence colour
 end record
-sequence sparks = {}
+sequence of spark sparks = {}
 procedure burst(integer cell, sequence colour, integer count)
 	for i = 1 to count do
 		atom a = rand(360) * PI / 180, v = 20 + rand(140)
@@ -80,7 +80,7 @@ procedure burst(integer cell, sequence colour, integer count)
 end procedure
 
 procedure draw_sparks(atom passed)
-	sequence left = {}
+	sequence of spark left = {}
 	for i = 1 to length(sparks) do
 		spark s = sparks[i]
 		s.x += s.vx * passed
@@ -171,7 +171,7 @@ procedure draw_field(atom part, atom passed)
 		disc(p + {-2, -2}, r * 0.3, {255, 190, 180, 255})
 		DrawLineEx(p + {0, -r}, p + {3, -r - 5}, 2.5, {110, 170, 80, 255})
 	end for
-	sequence all = snakes()
+	sequence of snake all = snakes()
 	for i = 1 to length(all) do
 		if all[i].alive then
 			draw_snake(all[i], part)
@@ -187,7 +187,8 @@ procedure draw_side()
 	DrawText("Apples", x, y, 20, SOFT)
 	DrawText(sprintf("to %d", GOAL), W - 18 - MeasureText(sprintf("to %d", GOAL), 20), y, 20, SOFT)
 	y += 34
-	sequence all = snakes(), order = {}
+	sequence of snake all = snakes()
+	sequence order = {}
 	for i = 1 to length(all) do
 		order = append(order, {-all[i].score, i})
 	end for
@@ -296,7 +297,7 @@ while not WindowShouldClose() do
 	end if
 	while waited >= STEP do
 		waited -= STEP
-		sequence events = step_snakes()
+		sequence of event events = step_snakes()
 		for i = 1 to length(events) do
 			event e = events[i]
 			if e.what = CRASHED then

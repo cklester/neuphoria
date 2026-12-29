@@ -1000,11 +1000,25 @@ end procedure
 function why_no_record(object value, symtab_index type_sym)
 -- say why a value is not one of a type that was declared with record
 	symtab_pointer maker = record_maker(type_sym), field
-	sequence name = SymTab[type_sym][S_NAME], others = {}
+	sequence name = with_article(SymTab[type_sym][S_NAME]), others = {}
+	symtab_pointer element = element_type(type_sym)
+	if element and sequence(value) and not is_map(value) then
+		name = with_article(SymTab[element][S_NAME])
+		for i = 1 to length(value) do
+			if not is_map(value[i]) then
+				return sprintf("element %d is not %s:", {i, name})
+			end if
+			sequence why = why_no_record(value[i], element)
+			if length(why) and not search:ends(" is not of its type:", why) then
+				return sprintf("element %d: %s", {i, why})
+			end if
+		end for
+		return ""
+	end if
 	if maker = 0 then
 		return ""
 	elsif not is_map(value) then
-		return sprintf("a %s is a map with fields:", {name})
+		return sprintf("%s is a map with fields:", {name})
 	end if
 	field = maker
 	for i = 1 to SymTab[maker][S_NUM_ARGS] do
@@ -1012,7 +1026,7 @@ function why_no_record(object value, symtab_index type_sym)
 		sequence field_name = SymTab[field][S_NAME]
 		integer t = SymTab[field][S_VTYPE], fits = TRUE
 		if not neu:machine_func(M_MAP, {DATA_HAS, value, field_name}) then
-			return sprintf("a %s has a field %s, and this map has none:", {name, field_name})
+			return sprintf("%s has a field %s, and this map has none:", {name, field_name})
 		end if
 		object x = value[field_name]
 		if t = integer_type then
@@ -1029,12 +1043,12 @@ function why_no_record(object value, symtab_index type_sym)
 			others = append(others, field_name)
 		end if
 		if not fits then
-			return sprintf("the field %s of a %s is of type %s, and here it is %s:",
+			return sprintf("the field %s of %s is of type %s, and here it is %s:",
 				{field_name, name, SymTab[t][S_NAME], describe(x)})
 		end if
 	end for
 	if length(others) then
-		return sprintf("the field %s of a %s is not of its type:", {join(others, " or "), name})
+		return sprintf("the field %s of %s is not of its type:", {join(others, " or "), name})
 	end if
 	return ""
 end function

@@ -2903,7 +2903,11 @@ function plain_name(symtab_index sym)
 	if length( name ) > length( suffix ) and equal( name[$-length(suffix)+1..$], suffix ) then
 		name = name[1..$-length(suffix)]
 	end if
-	return match_replace( "_DOT_", name, "." ) -- a field: see hidden_var() in parser.e
+	-- a field or an element: see hidden_var() in parser.e
+	name = match_replace( "_OPEN_", name, "[" )
+	name = match_replace( "_CLOSE_", name, "]" )
+	name = match_replace( "_LAST_", name, "$" )
+	return match_replace( "_DOT_", name, "." )
 end function
 
 procedure element_to_integer( symtab_index target )

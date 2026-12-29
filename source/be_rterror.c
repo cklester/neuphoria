@@ -1595,7 +1595,7 @@ static int fits(object value, const char *type)
 			|| (IS_ATOM(value) && DBL_PTR(value)->dbl == (eudouble)(object)DBL_PTR(value)->dbl);
 		case 'a': return IS_ATOM(value);
 		case 'm': return IS_MAP(value);
-		case 's': return type[1] == 't' ? *why_not_string(value) == 0 : IS_SEQUENCE(value);
+		case 's': return type[1] == 't' ? IS_SEQUENCE(value) && *why_not_string(value) == 0 : IS_SEQUENCE(value);
 	}
 	return 1;
 }
@@ -1605,6 +1605,7 @@ struct record_type {
 	struct record_type *next;
 	symtab_ptr type;
 	int count;                  /* of its fields, or -1 if a call has to check them */
+	symtab_ptr element;         /* for a sequence of records: what each one is */
 	struct map_shape *shape;    /* of the last map */
 	struct {
 		object name;
@@ -1626,6 +1627,22 @@ static const char *record_fields(symtab_ptr type)
 	return s->name + 8;
 }
 
+static symtab_ptr element_type(symtab_ptr type)
+/* For the type of a sequence of records, the type of those, or NULL. Its parameter and the
+   variable of its loop are followed by a hidden variable with this name: see Records_type()
+   in parser.e. It calls no other type than that of the elements. */
+{
+	symtab_ptr s;
+	intptr_t **pc;
+
+	if (type == NULL || type->name == NULL || (s = type->next) == NULL || (s = s->next) == NULL
+	|| (s = s->next) == NULL || s->name == NULL || strcmp(s->name, " elements") != 0 || type->u.subp.code == NULL)
+		return NULL;
+	for (pc = (intptr_t **)type->u.subp.code; ; pc++)
+		if ((intptr_t)*pc == (intptr_t)opcode(RECORD_TYPE) || (intptr_t)*pc == (intptr_t)opcode(PROC))
+			return (symtab_ptr)pc[1];
+}
+
 static struct record_type *new_record_type(symtab_ptr type)
 {
 	struct record_type *r, **list = &record_types[((uintptr_t)type / sizeof *type) % 64];
@@ -1640,6 +1657,7 @@ static struct record_type *new_record_type(symtab_ptr type)
 	r = (struct record_type *)EMalloc(sizeof *r + n * sizeof r->field[0]);
 	r->type = type;
 	r->shape = NULL;
+	r->element = element_type(type);
 	r->count = n > 0 ? n : -1;
 	n = 0;
 	for (p = fields; r->count > 0 && (end = strchr(p, ',')) != NULL; p = end + 1) {
@@ -1669,6 +1687,21 @@ int is_record(object value, symtab_ptr type)
 
 	if (r == NULL || r->type != type)
 		r = new_record_type(type);
+	if (r->element != NULL) {
+		s1_ptr list;
+		if (!IS_SEQUENCE(value))
+			return 0;
+		list = SEQ_PTR(value);
+		if (IS_PACKED_S1(list))
+			return 0; /* text or numbers */
+		type = r->element;
+		for (i = 1; i <= list->length; i++) {
+			int one = is_record(list->base[i], type);
+			if (one <= 0)
+				return one;
+		}
+		return 1;
+	}
 	if (r->count < 0)
 		return -1;
 	if (!IS_MAP(value))
@@ -1705,6 +1738,65 @@ int is_record(object value, symtab_ptr type)
 	return 1;
 }
 
+static int misfit(object value, symtab_ptr type)
+/* Is it plain to see that value is not one of this record? The fields that have types of the
+   program's own are not looked at. */
+{
+	const char *p, *end;
+
+	if (!IS_MAP(value))
+		return 1;
+	for (p = record_fields(type); p != NULL && (end = strchr(p, ',')) != NULL; p = end + 1) {
+		char field[300], *name;
+		object key, found;
+		int right;
+		snprintf(field, sizeof field, "%.*s", (int)(end - p), p);
+		name = strchr(field, ':');
+		*name++ = 0;
+		key = NewString(name);
+		found = MapFind(value, key, NOVALUE);
+		DeRef(key);
+		if (found == NOVALUE)
+			return 1;
+		right = fits(found, field);
+		DeRef(found);
+		if (!right)
+			return 1;
+	}
+	return 0;
+}
+
+static const char *article(const char *name)
+{
+	return name != NULL && *name != 0 && strchr("aeiouAEIOU", *name) != NULL ? "an" : "a";
+}
+
+static void explain_records(object value, symtab_ptr element)
+/* The same for a sequence of records: which element is the first that is not one? */
+{
+	static char msg[TPTEMP_BUFF_SIZE];
+	s1_ptr list;
+	intptr_t i;
+
+	if (!IS_SEQUENCE(value))
+		return;
+	list = SEQ_PTR_U(value);
+	for (i = 1; i <= list->length; i++)
+		if (misfit(list->base[i], element))
+			break;
+	if (i > list->length)
+		return;
+	if (IS_MAP(list->base[i])) {
+		explain_record(list->base[i], element);
+		snprintf(msg, sizeof msg, "\nelement %d: %s", (int)i, type_error_msg + 1);
+		type_error_msg = msg;
+		return;
+	}
+	snprintf(msg, sizeof msg, "\nelement %d is not %s %s:\ntype_check failure, ",
+		(int)i, article(element->name), element->name);
+	type_error_msg = msg;
+}
+
 void explain_record(object value, symtab_ptr type)
 /* Say why a value is not one of a type that was declared with record. After the
    parameter of such a type comes a hidden variable, whose name tells the fields:
@@ -1712,13 +1804,16 @@ void explain_record(object value, symtab_ptr type)
 {
 	static char msg[TPTEMP_BUFF_SIZE];
 	char what[100], fields[TPTEMP_BUFF_SIZE], other[100] = "", *field, *name, *end;
-	const char *all = record_fields(type);
+	const char *all = record_fields(type), *a = article(type == NULL ? NULL : type->name);
+	symtab_ptr element = element_type(type);
 	object found;
 
+	if (element != NULL)
+		explain_records(value, element);
 	if (all == NULL)
 		return;
 	if (!IS_MAP(value)) {
-		snprintf(msg, sizeof msg, "\na %s is a map with fields:\ntype_check failure, ", type->name);
+		snprintf(msg, sizeof msg, "\n%s %s is a map with fields:\ntype_check failure, ", a, type->name);
 		type_error_msg = msg;
 		return;
 	}
@@ -1732,15 +1827,15 @@ void explain_record(object value, symtab_ptr type)
 		found = MapFind(value, key, NOVALUE);
 		DeRef(key);
 		if (found == NOVALUE) {
-			snprintf(msg, sizeof msg, "\na %s has a field %s, and this map has none:\ntype_check failure, ",
-				type->name, name);
+			snprintf(msg, sizeof msg, "\n%s %s has a field %s, and this map has none:\ntype_check failure, ",
+				a, type->name, name);
 			type_error_msg = msg;
 			return;
 		}
 		describe(found, what, sizeof what);
 		if (!fits(found, field)) {
-			snprintf(msg, sizeof msg, "\nthe field %s of a %s is of type %s, and here it is %s:\ntype_check failure, ",
-				name, type->name, field, what);
+			snprintf(msg, sizeof msg, "\nthe field %s of %s %s is of type %s, and here it is %s:\ntype_check failure, ",
+				name, a, type->name, field, what);
 			DeRef(found);
 			type_error_msg = msg;
 			return;
@@ -1750,8 +1845,8 @@ void explain_record(object value, symtab_ptr type)
 			snprintf(other + strlen(other), sizeof other - strlen(other), "%s%s", *other ? " or " : "", name);
 	}
 	if (*other) {
-		snprintf(msg, sizeof msg, "\nthe field %s of a %s is not of its type:\ntype_check failure, ",
-			other, type->name);
+		snprintf(msg, sizeof msg, "\nthe field %s of %s %s is not of its type:\ntype_check failure, ",
+			other, a, type->name);
 		type_error_msg = msg;
 	}
 }
