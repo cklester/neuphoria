@@ -126,7 +126,8 @@ puts(1, $"{bob[NAME]} is {bob[AGE]}\n")
 talk to a C library.
 * ##neu program.ex## runs a program at once. ##neuc program.ex## makes a program of it that
 others can run without Neuphoria.
-* A wrong subscript or a wrong type stops the program with a message that names the line, in
-both.
+* A wrong subscript, or a value of the wrong type for an ##integer##, ##sequence## or
+##string##, stops the program with a message, in both. A type of your own is only tested by
+##neu##: ##neuc## leaves that out, as its programs should be free of such mistakes.
 * A C library is used with [[:open_dll]], [[:define_c_func]] and [[:c_func]]. ##neubind##
 makes these lines from a C header.
