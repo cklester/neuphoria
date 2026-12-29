@@ -246,5 +246,7 @@ export constant opnames = {
 	"SC1_AND_ANY",
 	"SC1_OR_ANY",
 	"MAP_RECORD",
+	"KNOWN_CALL",
+	"KNOWN_ARGS",
 	$
 }

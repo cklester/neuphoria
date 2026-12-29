@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+extern int wrong_type_kept;
 void RTFatalType(intptr_t *pc)
 #ifdef __unix
 __attribute__ ((noreturn))

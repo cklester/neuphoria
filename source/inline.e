@@ -217,7 +217,7 @@ function adjust_il( integer pc, integer op)
 		elsif sub then
 			inline_code[pc+i] = {INLINE_SUB}
 		else
-			if op != STARTLINE and op != COVERAGE_LINE and op != COVERAGE_ROUTINE then
+			if op != STARTLINE and op != COVERAGE_LINE and op != COVERAGE_ROUTINE and op != KNOWN_ARGS then
 				check_target( pc, op )
 				if not adjust_symbol( pc + i ) then
 					return 0
@@ -442,7 +442,7 @@ export procedure check_inline( symtab_index sub )
 		temp_code = Code
 	end if
 	
-	if length(Code) > OpInline then
+	if length(Code) > OpInline + 3 * (length(Code) and equal( Code[1], KNOWN_ARGS )) then
 		return
 	end if
 	
@@ -741,6 +741,9 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 	assigned_params      = SymTab[sub][S_INLINE][1]
 	inline_code          = SymTab[sub][S_INLINE][2]
 	sequence backpatches = SymTab[sub][S_INLINE][3]
+	if known_args and length( inline_code ) and equal( inline_code[1], KNOWN_ARGS ) then
+		inline_code[3] = 1 -- skip the checks here too
+	end if
 	
 	passed_params = {}
 	original_params = {}
@@ -1040,6 +1043,10 @@ export procedure inline_deferred_calls()
 				sequence code = {}
 				
 				sequence calls = find_ops( 1, PROC )
+				sequence known_calls = find_ops( 1, KNOWN_CALL )
+				for k = 1 to length( known_calls ) do
+					known_calls[k] = known_calls[k][1]
+				end for
 				integer is_func = SymTab[sub][S_TOKEN] != PROC 
 				integer offset = 0
 				for o = 1 to length( calls ) do
@@ -1057,7 +1064,12 @@ export procedure inline_deferred_calls()
 						for p = 3 to length( op ) do
 							Push( op[p] )
 						end for
+						if find( ix - 1, known_calls ) then
+							known_args = TRUE
+							Code[ix + offset - 1] = NOP1
+						end if
 						code = get_inlined_code( sub, ix + offset - 1, 1 )
+						known_args = FALSE
 						shift:replace_code( repeat( NOP1, length(code) ), ix + offset, ix + offset + size )
 						
 						-- prevent unwanted code shifting...the inlining process does this for us

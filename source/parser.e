@@ -814,7 +814,7 @@ constant ANY_RECORDS = -1000000000 -- the type of {}: a sequence of whichever re
 enum AS_IT_IS = 0, NEW_LAST, NEW_FIRST -- or only one element is not known yet
 integer noted_sym = 0, noted_type = 0, noted_part = AS_IT_IS, noted_at = 0
 integer known_part = AS_IT_IS
-sequence arg_types = {}     -- for each call that is being parsed: of the first and last argument
+sequence arg_types = {}     -- for each call that is being parsed: of its arguments, as far as known
 integer literal_type = 0
 
 procedure note_type( integer value_type, integer part = AS_IT_IS )
@@ -826,7 +826,7 @@ end procedure
 
 function settled( integer value_type )
 -- A record can be used in its own declaration, before its type is there.
-	if value_type < 0 then
+	if value_type < 0 and value_type != ANY_RECORDS then
 		symtab_pointer found = forward_type( -value_type )
 		if found then
 			return found
@@ -852,10 +852,51 @@ function known_type_of_top()
 		return noted_type
 	end if
 	integer value_type = type_of( value )
-	if value_type > 0 and (element_type( value_type ) or record_maker( value_type )) then
+	if is_record_type( value_type ) then
 		return value_type
 	end if
 	return 0
+end function
+
+function type_of_arg()
+-- the type of the value on the stack, if all of it is known
+	integer arg_type = known_type_of_top()
+	if known_part != AS_IT_IS then
+		return 0
+	end if
+	return arg_type
+end function
+
+function is_record_type( integer value_type )
+	return value_type > 0 and (element_type( value_type ) or record_maker( value_type ))
+end function
+
+export function args_known( symtab_index sub, sequence types )
+-- Does the routine have parameters that are records or sequences of them, and are the
+-- arguments for all of these known to be right? Then it need not look at them again.
+	integer found = FALSE
+	if TRANSLATE then
+		return FALSE
+	end if
+	symtab_pointer param = SymTab[sub][S_NEXT]
+	for i = 1 to SymTab[sub][S_NUM_ARGS] do
+		while SymTab[param][S_SCOPE] != SC_PRIVATE do
+			param = SymTab[param][S_NEXT]
+		end while
+		integer param_type = type_of( param )
+		if is_record_type( param_type ) then
+			if i > length( types ) then
+				return FALSE
+			end if
+			integer arg_type = settled( types[i] )
+			if arg_type != param_type and (arg_type != ANY_RECORDS or not element_type( param_type )) then
+				return FALSE
+			end if
+			found = TRUE
+		end if
+		param = SymTab[param][S_NEXT]
+	end for
+	return found
 end function
 
 function joined_type( integer a, integer b )
@@ -1098,6 +1139,7 @@ procedure Named_args( symtab_index subsym, symtab_index param, integer first, se
 		s = SymTab[s][S_NEXT]
 	end for
 	values = repeat( 0, n )
+	sequence value_types = values
 	while TRUE do
 		if atom( next_name ) then
 			CompileErr( "an argument after one with a name needs a name too, such as [1] => ...", {names[$]} )
@@ -1111,6 +1153,7 @@ procedure Named_args( symtab_index subsym, symtab_index param, integer first, se
 		end if
 		use_private_list = Parser_mode != PAM_NORMAL
 		call_proc( forward_expr, {} )
+		value_types[place] = type_of_arg()
 		values[place] = Pop()
 		TempKeep( values[place] )
 		tok = next_token()
@@ -1128,7 +1171,9 @@ procedure Named_args( symtab_index subsym, symtab_index param, integer first, se
 			Push( values[i] )
 		else
 			Default_arg( subsym, i, s )
+			value_types[i] = type_of_arg()
 		end if
+		arg_types[$] &= value_types[i]
 		on_arg += 1
 		private_list = append( private_list, names[i] )
 		private_sym &= Top()
@@ -1208,6 +1253,7 @@ procedure ParseArgs(symtab_index subsym)
 			-- read the default tokens
 			Expr()
 			lock_scanner=0
+			arg_types[$] &= type_of_arg()
 			on_arg += 1
 			private_list = append(private_list,name)
 			private_sym &= Top()
@@ -1226,16 +1272,7 @@ procedure ParseArgs(symtab_index subsym)
 			use_private_list = Parser_mode != PAM_NORMAL
 			putback(tok)
 			Expr()
-			if length( arg_types ) then
-				integer arg_type = known_type_of_top()
-				if known_part != AS_IT_IS then
-					arg_type = 0
-				end if
-				if on_arg = 0 then
-					arg_types[$][1] = arg_type
-				end if
-				arg_types[$][2] = arg_type
-			end if
+			arg_types[$] &= type_of_arg()
 			on_arg += 1
 			private_list = append(private_list,name)
 			private_sym &= Top()
@@ -1282,6 +1319,7 @@ procedure ParseArgs(symtab_index subsym)
 
 							-- read the recorded tokens
 							Expr()
+							arg_types[$] &= type_of_arg()
 							if on_arg < n then
 								private_list = append(private_list,name)
 								private_sym &= Top()
@@ -1401,7 +1439,7 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 	integer recorded_name = length( Recorded_sym )
 	remove_symbol( proc )
 	short_circuit -= 1
-	sequence names = {}
+	sequence names = {}, types = {}
 	integer any_name = 0, any_short = 0
 	while 1 do
 		object name = arg_name( 2 )
@@ -1420,6 +1458,7 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 			if tok[T_ID] = COMMA then
 				emit_opnd( 0 ) -- clean this up later
 				names &= 0
+				types &= 0
 				args += 1
 				continue
 			end if
@@ -1427,6 +1466,7 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 		end if
 		call_proc( forward_expr, {} )
 		names = append( names, name )
+		types &= type_of_arg()
 		args += 1
 
 		tok = next_token()
@@ -1450,11 +1490,15 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 	if any_name or any_short then
 		forward_call_arg_names = names
 	end if
+	if OpTypeCheck and not any_name then
+		forward_call_arg_types = types
+	end if
 	-- it may change any variable
 	SymTab[CurrentSub][S_EFFECT] = or_bits( SymTab[CurrentSub][S_EFFECT], E_LATER )
 	emit_op( opcode )
 	forward_call_recorded_name = 0
 	forward_call_arg_names = 0
+	forward_call_arg_types = {}
 	if not TRANSLATE then
 		if OpTrace then
 			emit_op(UPDATE_GLOBALS)
@@ -1538,7 +1582,7 @@ end procedure
 procedure Function_call( token tok )
 --	token tok2, tok3
 	integer id, scope, opcode, e
-	sequence types = {0, 0}
+	sequence types
 
 	id = tok[T_ID]
 	if id = FUNC or id = TYPE then
@@ -1568,28 +1612,27 @@ procedure Function_call( token tok )
 	end if
 	scope = SymTab[tok[T_SYM]][S_SCOPE]
 	opcode = SymTab[tok[T_SYM]][S_OPCODE]
+	arg_types = append( arg_types, {} )
 	if equal(SymTab[tok[T_SYM]][S_NAME],"object") and scope = SC_PREDEF then
 		-- handled specially to check for uninitialized variables
 		Object_call( tok )
-
 	else
-		arg_types = append( arg_types, {0, 0} )
 		ParseArgs(tok[T_SYM])
-		types = arg_types[$]
-		arg_types = eu:remove( arg_types, length( arg_types ) )
 	end if
+	types = arg_types[$]
+	arg_types = eu:remove( arg_types, length( arg_types ) )
 
 	if scope = SC_PREDEF then
 		emit_op(opcode)
-		if types[1] then
+		if length( types ) and types[1] then
 			if find( opcode, {reserved:APPEND, PREPEND} ) and types[1] = ANY_RECORDS then
-				if record_list( types[2] ) then
-					note_type( record_list( types[2] ) )
+				if record_list( types[$] ) then
+					note_type( record_list( types[$] ) )
 				end if
 			elsif not element_type( types[1] ) then
 				-- it is a record
 			elsif find( opcode, {HEAD, TAIL, REMOVE} )
-			or (find( opcode, {reserved:APPEND, PREPEND} ) and types[2] = element_type( types[1] )) then
+			or (find( opcode, {reserved:APPEND, PREPEND} ) and types[$] = element_type( types[1] )) then
 				note_type( types[1] )
 			elsif opcode = reserved:APPEND then
 				note_type( types[1], NEW_LAST )
@@ -1605,7 +1648,9 @@ procedure Function_call( token tok )
 	else
 		op_info1 = tok[T_SYM]
 -- 		emit_op(PROC)
+		known_args = OpTypeCheck and args_known( tok[T_SYM], types )
 		emit_or_inline()
+		known_args = FALSE
 		if not TRANSLATE then
 			if OpTrace then
 				emit_op(UPDATE_GLOBALS)
@@ -4952,7 +4997,10 @@ procedure Procedure_call(token tok)
 		SymTab[CurrentSub][S_EFFECT] = or_bits(SymTab[CurrentSub][S_EFFECT],
 											   SymTab[s][S_EFFECT])
 	end if
+	arg_types = append( arg_types, {} )
 	ParseArgs(s)
+	sequence types = arg_types[$]
+	arg_types = eu:remove( arg_types, length( arg_types ) )
 
 	-- check for any initialisation code for variables
 	for i=1 to n+1 do
@@ -4977,7 +5025,9 @@ procedure Procedure_call(token tok)
 	else
 		op_info1 = s
 		--emit_op(PROC)
+		known_args = OpTypeCheck and args_known( s, types )
 		emit_or_inline()
+		known_args = FALSE
 		if not TRANSLATE then
 			if OpTrace then
 				emit_op(UPDATE_GLOBALS)
@@ -5794,13 +5844,34 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 	include_routine()
 
 	-- code to perform type checks on all the parameters
+	sequence params = {}, records = {}
 	sym = SymTab[p][S_NEXT]
 	for i = 1 to SymTab[p][S_NUM_ARGS] do
 		while SymTab[sym][S_SCOPE] != SC_PRIVATE do
 			sym = SymTab[sym][S_NEXT]
 		end while
-		TypeCheck(sym)
+		if is_record_type( SymTab[sym][S_VTYPE] ) then
+			records &= sym
+		else
+			params &= sym
+		end if
 		sym = SymTab[sym][S_NEXT]
+	end for
+	if length( records ) and OpTypeCheck and not TRANSLATE and prog_type != TYPE_DECL then
+		-- the records first: a call that knows that they are right skips these checks
+		emit_op( KNOWN_ARGS )
+		integer known_at = length( Code ) + 1
+		emit_addr( 0 )
+		emit_addr( 0 )
+		for i = 1 to length( records ) do
+			TypeCheck( records[i] )
+		end for
+		backpatch( known_at, length( Code ) + 1 )
+		records = {}
+	end if
+	params = records & params
+	for i = 1 to length( params ) do
+		TypeCheck( params[i] )
 	end for
 
 	-- parse private variable declarations

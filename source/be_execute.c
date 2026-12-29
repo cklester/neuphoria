@@ -1097,6 +1097,7 @@ void code_set_pointers(intptr_t **code)
 			case RETURNT:
 			case CLEAR_SCREEN:
 			case UPDATE_GLOBALS:
+			case KNOWN_CALL:
 			case NOP1:
 			case TASK_CLOCK_STOP:
 			case TASK_CLOCK_START:
@@ -1155,6 +1156,11 @@ void code_set_pointers(intptr_t **code)
 		case EXIT:
 				code[i+1] = SET_JUMP(code[i+1]);
 				i += 2;
+				break;
+
+			case KNOWN_ARGS:
+				code[i+1] = SET_JUMP(code[i+1]);
+				i += 3;
 				break;
 
 			case GLABEL:
@@ -2391,6 +2397,7 @@ void do_exec(intptr_t *start_pc)
 	register object_ptr obj_ptr = 0;    /* general pointer to an object */
 
 	/* data registers: (5 max) */
+	static int known_call = 0;    /* does the call that starts here give records known to be right? */
 	register object a;            /* another object */
 	volatile object v;            /* get compiler to do the right thing! */
 	register object top = 0;          /* an object - hopefully kept in a register */
@@ -2523,7 +2530,7 @@ void do_exec(intptr_t *start_pc)
 /* 234 (previous) */
   &&L_SC1_AND_ANY, &&L_SC1_OR_ANY,
 /* 236 (previous) */
-  &&L_MAP_RECORD, &&L_RECORD_N, &&L_RECORD_TYPE
+  &&L_MAP_RECORD, &&L_KNOWN_CALL, &&L_KNOWN_ARGS, &&L_RECORD_N, &&L_RECORD_TYPE
   };
 #endif
 	if (start_pc == NULL) {
@@ -4766,6 +4773,24 @@ void do_exec(intptr_t *start_pc)
 				*expr_top++ = (object)obj_ptr; // push return address
 				*expr_top++ = (object)sub;             // push sub symtab pointer
 				pc = sub->u.subp.code;         // start executing the sub
+				thread();
+				BREAK;
+
+			case L_KNOWN_CALL: /* before a call whose records are known to be right */
+			deprintf("case L_KNOWN_CALL:");
+				pc += 1;
+				known_call = !wrong_type_kept && *pc == (intptr_t)opcode(PROC)
+					&& *((symtab_ptr)pc[1])->u.subp.code == (intptr_t)opcode(KNOWN_ARGS);
+				thread();
+				BREAK;
+
+			case L_KNOWN_ARGS: /* the start of the routine: skip the checks of the records */
+			deprintf("case L_KNOWN_ARGS:");
+				if (known_call || (pc[2] && !wrong_type_kept))
+					pc = (intptr_t *)pc[1];
+				else
+					pc += 3;
+				known_call = 0;
 				thread();
 				BREAK;
 

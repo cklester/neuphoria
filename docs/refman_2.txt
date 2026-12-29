@@ -1981,8 +1981,10 @@ you can give it to a plain ##sequence##, or a plain one to it if each element is
 a variable with that name.
 * A plain ##sequence## costs nothing more than before. When you add a record to a
 ##sequence of##, only that one is checked. When you give it a sequence of which nothing is
-known, such as the result of a function, each element is. So is a parameter, with each call: for a
-small routine that is called often with thousands of records, plain ##sequence## is faster.
+known, such as the result of a function, each element is.
+* It is the same for a routine that has one as a parameter. A variable that is a
+##sequence of person## itself is known to be right and not checked again, however long it
+is. A plain ##sequence## is, with each call.
 * A function does not say what it returns, so ##staff_of(x)[1].agee## is found only when it
 runs. Put the result in a ##sequence of person## first.
 * A program that is made by ##neuc## checks each field that you change, but not whole

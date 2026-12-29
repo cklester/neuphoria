@@ -247,7 +247,9 @@ export constant
 	SC1_AND_ANY         = 235,  -- "and" outside a condition: skip the right side after a 0
 	SC1_OR_ANY          = 236,  -- the same for "or", after another number. A list goes on.
 	MAP_RECORD          = 237,  -- MAP_LITERAL with names as keys: maps with the same ones share them
-	MAX_OPCODE          = 237
+	KNOWN_CALL          = 238,  -- before a PROC: its records are known to be right
+	KNOWN_ARGS          = 239,  -- the start of a routine: the checks up to an address are of records
+	MAX_OPCODE          = 239
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),

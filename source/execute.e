@@ -1053,12 +1053,17 @@ function why_no_record(object value, symtab_index type_sym)
 	return ""
 end function
 
+integer wrong_type_kept = FALSE
+
 procedure RTFatalType(integer x, object plain = NOVALUE)
 -- handle a run-time type-check error. If the program goes on, at a catch or a
 -- prompt, the variable gets the plain value: what follows may count on its type
 	sequence msg, v
 	sequence vname
 
+	if equal(plain, NOVALUE) then
+		wrong_type_kept = TRUE -- so what is known of the types may be wrong from here
+	end if
 	a = Code[x]
 	if length(SymTab[a]) >= S_NAME then
 		vname = SymTab[a][S_NAME]
@@ -1746,6 +1751,24 @@ procedure opPROC_TAIL()
 
 	-- start over!
 	pc = 1
+end procedure
+
+integer known_call = FALSE
+
+procedure opKNOWN_CALL()
+-- before a call whose records are known to be right
+	pc += 1
+	known_call = not wrong_type_kept and Code[pc] = PROC and SymTab[Code[pc+1]][S_CODE][1] = KNOWN_ARGS
+end procedure
+
+procedure opKNOWN_ARGS()
+-- skip the checks of the records
+	if known_call or (Code[pc+2] and not wrong_type_kept) then
+		pc = Code[pc+1]
+	else
+		pc += 3
+	end if
+	known_call = FALSE
 end procedure
 
 procedure opPROC()
@@ -4997,6 +5020,12 @@ procedure run_code()
 
 			case MAP_NEXT then
 				opMAP_NEXT()
+
+			case KNOWN_CALL then
+				opKNOWN_CALL()
+
+			case KNOWN_ARGS then
+				opKNOWN_ARGS()
 
 			case MAP_LITERAL, MAP_RECORD then
 				opMAP_LITERAL()

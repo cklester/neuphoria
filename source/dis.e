@@ -761,6 +761,16 @@ procedure opMAP_RECORD()
 	unary()
 end procedure
 
+procedure opKNOWN_CALL()
+	il( "KNOWN_CALL", 0 )
+	pc += 1
+end procedure
+
+procedure opKNOWN_ARGS()
+	il( sprintf("KNOWN_ARGS: if they are, goto %04d (%d)", Code[pc+1..pc+2]), 2 )
+	pc += 3
+end procedure
+
 procedure opMAP_CHECK()
 	check()
 end procedure

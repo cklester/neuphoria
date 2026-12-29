@@ -177,6 +177,8 @@ procedure init_op_info()
 	op_info[SIZEOF              ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[MAP_LITERAL         ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[MAP_RECORD          ] = { FIXED_SIZE, 3, {}, {2}, {} }
+	op_info[KNOWN_CALL          ] = { FIXED_SIZE, 1, {}, {}, {} }
+	op_info[KNOWN_ARGS          ] = { FIXED_SIZE, 3, {1}, {}, {} }
 	op_info[IS_A_MAP            ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[MAP_CHECK           ] = { FIXED_SIZE, 2, {}, {}, {} }
 	op_info[IS_A_STRING         ] = { FIXED_SIZE, 3, {}, {2}, {} }

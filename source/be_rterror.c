@@ -1863,6 +1863,9 @@ void explain_string(object value)
 	type_error_msg = msg;
 }
 
+int wrong_type_kept = 0; /* Did an error leave a variable with a value of the wrong type? Then
+	what the parser knows of the types may be wrong: see L_KNOWN_CALL. */
+
 static void catch_type_error(symtab_ptr var, intptr_t op)
 /* Raise the error for a variable that has a value of the wrong type. The value
    it had before is gone, so it gets a plain one of its type: what follows the
@@ -1895,6 +1898,8 @@ static void catch_type_error(symtab_ptr var, intptr_t op)
 		var->obj = plain;
 		DeRef(value);
 	}
+	else
+		wrong_type_kept = 1;
 	message = NewString(buff);
 	Ref(message);
 	raise_error(message, message, 0);
@@ -1910,6 +1915,7 @@ void RTFatalType(intptr_t *pc)
 	s_ptr = *(symtab_ptr *)pc;
 	if (can_catch())
 		catch_type_error(s_ptr, pc[-1]);
+	wrong_type_kept = 1; /* neu goes on after an error when it reads from the keyboard */
 	CleanUpError(NULL, s_ptr);
 }
 

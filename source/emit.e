@@ -302,6 +302,8 @@ export procedure emit_opnd(symtab_pointer opnd)
 		previous_op = -1  -- N.B.
 end procedure
 
+export integer known_args = FALSE -- for the next call: see args_known() in parser.e
+
 export procedure emit_addr(atom x)
 	--if Parser_mode != PAM_RECORD then
 		Code = append(Code, x)
@@ -1036,6 +1038,10 @@ export procedure emit_op(integer op)
 			Warning(327, deprecated_warning_flag, { SymTab[subsym][S_NAME] })
 		end if
 		
+		if known_args and not TRANSLATE then
+			emit_opcode(KNOWN_CALL)
+			last_pc = length(Code) + 1
+		end if
 		emit_opcode(op)
 		emit_addr(subsym)
 		for i = cgi-n+1 to cgi do
@@ -1115,7 +1121,8 @@ export procedure emit_op(integer op)
 	ERASE_PRIVATE_NAMES, BADRETURNF, ERASE_SYMBOL, UPDATE_GLOBALS,
 	DISPLAY_VAR, CALL_BACK_RETURN, END_PARAM_CHECK,
 	TASK_YIELD, TASK_CLOCK_START, TASK_CLOCK_STOP, NOPSWITCH,
-	COVERAGE_LINE, COVERAGE_ROUTINE, MAP_NEXT, LIST_CHECK, LIST_START, LIST_NEXT, TRY_BEGIN, TRY_END, TRY_CATCH then
+	COVERAGE_LINE, COVERAGE_ROUTINE, MAP_NEXT, LIST_CHECK, LIST_START, LIST_NEXT, TRY_BEGIN, TRY_END, TRY_CATCH,
+	KNOWN_ARGS then
 		emit_opcode(op)
 		assignable = FALSE
 		if op = UPDATE_GLOBALS then

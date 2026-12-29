@@ -248,10 +248,12 @@
 #define SC1_AND_ANY         235
 #define SC1_OR_ANY          236
 #define MAP_RECORD          237
+#define KNOWN_CALL          238
+#define KNOWN_ARGS          239
 /* only made by code_set_pointers() in be_execute.c: */
-#define RECORD_N            238
-#define RECORD_TYPE         239
-#define MAX_OPCODE          239
+#define RECORD_N            240
+#define RECORD_TYPE         241
+#define MAX_OPCODE          241
 
 /* remember to update reswords.e, opnames.e,
    opnames.h, optable[], localjumptab[]

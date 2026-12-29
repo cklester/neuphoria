@@ -51,6 +51,7 @@ enum
 	FR_HASHVAL,
 --	FR_PRIVATE_LIST, -- not used yet
 	FR_ARG_NAMES, -- of a call: 0 or the name for each argument, or 0 if none has one
+	FR_ARG_TYPES, -- of a call: what is known of the type of each argument, see args_known()
 	FR_DATA  -- extra info
 
 constant FR_SIZE = FR_DATA
@@ -71,6 +72,7 @@ export integer forward_call_recorded_name = 0
 
 -- What Forward_call() found before the =>, for each argument of its call
 export object forward_call_arg_names = 0
+export sequence forward_call_arg_types = {}
 
 ifdef EUDIS then
 	include std/map.e
@@ -477,6 +479,9 @@ procedure patch_forward_call( token tok, integer ref )
 			{ known_files[current_file_no], line_number, routine_type, name, args, supplied_args + extra_default_args }  )
 	end if
 	
+	if args_known( sub, fr[FR_ARG_TYPES] ) then
+		new_code &= KNOWN_CALL
+	end if
 	new_code &= PROC & sub & params
 	if is_func then
 		new_code &= target
@@ -923,6 +928,7 @@ export function new_forward_reference( integer fwd_op, symtab_index sym, integer
 	forward_references[ref][FR_QUALIFIED] = get_qualified_fwd()
 	forward_references[ref][FR_OP]        = op
 	forward_references[ref][FR_ARG_NAMES] = forward_call_arg_names
+	forward_references[ref][FR_ARG_TYPES] = forward_call_arg_types
 	
 	if op = GOTO then
 		forward_references[ref][FR_DATA] = { sym }
