@@ -244,7 +244,9 @@ export constant
 	LIST_CHECK          = 232,  -- (Translator) the start of a loop over a list
 	LIST_START          = 233,  -- the same, and to its LIST_NEXT
 	LIST_NEXT           = 234,  -- the end of a loop over a list: to the top with the next element
-	MAX_OPCODE          = 234
+	SC1_AND_ANY         = 235,  -- "and" outside a condition: skip the right side after a 0
+	SC1_OR_ANY          = 236,  -- the same for "or", after another number. A list goes on.
+	MAX_OPCODE          = 236
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),
@@ -275,7 +277,8 @@ export constant
 	TEXT_START    = -33, -- $"text {
 	TEXT_FORMAT   = -34, -- %.2f
 	TEXT_PART     = -35, -- } text {
-	TEXT_END      = -36  -- } text"
+	TEXT_END      = -36,  -- } text"
+	SAME          = -37   -- ==
 
 -- codes for classes of characters that the scanner
 -- has to process in some way
@@ -357,7 +360,8 @@ export enum
 	QUALIFIED_FUNC,
 	QUALIFIED_PROC,
 	QUALIFIED_TYPE,
-	NAMESPACE
+	NAMESPACE,
+	ARG_NAME  -- (Parser) the name of an argument, in a recorded default value
 
 enum -- token category name id
 	TC_ILLCHAR,
@@ -394,6 +398,7 @@ export constant token_category = {
 	{COLON, TC_PUNC},
 	{LEFT_BRACE, TC_PUNC},
 	{MAP_ARROW, TC_PUNC},
+	{SAME, TC_OPER},
 	{TEXT_START, TC_PUNC},
 	{TEXT_FORMAT, TC_PUNC},
 	{TEXT_PART, TC_PUNC},

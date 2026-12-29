@@ -413,6 +413,18 @@ own brace (see below).
 numbers that it has. With ##%s## it is a text: ##$"{repeat('-', 20) %s}"##.
 * The text must be on a single line. The codes with a back-slash are those of any
 double-quote string.
+* With ##$"""## the text can go over lines, as far as the next ##"""##. It then follows
+the rules of a text in ##"""##: a back-slash is a character like any other, and
+underscores at the start of the first line tell how many characters to take from the
+start of each line.
+
+<eucode>
+puts(1, $"""
+Dear {name},
+
+You are {age} today.
+""")
+</eucode>
 
 <eucode>
 $"{{}}"         -- "{}"
@@ -529,7 +541,28 @@ a ##0## (false) result.
 8.7 != 8.8  -- 8.7 not equal to 8.8 (true)
 </eucode>
 
-As we will soon see you can also apply these operators to sequences.
+As we will soon see you can also apply these operators to sequences. They then compare
+element by element. To ask whether two values are the same, use ##==##:
+
+@[same|]
+===== a == b
+
+##a == b## is ##1## if the two values are the same, and ##0## if they are not. It takes
+values of any kind, and texts or lists of any length, and is a short way to write [[:equal]].
+
+<eucode>
+"cat" == "cat"      -- 1
+"doggo" == "cat"    -- 0
+{1, {2}} == {1, {2}}  -- 1
+"cat" = "car"       -- {1,1,0}: an answer for each character
+"doggo" = "cat"     -- ERROR: the lengths are not the same
+
+if name == "Ann" then ...
+if not (name == "Ann") then ...
+</eucode>
+
+For two numbers, ##=## and ##==## do the same. ##!=## goes element by element, as ##=##
+does. To ask which of two values comes first, see [[:compare]].
 
 ==== Logical Operators
 
@@ -566,8 +599,8 @@ not 6       -- 0 (false)
 
 These operators can also be applied to sequences. See below.
 
-In some cases [[:short_circuit]] evaluation will be used for expressions
-containing ##and## or ##or##. Specifically, short circuiting applies inside decision making expressions.  These are found in the [[:if statement]], [[:while statement]] and the [[:loop until statement]].  More on this later.
+The right side of ##and## or ##or## is only worked out if the left side has not settled
+the answer. See [[:short_circuit]].
 
 ==== Arithmetic Operators
 
@@ -872,10 +905,14 @@ Not only can a Euphoria program represent all conventional data
 structures but you can create very useful, flexible structures that would be
 hard to declare in many other languages.
 
-Note that expressions in general may not be subscripted, just variables. For
-example: ##{5+2,6-1,7*8,8+1}[3]## is //not// supported, nor is something like:
-##date()[MONTH]##. You have to assign the sequence returned by ##date## to a
-variable, then subscript the variable to get the month.
+Any value can have a subscript, not only a variable:
+
+<eucode>
+date()[MONTH]
+split("a,b,c", ',')[2]     -- "b"
+{5+2, 6-1, 7*8, 8+1}[3]    -- 56
+(first & last)[$]
+</eucode>
 
 ==== Slicing of Sequences
 
@@ -893,8 +930,9 @@ also have said ##x[3..5] = 9## with the same effect. Suppose ##y## is
 ##y[2][1..4] = "ABCD"## then ##y## will become  ##{0, "ABCDoria", 1, 1}##.
 
 In general, a variable name can be followed by 0 or more subscripts, followed
-in turn by 0 or 1 slices. Only variables may be subscripted or sliced, not
-expressions.
+in turn by 0 or 1 slices. In an expression, any value can be followed by any number of
+subscripts and slices. On the left side of an assignment there must be a variable, and a
+slice comes last.
 
 We need to be a bit more precise in defining the rules for **empty
 slices**. Consider a slice ##s[i..j]## where ##s## is of length ##n##. A slice
@@ -914,6 +952,15 @@ s[2..$]
 s[5..$-2]
 s[$-5..$]
 s[$][1..floor($/2)] -- first half of the last element of s
+</eucode>
+
+Without a start, a slice begins at the first element, and without an end it goes as far
+as the last one:
+
+<eucode>
+s[2..]      -- the same as s[2..$]
+s[..3]      -- the same as s[1..3]
+s[4..] = 0
 </eucode>
 
 ==== Concatenation of Sequences and Atoms - The '&' Operator ====
@@ -1141,7 +1188,7 @@ unary-  unary+  not
 *  /
 +  -
 &
-<  >  <=  >=  =  !=
+<  >  <=  >=  =  !=  ==
 and  or  xor
 }}}
 
@@ -1155,6 +1202,9 @@ line
 above have equal precedence and are evaluated left to right. You can force
 any order of operations by placing round brackets ##( )## around an expression.
 For instance, ##6/3*5## is ##2*5##, not ##6/15##.
+
+This goes for ##and## and ##or## too: ##a or b and c## means ##(a or b) and c##. In many
+other languages it is ##a or (b and c)##.
 
 Different languages or contexts may have slightly different precedence rules.
 You should be careful when translating a formula from a language to another;
@@ -1327,7 +1377,26 @@ foo("abc", ? ) -- prints out 4 = 3 + 1. n was not specified, so was set to 1.
 foo("abc", 3)  -- prints out 6 = 3 + 3
 </eucode>
 
-This is not limited to the last parameter(s):
+@[named arguments|]
+An argument can be given by the name of its parameter, with ##=>##. Those that have a
+default value can then be left out, and the order does not matter:
+
+<eucode>
+procedure draw(sequence text, integer size=12, integer bold=0, integer color=7)
+    ...
+end procedure
+
+draw("Hello", bold => 1)
+draw(color => 4, text => "Hello")
+</eucode>
+
+* After an argument with a name, the others need one too.
+* The values are worked out in the order in which they are written, and default values
+after that.
+* Built-in routines, such as [[:length]], have no names for their arguments.
+* It is ##=>## and not ##=##, because ##f(size = 5)## compares ##size## with ##5##.
+
+Default values are not limited to the last parameter(s):
 
 <eucode>
 procedure bar(sequence s="abc", integer n, integer p=1)
@@ -3960,25 +4029,25 @@ while 1 with entry label "top" do -- CORRECT
 @[short_circuit|]
 :<<LEVELTOC level=2 depth=4>>
 
-When the condition tested by if, elsif, until, or while contains ##and## or
-##or## operators, [[:short_circuit]] evaluation will be used.  For example,
+The right side of ##and## or ##or## is only worked out if the left side has not settled
+the answer. For example,
 
 <eucode>
 if a < 0 and b > 0 then ...
 </eucode>
 
-If a < 0 is false, then Euphoria will not bother to test if b is greater
+If a < 0 is false, then Neuphoria will not bother to test if b is greater
 than 0. It will know that the overall result is false regardless. Similarly,
 
 <eucode>
 if a < 0 or b > 0 then ...
 </eucode>
 
-if a < 0 is true, then Euphoria will immediately decide that the result is true,
+if a < 0 is true, then Neuphoria will immediately decide that the result is true,
 without testing the value of b, since the result of this test would be
 irrelevant.
 
-In general, whenever we have a condition of the form:
+In general, whenever we have:
 
 <eucode>
 A and B
@@ -4044,19 +4113,26 @@ will terminate immediately when i <= length(s) becomes false. Euphoria will not
 evaluate s[i] != 'a' and will not evaluate s[i] != 'A'. No subscript error will
 occur.
 
-**Short-circuit** evaluation of ##and## and ##or## takes place inside decision 
-making expressions.  These are found in the [[:if statement]], [[:while statement]] 
-and the [[:loop until statement]].  It is not used in other contexts. For
-example, the assignment statement:
+This is so wherever ##and## and ##or## are used: in a condition, and also in an assignment,
+an argument, a return statement and so on:
 
 <eucode>
-x = 1 or {1,2,3,4,5}  -- x should be set to {1,1,1,1,1}
+ok = length(x) > 1 and x[2] = y
+return i > length(s) or s[i] = ' '
 </eucode>
 
-If short-circuiting were used here, we would set x to 1, and not even look
-at {1,2,3,4,5}. This would be wrong. Short-circuiting can be used in
-if/elsif/until/while conditions because we only care if the result is true or
-false, and conditions are required to produce an atom as a result.
+If the left side is a sequence it settles nothing, so the right side is worked out, and
+the result is a sequence:
+
+<eucode>
+x = {0, 1} and 5     -- {0,1}
+x = 1 and {0, 5}     -- {0,1}
+x = 1 or {0, 5}      -- 1: the 1 has settled it
+</eucode>
+
+In Euphoria 4 both sides were always worked out outside of conditions. A program that
+needs what a function on the right side does, and not only its value, must call that
+function first. The warning ##short_circuit## finds such places: see [[:with / without warning]].
 
 %%output=lang_toplevel
 == Special Top-Level Statements ==
@@ -4404,7 +4480,7 @@ temporarily affected by the "##without warning strict##" directive.
                  all warnings.
 | ##resolution## | an identifier was used in a file, but was defined in
                    a file this file doesn't (recursively) include.
-| ##short_circuit## | a routine call that **could affect the state of your program** may not take place because of [[:short_circuit "short circuit"]] evaluation in a conditional clause.
+| ##short_circuit## | a routine call that **could affect the state of your program** may not take place because of [[:short_circuit "short circuit"]] evaluation.
 | ##override## | a built-in is being overridden
 | ##builtin_chosen## | an unqualified call caused Euphoria to choose between a
                          built-in and another global which does not override it.

@@ -1296,6 +1296,8 @@ void code_set_pointers(intptr_t **code)
 			case SC1_OR_IF:
 			case SC1_AND:
 			case SC1_OR:
+			case SC1_AND_ANY:
+			case SC1_OR_ANY:
 				// 3 operands follow
 				code[i+1] = SET_OPERAND(code[i+1]);
 				code[i+2] = SET_OPERAND(code[i+2]);
@@ -2495,7 +2497,9 @@ void do_exec(intptr_t *start_pc)
 /* 228 (previous) */
   &&L_IS_A_STRING, &&L_STRING_CHECK,
 /* 230 (previous) */
-  &&L_MAP_AT, &&L_LIST_CHECK, &&L_LIST_START, &&L_LIST_NEXT
+  &&L_MAP_AT, &&L_LIST_CHECK, &&L_LIST_START, &&L_LIST_NEXT,
+/* 234 (previous) */
+  &&L_SC1_AND_ANY, &&L_SC1_OR_ANY
   };
 #endif
 	if (start_pc == NULL) {
@@ -4332,6 +4336,34 @@ void do_exec(intptr_t *start_pc)
 				else {
 					tpc = pc;
 					atom_condition();
+				}
+				thread4();
+				BREAK;
+
+			/* The same outside a condition, where a list is not an error: the full
+			   AND or OR that comes after the right side works on its elements. */
+			case L_SC1_AND_ANY:
+			deprintf("case L_SC1_AND_ANY:");
+				top = *(object_ptr)pc[1];
+				if (IS_ATOM_INT(top) ? top == ATOM_0 : (IS_ATOM_DBL(top) && DBL_PTR(top)->dbl == 0.0)) {
+					DeRefx(*(object_ptr)pc[2]);
+					*(object_ptr)pc[2] = ATOM_0;
+					pc = (intptr_t *)pc[3];
+					thread();
+					BREAK;
+				}
+				thread4();
+				BREAK;
+
+			case L_SC1_OR_ANY:
+			deprintf("case L_SC1_OR_ANY:");
+				top = *(object_ptr)pc[1];
+				if (IS_ATOM_INT(top) ? top != ATOM_0 : (IS_ATOM_DBL(top) && DBL_PTR(top)->dbl != 0.0)) {
+					DeRefx(*(object_ptr)pc[2]);
+					*(object_ptr)pc[2] = ATOM_1;
+					pc = (intptr_t *)pc[3];
+					thread();
+					BREAK;
 				}
 				thread4();
 				BREAK;

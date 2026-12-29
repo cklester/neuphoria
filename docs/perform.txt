@@ -48,9 +48,8 @@ x = x * 5.0
 </eucode>
    This saves the interpreter from having to convert integer 5 to
    floating-point 5.0 each time.
-* Euphoria does //short-circuit// evaluation of ##if##, ##elsif##, and
-  ##while## conditions involving ##and## and ##or##. Euphoria will stop 
-evaluating any condition once it determines if the condition is true or not.
+* Neuphoria does //short-circuit// evaluation of ##and## and ##or##. It does not work out
+  the right side once the left side has settled the answer.
   For instance in the //if-statement//:
 <eucode>
 if x > 20 and y = 0 then

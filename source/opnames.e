@@ -243,5 +243,7 @@ export constant opnames = {
 	"LIST_CHECK",
 	"LIST_START",
 	"LIST_NEXT",
+	"SC1_AND_ANY",
+	"SC1_OR_ANY",
 	$
 }

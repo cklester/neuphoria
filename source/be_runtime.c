@@ -3313,6 +3313,24 @@ static inline object int_op(int fn, object (*int_fn)(), object a, object b)
 	return (object)NewDouble((eudouble)c);
 }
 
+const char *comparison_hint(int fn)
+/* The line after "sequence lengths are not the same", for those who meant to ask
+   something about the lists as a whole */
+{
+	switch (fn) {
+		case EQUALS:
+			return "\n= compares element by element. To ask whether two values are the same, use ==";
+		case NOTEQ:
+			return "\n!= compares element by element. To ask whether two values differ, use not (a == b)";
+		case LESS:
+		case GREATER:
+		case LESSEQ:
+		case GREATEREQ:
+			return "\nThis compares element by element. To ask which of two lists comes first, use compare(a, b)";
+	}
+	return "";
+}
+
 #ifdef ERUNTIME
 static object binary_op_in(int fn, object a, object b);
 object binary_op(int fn, object a, object b)
@@ -3426,8 +3444,8 @@ object binary_op_in(int fn, object a, object b)
 		b = (object)SEQ_PTR_U(b);
 		length = ((s1_ptr)a)->length;
 		if (length != ((s1_ptr)b)->length) {
-			RTFatal("sequence lengths are not the same (%ld != %ld)",
-					length, ((s1_ptr)b)->length);
+			RTFatal("sequence lengths are not the same (%ld != %ld)%s",
+					length, ((s1_ptr)b)->length, comparison_hint(fn));
 		}
 		c = NewS1(length);
 		HOLD_RESULT(c, length);

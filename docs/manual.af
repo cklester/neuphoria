@@ -74,6 +74,13 @@ end ifdef
 ../docs/packages.txt
 
 ########
+:%%output=newcomers
+:= Coming from Another Language
+:<<LEVELTOC level=1 depth=3>>
+
+../docs/newcomers.txt
+
+########
 :%%output=langref_index
 := Language Reference
 :<<LEVELTOC depth=2>>

@@ -1052,6 +1052,14 @@ procedure opSC1_OR_IF()
 	short_circuit()
 end procedure
 
+procedure opSC1_AND_ANY()
+	short_circuit()
+end procedure
+
+procedure opSC1_OR_ANY()
+	short_circuit()
+end procedure
+
 procedure opSC2_OR() -- or opSC2_AND
 -- short-circuit op
 	pbinary()

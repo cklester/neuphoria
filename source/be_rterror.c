@@ -1719,7 +1719,7 @@ void NoValue(symtab_ptr s)
 
 void atom_condition()
 {
-	RTFatal("true/false condition must be an ATOM");
+	RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==");
 }
 
 /* signal handlers */

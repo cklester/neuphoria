@@ -226,3 +226,5 @@
 #define L_LIST_CHECK    LIST_CHECK
 #define L_LIST_START    LIST_START
 #define L_LIST_NEXT     LIST_NEXT
+#define L_SC1_AND_ANY   SC1_AND_ANY
+#define L_SC1_OR_ANY    SC1_OR_ANY

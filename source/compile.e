@@ -5073,93 +5073,93 @@ end procedure
 
 -- short-circuit ops
 
-procedure opSC1_AND()
--- SC1_AND / SC1_AND_IF
--- no need to store ATOM_0
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
-		c_stmt("if (IS_ATOM_INT(@)) {\n", Code[pc+1])
+procedure settled_by_left( sequence test, integer number, integer is_int, integer has_target )
+-- the jump of SC1_AND or SC1_OR, if the left side passes the test
+	symtab_index left = Code[pc+1], target = Code[pc+2]
+	c_stmt(test, left)
+	if not is_int then
+		dispose_temp( left, DISCARD_TEMP, KEEP_IN_MAP )
+	end if
+	if has_target then
+		CDeRef(target)
+		c_stmt(sprintf("@ = %d;\n", number), target)
+	end if
+	Goto(Code[pc+3])
+	c_stmt0("}\n")
+end procedure
+
+procedure short_circuit_left( integer number, integer has_target )
+-- SC1_AND, SC1_AND_IF (number is 0), SC1_OR and SC1_OR_IF (number is 1). The left side
+-- is not used again, so a temp is let go, whether the right side is skipped or not.
+	symtab_index left = Code[pc+1], target = Code[pc+2]
+	integer
+		either = TypeIsIn(left, TYPES_AO),
+		may_be_int = TypeIsIn(left, TYPES_IAO),
+		is_int = TypeIs(left, TYPE_INTEGER)
+	sequence test = "=="
+	if number then
+		test = "!="
 	end if
 
-	if TypeIsIn(Code[pc+1], TYPES_IAO) then
-		c_stmt("if (@ == 0) {\n", Code[pc+1])
-		if Code[pc] = SC1_AND then
-			CDeRef(Code[pc+2])
-			c_stmt("@ = 0;\n", Code[pc+2]) -- hard to suppress
-		end if
-		Goto(Code[pc+3])
-		c_stmt0("}\n")
+	if either then
+		c_stmt("if (IS_ATOM_INT(@)) {\n", left)
 	end if
-
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
+	if may_be_int then
+		settled_by_left( "if (@ " & test & " 0) {\n", number, is_int, has_target )
+	end if
+	if either then
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
 	end if
+	if not is_int then
+		settled_by_left( "if (DBL_PTR(@)->dbl " & test & " 0.0) {\n", number, is_int, has_target )
+	end if
+	if either then
+		c_stmt0("}\n")
+	end if
 
-	if TypeIsNot(Code[pc+1], TYPE_INTEGER) then
-		c_stmt("if (DBL_PTR(@)->dbl == 0.0) {\n", Code[pc+1])
-		if Code[pc] = SC1_AND then
-			CDeRef(Code[pc+2])
-			c_stmt("@ = 0;\n", Code[pc+2])
+	if not is_int then
+		dispose_temp( left, DISCARD_TEMP, REMOVE_FROM_MAP )
+	end if
+	if has_target or number = 0 then
+		if is_int then
+			SetBBType(target, TYPE_INTEGER, novalue, TYPE_OBJECT, 0)
+		else
+			SetBBType(target, TYPE_ATOM, novalue, TYPE_OBJECT, 0)
 		end if
-		Goto(Code[pc+3])
-		c_stmt0("}\n")
-	end if
-
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
-		c_stmt0("}\n")
-	end if
-
-	if TypeIs(Code[pc+1], TYPE_INTEGER) then
-		SetBBType(Code[pc+2], TYPE_INTEGER, novalue, TYPE_OBJECT, 0)
-	else
-		SetBBType(Code[pc+2], TYPE_ATOM, novalue, TYPE_OBJECT, 0)
 	end if
 	pc += 4
 end procedure
 
+procedure opSC1_AND()
+-- SC1_AND / SC1_AND_IF
+	short_circuit_left( 0, Code[pc] = SC1_AND )
+end procedure
+
 procedure opSC1_OR()
 -- SC1_OR / SC1_OR_IF
--- no need to store ATOM_1
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
-		c_stmt("if (IS_ATOM_INT(@)) {\n", Code[pc+1])
-	end if
+	short_circuit_left( 1, Code[pc] = SC1_OR )
+end procedure
 
-	if TypeIsIn(Code[pc+1], TYPES_IAO) then
-		c_stmt("if (@ != 0) {\n", Code[pc+1]) -- optimize this???
-		if Code[pc] = SC1_OR then
-			CDeRef(Code[pc+2])
-			c_stmt("@ = 1;\n", Code[pc+2])
-		end if
-		Goto(Code[pc+3])
-		c_stmt0("}\n")
+procedure opSC1_ANY()
+-- SC1_AND_ANY / SC1_OR_ANY: a list on the left goes on to the full AND or OR
+	symtab_index left = Code[pc+1], target = Code[pc+2]
+	integer number = Code[pc] = SC1_OR_ANY
+	sequence test = "=="
+	if number then
+		test = "!="
 	end if
-
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
-		c_stmt0("}\n")
-		c_stmt0("else {\n")
+	if TypeIs(left, TYPE_INTEGER) then
+		c_stmt("if (@ " & test & " 0) {\n", left)
+	else
+		c_stmt("if (IS_ATOM_INT(@) ? @ " & test & " 0 : (IS_ATOM_DBL(@) && DBL_PTR(@)->dbl " & test & " 0.0)) {\n",
+			{left, left, left, left})
 	end if
-
-	if TypeIsNot(Code[pc+1], TYPE_INTEGER) then
-		c_stmt("if (DBL_PTR(@)->dbl != 0.0) {\n", Code[pc+1])
-		if Code[pc] = SC1_OR then
-			CDeRef(Code[pc+2])
-			c_stmt("@ = 1;\n", Code[pc+2])
-		end if
-		Goto(Code[pc+3])
-		c_stmt0("}\n")
-	end if
-
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
-		c_stmt0("}\n")
-	end if
-
-	if Code[pc] = SC1_OR then
-		if TypeIs(Code[pc+1], TYPE_INTEGER) then
-			SetBBType(Code[pc+2], TYPE_INTEGER, novalue, TYPE_OBJECT, 0)
-		else
-			SetBBType(Code[pc+2], TYPE_ATOM, novalue, TYPE_OBJECT, 0 )
-		end if
-	end if
+	CDeRef(target)
+	c_stmt(sprintf("@ = %d;\n", number), target)
+	Goto(Code[pc+3])
+	c_stmt0("}\n")
+	SetBBType(target, TYPE_INTEGER, novalue, TYPE_OBJECT, 0)
 	pc += 4
 end procedure
 
@@ -7703,6 +7703,9 @@ export procedure init_opcodes()
 			case "SC1_OR" then
 				operation[i] = routine_id("opSC1_OR")
 
+			case "SC1_AND_ANY", "SC1_OR_ANY" then
+				operation[i] = routine_id("opSC1_ANY")
+
 			case "SC2_OR" then
 				operation[i] = routine_id("opSC2_OR")
 
@@ -8393,7 +8396,7 @@ end procedure
 
 -- What an instruction needs its operands to be, for run_time_checks:
 -- {{place, C test, message}, ...}
-constant CONDITION = "true/false condition must be an ATOM"
+constant CONDITION = "a condition must be a number, not a list or a map. To ask whether two values are the same, use =="
 sequence needs = repeat( {}, MAX_OPCODE )
 
 procedure need( sequence ops, integer place, sequence test, sequence message )

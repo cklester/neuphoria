@@ -2830,7 +2830,7 @@ procedure opEQUALS_IFW()
 	b = Code[pc+2]
 
 	if sequence( val[a] ) or sequence( val[b] ) then
-		RTFatal("true/false condition must be an ATOM")
+		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
 	end if
 	if val[a] = val[b] then
 		pc += 4
@@ -3026,7 +3026,7 @@ procedure opSC1_AND()
 			return
 		end if
 	else
-		RTFatal("true/false condition must be an ATOM")
+		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
 	end if
 	pc += 4
 end procedure
@@ -3041,7 +3041,7 @@ procedure opSC1_AND_IF()
 			return
 		end if
 	else
-		RTFatal("true/false condition must be an ATOM")
+		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
 	end if
 	pc += 4
 end procedure
@@ -3056,7 +3056,7 @@ procedure opSC1_OR()
 			return
 		end if
 	else
-		RTFatal("true/false condition must be an ATOM")
+		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
 	end if
 	pc += 4
 end procedure
@@ -3072,7 +3072,32 @@ procedure opSC1_OR_IF()
 			return
 		end if
 	else
-		RTFatal("true/false condition must be an ATOM")
+		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
+	end if
+	pc += 4
+end procedure
+
+procedure opSC1_AND_ANY()
+-- outside a condition a list is not an error: the AND that follows takes it
+	a = Code[pc+1]
+	if atom(val[a]) then
+		if val[a] = 0 then
+			val[Code[pc+2]] = 0
+			pc = Code[pc+3]
+			return
+		end if
+	end if
+	pc += 4
+end procedure
+
+procedure opSC1_OR_ANY()
+	a = Code[pc+1]
+	if atom(val[a]) then
+		if val[a] != 0 then
+			val[Code[pc+2]] = 1
+			pc = Code[pc+3]
+			return
+		end if
 	end if
 	pc += 4
 end procedure
@@ -3083,9 +3108,9 @@ procedure opSC2_OR()
 	a = Code[pc+1]
 	b = Code[pc+2]
 	if atom(val[a]) then
-		val[b] = val[a]
+		val[b] = val[a] != 0
 	else
-		RTFatal("true/false condition must be an ATOM")
+		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
 	end if
 	pc += 3
 end procedure
@@ -4855,6 +4880,12 @@ procedure run_code()
 
 			case SC1_OR_IF then
 				opSC1_OR_IF()
+
+			case SC1_AND_ANY then
+				opSC1_AND_ANY()
+
+			case SC1_OR_ANY then
+				opSC1_OR_ANY()
 
 			case SC2_OR, SC2_AND then
 				opSC2_OR()

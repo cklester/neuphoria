@@ -34,6 +34,7 @@ include block.e
 include keylist.e
 include coverage.e
 include msgtext.e
+include hints.e as hints
 
 constant UNDEFINED = -999
 constant DEFAULT_SAMPLE_SIZE = 25000  -- for time profile
@@ -51,8 +52,7 @@ integer short_circuit = 0  -- are we doing short-circuit code?
 						   -- > 0 means yes - if/elsif/while but not
 						   -- in args, subscripts, slices, {,,}.
 
-boolean short_circuit_B = FALSE   -- are we in the skippable part of a short
-								  -- circuit expression? given short_circuit is TRUE.
+integer may_skip = 0      -- how many "and" and "or" there are whose right side this is in
 
 integer SC1_patch          -- place to patch jump address for SC1 ops
 integer SC1_type           -- OR or AND
@@ -343,7 +343,7 @@ procedure InitCheck(symtab_index sym, integer ref)
 					emit_addr(sym)
 				end if
 				if sym > 0 
-				and (short_circuit <= 0 or short_circuit_B = FALSE)
+				and may_skip = 0
 				and not (SymTab[sym][S_SCOPE] != SC_PRIVATE) then
 					
 					if CurrentSub != TopLevelSub 
@@ -579,7 +579,8 @@ procedure start_playback(sequence s)
 	idx_stack &= canned_index
 	tok_stack = append(tok_stack,backed_up_tok)
 	canned_index = 1
-	canned_tokens = s
+	-- the end is a token, so that an expression stops there, also inside another playback
+	canned_tokens = append( s, {PLAYBACK_ENDS, 0} )
 	backed_up_tok = {}
 	Parser_mode = PAM_PLAYBACK
 end procedure
@@ -745,7 +746,7 @@ function next_token()
 	return t
 end function
 
-integer forward_expr
+integer forward_expr, lhs_length_rid
 
 integer is_map_literal -- what the last Expr_list() found
 
@@ -878,7 +879,11 @@ procedure WrongNumberArgs(symtab_index subsym, sequence only)
 		end if
 
 	end if
-	CompileErr(msgno, {SymTab[subsym][S_NAME], SymTab[subsym][S_NUM_ARGS]})
+	sequence hint = ""
+	if SymTab[subsym][S_SCOPE] = SC_PREDEF and find(SymTab[subsym][S_NAME], {"print", "puts", "printf"}) then
+		hint = "\nThe first one says where to: 1 is the screen, as in puts(1, \"Hello\\n\")."
+	end if
+	CompileErr(GetMsgText(msgno) & hint, {SymTab[subsym][S_NAME], SymTab[subsym][S_NUM_ARGS]})
 end procedure
 
 procedure MissingArgs(symtab_index subsym)
@@ -915,6 +920,83 @@ export procedure Parse_default_arg( symtab_index subsym, integer arg, sequence f
 	restore_parseargs_states()
 end procedure
 
+procedure Default_arg( symtab_index subsym, integer arg, symtab_index param )
+-- Use the default value of an argument. Its value goes on the stack.
+	object var_code
+	if SymTab[subsym][S_OPCODE] then
+		var_code = SymTab[subsym][S_CODE]
+		if sequence( var_code ) then
+			var_code = var_code[arg]
+		end if
+	else
+		var_code = SymTab[param][S_CODE]
+	end if
+	if atom( var_code ) then
+		CompileErr( ARGUMENT_1_WAS_OMITTED_BUT_THERE_IS_NO_DEFAULT_VALUE_DEFINED, arg )
+	end if
+	use_private_list = 1
+	start_playback( var_code )
+	lock_scanner = 1
+	call_proc( forward_expr, {} )
+	lock_scanner = 0
+	backed_up_tok = {}
+end procedure
+
+procedure Named_args( symtab_index subsym, symtab_index param, integer first, sequence name )
+-- Parse the arguments from number first on, which have names, and the ) after them. The
+-- parser is after the first name and its =>. They are worked out in the order in which
+-- they are written, and default values after that.
+	integer n = SymTab[subsym][S_NUM_ARGS]
+	sequence names = {}, values
+	symtab_index s
+	token tok
+	object next_name = name
+	if SymTab[subsym][S_OPCODE] then
+		CompileErr( "[1] is built in, so its arguments have no names", {SymTab[subsym][S_NAME]} )
+	end if
+	s = SymTab[subsym][S_NEXT]
+	for i = 1 to n do
+		names = append( names, SymTab[s][S_NAME] )
+		s = SymTab[s][S_NEXT]
+	end for
+	values = repeat( 0, n )
+	while TRUE do
+		if atom( next_name ) then
+			CompileErr( "an argument after one with a name needs a name too, such as [1] => ...", {names[$]} )
+		end if
+		integer place = find( next_name, names )
+		if place = 0 then
+			CompileErr( "[1] has no parameter named [2]. It has: [3]",
+				{SymTab[subsym][S_NAME], next_name, join( names, ", " )} )
+		elsif place < first or values[place] != 0 then
+			CompileErr( "[1] gets its argument [2] twice", {SymTab[subsym][S_NAME], next_name} )
+		end if
+		use_private_list = Parser_mode != PAM_NORMAL
+		call_proc( forward_expr, {} )
+		values[place] = Pop()
+		TempKeep( values[place] )
+		tok = next_token()
+		if tok[T_ID] != COMMA then
+			putback( tok )
+			tok_match( RIGHT_ROUND )
+			exit
+		end if
+		next_name = arg_name()
+	end while
+	s = param
+	for i = first to n do
+		s = SymTab[s][S_NEXT]
+		if values[i] then
+			Push( values[i] )
+		else
+			Default_arg( subsym, i, s )
+		end if
+		on_arg += 1
+		private_list = append( private_list, names[i] )
+		private_sym &= Top()
+	end for
+end procedure
+
 procedure ParseArgs(symtab_index subsym)
 -- parse arguments for a function, type or procedure call
 	integer n, fda, lnda
@@ -941,6 +1023,13 @@ procedure ParseArgs(symtab_index subsym)
 
 	short_circuit -= 1
 	for i = 1 to n do
+		object arg = arg_name()
+		if sequence( arg ) then
+			Named_args( subsym, s, i, arg )
+			short_circuit += 1
+			restore_parseargs_states()
+			return
+		end if
 
 	  	tok = next_token()
 
@@ -1094,6 +1183,38 @@ procedure Forward_var( token tok, integer init_check = -1, integer op = tok[T_ID
 	
 end procedure
 
+function arg_name()
+-- If the next argument has a name, as in f(size => 5), return the name, and leave the
+-- parser after the =>. Otherwise return 0.
+	token tok = next_token(), arrow
+	sequence name
+	if tok[T_ID] = ARG_NAME then
+		-- in a default value, that was recorded below
+		tok_match( MAP_ARROW )
+		return Recorded[tok[T_SYM]]
+	end if
+	if not find( tok[T_ID], {VARIABLE, FUNC, PROC, TYPE, RECORDED} ) then
+		putback( tok )
+		return 0
+	end if
+	arrow = next_token()
+	if arrow[T_ID] != MAP_ARROW then
+		putback( arrow )
+		putback( tok )
+		return 0
+	end if
+	if tok[T_ID] = RECORDED then
+		name = Recorded[tok[T_SYM]]
+		canned_tokens[$-1] = {ARG_NAME, tok[T_SYM]} -- it is no variable to look for later
+	else
+		name = SymTab[tok[T_SYM]][S_NAME]
+		if SymTab[tok[T_SYM]][S_SCOPE] = SC_UNDEFINED then
+			remove_symbol( tok[T_SYM] )
+		end if
+	end if
+	return name
+end function
+
 procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 	integer args = 0
 	symtab_index proc = tok[T_SYM]
@@ -1104,33 +1225,38 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 	integer recorded_name = length( Recorded_sym )
 	remove_symbol( proc )
 	short_circuit -= 1
+	sequence names = {}
+	integer any_name = 0
 	while 1 do
-		tok = next_token()
-		integer id = tok[T_ID]
-
-		switch id do
-			case COMMA then
-				emit_opnd( 0 ) -- clean this up later
-				args += 1
-
-			case RIGHT_ROUND then
+		object name = arg_name()
+		if sequence( name ) then
+			any_name = 1
+		else
+			tok = next_token()
+			if tok[T_ID] = RIGHT_ROUND then
 				exit
-
-			case else
-				putback( tok )
-				call_proc( forward_expr, {} )
+			end if
+			if any_name then
+				CompileErr( "an argument after one with a name needs a name too, such as [1] => ...", {names[$]} )
+			end if
+			if tok[T_ID] = COMMA then
+				emit_opnd( 0 ) -- clean this up later
+				names &= 0
 				args += 1
+				continue
+			end if
+			putback( tok )
+		end if
+		call_proc( forward_expr, {} )
+		names = append( names, name )
+		args += 1
 
-				tok = next_token()
-				id = tok[T_ID]
-				if id = RIGHT_ROUND then
-					exit
-				end if
-
-				if id != COMMA then
-						CompileErr(EXPECTED__OR)
-				end if
-		end switch
+		tok = next_token()
+		if tok[T_ID] = RIGHT_ROUND then
+			exit
+		elsif tok[T_ID] != COMMA then
+			CompileErr( EXPECTED__OR )
+		end if
 	end while
 
 	integer fc_pc = length( Code ) + 1
@@ -1143,10 +1269,14 @@ procedure Forward_call(token tok, integer opcode = PROC_FORWARD )
 		set_qualified_fwd( -1 )
 	end if
 	forward_call_recorded_name = recorded_name
+	if any_name then
+		forward_call_arg_names = names
+	end if
 	-- it may change any variable
 	SymTab[CurrentSub][S_EFFECT] = or_bits( SymTab[CurrentSub][S_EFFECT], E_LATER )
 	emit_op( opcode )
 	forward_call_recorded_name = 0
+	forward_call_arg_names = 0
 	if not TRANSLATE then
 		if OpTrace then
 			emit_op(UPDATE_GLOBALS)
@@ -1201,33 +1331,8 @@ procedure Object_call( token tok )
 			end if
 
 
-			--short_circuit -= 1
-			tok2 = tok3
-			current_sequence = append(current_sequence, sym)
-			while tok2[T_ID] = LEFT_SQUARE do
-				subs_depth += 1
-				call_proc(forward_expr, {})
-				tok2 = next_token()
-				if tok2[T_ID] = SLICE then
-					call_proc(forward_expr, {})
-					emit_op(RHS_SLICE)
-					tok_match(RIGHT_SQUARE)
-					tok2 = next_token()
-					exit
-				else
-					putback(tok2)
-					tok_match(RIGHT_SQUARE)
-					subs_depth -= 1
-					current_sequence = eu:remove( current_sequence, length( current_sequence ) )
-					emit_op(RHS_SUBS)
-					-- current_sequence will be updated
-				end if
-				tok2 = next_token()
-			end while
-			current_sequence = eu:remove( current_sequence, length( current_sequence ) )
-			putback(tok2)
-			--short_circuit += 1
-
+			putback( tok3 )
+			Subscripts( sym )
 		end if
 		tok_match( RIGHT_ROUND )
 	else
@@ -1253,7 +1358,7 @@ procedure Function_call( token tok )
 		-- the routine we are calling has side-effects
 		SymTab[CurrentSub][S_EFFECT] = or_bits(SymTab[CurrentSub][S_EFFECT], e)
 
-		if short_circuit > 0 and short_circuit_B and
+		if may_skip > 0 and
 				  and_bits(e, E_ALL_EFFECT) and find(id, FUNC_TOKS) then
 			Warning(219, short_circuit_warning_flag,
 				{abbreviate_path(known_files[current_file_no]), line_number,SymTab[tok[T_SYM]][S_NAME]})
@@ -1287,6 +1392,72 @@ procedure Function_call( token tok )
 			end if
 		end if
 	end if
+end procedure
+
+procedure emit_last_place()
+-- $, or the end of [i..]: the length of the list that the subscript is for
+	if lhs_ptr and length( current_sequence ) = 1 then
+		call_proc( lhs_length_rid, {} )
+	else
+		emit_op( DOLLAR )
+	end if
+end procedure
+
+function Subscript()
+-- Parse a subscript, after its [ and with its ]. Its value or values go on the stack.
+-- Return 1 for a slice: [i..j], or without one of the two for the start or the end.
+	token tok
+	subs_depth += 1
+	tok = next_token()
+	if tok[T_ID] = SLICE then
+		emit_opnd( NewIntSym( 1 ) )
+	else
+		putback( tok )
+		call_proc( forward_expr, {} )
+		tok = next_token()
+	end if
+	integer slice = tok[T_ID] = SLICE
+	if slice then
+		tok = next_token()
+		putback( tok )
+		if tok[T_ID] = RIGHT_SQUARE then
+			emit_last_place()
+		else
+			call_proc( forward_expr, {} )
+		end if
+	else
+		putback( tok )
+	end if
+	tok_match( RIGHT_SQUARE )
+	subs_depth -= 1
+	return slice
+end function
+
+procedure Subscripts( symtab_pointer list )
+-- Parse any number of [i] and [i..j] after the value on the stack, which is list. (That
+-- is the symbol itself for a variable that may come later.)
+	token tok = next_token()
+	if tok[T_ID] = LEFT_SQUARE then
+		integer old_lhs_ptr = lhs_ptr
+		lhs_ptr = FALSE
+		short_circuit -= 1
+		current_sequence = append( current_sequence, list )
+		while tok[T_ID] = LEFT_SQUARE do
+			integer slice = Subscript()
+			current_sequence = eu:remove( current_sequence, length( current_sequence ) )
+			if slice then
+				emit_op( RHS_SLICE )
+				current_sequence = append( current_sequence, Top() )
+			else
+				emit_op( RHS_SUBS ) -- adds to current_sequence
+			end if
+			tok = next_token()
+		end while
+		current_sequence = eu:remove( current_sequence, length( current_sequence ) )
+		short_circuit += 1
+		lhs_ptr = old_lhs_ptr
+	end if
+	putback( tok )
 end procedure
 
 function in_format( symtab_index text )
@@ -1352,6 +1523,7 @@ procedure Factor()
 				token forward = next_token()
 				if forward[T_ID] = LEFT_ROUND then
 					Forward_call( tok, FUNC_FORWARD )
+					Subscripts( Top() )
 					break "factor"
 				else
 					putback( forward )
@@ -1365,31 +1537,7 @@ procedure Factor()
 				emit_opnd(sym)
 			end if
 
-			short_circuit -= 1
-			tok = next_token()
-			current_sequence = append(current_sequence, sym)
-			while tok[T_ID] = LEFT_SQUARE do
-				subs_depth += 1
-				call_proc(forward_expr, {})
-				tok = next_token()
-				if tok[T_ID] = SLICE then
-					call_proc(forward_expr, {})
-					emit_op(RHS_SLICE)
-					tok_match(RIGHT_SQUARE)
-					tok = next_token()
-					exit
-				else
-					putback(tok)
-					tok_match(RIGHT_SQUARE)
-					subs_depth -= 1
-					current_sequence = eu:remove( current_sequence, length( current_sequence ) )
-					emit_op(RHS_SUBS) -- current_sequence will be updated
-				end if
-				tok = next_token()
-			end while
-			current_sequence = eu:remove( current_sequence, length( current_sequence ) )
-			putback(tok)
-			short_circuit += 1
+			Subscripts( sym )
 
 		case DOLLAR then
 			tok = next_token()
@@ -1398,11 +1546,7 @@ procedure Factor()
 				gListItem[$] = 0
 			else
 				if subs_depth > 0 and length(current_sequence) then
-					if lhs_ptr and length(current_sequence) = 1 then
-						emit_lhs_length()
-					else
-						emit_op(DOLLAR)
-					end if
+					emit_last_place()
 				else
 					CompileErr(MSG__MUST_ONLY_APPEAR_BETWEEN__AND__OR_AS_THE_LAST_ITEM_IN_A_SEQUENCE_LITERAL)
 				end if
@@ -1420,22 +1564,28 @@ procedure Factor()
 			if n then
 				emit_op(MAP_LITERAL) -- from {key, value, key, value, ...}
 			end if
+			Subscripts( Top() )
 
 		case STRING then
 			emit_opnd(tok[T_SYM])
+			Subscripts( tok[T_SYM] )
 
 		case TEXT_START then
 			Text_with_values(tok[T_SYM])
+			Subscripts( Top() )
 
 		case LEFT_ROUND then
 			call_proc(forward_expr, {})
 			tok_match(RIGHT_ROUND)
+			Subscripts( Top() )
 
 		case FUNC, TYPE, QUALIFIED_FUNC, QUALIFIED_TYPE then
 			Function_call( tok )
+			Subscripts( Top() )
 
 		case else
-			CompileErr(SYNTAX_ERROR__EXPECTED_TO_SEE_AN_EXPRESSION_NOT_1, {LexName(id)})
+			CompileErr(GetMsgText(SYNTAX_ERROR__EXPECTED_TO_SEE_AN_EXPRESSION_NOT_1) & hints:for_sign(ThisLine, bp),
+				{LexName(id)})
 	end switch
 end procedure
 
@@ -1520,10 +1670,14 @@ function rexpr()
 	integer id
 
 	tok = cexpr()
-	while tok[T_ID] <= GREATER and tok[T_ID] >= LESS do
+	while (tok[T_ID] <= GREATER and tok[T_ID] >= LESS) or tok[T_ID] = SAME do
 		id = tok[T_ID]
 		tok = cexpr()
-		emit_op(id)
+		if id = SAME then
+			emit_same()
+		else
+			emit_op(id)
+		end if
 	end while
 	return tok
 end function
@@ -1533,10 +1687,13 @@ export sequence ExprLine
 export integer expr_bp
 procedure Expr()
 -- Parse a general expression
--- Use either short circuit or full evaluation.
+-- "and" and "or" skip their right side when a number on the left settles the answer.
+-- In a condition (short_circuit > 0) only numbers will do. Elsewhere a list on the left
+-- goes on to an operation on each of its elements.
 	token tok
 	integer id
 	integer patch
+	integer skipping = 0
 
 	ExprLine = ThisLine
 	expr_bp = bp
@@ -1553,8 +1710,17 @@ procedure Expr()
 					end if
 					patch = length(Code)+1
 					emit_forward_addr()
-					short_circuit_B = TRUE
+				else
+					if id = OR then
+						emit_op(SC1_OR_ANY)
+					else
+						emit_op(SC1_AND_ANY)
+					end if
+					patch = length(Code)+1
+					emit_forward_addr()
 				end if
+				may_skip += 1
+				skipping += 1
 			end if
 		end if
 
@@ -1578,7 +1744,11 @@ procedure Expr()
 					end if
 					backpatch(patch, length(Code)+1)
 				else
-					emit_op(id)
+					emit_and_or(id)
+					if TRANSLATE then
+						emit_op(NOP1)   -- to get label here
+					end if
+					backpatch(patch, length(Code)+1)
 				end if
 			else
 				emit_op(id)
@@ -1589,6 +1759,7 @@ procedure Expr()
 			exit
 		end if
 	end while
+	may_skip -= skipping
 	putback(tok)
 	SC1_patch = patch -- extra line
 end procedure
@@ -1724,6 +1895,7 @@ procedure emit_lhs_length()
 	emit_op(DOLLAR)
 	let_go_of_temp(list) -- as another holder of the list, it would make the assignment copy it
 end procedure
+lhs_length_rid = routine_id("emit_lhs_length")
 
 procedure Assignment(token left_var)
 -- parse an assignment statement
@@ -1772,26 +1944,17 @@ procedure Assignment(token left_var)
 	lhs_operands = {left_sym}
 
 	while tok[T_ID] = LEFT_SQUARE do
-		subs_depth += 1
 		lhs_ptr = TRUE
 		subs += 1
 		if subs = 1 then
 			InitCheck(left_sym, TRUE)
 		end if
-		Expr()
-		tok = next_token()
-		if tok[T_ID] = SLICE then
-			Expr()
-			slice = TRUE
-			tok_match(RIGHT_SQUARE)
+		slice = Subscript()
+		if slice then
 			tok = next_token()
 			exit  -- no further subs or slices allowed
-		else
-			putback(tok)
-			tok_match(RIGHT_SQUARE)
-			subs_depth -= 1
-			lhs_operands = append(lhs_operands, Top())
 		end if
+		lhs_operands = append(lhs_operands, Top())
 		tok = next_token()
 	end while
 
@@ -1803,7 +1966,14 @@ procedure Assignment(token left_var)
 		if assign_op = COLON then
 			CompileErr(SYNTAX_ERROR__UNKNOWN_NAMESPACE_1_USED, {lname})
 		else
-			CompileErr(EXPECTED_TO_SEE_AN_ASSIGNMENT_AFTER_1_SUCH_AS__OR, {lname})
+			sequence hint = hints:for_word(lname)
+			if length(hint) = 0 then
+				hint = hints:for_sign(ThisLine, bp)
+			end if
+			if assign_op = SAME then
+				hint = "\nTo give a variable a value, write one =. (== asks whether two values are the same.)"
+			end if
+			CompileErr(GetMsgText(EXPECTED_TO_SEE_AN_ASSIGNMENT_AFTER_1_SUCH_AS__OR) & hint, {lname})
 		end if
 	end if
 
@@ -2345,7 +2515,8 @@ procedure Break_statement()
 	sequence by_ref
 
 	if not length(if_labels) then
-		CompileErr(BREAK_STATEMENT_MUST_BE_INSIDE_A_IF_OR_A_SWITCH_BLOCK)
+		CompileErr(GetMsgText(BREAK_STATEMENT_MUST_BE_INSIDE_A_IF_OR_A_SWITCH_BLOCK) &
+			"\nTo leave a loop, write exit.")
 	end if
 
 	by_ref = exit_level(next_token(),1)
@@ -2458,7 +2629,6 @@ procedure If_statement()
 
 	elist_base = length(break_list)
 	short_circuit += 1
-	short_circuit_B = FALSE
 	SC1_type = 0
 	Expr()
 
@@ -2502,7 +2672,6 @@ procedure If_statement()
 
 		StartSourceLine(TRUE)
 		short_circuit += 1
-		short_circuit_B = FALSE
 		SC1_type = 0
 
 		push_temps( temps )
@@ -3070,7 +3239,6 @@ procedure While_statement()
 	bp1 = length(Code)+1
 	continue_addr &= bp1
 	short_circuit += 1
-	short_circuit_B = FALSE
 	SC1_type = 0
 	Expr()
 	optimized_while = FALSE
@@ -3169,7 +3337,6 @@ procedure Loop_statement()
 	PatchNList(next_base)
 	StartSourceLine(TRUE)
 	short_circuit += 1
-	short_circuit_B = FALSE
 	SC1_type = 0
 	Expr()
 	if SC1_type = OR then
@@ -5766,7 +5933,8 @@ export procedure real_parser(integer nested)
 					CompileErr(MSG_END_HAS_NO_MATCHING_1, {find_token_text(tok[T_ID])})
 				end if
 
-				CompileErr(NOT_EXPECTING_TO_SEE_1_HERE, { match_replace(",", find_token_text(id), "") })
+				CompileErr(GetMsgText(NOT_EXPECTING_TO_SEE_1_HERE) & hints:for_line(ThisLine, bp),
+					{ match_replace(",", find_token_text(id), "") })
 
 			end if
 
@@ -5807,7 +5975,7 @@ top_level_parser = routine_id("nested_parser")
 -- For the prompt: see front_end_state() in prompt.e
 ifdef EU_EX then
 	export function parser_state()
-		return {branch_list, branch_stack, short_circuit, short_circuit_B, backed_up_tok, param_num,
+		return {branch_list, branch_stack, short_circuit, may_skip, backed_up_tok, param_num,
 			goto_line, goto_labels, goto_addr, goto_stack, goto_ref, label_block, goto_init,
 			break_list, break_delay, exit_list, exit_delay, continue_list, continue_delay,
 			entry_addr, continue_addr, retry_addr, entry_stack, loop_labels, if_labels, block_list,
@@ -5818,7 +5986,7 @@ ifdef EU_EX then
 	end function
 
 	export procedure set_parser_state(sequence state)
-		{branch_list, branch_stack, short_circuit, short_circuit_B, backed_up_tok, param_num,
+		{branch_list, branch_stack, short_circuit, may_skip, backed_up_tok, param_num,
 			goto_line, goto_labels, goto_addr, goto_stack, goto_ref, label_block, goto_init,
 			break_list, break_delay, exit_list, exit_delay, continue_list, continue_delay,
 			entry_addr, continue_addr, retry_addr, entry_stack, loop_labels, if_labels, block_list,

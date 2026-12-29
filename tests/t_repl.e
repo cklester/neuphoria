@@ -175,6 +175,14 @@ integer here = 2
 here
 `, "2\n", {"'nothere' (<prompt>:1) has not been declared", "<prompt>:2", "<prompt>:3", "<prompt>:4"})
 
+check("after a mistake within a text with values", `
+? $"a {1
+? $"""
+b {3}
+"""
+? {4, 5}[2]
+`, "\"b 3\"\n5\n", {"<prompt>:1\n"})
+
 check("a routine with a mistake is not there", `
 function f(integer n)
 	return n + nothere

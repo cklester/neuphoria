@@ -269,6 +269,8 @@ procedure init_op_info()
 	op_info[SC1_OR_IF           ] = SHORT_CIRCUIT
 	op_info[SC1_AND             ] = SHORT_CIRCUIT
 	op_info[SC1_OR              ] = SHORT_CIRCUIT
+	op_info[SC1_AND_ANY         ] = SHORT_CIRCUIT
+	op_info[SC1_OR_ANY          ] = SHORT_CIRCUIT
 
 	op_info[ATOM_CHECK          ] = { FIXED_SIZE, 2, {}, {}, {} }
 	op_info[INTEGER_CHECK       ] = { FIXED_SIZE, 2, {}, {}, {} }

@@ -254,6 +254,24 @@ function file_and_name( symtab_index sym )
 	return sprintf("%s:%s:%d", {known_files[SymTab[sym][S_FILE_NO]], SymTab[sym][S_NAME], sym})
 end function
 
+procedure skips_to_target( object sym, integer ret_pc, integer pc )
+-- What the operation at ret_pc gives to sym goes to the target of the inlined call.
+-- For "and" and "or", so must what SC1_AND_ANY and SC1_OR_ANY give to sym when they
+-- skip that operation: their jump goes to somewhere after it, and not beyond pc.
+	for i = 3 to ret_pc - 1 do
+		if equal( inline_code[i], sym )
+		and find( inline_code[i-2], {SC1_AND_ANY, SC1_OR_ANY} ) then
+			object to_pc = inline_code[i+1]
+			if sequence( to_pc ) and length( to_pc ) = 2 and equal( to_pc[1], INLINE_ADDR ) then
+				to_pc = to_pc[2]
+			end if
+			if integer( to_pc ) and to_pc > ret_pc and to_pc <= pc then
+				inline_code[i] = {INLINE_TARGET}
+			end if
+		end if
+	end for
+end procedure
+
 function returnf( integer pc )
 	-- RETURNF SUB BLOCK RETSYM [BADRETURNF]
 	symtab_index retsym = inline_code[pc+3]
@@ -279,6 +297,7 @@ function returnf( integer pc )
 		end if
 		
 		if ret_pc and eu:compare( inline_code[ret_pc-1], PRIVATE_INIT_CHECK ) then
+			skips_to_target( generic_symbol( retsym ), ret_pc, pc )
 			inline_code[ret_pc] = {INLINE_TARGET}
 			
 			if equal( inline_code[ret_pc-1], REF_TEMP ) then

@@ -22,6 +22,9 @@ Neuphoria is based on OpenEuphoria 4.2 (the `all-fixes` line). It is in alpha:
 you can [download a release](https://github.com/cklester/neuphoria/releases) for
 Windows, Linux and macOS, but details may still change before 1.0.
 
+Do you know Python, Lua, C or Rust? [docs/newcomers.txt](docs/newcomers.txt) shows how
+things are written in Neuphoria, and what works differently.
+
 ## Installing
 
 On Windows, with [Scoop](https://scoop.sh):
@@ -246,7 +249,19 @@ No test is expected to fail, on any platform.
 - **Maps are built in**: `map ages = {"Ann" => 31, "Bo" => 27}`, and
   `for name => age in ages do` goes through one. `std/data.e` helps with nested data.
 - **Loops go through lists**: `for name in names do`, or `for i, name in names do`.
-- **Values go inside text**: `$"{name} owes {amount %.2f}"`.
+- **Values go inside text**: `$"{name} owes {amount %.2f}"`, or `$"""` for more than one
+  line.
+- **`==` asks whether two values are the same**: `if name == "Ann" then`. It takes texts
+  and lists of any length, and gives 1 or 0. `=` still compares element by element.
+- **`and` and `or` skip the right side** everywhere once the left side settles the answer,
+  as they did in an `if`. So `ok = length(s) and s[1] = 'a'` is safe. A program that
+  needs what a function on the right side does must call it first; `with warning` shows
+  such places.
+- **Subscripts go after any value**: `date()[1]`, `split(line, ',')[2]`. `s[2..]` and
+  `s[..3]` go as far as the end and from the start.
+- **Arguments can have names**: `draw("Hello", bold => 1)`.
+- **Error messages help newcomers.** For `elif`, `nil`, `x++`, `%`, `//` and the like of
+  other languages, the message says what to write instead.
 - **`std/json.e` is new**: it reads and writes JSON.
 - **`std/archive.e` is new**: it unpacks `.zip` and `.tar.gz` files. `std/hash.e` has
   `sha256()`; its `MD5`, which never worked, is gone.

@@ -17,7 +17,10 @@ include std/search.e
 include global.e
 include parser.e
 include symtab.e
+include std/sequence.e
+
 include error.e
+include hints.e as hints
 include scanner.e
 include shift.e
 include reswords.e
@@ -47,6 +50,7 @@ enum
 	FR_OP,
 	FR_HASHVAL,
 --	FR_PRIVATE_LIST, -- not used yet
+	FR_ARG_NAMES, -- of a call: 0 or the name for each argument, or 0 if none has one
 	FR_DATA  -- extra info
 
 constant FR_SIZE = FR_DATA
@@ -64,6 +68,9 @@ integer fwdref_count = 0
 -- Set by the parser while it creates the forward reference for a routine
 -- call: the index in Recorded of that routine's name, or 0.
 export integer forward_call_recorded_name = 0
+
+-- What Forward_call() found before the =>, for each argument of its call
+export object forward_call_arg_names = 0
 
 ifdef EUDIS then
 	include std/map.e
@@ -236,6 +243,37 @@ procedure patch_forward_goto( token tok, integer ref )
 	resolved_reference( ref )
 end procedure
 
+procedure order_named_args( symtab_index sub, integer ref, integer pc, integer code_sub )
+-- Put the arguments of a forward call, some of which have names, where the parameters
+-- are, now that those are known. What was not given is 0, like an argument left out.
+	sequence given = forward_references[ref][FR_ARG_NAMES]
+	sequence names = {}, args = {}
+	symtab_index s = SymTab[sub][S_NEXT]
+	for i = 1 to SymTab[sub][S_NUM_ARGS] do
+		names = append( names, SymTab[s][S_NAME] )
+		s = SymTab[s][S_NEXT]
+	end for
+	for i = 1 to length( given ) do
+		integer place = i
+		if sequence( given[i] ) then
+			place = find( given[i], names )
+			if place = 0 then
+				prep_forward_error( ref )
+				CompileErr( "[1] has no parameter named [2]. It has: [3]",
+					{SymTab[sub][S_NAME], given[i], join( names, ", " )} )
+			elsif place <= length( args ) and args[place] then
+				prep_forward_error( ref )
+				CompileErr( "[1] gets its argument [2] twice", {SymTab[sub][S_NAME], given[i]} )
+			end if
+		end if
+		if place > length( args ) then
+			args &= repeat( 0, place - length( args ) )
+		end if
+		args[place] = Code[pc+2+i]
+	end for
+	replace_code( Code[pc..pc+1] & length( args ) & args, pc, pc + 2 + length( given ), code_sub )
+end procedure
+
 procedure patch_forward_call( token tok, integer ref )
 	-- Format of IL:
 	-- pc   OPCODE
@@ -265,10 +303,13 @@ procedure patch_forward_call( token tok, integer ref )
 	current_file_no = fr[FR_FILE]
 
 	set_code( ref )
-	sequence code = Code
 	integer temp_sub = CurrentSub
 	
 	integer pc = fr[FR_PC]
+	if sequence( fr[FR_ARG_NAMES] ) then
+		order_named_args( sub, ref, pc, code_sub )
+	end if
+	sequence code = Code
 	integer next_pc = pc
 	integer supplied_args = code[pc+2]
 	sequence name = fr[FR_NAME]
@@ -821,6 +862,7 @@ export function new_forward_reference( integer fwd_op, symtab_index sym, integer
 	forward_references[ref][FR_BP]        = forward_bp
 	forward_references[ref][FR_QUALIFIED] = get_qualified_fwd()
 	forward_references[ref][FR_OP]        = op
+	forward_references[ref][FR_ARG_NAMES] = forward_call_arg_names
 	
 	if op = GOTO then
 		forward_references[ref][FR_DATA] = { sym }
@@ -1057,6 +1099,13 @@ export procedure Resolve_forward_references( integer report_errors = 0 )
 								-- unqualified
 								errloc = sprintf("\t\'%s\' (%s:%d) has not been declared.\n", 
 									{ref[FR_NAME], abbreviate_path(known_files[ref[FR_FILE]]), ref[FR_LINE]})
+								sequence hint = hints:for_word( ref[FR_NAME] )
+								if length( hint ) = 0 then
+									hint = hints:for_argument( ref[FR_THISLINE], ref[FR_NAME] )
+								end if
+								if length( hint ) then
+									errloc &= "\t" & hint[2..$] & "\n"
+								end if
 							end if
 						case SC_MULTIPLY_DEFINED then
 							sequence syms = tok[THESE_GLOBALS] -- there should be no forward references in here.

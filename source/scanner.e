@@ -20,6 +20,7 @@ include std/search.e
 include std/sequence.e
 include std/text.e
 include msgtext.e
+include hints.e as hints
 include std/hash.e
 include std/convert.e
 
@@ -1440,25 +1441,67 @@ end function
 -- for each $"text {value}" that the scanner is in: how many braces are open in the value
 sequence open_values = {}
 
+-- For each of them, 0 if the text started with $", or for $""" the number of characters
+-- to take from the start of each line, and 1 for that, plus 0.5 if the text starts on the
+-- line after the $""" and the new-line before the last """ does not count
+sequence open_texts = {}
+
+function start_long_text()
+-- after $""": the item for open_texts
+	atom kind = 1
+	if ThisLine[bp] = '\r' then
+		bp += 1
+	end if
+	if ThisLine[bp] = '\n' then
+		read_line()
+		while ThisLine[bp] = '_' do
+			kind += 1
+			bp += 1
+		end while
+		if kind = 1 then
+			kind += 0.5
+		end if
+	end if
+	return kind
+end function
+
 function text_part( integer is_first )
--- The next part of a text that starts with $", as far as the value after it or the end
+-- The next part of a text that starts with $" or $""", as far as the value after it or
+-- the end
 	sequence part = ""
-	integer ch
+	integer ch, from_line = line_number
+	atom long = 0
+	if not is_first then
+		long = open_texts[$]
+	elsif ThisLine[bp] = '"' and ThisLine[bp+1] = '"' then
+		bp += 2
+		long = start_long_text()
+	end if
 	while TRUE do
 		ch = getch_text()
 		switch ch do
 			case '"' then
-				if is_first then
-					return {STRING, NewStringSym( part, 1 )}
+				if not long or (ThisLine[bp] = '"' and ThisLine[bp+1] = '"') then
+					if long then
+						bp += 2
+						if long = 1.5 and length( part ) and part[$] = '\n' then
+							part = part[1 .. $-1]
+						end if
+					end if
+					if is_first then
+						return {STRING, NewStringSym( part, 1 )}
+					end if
+					open_values = open_values[1 .. $-1]
+					open_texts = open_texts[1 .. $-1]
+					return {TEXT_END, NewStringSym( part, 1 )}
 				end if
-				open_values = open_values[1 .. $-1]
-				return {TEXT_END, NewStringSym( part, 1 )}
 
 			case '{' then
 				if getch() != '{' then
 					ungetch()
 					if is_first then
 						open_values &= 0
+						open_texts &= long
 						return {TEXT_START, NewStringSym( part, 1 )}
 					end if
 					return {TEXT_PART, NewStringSym( part, 1 )}
@@ -1470,13 +1513,34 @@ function text_part( integer is_first )
 				end if
 
 			case '\\' then
-				ch = EscapeChar( '"' )
+				if not long then
+					ch = EscapeChar( '"' )
+				end if
 
 			case '\t' then
-				CompileErr( MSG_TAB_CHARACTER_FOUND_IN_STRING__USE_T_INSTEAD )
+				if not long then
+					CompileErr( MSG_TAB_CHARACTER_FOUND_IN_STRING__USE_T_INSTEAD )
+				end if
 
-			case '\n', '\r' then
+			case '\r' then
+				if long then
+					continue
+				end if
 				CompileErr( END_OF_LINE_REACHED_WITH_NO_CLOSING )
+
+			case '\n' then
+				if not long then
+					CompileErr( END_OF_LINE_REACHED_WITH_NO_CLOSING )
+				end if
+				read_line()
+				while bp < floor( long ) and find( ThisLine[bp], " \t" ) do
+					bp += 1
+				end while
+
+			case END_OF_FILE_CHAR then
+				if long then
+					CompileErr( RAW_STRING_LITERAL_FROM_LINE_1_NOT_TERMINATED, from_line )
+				end if
 		end switch
 		part &= ch
 	end while
@@ -1692,7 +1756,7 @@ export function Scanner()
 				sequence found = utf8_char(ThisLine, bp - 1)
 				CompileErr(THE_CHARACTER_1_CAN_ONLY_BE_IN_TEXT, {found[1 .. 1]})
 			end if
-			CompileErr(ILLEGAL_CHARACTER_IN_SOURCE)
+			CompileErr(GetMsgText(ILLEGAL_CHARACTER_IN_SOURCE) & hints:for_sign(ThisLine, bp))
 
 		elsif class = NEWLINE then
 			if length( open_values ) then
@@ -1706,8 +1770,11 @@ export function Scanner()
 
 
 		elsif class = EQUALS then
-			if getch() = '>' then
+			ch = getch()
+			if ch = '>' then
 				return {MAP_ARROW, 0}
+			elsif ch = '=' then
+				return {SAME, 0}
 			else
 				ungetch()
 				return {class, 0}
@@ -1945,7 +2012,7 @@ export function Scanner()
 					end if
 					read_line()
 				else
-					CompileErr(HEX_NUMBER_NOT_FORMED_CORRECTLY)
+					CompileErr(GetMsgText(HEX_NUMBER_NOT_FORMED_CORRECTLY) & "\nA comment starts with --.")
 				end if
 			else
 				d = i
@@ -2053,7 +2120,8 @@ export function Scanner()
 				CompileErr(EXPECTED_1_NOT_2, {"character", "end of line"})
 			end if
 			if getch() != '\'' then
-				CompileErr(CHARACTER_CONSTANT_IS_MISSING_A_CLOSING)
+				CompileErr(GetMsgText(CHARACTER_CONSTANT_IS_MISSING_A_CLOSING) &
+					"\nThis is for one character. A text goes in double quotes.")
 			end if
 			if is_integer(ach) then
 				return {ATOM, NewIntSym(ach)}
@@ -2354,11 +2422,13 @@ end procedure
 ifdef EU_EX then
 	export function scanner_state()
 		return {start_include, public_include, new_include_space, LastLineNumber,
-			default_namespaces, IncludeStk, qualified_fwd, dont_read, might_be_namespace}
+			default_namespaces, IncludeStk, qualified_fwd, dont_read, might_be_namespace,
+			open_values, open_texts}
 	end function
 
 	export procedure set_scanner_state(sequence state)
 		{start_include, public_include, new_include_space, LastLineNumber,
-			default_namespaces, IncludeStk, qualified_fwd, dont_read, might_be_namespace} = state
+			default_namespaces, IncludeStk, qualified_fwd, dont_read, might_be_namespace,
+			open_values, open_texts} = state
 	end procedure
 end ifdef

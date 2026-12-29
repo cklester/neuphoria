@@ -234,5 +234,7 @@ static char *opnames[] = {
 	"MAP_AT",
 	"LIST_CHECK",
 	"LIST_START",
-	"LIST_NEXT"
+	"LIST_NEXT",
+	"SC1_AND_ANY",
+	"SC1_OR_ANY"
 };

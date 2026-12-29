@@ -88,6 +88,7 @@ constant token_name =
 	{INCLUDE, "include"},
 	{LEFT_BRACE, "{"},
 	{MAP_ARROW, "=>"},
+	{SAME, "=="},
 	{TEXT_START, "a character string"},
 	{TEXT_FORMAT, "%"},
 	{TEXT_PART, "}"},
@@ -1446,9 +1447,15 @@ export procedure emit_op(integer op)
 	-- 1 input, 1 outputs with jump address that might be patched.
 	-- Output value is not used by the next op, but same temp must
 	-- be used by SC2 ops.
-	case SC1_OR, SC1_AND then
+	case SC1_OR, SC1_AND, SC1_OR_ANY, SC1_AND_ANY then
 		emit_opcode(op)
-		emit_addr(Pop())
+		a = Pop()
+		emit_addr(a)
+		if op = SC1_OR_ANY or op = SC1_AND_ANY then
+			-- the full operation needs it again: see emit_and_or()
+			TempKeep(a)
+			Push(a)
+		end if
 		c = NewTempSym()
 		Push(c)
 		emit_addr(c)
@@ -2064,3 +2071,42 @@ ifdef EU_EX then
 			last_pc, inlined, inlined_targets} = state
 	end procedure
 end ifdef
+
+export procedure emit_and_or( integer op )
+-- After SC1_AND_ANY or SC1_OR_ANY and the right side of an "and" or "or" that is not
+-- in a condition: do all of it, and give the result to the temp that SC1 used. The
+-- jump of SC1 comes here, so no later instruction may change this one.
+	symtab_index b = Pop(), c = Pop(), a = Pop()
+	if IsInteger( a ) and IsInteger( b ) then
+		-- the left side has had its say
+		TempKeep( c )
+		Push( c )
+		TempKeep( b )
+		Push( b )
+		if op = OR then
+			emit_op( SC2_OR )
+		else
+			emit_op( SC2_AND )
+		end if
+		return
+	end if
+	last_op = op
+	last_pc = length( Code ) + 1
+	emit_opcode( op )
+	emit_addr( a )
+	emit_addr( b )
+	emit_addr( c )
+	TempKeep( c )
+	Push( c )
+	emit_temp( c, NEW_REFERENCE )
+	assignable = FALSE
+end procedure
+
+export procedure emit_same()
+-- a == b: whether the two values are the same, 1 or 0, like equal()
+	if IsInteger( cg_stack[cgi] ) and IsInteger( cg_stack[cgi-1] ) then
+		emit_op( EQUALS )
+	else
+		emit_op( EQUAL )
+	end if
+end procedure

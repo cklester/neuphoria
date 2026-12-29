@@ -15,6 +15,7 @@ include std/map.e
 include global.e
 include c_out.e
 include keylist.e
+include hints.e as hints
 include error.e
 include fwdref.e
 include reswords.e
@@ -232,7 +233,7 @@ export procedure DefinedYet(symtab_index sym)
 	if not find(SymTab[sym][S_SCOPE],
 				{SC_UNDEFINED, SC_MULTIPLY_DEFINED, SC_PREDEF}) then
 		if SymTab[sym][S_FILE_NO] = current_file_no then
-			CompileErr(ATTEMPT_TO_REDEFINE_1, {SymTab[sym][S_NAME]})
+			CompileErr(GetMsgText(ATTEMPT_TO_REDEFINE_1) & hints:for_line(ThisLine, bp), {SymTab[sym][S_NAME]})
 		end if
 	end if
 end procedure

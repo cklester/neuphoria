@@ -340,9 +340,11 @@ void BadComparison(object a, object b)
 /* a comparison of which the result is not a number */
 {
 	if (IS_SEQUENCE(a) && IS_SEQUENCE(b) && SEQ_LEN(a) != SEQ_LEN(b))
-		RTFatal("sequence lengths are not the same (%ld != %ld)",
+		RTFatal("sequence lengths are not the same (%ld != %ld)\n"
+			"This compares element by element. To ask whether two values are the same, use ==, "
+			"and to ask which comes first, compare(a, b)",
 			(long)SEQ_LEN(a), (long)SEQ_LEN(b));
-	RTFatal("true/false condition must be an ATOM");
+	RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==");
 }
 
 intptr_t routine_count(void)

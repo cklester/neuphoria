@@ -245,7 +245,9 @@
 #define LIST_CHECK          232
 #define LIST_START          233
 #define LIST_NEXT           234
-#define MAX_OPCODE          234
+#define SC1_AND_ANY         235
+#define SC1_OR_ANY          236
+#define MAX_OPCODE          236
 
 /* remember to update reswords.e, opnames.e,
    opnames.h, optable[], localjumptab[]
