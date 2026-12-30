@@ -235,7 +235,7 @@ procedure fill()
 end procedure
 
 function writes(sequence mode, integer how)
-	integer fn = open(full, mode)
+	integer fn = open(full, mode, 1) -- closed at the end, after an error too
 	if how = 1 then
 		puts(fn, repeat('y', 100000))
 	elsif how = 2 then
