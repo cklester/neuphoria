@@ -68,6 +68,8 @@ elsedef
 		CLOSE  = dll:define_c_func(STDLIB, "close",  {dll:C_INT}, dll:C_INT),
 		DUP2   = dll:define_c_func(STDLIB, "dup2",   {dll:C_INT, dll:C_INT}, dll:C_INT),
 		KILL   = dll:define_c_func(STDLIB, "kill",   {dll:C_INT, dll:C_INT}, dll:C_INT),
+		WAITPID = dll:define_c_func(STDLIB, "waitpid", {dll:C_INT, dll:C_POINTER, dll:C_INT}, dll:C_INT),
+		WNOHANG = 1,
 		FORK   = dll:define_c_func(STDLIB, "fork",   {}, dll:C_INT),
 		EXECV  = dll:define_c_func(STDLIB, "execv",  {dll:C_POINTER, dll:C_POINTER}, dll:C_INT),
 		SIGNAL = dll:define_c_func(STDLIB, "signal", {dll:C_INT, dll:C_POINTER}, dll:C_POINTER),
@@ -181,6 +183,9 @@ end function
 --
 
 public procedure kill(process p, atom signal=15)
+	ifdef not WINDOWS then
+		collect_killed()
+	end ifdef
 
 	close(p[STDIN])
 	close(p[STDOUT])
@@ -188,10 +193,29 @@ public procedure kill(process p, atom signal=15)
 	
 	ifdef WINDOWS then
 		c_func(iTerminateProcess,{p[PID],signal and 0})
+		c_func(iCloseHandle,{p[PID]})
 	elsedef
 		c_func(KILL, {p[PID], signal})
+		killed &= p[PID]
+		collect_killed()
 	end ifdef
 end procedure
+
+ifdef not WINDOWS then
+	-- A process that has ended stays in the system's list until its parent asks how it
+	-- ended. Those that were killed but still needed a moment are asked for again later.
+	sequence killed = {}
+
+	procedure collect_killed()
+		sequence running = {}
+		for pid in killed do
+			if c_func(WAITPID, {pid, 0, WNOHANG}) = 0 then
+				running &= pid
+			end if
+		end for
+		killed = running
+	end procedure
+end ifdef
 
 function os_pipe()
 	sequence handles

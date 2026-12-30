@@ -81,8 +81,10 @@
 
 
 #include <sys/mman.h>
-#include <sys/resource.h>
 #include <sys/ucontext.h>
+#ifdef __APPLE__
+#include <mach/thread_status.h>
+#endif
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -229,12 +231,13 @@ static int MySetEnv(const char *name, const char *value, const int overwrite) {
 		return 0;
 
 	len = strlen(name) + 1 + strlen(value);
-	str = EMalloc(len + 1); // NOTE: This is deliberately never freed until the application ends.
+	str = EMalloc(len + 1);
 	if (! str)
 		return 0;
 	snprintf(str, len+1, "%s=%s", name, value);
 	str[len] = '\0'; // ensure NULL
-	len = putenv(str);
+	len = putenv(str); // which makes a copy, on Windows
+	EFree(str);
 	return len;
 }
 #endif
@@ -3167,8 +3170,7 @@ static char *stack_start;
 static void on_signal(int sig_no, siginfo_t *info, void *context)
 {
 	static int count = 0;
-	struct rlimit limit;
-	char *where = (char *)info->si_addr;
+	char *where = (char *)info->si_addr, *top = NULL; // of the stack
 	ucontext_t *program = (ucontext_t *)context;
 
 	count++;
@@ -3180,13 +3182,21 @@ static void on_signal(int sig_no, siginfo_t *info, void *context)
 	   be after the start of the instruction too. The program does not go on. */
 #ifdef __APPLE__
 	exception_context = program;
+#ifdef __aarch64__
+	top = (char *)arm_thread_state64_get_sp(program->uc_mcontext->__ss);
+#else
+	top = (char *)program->uc_mcontext->__ss.__rsp;
+#endif
 #elif defined(__linux__) && defined(__x86_64__)
 	program->uc_mcontext.gregs[16]++; // REG_RIP
+	top = (char *)program->uc_mcontext.gregs[15]; // REG_RSP
 #elif defined(__linux__) && defined(__aarch64__)
 	program->uc_mcontext.pc++;
+	top = (char *)program->uc_mcontext.sp;
 #endif
-	if (sig_no != SIGILL && getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY
-			&& where < stack_start && (uintptr_t)(stack_start - where) < (uintptr_t)limit.rlim_cur + 1048576)
+	/* is it at the top of a stack that has grown a lot? */
+	if (sig_no != SIGILL && top != NULL && where < stack_start - 100000
+			&& where < top + 65536 && where > top - 1048576)
 		too_deep();
 	Machine_Handler(sig_no);
 }
