@@ -4120,9 +4120,9 @@ Code that cannot run inside a ##try## is as fast as in a program without one. In
 translator, a small routine that runs millions of times inside a ##try## can be a little slower.
 * ##try##, ##catch## and ##finally## are not reserved. A program that has variables or routines with those names goes on working.
 * A program made with the translator that has a ##try## finds the same errors as the interpreter
-(see [[:-no-check - Do not find run-time errors]]). Some things are different there: "line" is 0, except after
-##throw##; "file" is the name without the folder; "stack" may leave out a small routine; and values are not
-checked against the types that the program defines.
+(see [[:-no-check - Do not find run-time errors]]). Some things are different there: "file" is the name without the folder; "line" can be 0 if it is not
+known, which is always so on the web, except after ##throw##; and values are not
+checked against the types that the program defines. See [[:Errors in a translated program]].
 
 @[:throw]
 ==== throw

@@ -26,17 +26,29 @@
 #include "be_try.h"
 #include "be_unicode.h"
 
+static object key(int which)
+/* a name in the map of an error. They are made once: that is faster. */
+{
+	static const char *names[] = {"routine", "file", "line", "message", "value", "stack"};
+	static object keys[6] = {NOVALUE, NOVALUE, NOVALUE, NOVALUE, NOVALUE, NOVALUE};
+
+	if (keys[which] == NOVALUE)
+		keys[which] = NewString((char *)names[which]);
+	RefDS(keys[which]);
+	return keys[which];
+}
+
 object call_map(object routine, object file, object line)
 /* One entry of the "stack" of an error. Takes over the references. */
 {
 	s1_ptr pair = NewS1(6);
 	object pairs, entry;
 
-	pair->base[1] = NewString("routine");
+	pair->base[1] = key(0);
 	pair->base[2] = routine;
-	pair->base[3] = NewString("file");
+	pair->base[3] = key(1);
 	pair->base[4] = file;
-	pair->base[5] = NewString("line");
+	pair->base[5] = key(2);
 	pair->base[6] = line;
 	pairs = MAKE_SEQ(pair);
 	entry = MapLiteral(pairs);
@@ -48,15 +60,14 @@ static object error_map(object message, object value, int skip_routines)
 {
 	object stack = call_stack_maps(skip_routines), pairs, error;
 	s1_ptr pair = NewS1(12);
-	static char *names[] = {"routine", "file", "line"};
 	int i;
 
-	pair->base[1] = NewString("message");
+	pair->base[1] = key(3);
 	pair->base[2] = message;
-	pair->base[3] = NewString("value");
+	pair->base[3] = key(4);
 	pair->base[4] = value;
 	for (i = 0; i < 3; i++) {
-		object name = NewString(names[i]);
+		object name = key(i);
 
 		pair->base[5 + 2 * i] = name;
 		if (SEQ_PTR_U(stack)->length > 0)
@@ -64,7 +75,7 @@ static object error_map(object message, object value, int skip_routines)
 		else
 			pair->base[6 + 2 * i] = ATOM_0;
 	}
-	pair->base[11] = NewString("stack");
+	pair->base[11] = key(5);
 	pair->base[12] = stack;
 	pairs = MAKE_SEQ(pair);
 	error = MapLiteral(pairs);

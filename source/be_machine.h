@@ -101,6 +101,7 @@ double current_time( void );
 long __stdcall Win_Machine_Handler(LPEXCEPTION_POINTERS p);
 #endif
 void Machine_Handler(int sig_no);
+extern int in_crash;
 
 object Wrap(object x);
 

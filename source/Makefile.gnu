@@ -442,6 +442,7 @@ EU_TRANSLATOR_FILES = \
 	$(TRUNKDIR)/source/c_out.e \
 	$(TRUNKDIR)/source/cominit.e \
 	$(TRUNKDIR)/source/neuversion.e \
+	$(TRUNKDIR)/source/places.e \
 	$(TRUNKDIR)/source/compile.e \
 	$(TRUNKDIR)/source/compress.e \
 	$(TRUNKDIR)/source/global.e \
@@ -506,6 +507,7 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_try.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_unwind.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_places.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_manifest.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_task.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_ffi.o \
@@ -1587,6 +1589,8 @@ $(BUILDDIR)/libobj/back/be_task.o: $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/sou
 $(BUILDDIR)/libobj/back/be_task.o: $(TRUNKDIR)/source/be_symtab.h $(TRUNKDIR)/source/alldefs.h
 $(BUILDDIR)/libobj/back/be_try.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_try.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_try.h
+$(BUILDDIR)/libobj/back/be_places.o: $(TRUNKDIR)/source/be_places.h
+$(BUILDDIR)/libobj/back/be_runtime.o: $(TRUNKDIR)/source/be_places.h
 $(BUILDDIR)/libobj/back/be_unwind.o: $(TRUNKDIR)/source/alldefs.h $(TRUNKDIR)/source/global.h $(TRUNKDIR)/source/object.h $(TRUNKDIR)/source/symtab.h
 $(BUILDDIR)/libobj/back/be_unwind.o: $(TRUNKDIR)/source/execute.h $(TRUNKDIR)/source/reswords.h $(TRUNKDIR)/source/be_alloc.h $(TRUNKDIR)/source/be_machine.h $(TRUNKDIR)/source/be_map.h $(TRUNKDIR)/source/be_runtime.h $(TRUNKDIR)/source/be_try.h
 $(BUILDDIR)/libobj/back/be_execute.o: $(TRUNKDIR)/source/be_try.h

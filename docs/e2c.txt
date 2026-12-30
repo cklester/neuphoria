@@ -617,17 +617,47 @@ STACK=nnnn##, where nnnn is the number of bytes of stack space.
 A translated program finds most of the run-time errors that the **Interpreter** finds, unless you use
 the ##-no-check## option. It does not check values against the types that the program defines.
 
-You should **debug** your program with the **Interpreter**, which tells more about an error: the line
-and the values of the variables. When translated C code crashes you'll typically get a very cryptic
-machine exception. In most cases, the first thing you should do is run your
+See [[:Errors in a translated program]] for what such an error looks like.
+
+You should **debug** your program with the **Interpreter**, which tells more about an error: also
+the values of the variables. In most cases, the first thing you should do is run your
 program with the **Interpreter**, using the same inputs, and preferably with
 ##type_check## turned on. If the error only shows up in translated code, you
 can use ##with trace## and ##trace(3)## to get a ##ctrace.out## file showing a
-circular buffer of the last 500 Euphoria statements executed. If a
-translator-detected error message is displayed (and stored in ##ex.err##), you
-will also see the offending line of Euphoria source whenever ##with trace## is
-in effect. ##with trace## will slow your program down, and the slowdown can be
+circular buffer of the last 500 Euphoria statements executed.
+##with trace## will slow your program down, and the slowdown can be
 extreme when ##trace(3)## is also in effect.
+
+=== Errors in a translated program
+
+When a translated program has a run-time error, it shows where that is: the file, the line and
+the routine, then the message, and then the calls that led there, the last one first. The same text
+goes into the file ##ex.err##. For example:
+
+{{{
+Fatal run-time error:
+place.ex:2 in function third()
+subscript value 3 is out of bounds, reading from a sequence of length 2
+... called from place.ex:5 in procedure show()
+... called from place.ex:7
+}}}
+
+This costs no time while the program runs. **Neuc** puts a table at the end of the program's file that
+tells which line each part of the machine code is from, and the program only reads it
+when there is an error. The table also has the names of your source files, without their
+folders, and of your routines. With the code that reads it, it makes a
+program of 1.2 megabytes about 20 kilobytes larger.
+
+Some things to know:
+* Sometimes the C compiler makes one piece of machine code from two statements, or a call at the end of a routine into a
+jump. Then a line in the list of calls can have no number, or, rarely, a call can be missing.
+* The same call many times in a row, by a routine that calls itself, is shown once: ##(25 times)##.
+* Endless recursion, a routine that calls itself without end, stops with the message ##too many calls are inside
+each other##.
+* A program does not know its places, and shows only the message, if it is for the web (##-web##), if it
+was made with ##-makefile## or with another compiler than zig cc, or if something removed the table from its
+file, such as the command ##strip##.
+* To find the place, a program must be able to read its own file.
 
 === Legal Restrictions
 

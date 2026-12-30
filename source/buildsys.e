@@ -24,6 +24,7 @@ include platform.e
 include pathopen.e
 include reswords.e
 include msgtext.e
+include places.e
 include std/math.e as math
 
 constant
@@ -565,7 +566,7 @@ function setup_build()
 			
 			-- compiling object flags
 			if debug_option then
-				c_flags &= " -g3"
+				c_flags &= " -g3 -gdwarf-4"
 			else
 				c_flags &= " -fomit-frame-pointer"
 			end if
@@ -644,6 +645,12 @@ function setup_build()
 		c_flags = cflags
 	end if
 
+	if build_system_type = BUILD_DIRECT and not debug_option then
+		-- for places.e. This does not change the machine code. It comes first, so
+		-- that -cflags can ask for more.
+		c_flags = " -gdwarf-4 -g1" & c_flags
+	end if
+
 	if uses_try then
 		c_flags &= " -fexceptions" -- see be_unwind.c
 	end if
@@ -657,7 +664,7 @@ function setup_build()
 		l_flags_begin = ""
 	end if
 
-	if uses_try and use_zig then
+	if use_zig and (uses_try or not TWINDOWS) then
 		l_flags &= " -lunwind"
 	end if
 
@@ -991,6 +998,7 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 		
 		goto "build_direct_cleanup"
 	end if
+	add_places(linker_exename(), debug_option)
 	copy_libraries()
 	
 label "build_direct_cleanup"

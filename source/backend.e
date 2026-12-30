@@ -22,6 +22,7 @@ include error.e
 include cominit.e
 include compress.e
 include symtab.e
+include shift.e as shift
 include coverage.e
 include syncolor.e
 include euphoria/symstruct.e
@@ -42,6 +43,29 @@ public function get_next( symtab_index sym )
 end function
 
 
+function alloc_inlined()
+-- S_INLINED of all routines, for places_at() of be_symtab.c: 4-byte integers. For each
+-- routine that has it, its number and the count of places. For each place, what it has
+-- up to PLACE_ROUTINE, the length of PLACE_LINES and what is in that. 0 ends it all.
+	sequence all = {}
+	for i = 1 to length(SymTab) do
+		object eentry = SymTab[i]
+		if sequence(eentry) and length(eentry) >= S_INLINED and eentry[S_MODE] = M_NORMAL
+		and find(eentry[S_TOKEN], RTN_TOKS) and sequence(eentry[S_INLINED]) then
+			sequence places = eentry[S_INLINED]
+			all &= {i, length(places)}
+			for j = 1 to length(places) do
+				all &= places[j][shift:PLACE_BEFORE..shift:PLACE_ROUTINE] &
+					length(places[j][shift:PLACE_LINES]) & places[j][shift:PLACE_LINES]
+			end for
+		end if
+	end for
+	all &= 0
+	atom addr = allocate(4 * length(all))
+	poke4(addr, all)
+	return addr
+end function
+
 procedure BackEnd(integer ignore)
 -- Store the required front-end data structures in memory.
 -- Offsets are used in some places rather than pointers.
@@ -51,6 +75,7 @@ procedure BackEnd(integer ignore)
 	integer string_size, size, repcount
 	sequence lit_string, other_strings
 	object eentry
+	atom inlined = alloc_inlined()
 	
 	-- create a smaller back-end version of symbol table 
 	
@@ -277,6 +302,7 @@ procedure BackEnd(integer ignore)
 			routine_id( "map:put" ),
 			routine_id( "map:get" ),
 			trace_lines,
+			inlined,
 			$
 		})
 end procedure

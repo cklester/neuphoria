@@ -45,6 +45,7 @@ include shift.e
 include unbox.e
 include fwdref.e
 include msgtext.e
+include places.e
 
 integer np, pc
 
@@ -2657,6 +2658,11 @@ function plain_name(symtab_index sym)
 	sequence name = SymTab[sym][S_NAME], suffix = sprintf( "_%d", sym )
 	if length( name ) > length( suffix ) and equal( name[$-length(suffix)+1..$], suffix ) then
 		name = name[1..$-length(suffix)]
+	end if
+	-- the place tells which routine an inlined one is
+	integer inlined = match( "_inlined_", name )
+	if inlined > 1 then
+		name = name[1..inlined-1]
 	end if
 	-- a field or an element: see hidden_var() in parser.e
 	name = match_replace( "_OPEN_", name, "[" )
@@ -8276,6 +8282,9 @@ procedure do_exec(integer start_pc)
 		ifdef DEBUG then
 			c_stmt0( sprintf("// SubProg %s pc: %d op: %s (%d)\n", { SymTab[CurrentSub][S_NAME], pc, opnames[opcode], opcode }))
 		end ifdef
+		if emit_c_output then
+			note_place(pc)
+		end if
 		if run_time_checks then
 			check_operands()
 		end if
@@ -8572,6 +8581,7 @@ procedure BackEnd(atom ignore)
 	if c_code = -1 then
 		CompileErr(CANT_OPEN_MAINC_FOR_OUTPUT)
 	end if
+	start_c_file("main-")
 
 	version()
 
@@ -8638,9 +8648,6 @@ procedure BackEnd(atom ignore)
 	
 	c_puts("void init_literal();\n")
 
-	m_stmtln("#ifdef _WIN32")
-			c_puts("extern long __stdcall Win_Machine_Handler(LPEXCEPTION_POINTERS p);\n")
-    m_stmtln("#endif")
 
 	if total_stack_size = -1 then
 		-- user didn't set the option
@@ -8671,6 +8678,7 @@ procedure BackEnd(atom ignore)
 			c_stmt0("\nint main(int argc, char *argv[])\n")
 		end if
     m_stmtln("#endif")
+	note_main()
 	c_stmt0("{\n")
 
 	c_stmt0("s1_ptr _0switch_ptr;\n")
@@ -8686,7 +8694,7 @@ procedure BackEnd(atom ignore)
 		else
 			c_stmt0("int argc;\n")
 			c_stmt0("char **argv;\n\n")
-			c_stmt0("SetUnhandledExceptionFilter(Win_Machine_Handler);\n")
+			c_stmt0("neu_signals();\n")
 			c_stmt0("neu_manifest();\n") -- see be_manifest.c
 			c_stmt0("default_heap = GetProcessHeap();\n")
 			c_stmt0("argc = 1;\n")
@@ -8706,6 +8714,7 @@ procedure BackEnd(atom ignore)
 		else
 			c_stmt0("Argc = argc;\n")
 			c_stmt0("Argv = argv;\n")
+			c_stmt0("neu_signals();\n")
 		end if
     m_stmtln("#endif")
 
@@ -8792,7 +8801,9 @@ procedure BackEnd(atom ignore)
 	-- Final walk through top-level code, constant and var initializations,
 	-- outputing code
 
+	start_places(TopLevelSub)
 	Execute(TopLevelSub)
+	end_places()
 
 	indent = 4
 
@@ -8803,6 +8814,13 @@ procedure BackEnd(atom ignore)
 	end if
 	
 	c_stmt0("return 0;\n}\n")
+
+	-- a function of which be_places.c can find the place
+	m_stmtln("#ifdef _WIN32")
+		c_puts("void *neu_main = (void *)" & iif(dll_option, "EuInit", "WinMain") & ";\n")
+	m_stmtln("#else")
+		c_puts("void *neu_main = (void *)" & iif(dll_option, "eu_init", "main") & ";\n")
+	m_stmtln("#endif")
 
 	if dll_option then
 		init_dll()
@@ -8822,6 +8840,7 @@ procedure BackEnd(atom ignore)
 	if c_code = -1 then
 		CompileErr(CANT_OPEN_INITC_FOR_APPEND)
 	end if
+	start_c_file("init-")
 
 -- declare all *used* constants, and local and global variables as ints
 

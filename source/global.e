@@ -96,7 +96,8 @@ export constant
 	S_OPCODE = 21,                         -- opcode to emit (predefined subprograms)
 	S_NUM_ARGS = 22,     -- number of arguments
 	S_EFFECT = 23,                         -- side effects
-	                                       -- 24 is not used
+	S_INLINED = 24,                        -- where the code of other routines is in the code of
+	                                       -- this one (see note_inlined() in shift.e), or 0
 	S_RESIDENT_TASK = 25,                  -- the task that's currently using this routine
 	                                       -- (at run-time) or 0 if none
 	S_SAVED_PRIVATES = 26,                 -- private data of any suspended tasks

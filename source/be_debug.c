@@ -246,16 +246,8 @@ int load_debugger(){
 	return 1;
 }
 
-int add_to_call_stack( object_ptr stack_seq_ptr, intptr_t *pc, int debugger ){
-	symtab_ptr current_proc;
+static void add_place( object_ptr stack_seq_ptr, intptr_t *pc, symtab_ptr current_proc, long gline, int debugger ){
 	s1_ptr cs;
-	long gline;
-	
-	current_proc = Locate( pc );
-	if( current_proc == NULL ){
-		return 0;
-	}
-	gline = FindLine(pc, current_proc );
 	
 	if( debugger ){
 		cs = NewS1( 6 );
@@ -280,7 +272,26 @@ int add_to_call_stack( object_ptr stack_seq_ptr, intptr_t *pc, int debugger ){
 	}
 	
 	Append( stack_seq_ptr, *stack_seq_ptr, MAKE_SEQ( cs ) );
+}
+
+int add_to_call_stack( object_ptr stack_seq_ptr, intptr_t *pc, int debugger ){
+	struct place place[MOST_PLACES];
+	symtab_ptr current_proc;
+	int i, places;
 	
+	current_proc = Locate( pc );
+	if( current_proc == NULL ){
+		return 0;
+	}
+	if( debugger ){
+		// it wants the routine that has the variables
+		add_place( stack_seq_ptr, pc, current_proc, FindLine( pc, current_proc ), debugger );
+		return 1;
+	}
+	places = FindPlaces( pc, current_proc, place );
+	for( i = 0; i < places; i++ ){
+		add_place( stack_seq_ptr, pc, place[i].routine, place[i].gline, debugger );
+	}
 	return 1;
 }
 

@@ -403,6 +403,81 @@ procedure shift_addr( integer pc, integer amount, integer start, integer bound )
 	end if
 end procedure
 
+--****
+-- The line table of a routine knows the line of each of its statements, and
+-- not the lines of the routines that are inlined in it. For those, S_INLINED
+-- has a sequence with a place for each inlined routine. Only a run-time error
+-- looks at it. The code of the routine has the inlined one after pc
+-- PLACE_BEFORE, up to PLACE_LAST. If another is inlined in that one in turn,
+-- it comes later in the sequence.
+export enum
+	PLACE_BEFORE,
+	PLACE_LAST,
+	PLACE_ROUTINE,   -- the inlined routine
+	PLACE_LINES      -- {pc, global line, ...}: after pc, the line is this one.
+	                 -- It starts with 0 and the line that the routine starts at.
+
+function shift_place( sequence place, integer start, integer amount )
+	for i = PLACE_BEFORE to PLACE_LAST do
+		if place[i] >= start then
+			place[i] += amount
+		end if
+	end for
+	for i = 3 to length( place[PLACE_LINES] ) by 2 do
+		if place[PLACE_LINES][i] >= start then
+			place[PLACE_LINES][i] += amount
+		end if
+	end for
+	return place
+end function
+
+export function shift_places( sequence places, integer start, integer amount )
+	for i = 1 to length( places ) do
+		places[i] = shift_place( places[i], start, amount )
+	end for
+	return places
+end function
+
+--**
+-- The code of the current routine has these inlined routines.
+export procedure add_inlined( sequence places )
+	if sequence( SymTab[CurrentSub][S_INLINED] ) then
+		SymTab[CurrentSub][S_INLINED] &= places
+	else
+		SymTab[CurrentSub][S_INLINED] = places
+	end if
+end procedure
+
+--**
+-- Where pc of a routine is: {routine, global line}, and if that routine is
+-- inlined there, the call of it, and so on. The last one is of sub itself, and
+-- gline is the line that its own line table has.
+export function places_at( symtab_index sub, integer pc, integer gline )
+	sequence places = {{sub, gline}}
+	object inlined = SymTab[sub][S_INLINED]
+	if atom( inlined ) then
+		return places
+	end if
+	for i = 1 to length( inlined ) do
+		if pc > inlined[i][PLACE_BEFORE] and pc <= inlined[i][PLACE_LAST] then
+			sequence lines = inlined[i][PLACE_LINES]
+			gline = lines[2]
+			for j = 3 to length( lines ) by 2 do
+				if pc <= lines[j] then
+					exit
+				end if
+				gline = lines[j+1]
+			end for
+			places = prepend( places, {inlined[i][PLACE_ROUTINE], gline} )
+		end if
+	end for
+	return places
+end function
+
+--**
+-- Code that is not in a routine yet is being changed: S_INLINED is not about it.
+export integer apart = 0
+
 export procedure shift( integer start, integer amount, integer bound = start )
 -- modifies the IL code and the linetable
 
@@ -421,6 +496,9 @@ export procedure shift( integer start, integer amount, integer bound = start )
 			LineTable[i] = int
 		end if
 	end for
+	if not apart and sequence( SymTab[CurrentSub][S_INLINED] ) then
+		SymTab[CurrentSub][S_INLINED] = shift_places( SymTab[CurrentSub][S_INLINED], start, amount )
+	end if
 
 	integer pc = 1
 	integer op

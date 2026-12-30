@@ -54,6 +54,8 @@ symtab_index
 	inline_sub,
 	last_param
 
+sequence inline_places = {} -- the places (see shift.e) of inline_code, itself the first
+
 sequence deferred_inline_decisions = {}
 sequence deferred_inline_calls     = {}
 
@@ -75,7 +77,10 @@ procedure shift( integer start, integer amount, integer bound = start )
 	Code = inline_code
 	inline_code = {}
 	
+	apart = 1
 	shift:shift( start, amount, bound )
+	apart = 0
+	inline_places = shift_places( inline_places, start, amount )
 	
 	LineTable = temp_LineTable
 	inline_code = Code
@@ -420,6 +425,27 @@ procedure restore_code()
 	end if
 end procedure
 
+-- The places in Code, which is that of sub, before it is inlined.
+function own_places( symtab_index sub )
+	sequence lines = {0, SymTab[sub][S_FIRSTLINE]}
+	object line_table = LineTable
+	if sub != CurrentSub then
+		line_table = SymTab[sub][S_LINETAB]
+	end if
+	if sequence( line_table ) then
+		for i = 1 to length( line_table ) do
+			if line_table[i] >= 0 then
+				lines &= {line_table[i], SymTab[sub][S_FIRSTLINE] + i - 1}
+			end if
+		end for
+	end if
+	sequence places = {{0, length( Code ), sub, lines}}
+	if sequence( SymTab[sub][S_INLINED] ) then
+		places &= SymTab[sub][S_INLINED]
+	end if
+	return places
+end function
+
 -- Determine whether a routine can be inlined.
 -- Can't inline if:
 --    * Length of IL code is > OpInline
@@ -447,6 +473,7 @@ export procedure check_inline( symtab_index sub )
 	end if
 	
 	inline_code     = Code
+	inline_places   = own_places( sub )
 	return_gotos    = 0
 	prev_pc         = 1
 	proc_vars       = {}
@@ -569,7 +596,7 @@ export procedure check_inline( symtab_index sub )
 		
 	end while
 	
-	SymTab[sub][S_INLINE] = { sort( assigned_params ), inline_code, backpatch_op }
+	SymTab[sub][S_INLINE] = { sort( assigned_params ), inline_code, backpatch_op, inline_places }
 	restore_code()
 end procedure
 
@@ -741,6 +768,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 	assigned_params      = SymTab[sub][S_INLINE][1]
 	inline_code          = SymTab[sub][S_INLINE][2]
 	sequence backpatches = SymTab[sub][S_INLINE][3]
+	inline_places        = SymTab[sub][S_INLINE][4]
 	if known_args and length( inline_code ) and equal( inline_code[1], KNOWN_ARGS ) then
 		inline_code[3] = 1 -- skip the checks here too
 	end if
@@ -971,6 +999,10 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 		end if
 	end if
 	
+	inline_places = shift_places( inline_places, 0, inline_start )
+	inline_places[1][PLACE_BEFORE] = start
+	inline_places[1][PLACE_LAST] = inline_start + length( inline_code ) + length( epilog )
+	
 	return prolog & inline_code & epilog
 end function
 
@@ -1010,6 +1042,7 @@ export procedure emit_or_inline()
 	
 	end if
 	sequence code = get_inlined_code( sub, length(Code) )
+	add_inlined( inline_places )
 	emit_inline( code )
 	clear_last()
 	
@@ -1074,6 +1107,7 @@ export procedure inline_deferred_calls()
 						
 						-- prevent unwanted code shifting...the inlining process does this for us
 						Code = eu:replace( Code, code, ix + offset, ix + offset + length( code ) -1 )
+						add_inlined( inline_places )
 						offset += length(code) - size - 1
 						
 					end if

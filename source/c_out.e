@@ -12,6 +12,7 @@ end ifdef
 include global.e
 include buildsys.e
 include std/search.e
+include places.e
 
 --****
 -- === gtype values, TRANSLATOR
@@ -57,11 +58,23 @@ export file c_code=-1, c_h
 export integer main_name_num = 0, init_name_num = 0
 export sequence novalue = {MININT, MAXINT} --, target= {0, 0}
 
+procedure count_lines(sequence text)
+-- places.e wants to know the line of the C file
+	integer p = find('\n', text)
+	while p do
+		c_line += 1
+		p = find('\n', text, p + 1)
+	end while
+end procedure
+
 --**
 -- output a byte of C source code 
 export procedure c_putc(integer c)
 	if emit_c_output then
 		puts(c_code, c)
+		if c = '\n' then
+			c_line += 1
+		end if
 		update_checksum( c )
 	end if
 end procedure
@@ -79,6 +92,7 @@ end procedure
 export procedure c_puts(sequence c_source)
 	if emit_c_output then
 		puts(c_code, c_source)
+		count_lines( c_source )
 		update_checksum( c_source )
 	end if
 end procedure
@@ -97,6 +111,7 @@ export procedure c_printf(sequence format, object value)
 	if emit_c_output then
 		sequence text = sprintf( format, value )
 		puts(c_code, text)
+		count_lines( text )
 		update_checksum( text )
 	end if
 end procedure
