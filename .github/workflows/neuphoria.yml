@@ -40,3 +40,12 @@ jobs:
           printf 'function down(integer n)\n\tinteger x = down(n + 1)\n\treturn x + n\nend function\n? down(1)\n' > deep.ex
           ../source/build/neuc -batch -con -silent -i ../include deep.ex
           ./deep || true
+          for p in './t_error_places --without-end' ./deep; do
+            ok=0; bad=0
+            for i in $(seq 1 40); do
+              X=$(printf "%0$((i*3))d" 0) $p > o.txt 2>&1 || true
+              if grep -q 'too many calls' o.txt && grep -q '000 times\|[0-9]* times' o.txt && grep -q 'called from.*e:134$\|called from deep.ex:5$' o.txt; then ok=$((ok+1)); else bad=$((bad+1)); cp o.txt bad.txt; fi
+            done
+            echo "TRIAL $p ok $ok bad $bad"
+          done
+          [ ! -f bad.txt ] || head -12 bad.txt
