@@ -51,11 +51,6 @@ integer np, pc
 
 constant MAXLEN = MAXINT - 1000000  -- assumed maximum length of a sequence
 
-constant INT16 = #00007FFF,
-		 INT15 = #00003FFF,
-		 INT32 = #7FFFFFFF,
-		 INT31 = #3FFFFFFF
-
 -- Machine Operations - avoid renumbering existing constants
 -- update C copy in execute.h
 constant M_COMPLETE = 0,    -- determine Complete Edition
@@ -1120,12 +1115,19 @@ procedure seg_peek8(integer target_sym, integer source, boolean dbl, integer op)
 	SetBBType( target_sym, GType(target_sym), novalue, TYPE_OBJECT, 0)
 end procedure
 
+function value_to_poke(sequence name, integer size)
+-- C code for a value to poke that is not an integer. eu_dbl_to_u64: a negative double cast
+-- straight to an unsigned type is undefined in C (it gives 0 on ARM64)
+	if run_time_checks then
+		return sprintf("PokeValue(%s, %d)", {name, size})
+	end if
+	return sprintf("eu_dbl_to_u64(DBL_PTR(%s)->dbl)", {name})
+end function
+
 procedure seg_poke1(integer source, boolean dbl)
 -- poke a single byte value into poke_addr
 	if dbl then
-		-- eu_dbl_to_u64: a negative double cast straight to an unsigned
-		-- type is undefined in C (it gives 0 on ARM64)
-		c_stmt("*poke_addr = (uint8_t)eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*poke_addr = (uint8_t)" & value_to_poke("@", 1) & ";\n", source)
 	else
 		c_stmt("*poke_addr = (uint8_t)@;\n", source)
 	end if
@@ -1134,7 +1136,7 @@ end procedure
 procedure seg_poke2(integer source, boolean dbl)
 -- poke a word value into poke2_addr
 	if dbl then
-		c_stmt("*poke2_addr = (uint16_t)eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*poke2_addr = (uint16_t)" & value_to_poke("@", 2) & ";\n", source)
 	else
 		c_stmt("*poke2_addr = (uint16_t)@;\n", source)
 	end if
@@ -1143,7 +1145,7 @@ end procedure
 procedure seg_poke4(integer source, boolean dbl)
 -- poke a 4-byte value into poke4_addr
 	if dbl then
-		c_stmt("*poke4_addr = (uint32_t)eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*poke4_addr = (uint32_t)" & value_to_poke("@", 4) & ";\n", source)
 	else
 		c_stmt("*poke4_addr = (uint32_t)@;\n", source)
 	end if
@@ -1154,7 +1156,7 @@ procedure seg_poke8(integer source, boolean dbl)
 -- poke an 8-byte value into poke8_addr
 	-- WATCOM etc.
 	if dbl then
-		c_stmt("*poke8_addr = eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*poke8_addr = " & value_to_poke("@", 8) & ";\n", source)
 	else
 		c_stmt("*poke8_addr = (uint64_t)@;\n", source)
 	end if
@@ -1336,22 +1338,44 @@ function outlives_element(integer pc, sequence code)
 	return FALSE
 end function
 
--- the subscripts that the current routine's assignments go into lists with
-map:map lhs_subscripts = map:new()
+-- where in the current routine a subscript is used that a later instruction uses again
+map:map subscripts_kept = map:new()
 
 --**
--- In g[i + 1][$] = x, i + 1 is used twice: first for the length of g[i + 1]. Only the
--- instruction that goes into g may let go of it. Call this before the C code of a
+-- In g[i + 1][$] = x, i + 1 is used twice: first for the length of g[i + 1]. And in
+-- g[f(i)].name &= x, f(i) is used again after the change, to check the type of the name.
+-- Only the last of the instructions may let go of it. Call this before the C code of a
 -- routine is made.
 export procedure FindSubscripts(symtab_index sub)
 	sequence code = SymTab[sub][S_CODE]
 	integer at = 1
-	map:clear( lhs_subscripts )
+	map:map last_use = map:new()
+	map:clear( subscripts_kept )
 	while at <= length( code ) do
-		if find( code[at], {LHS_SUBS, LHS_SUBS1, LHS_SUBS1_COPY} ) then
-			map:put( lhs_subscripts, code[at+2], 1 )
+		integer next = advance( at, code )
+		if find( code[at], {LHS_SUBS, LHS_SUBS1, LHS_SUBS1_COPY, ASSIGN_OP_SUBS, PASSIGN_OP_SUBS,
+			ASSIGN_SUBS, ASSIGN_SUBS2, ASSIGN_SUBS_CHECK, ASSIGN_SUBS_I, PASSIGN_SUBS} & ELEMENT_READS )
+		then
+			integer subs = code[at+2]
+			if subs > 0 and is_temp( subs ) then
+				if map:has( last_use, subs ) then
+					map:put( subscripts_kept, map:get( last_use, subs ), 1 )
+				end if
+				map:put( last_use, subs, at )
+			end if
 		end if
-		at = advance( at, code )
+		-- after this it has another value
+		object made = get_target_sym( current_op( at, code ) )
+		if atom( made ) then
+			made = {made}
+		end if
+		if find( code[at], {PROC, PROC_TAIL, FUNC_FORWARD, RIGHT_BRACE_N, CONCAT_N} ) then
+			made &= code[next-1] -- the target is the last word, if there is one
+		end if
+		for i = 1 to length( made ) do
+			map:remove( last_use, made[i] )
+		end for
+		at = next
 	end while
 end procedure
 
@@ -1551,19 +1575,18 @@ procedure main_temps()
 end procedure
 
 export procedure c_print_int(atom v)
-    if v > #7fff_ffff or v < -#8000_0000 then
-        c_printf("%dLL", {v})
-    else
-        c_printf("%d", {v})
-    end if
+-- C adds and multiplies plain constants as 32-bit numbers, so those that could go
+-- over the edge then are written as 64-bit ones
+	if v > max_int32 or v < -max_int32 - 1 then
+		c_printf("%dLL", {v})
+	else
+		c_printf("%d", {v})
+	end if
 end procedure
 
 export procedure c_print_int_scln(atom v)
-    if v > #7fff_ffff or v < -#8000_0000 then
-        c_printf("%dLL;\n", {v})
-    else
-        c_printf("%d;\n", {v})
-    end if
+	c_print_int(v)
+	c_puts(";\n")
 end procedure
 
 function FoldInteger(integer op, integer target, integer left, integer right)
@@ -1813,262 +1836,23 @@ function NotInRange(atom x, atom badval)
 	return FALSE
 end function
 
-function int32_mult_testa( sequence range_a )
-	sequence test_a
-	if range_a[MIN] >= -INT16 and range_a[MAX] <= INT16 then
-		test_a = ""     -- will pass for sure
-	elsif range_a[MAX] < -INT16 or range_a[MIN] > INT16 then
-		return 0  -- will fail for sure
-	else
-		test_a = "@2 == (short)@2"  -- not sure
-	end if
-	return test_a
+function furthest(symtab_index sym)
+-- how far from 0 a known integer can be
+	sequence range = ObjMinMax(sym)
+	return max(abs(range[MIN]), abs(range[MAX]))
 end function
 
-function int64_mult_testa( sequence range_a )
-	sequence test_a
-	if range_a[MIN] >= -INT32 and range_a[MAX] <= INT32 then
-		test_a = ""     -- will pass for sure
-	elsif range_a[MAX] < -INT32 or range_a[MIN] > INT32 then
-		return 0  -- will fail for sure
-	else
-		test_a = "@2 == (int32_t)@2"  -- not sure
+function IntegerMultiply(symtab_index a, symtab_index b)
+-- the code that multiplies two integers
+	if TypeIs(a, TYPE_INTEGER) and TypeIs(b, TYPE_INTEGER)
+	and furthest(a) * furthest(b) <= max_int32 then
+		-- it fits in an integer, on 32 bits too
+		return "@1 = @2 * @3;\n"
 	end if
-	return test_a
-end function
-
-function int32_mult_testb1( sequence range_b )
-	sequence test_b1
-	if range_b[MAX] <= INT15 then
-		test_b1 = ""    -- will pass for sure
-	elsif range_b[MIN] > INT15 then
-		return 0  -- will fail for sure
-	else
-		test_b1 = "@3 <= INT15"  -- not sure
-	end if
-	return test_b1
-end function
-
-function int64_mult_testb1( sequence range_b )
-	sequence test_b1
-	if range_b[MAX] <= INT31 then
-		test_b1 = ""    -- will pass for sure
-	elsif range_b[MIN] > INT31 then
-		return 0  -- will fail for sure
-	else
-		test_b1 = "@3 <= INT31"  -- not sure
-	end if
-	return test_b1
-end function
-
-function int32_mult_testb2( sequence range_b )
-	sequence test_b2
-	if range_b[MIN] >= -INT15 then
-		test_b2 = ""    -- will pass for sure
-	elsif range_b[MAX] < -INT15 then
-		return 0  -- will fail for sure
-	else
-		test_b2 = "@3 >= -INT15"  -- not sure
-	end if
-	return test_b2
-end function
-
-function int64_mult_testb2( sequence range_b )
-	sequence test_b2
-	if range_b[MIN] >= -INT31 then
-		test_b2 = ""    -- will pass for sure
-	elsif range_b[MAX] < -INT31 then
-		return 0  -- will fail for sure
-	else
-		test_b2 = "@3 >= -INT31"  -- not sure
-	end if
-	return test_b2
-end function
-
-function log2ceil(object i)
-    if sequence(i) then
-        for j = 1 to length(i) do
-            i[j] = log2ceil(i[j])
-        end for
-        return i
-    end if
-    if not integer(i) then
-        return -floor(-log(i)/log(2))
-    end if
-    sequence bits = int_to_bits(i)
-    integer first_bit = rfind(1, bits)
-    if first_bit = 0 then
-        return MININT
-    end if
-    integer next_bit  = find(1, bits[1..first_bit-1])
-    return first_bit - 1 + (next_bit != 0)
-end function
-
-type integer62(atom a)
-    return a > -0x3fff_ffff_ffff_ffff and a <= 0x3fff_ffff_ffff_ffff and floor(a) = a
-end type
-
-type realshort(integer i)
-    return abs(i) < 20_000
-end type
-
-function IntegerMultiply(integer a, integer b)
--- create the optimal code for multiplying two integers,
--- based on their min and max values.
--- code returned must always have a new line at the end
-	sequence multiply_code
-	sequence dblcode
-	sequence range_a, range_b
-
-	if TypeIs(a, TYPE_INTEGER) then
-		range_a = ObjMinMax(a)
-	else
-		range_a = {-max_int32-1, max_int32}
-	end if
-
-	if TypeIs(b, TYPE_INTEGER) then
-		range_b = ObjMinMax(b)
-	else
-		range_b = {-max_int32-1, max_int32}
-	end if
-
-	dblcode = "@1 = NewDouble(@2 * (eudouble)@3);\n"
-	
-	-- calculate maximum log2 of the absolute value of every possible number except for 0
-	realshort max_la = log2ceil(max(max(abs(range_a[1]), abs(range_a[2])), 1))
-	realshort max_lb = log2ceil(max(max(abs(range_b[1]), abs(range_b[2])), 1))
-	
-	-- For the minimum, if the range includes 0, then the minimum is 0
-	realshort min_la
-	realshort min_lb
-	if range_a[1] * range_a[2] > 0 then
-	    min_la = log2ceil((max(min(abs(range_a[1]), abs(range_a[2])), 1)))
-	else
-	    min_la = 0
-	end if
-	
-	if (range_b[1] > 0) = (range_b[2] > 0) then
-	    min_lb = log2ceil((max(min(abs(range_b[1]), abs(range_b[2])), 1)))
-	else
-	    min_lb = 0
-	end if
-		
-	sequence range_lap32 = {min_la+min_lb, max_la+max_lb}
-	
-	-- Now suppose 64-bit ranges and calculate that:
-	if TypeIs(a, TYPE_INTEGER) then
-		range_a = ObjMinMax(a)
-	else
-		range_a = {-max_int64-1, max_int64}
-	end if
-
-	if TypeIs(b, TYPE_INTEGER) then
-		range_b = ObjMinMax(b)
-	else
-		range_b = {-max_int64-1, max_int64}
-	end if
-	
-	max_la = log2ceil(max(max(abs(range_a[1]), abs(range_a[2])), 1))
-	max_lb = log2ceil(max(max(abs(range_b[1]), abs(range_b[2])), 1))
-
-	if range_a[1] * range_a[2] > 0 then
-	    min_la = log2ceil((max(min(abs(range_a[1]), abs(range_a[2])), 1)))
-	else
-	    min_la = 0
-	end if
-	
-	if (range_b[1] > 0) = (range_b[2] > 0) then
-	    min_lb = log2ceil((max(min(abs(range_b[1]), abs(range_b[2])), 1)))
-	else
-	    min_lb = 0
-	end if
-		
-	sequence range_lap64 = {min_la*min_lb, max_la*max_lb}	
-	
-	
-	sequence intcode = 	 "@1 = @2 * @3;\n"
-    sequence generalcode32 = 	
-    "if (@3 == (short)@3) {\n" &
-    	"/* @3 is 16-bit */\n" &
-    	"if ((@2 <= INT15 && @2 >= -INT15) ||\n" &
-    		"(@3 == (char)@3 && @2 <= INT23 && @2 >= -INT23) ||\n" &
-    		"(@2 == (short)@2 && @3 <= INT15 && @3 >= -INT15)) {\n" &
-    		"@1 = @3 * @2;\n" &
-    	"}\n" &
-    	"else {\n" &
-    		"@1 = (object)NewDouble(@3 * (eudouble)@2);\n" &
-    	"}\n" &
-    "}\n" &
-    "else if (@2 == (char)@2 && @3 <= INT23 && @3 >= -INT23) {\n" &
-    	"/* @2 is 8-bit, @3 is 23-bit */\n" &
-    	"@1 = @3 * @2;\n" &
-    "}\n" &
-    "else {\n" &
-    	"@1 = (object)NewDouble(@3 * (eudouble)@2);\n" &
-    "}\n"
-	
-	sequence generalcode64 =
-			 "{\nintptr_t p;\n" &
-			 "if (!MUL_FITS(@2, @3, p)) {\n" &
-			 "@1 = NewDouble( (eudouble)((int128_t)@2 * (int128_t)@3) );\n" &
-			 "}\nelse {\n" &
-			 "@1 = p;\n" &
-			 "}\n}\n"
-	
-	if range_lap32[2] < 30 and range_lap64[2] < 62 then
-	    -- product must be integer
-	    multiply_code = intcode
-	elsif range_lap32[1] > 30 and range_lap64[1] > 62 then
-	    -- product cannot fit into a integer, use a double wihtout checking
-	    multiply_code = dblcode
-	else
-	    -- product might not fit into an integer
-	    multiply_code = "#if INTPTR_MAX == INT32_MAX\n"
-	
-	    if max_lb >= 15 then
-	        multiply_code &= "if (@3 == (short)@3) {\n"
-        end if
-        if max_lb >= 7 then
-    	    multiply_code &=    "/* @3 is 16-bit */\n" &
-                                "if ((@2 <= INT15 && @2 >= -INT15) ||\n" &
-                                    "(@3 == (char)@3 && @2 <= INT23 && @2 >= -INT23) ||\n" &
-                                    "(@2 == (short)@2 && @3 <= INT15 && @3 >= -INT15)) {\n"
-        else
-    	    multiply_code &=  "/* @3 is 8-bit */\n" &
-                                "if (@2 <= INT23 && @2 >= -INT23) {\n"
-        end if
-
-        multiply_code &=            "@1 = @3 * @2;\n" &
-                                "}\n" &
-                                "else {\n" &
-                                    "@1 = (object)NewDouble(@3 * (eudouble)@2);\n" &
-                                "}\n"
-	    if max_lb >= 15 then
-	        multiply_code &= "}\n"
-	        if min_la < 7 then
-                if max_lb >= 23 then
-                    multiply_code &=
-                              "else if (@2 == (char)@2 && @3 <= INT23 && @3 >= -INT23) {\n"
-                else
-                    multiply_code &=
-                              "else if (@2 == (char)@2) {\n"
-                end if
-
-                multiply_code &=  "/* @2 is 8-bit, @3 is 23-bit */\n" &
-                                  "@1 = @3 * @2;\n" &
-                              "}\n"
-             end if -- min_lb < 7
-                multiply_code &= "else {\n" &
-                                  "@1 = (object)NewDouble(@3 * (eudouble)@2);\n" &
-                              "}\n"
-	
-        end if
-	    multiply_code &= "#else\n"
-	    multiply_code &= generalcode64
-	    multiply_code &= "#endif\n"
-	end if
-	
-	return multiply_code
+	return "{\nintptr_t p;\n" &
+		"if (!MUL_FITS(@2, @3, p)) {\n" &
+			"@1 = NewDouble((eudouble)((eu_product)@2 * (eu_product)@3));\n" &
+		"}\nelse {\n@1 = p;\n}\n}\n"
 end function
 
 procedure unary_div(integer pc, integer target_type, sequence intcode,
@@ -2851,7 +2635,10 @@ procedure opPROC()
 end procedure
 
 procedure dispose_subscript( symtab_index subs )
--- The last use of a subscript. In a map it can be any object.
+-- The instruction at pc has used a subscript. In a map it can be any object.
+	if map:has( subscripts_kept, pc ) then
+		return
+	end if
 	if is_temp( subs ) and TypeIsNot( subs, TYPE_INTEGER )
 	and map:get( dead_temp_walking, subs, NO_REFERENCE ) = NEW_REFERENCE then
 		dispose_temp( subs, DISCARD_TEMP, REMOVE_FROM_MAP )
@@ -3113,7 +2900,7 @@ procedure opRHS_SUBS()
 		end if
 	end if
 
-	if op != ASSIGN_OP_SUBS and op != PASSIGN_OP_SUBS and not map:has( lhs_subscripts, subs ) then
+	if op != ASSIGN_OP_SUBS and op != PASSIGN_OP_SUBS then
 		dispose_subscript( subs )
 	end if
 	dispose_temp( source, DISCARD_TEMP, REMOVE_FROM_MAP )
@@ -4233,6 +4020,10 @@ procedure opLHS_SUBS()
 -- LHS_SUBS / LHS_SUBS1 / LHS_SUBS1_COPY
 	SymTab[CurrentSub][S_LHS_SUBS2] = TRUE -- need to declare _3
 
+	sequence list_to_change = "_2 = (object)LIST_TO_CHANGE"
+	if run_time_checks then
+		list_to_change = "_2 = (object)LIST_TO_ENTER"
+	end if
 	integer
 		subs = Code[pc+2],
 		maybe_map = opcode = LHS_SUBS or TypeIsNot( Code[pc+1], TYPE_SEQUENCE )
@@ -4245,7 +4036,7 @@ procedure opLHS_SUBS()
 		c_stmt("_3 = (object)MapElement(*(object_ptr)_3, @);\n", subs)
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
-		c_stmt0("_2 = (object)LIST_TO_CHANGE((object_ptr)_3);\n")
+		c_stmt0(list_to_change & "((object_ptr)_3);\n")
 
 	elsif opcode = LHS_SUBS1 then
 		-- sequence is stored in a variable
@@ -4256,7 +4047,7 @@ procedure opLHS_SUBS()
 			c_stmt0("}\n")
 			c_stmt0("else {\n")
 		end if
-		c_stmt("_2 = (object)LIST_TO_CHANGE(&@);\n", Code[pc+1])
+		c_stmt(list_to_change & "(&@);\n", Code[pc+1])
 
 	else
 		-- LHS_SUBS1_COPY
@@ -4278,7 +4069,7 @@ procedure opLHS_SUBS()
 		else
 			SetBBType(Code[pc+4], TYPE_SEQUENCE, target, SeqElem(Code[pc+1]), HasDelete( Code[pc+1] ) )
 		end if
-		c_stmt("_2 = (object)LIST_TO_CHANGE(&@);\n", Code[pc+4])
+		c_stmt(list_to_change & "(&@);\n", Code[pc+4])
 	end if
 
 	c_stmt0("if (!UNIQUE(_2)) {\n")
@@ -4703,11 +4494,16 @@ end procedure
 		-- more unary ops - better optimization
 
 procedure opNOT_IFW()
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
+	-- (dispose_temp() makes the type unknown)
+	integer
+		either = TypeIsIn(Code[pc+1], TYPES_AO),
+		is_int = TypeIs(Code[pc+1], TYPE_INTEGER)
+
+	if either then
 		c_stmt("if (IS_ATOM_INT(@)) {\n", Code[pc+1])
 	end if
 
-	if TypeIs(Code[pc+1], TYPE_INTEGER) then
+	if is_int then
 		-- optimize if possible
 
 		if ObjValue(Code[pc+1]) = 0 then
@@ -4725,7 +4521,7 @@ procedure opNOT_IFW()
 			return
 		end if
 
-	elsif TypeIsIn(Code[pc+1], TYPES_AO) then
+	elsif either then
 		c_stmt("if (@ != 0){\n", Code[pc+1])
 		dispose_temp( Code[pc+1], DISCARD_TEMP, KEEP_IN_MAP )
 		Goto(Code[pc+2])
@@ -4733,19 +4529,19 @@ procedure opNOT_IFW()
 
 	end if
 
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
+	if either then
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
 	end if
 
-	if TypeIsNot(Code[pc+1], TYPE_INTEGER) then
+	if not is_int then
 		c_stmt("if (DBL_PTR(@)->dbl != 0.0){\n", Code[pc+1])
 		dispose_temp( Code[pc+1], DISCARD_TEMP, KEEP_IN_MAP )
 		Goto(Code[pc+2])
 		c_stmt0("}\n")
 	end if
 
-	if TypeIsIn(Code[pc+1], TYPES_AO) then
+	if either then
 		c_stmt0("}\n")
 	end if
 
@@ -4945,13 +4741,23 @@ procedure opMINUS()
 				   intcode_extra, gencode, dblfn, atom_type)
 end procedure
 
+procedure meet_short_way( symtab_index target )
+-- After an AND or OR: when the left side settles it, SC1_AND_ANY or SC1_OR_ANY has given
+-- the target 0 or 1 and jumped to here, so it is not known to be a sequence
+	if TypeIs( target, TYPE_SEQUENCE ) then
+		SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT, 0 )
+	end if
+end procedure
+
 procedure opOR()
 	gencode = "@ = binary_op(OR, @, @);\n"
 	intcode = "@ = (@ != 0 || @ != 0);\n"
+	symtab_index target_sym = Code[pc+3]
 	atom_type = TYPE_INTEGER
 	dblfn="Dor"
 	pc = binary_op(pc, TRUE, target_val, intcode, intcode2,
 				   intcode_extra, gencode, dblfn, atom_type)
+	meet_short_way( target_sym )
 end procedure
 
 procedure opXOR()
@@ -4966,10 +4772,12 @@ end procedure
 procedure opAND()
 	gencode = "@ = binary_op(AND, @, @);\n"
 	intcode = "@ = (@ != 0 && @ != 0);\n"
+	symtab_index target_sym = Code[pc+3]
 	atom_type = TYPE_INTEGER
 	dblfn="Dand"
 	pc = binary_op(pc, TRUE, target_val, intcode, intcode2,
 				   intcode_extra, gencode, dblfn, atom_type)
+	meet_short_way( target_sym )
 end procedure
 
 procedure opDIVIDE()
@@ -4985,7 +4793,7 @@ procedure opDIVIDE()
 	   TypeIs(Code[pc+2], TYPE_DOUBLE) then
 		atom_type = TYPE_DOUBLE
 	end if
-	dblfn="/"
+	dblfn="Ddivide" -- (which refuses to divide by 0)
 	pc = binary_op(pc, FALSE, target_val, intcode, intcode2,
 				   intcode_extra, gencode, dblfn, atom_type)
 end procedure
@@ -6807,24 +6615,21 @@ procedure opPOKE()
 		c_stmt0("break;\n")
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
-		-- eu_dbl_to_u64: a negative double cast straight to an unsigned
-		-- type is undefined in C (it gives 0 on ARM64)
-		sequence _2 = "eu_dbl_to_u64(DBL_PTR(_2)->dbl)"
 		switch op do
 			case POKE_POINTER then
 				c_stmt0("*pokeptr_addr++ = pointer_value(\"poke_pointer\", _2);\n")
 
 			case POKE8 then
-				c_stmt0( sprintf( "*poke8_addr++ = %s;\n", {_2}) )
+				c_stmt0( "*poke8_addr++ = " & value_to_poke("_2", 8) & ";\n" )
 
 			case POKE4 then
-				c_stmt0( sprintf( "*poke4_addr++ = (uint32_t)%s;\n", {_2}) )
+				c_stmt0( "*poke4_addr++ = (uint32_t)" & value_to_poke("_2", 4) & ";\n" )
 				
 			case POKE2 then
-					c_stmt0( sprintf( "*poke2_addr++ = (uint16_t)%s;\n", {_2}) )
+					c_stmt0( "*poke2_addr++ = (uint16_t)" & value_to_poke("_2", 2) & ";\n" )
 				
 			case else
-					c_stmt0( sprintf( "*poke_addr++ = (uint8_t)%s;\n", {_2}) )
+					c_stmt0( "*poke_addr++ = (uint8_t)" & value_to_poke("_2", 1) & ";\n" )
 				
 		end switch
 		c_stmt0("}\n")
@@ -8365,7 +8170,7 @@ procedure need( sequence ops, integer place, sequence test, sequence message )
 	end for
 end procedure
 
-need( {IF, WHILE, NOT_IFW, SC1_AND, SC1_AND_IF, SC1_OR, SC1_OR_IF, SC2_OR}, 1, "IS_ATOM", CONDITION )
+need( {IF, WHILE, NOT_IFW, SC1_AND, SC1_AND_IF, SC1_OR, SC1_OR_IF, SC2_AND, SC2_OR}, 1, "IS_ATOM", CONDITION )
 need( {rw:APPEND}, 1, "IS_SEQUENCE", "first argument of append must be a sequence" )
 need( {rw:PREPEND}, 1, "IS_SEQUENCE", "first argument of prepend must be a sequence" )
 need( {HEAD}, 1, "IS_SEQUENCE", "First argument to head() must be a sequence" )

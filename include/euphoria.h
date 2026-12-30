@@ -396,6 +396,18 @@ HELPER s1_ptr LIST_TO_CHANGE(object_ptr var)
 	}
 	return s;
 }
+/* A value to poke, of size bytes, that is no integer. An error if it is too large */
+uint64_t PokeValue(object x, int size);
+/* The same, to go into one of its elements. A character has no elements: that is an
+   error, and the text stays a text. */
+void CheckWriting(object s, object i);
+HELPER s1_ptr LIST_TO_ENTER(object_ptr var)
+{
+	s1_ptr s = SEQ_PTR(*var);
+	if (IS_PACKED_S1(s) && ((uint64_t)(uintptr_t)s->cleanup >> 34 & 3) != 0)
+		CheckWriting(0, 1);
+	return LIST_TO_CHANGE(var);
+}
 /* A text as it is, or an ordinary sequence */
 HELPER s1_ptr TEXT_OR_LIST(object ob)
 {
@@ -470,6 +482,7 @@ void show_console();
 object Dpower();
 object Dand_bits();
 object Dand();
+object Ddivide();
 object Dremainder();
 void Cleanup();
 void init_literal();
