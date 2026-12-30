@@ -636,9 +636,16 @@ enum -- struct parseargs_states record
 	PS_POSITION,
 	PS_SCAN_LOCK,
 	PS_USE_LIST,
-	PS_ON_ARG
+	PS_ON_ARG,
+	PS_DEFAULT_FROM,
+	PS_DEFAULT_TO
 
-sequence private_list = {}
+sequence private_list = {} -- the names of the arguments so far, of all calls that are being parsed
+-- The part of private_list that the default value being read may use: the arguments before it
+-- in its own call, not those of the calls around that, or of a call in the default value
+integer
+	default_from = 1,
+	default_to = 0
 export integer lock_scanner = 0
 integer on_arg = 0
 export sequence nested_calls = {}
@@ -655,7 +662,20 @@ procedure restore_parseargs_states()
 	lock_scanner = s[PS_SCAN_LOCK]
 	use_private_list = s[PS_USE_LIST]
 	on_arg = s[PS_ON_ARG]
+	default_from = s[PS_DEFAULT_FROM]
+	default_to = s[PS_DEFAULT_TO]
 	nested_calls = nested_calls[1..$-1]
+end procedure
+
+procedure save_parseargs_states()
+	parseargs_states = append(parseargs_states,
+				{length(private_list),lock_scanner,use_private_list,on_arg,default_from,default_to})
+end procedure
+
+procedure default_may_use(integer from)
+-- the default value of an argument is read next. Its call has its first argument at from
+	default_from = from
+	default_to = length(private_list)
 end procedure
 
 function read_recorded_token(integer n)
@@ -663,9 +683,9 @@ function read_recorded_token(integer n)
 	integer p, prev_Nne
 	if atom(Ns_recorded[n]) label "top if" then
 		if use_private_list then
-			p = find( Recorded[n], private_list)
+			p = find( Recorded[n], private_list[default_from..default_to] )
 			if p > 0 then -- the value of this parameter is known, use it
-			
+				p += default_from - 1
 				if TRANSLATE
 				and (private_sym[p] < 0
 				or SymTab[private_sym[p]][S_MODE] = M_TEMP)
@@ -1074,8 +1094,7 @@ end procedure
 export procedure Parse_default_arg( symtab_index subsym, integer arg, sequence fwd_private_list, sequence fwd_private_sym )
 	symtab_index param = subsym
 	on_arg = arg
-	parseargs_states = append(parseargs_states,
-				{length(private_list),lock_scanner,use_private_list,on_arg})
+	save_parseargs_states()
 	nested_calls &= subsym
 
 	for i = 1 to arg do
@@ -1090,6 +1109,7 @@ export procedure Parse_default_arg( symtab_index subsym, integer arg, sequence f
 	end if
 
 	use_private_list = 1
+	default_may_use(1)
 	lock_scanner = 1
 	start_playback(SymTab[param][S_CODE] )
 	call_proc(forward_expr, {})
@@ -1113,11 +1133,15 @@ procedure Default_arg( symtab_index subsym, integer arg, symtab_index param )
 	if atom( var_code ) then
 		CompileErr( ARGUMENT_1_WAS_OMITTED_BUT_THERE_IS_NO_DEFAULT_VALUE_DEFINED, arg )
 	end if
+	integer last_from = default_from, last_to = default_to
 	use_private_list = 1
+	default_may_use( parseargs_states[$][PS_POSITION] + 1 )
 	start_playback( var_code )
 	lock_scanner = 1
 	call_proc( forward_expr, {} )
 	lock_scanner = 0
+	default_from = last_from
+	default_to = last_to
 	backed_up_tok = {}
 end procedure
 
@@ -1198,8 +1222,7 @@ procedure ParseArgs(symtab_index subsym)
 	end if
 	s = subsym
 
-	parseargs_states = append(parseargs_states,
-				{length(private_list),lock_scanner,use_private_list,on_arg})
+	save_parseargs_states()
 	nested_calls &= subsym
 	lock_scanner = 0
 	on_arg = 0
@@ -1246,13 +1269,17 @@ procedure ParseArgs(symtab_index subsym)
 				CompileErr(ARGUMENT_1_WAS_OMITTED_BUT_THERE_IS_NO_DEFAULT_VALUE_DEFINED,i)
 			end if
 
+			integer last_from = default_from, last_to = default_to
 			use_private_list = 1
+			default_may_use( parseargs_states[$][PS_POSITION] + 1 )
 			start_playback(var_code)
 			lock_scanner=1
 
 			-- read the default tokens
 			Expr()
 			lock_scanner=0
+			default_from = last_from
+			default_to = last_to
 			arg_types[$] &= type_of_arg()
 			on_arg += 1
 			private_list = append(private_list,name)
@@ -1315,6 +1342,7 @@ procedure ParseArgs(symtab_index subsym)
 						if sequence(var_code) then
 						-- some defaulted arg follows with a default value
 							putback( tok )
+							default_may_use( parseargs_states[$][PS_POSITION] + 1 )
 							start_playback(var_code)
 
 							-- read the recorded tokens
@@ -6741,7 +6769,7 @@ ifdef EU_EX then
 			entry_addr, continue_addr, retry_addr, entry_stack, loop_labels, if_labels, block_list,
 			block_index, stmt_nest, init_stack, loop_stack, if_stack, gListItem,
 			left_sym, lhs_operands, subs_depth, canned_tokens, canned_index, psm_stack,
-			can_stack, idx_stack, tok_stack, parseargs_states, private_list, lock_scanner, on_arg,
+			can_stack, idx_stack, tok_stack, parseargs_states, private_list, lock_scanner, on_arg, default_from, default_to,
 			nested_calls, switch_stack, try_stack, fallthru_case, live_ifdef, ifdef_lineno}
 	end function
 
@@ -6752,7 +6780,7 @@ ifdef EU_EX then
 			entry_addr, continue_addr, retry_addr, entry_stack, loop_labels, if_labels, block_list,
 			block_index, stmt_nest, init_stack, loop_stack, if_stack, gListItem,
 			left_sym, lhs_operands, subs_depth, canned_tokens, canned_index, psm_stack,
-			can_stack, idx_stack, tok_stack, parseargs_states, private_list, lock_scanner, on_arg,
+			can_stack, idx_stack, tok_stack, parseargs_states, private_list, lock_scanner, on_arg, default_from, default_to,
 			nested_calls, switch_stack, try_stack, fallthru_case, live_ifdef, ifdef_lineno} = state
 	end procedure
 end ifdef

@@ -2222,10 +2222,7 @@ procedure opASSIGN()
 -- ASSIGN, ASSIGN_I
 	integer a = Code[pc+1]
 	target = Code[pc+2]
-	val[target] = val[a]
-	if sym_mode( a ) = M_TEMP then
-		val[a] = NOVALUE
-	end if
+	val[target] = val[a] -- (a may be used again. If it is a temp, a DEREF_TEMP comes after that)
 	pc += 3
 end procedure
 
@@ -2243,9 +2240,6 @@ procedure opRIGHT_BRACE_N()
 	for i = pc+len+1 to pc+2 by -1 do
 		-- last one comes first
 		x = append(x, val[Code[i]])
-		if sym_mode( Code[i] ) = M_TEMP then
-			val[Code[i]] = NOVALUE
-		end if
 	end for
 	target = Code[pc+len+2]
 	val[target] = x
@@ -2257,12 +2251,6 @@ procedure opRIGHT_BRACE_2()
 	target = Code[pc+3]
 	-- the second one comes first
 	val[target] = {val[Code[pc+2]], val[Code[pc+1]]}
-	if sym_mode( Code[pc+2] ) = M_TEMP then
-		val[Code[pc+2]] = NOVALUE
-	end if
-	if sym_mode( Code[pc+1] ) = M_TEMP then
-		val[Code[pc+1]] = NOVALUE
-	end if
 	pc += 4
 end procedure
 

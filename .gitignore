@@ -22,3 +22,4 @@ tests/return15.exe
 source/lib818dll.a
 tests/warnings_issued*.txt
 builds
+random-out/

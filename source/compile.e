@@ -1331,22 +1331,44 @@ function outlives_element(integer pc, sequence code)
 	return FALSE
 end function
 
--- the subscripts that the current routine's assignments go into lists with
-map:map lhs_subscripts = map:new()
+-- where in the current routine a subscript is used that a later instruction uses again
+map:map subscripts_kept = map:new()
 
 --**
--- In g[i + 1][$] = x, i + 1 is used twice: first for the length of g[i + 1]. Only the
--- instruction that goes into g may let go of it. Call this before the C code of a
+-- In g[i + 1][$] = x, i + 1 is used twice: first for the length of g[i + 1]. And in
+-- g[f(i)].name &= x, f(i) is used again after the change, to check the type of the name.
+-- Only the last of the instructions may let go of it. Call this before the C code of a
 -- routine is made.
 export procedure FindSubscripts(symtab_index sub)
 	sequence code = SymTab[sub][S_CODE]
 	integer at = 1
-	map:clear( lhs_subscripts )
+	map:map last_use = map:new()
+	map:clear( subscripts_kept )
 	while at <= length( code ) do
-		if find( code[at], {LHS_SUBS, LHS_SUBS1, LHS_SUBS1_COPY} ) then
-			map:put( lhs_subscripts, code[at+2], 1 )
+		integer next = advance( at, code )
+		if find( code[at], {LHS_SUBS, LHS_SUBS1, LHS_SUBS1_COPY, ASSIGN_OP_SUBS, PASSIGN_OP_SUBS,
+			ASSIGN_SUBS, ASSIGN_SUBS2, ASSIGN_SUBS_CHECK, ASSIGN_SUBS_I, PASSIGN_SUBS} & ELEMENT_READS )
+		then
+			integer subs = code[at+2]
+			if subs > 0 and is_temp( subs ) then
+				if map:has( last_use, subs ) then
+					map:put( subscripts_kept, map:get( last_use, subs ), 1 )
+				end if
+				map:put( last_use, subs, at )
+			end if
 		end if
-		at = advance( at, code )
+		-- after this it has another value
+		object made = get_target_sym( current_op( at, code ) )
+		if atom( made ) then
+			made = {made}
+		end if
+		if find( code[at], {PROC, PROC_TAIL, FUNC_FORWARD, RIGHT_BRACE_N, CONCAT_N} ) then
+			made &= code[next-1] -- the target is the last word, if there is one
+		end if
+		for i = 1 to length( made ) do
+			map:remove( last_use, made[i] )
+		end for
+		at = next
 	end while
 end procedure
 
@@ -2606,7 +2628,10 @@ procedure opPROC()
 end procedure
 
 procedure dispose_subscript( symtab_index subs )
--- The last use of a subscript. In a map it can be any object.
+-- The instruction at pc has used a subscript. In a map it can be any object.
+	if map:has( subscripts_kept, pc ) then
+		return
+	end if
 	if is_temp( subs ) and TypeIsNot( subs, TYPE_INTEGER )
 	and map:get( dead_temp_walking, subs, NO_REFERENCE ) = NEW_REFERENCE then
 		dispose_temp( subs, DISCARD_TEMP, REMOVE_FROM_MAP )
@@ -2868,7 +2893,7 @@ procedure opRHS_SUBS()
 		end if
 	end if
 
-	if op != ASSIGN_OP_SUBS and op != PASSIGN_OP_SUBS and not map:has( lhs_subscripts, subs ) then
+	if op != ASSIGN_OP_SUBS and op != PASSIGN_OP_SUBS then
 		dispose_subscript( subs )
 	end if
 	dispose_temp( source, DISCARD_TEMP, REMOVE_FROM_MAP )
@@ -3988,6 +4013,10 @@ procedure opLHS_SUBS()
 -- LHS_SUBS / LHS_SUBS1 / LHS_SUBS1_COPY
 	SymTab[CurrentSub][S_LHS_SUBS2] = TRUE -- need to declare _3
 
+	sequence list_to_change = "_2 = (object)LIST_TO_CHANGE"
+	if run_time_checks then
+		list_to_change = "_2 = (object)LIST_TO_ENTER"
+	end if
 	integer
 		subs = Code[pc+2],
 		maybe_map = opcode = LHS_SUBS or TypeIsNot( Code[pc+1], TYPE_SEQUENCE )
@@ -4000,7 +4029,7 @@ procedure opLHS_SUBS()
 		c_stmt("_3 = (object)MapElement(*(object_ptr)_3, @);\n", subs)
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
-		c_stmt0("_2 = (object)LIST_TO_CHANGE((object_ptr)_3);\n")
+		c_stmt0(list_to_change & "((object_ptr)_3);\n")
 
 	elsif opcode = LHS_SUBS1 then
 		-- sequence is stored in a variable
@@ -4011,7 +4040,7 @@ procedure opLHS_SUBS()
 			c_stmt0("}\n")
 			c_stmt0("else {\n")
 		end if
-		c_stmt("_2 = (object)LIST_TO_CHANGE(&@);\n", Code[pc+1])
+		c_stmt(list_to_change & "(&@);\n", Code[pc+1])
 
 	else
 		-- LHS_SUBS1_COPY
@@ -4033,7 +4062,7 @@ procedure opLHS_SUBS()
 		else
 			SetBBType(Code[pc+4], TYPE_SEQUENCE, target, SeqElem(Code[pc+1]), HasDelete( Code[pc+1] ) )
 		end if
-		c_stmt("_2 = (object)LIST_TO_CHANGE(&@);\n", Code[pc+4])
+		c_stmt(list_to_change & "(&@);\n", Code[pc+4])
 	end if
 
 	c_stmt0("if (!UNIQUE(_2)) {\n")
@@ -4705,13 +4734,23 @@ procedure opMINUS()
 				   intcode_extra, gencode, dblfn, atom_type)
 end procedure
 
+procedure meet_short_way( symtab_index target )
+-- After an AND or OR: when the left side settles it, SC1_AND_ANY or SC1_OR_ANY has given
+-- the target 0 or 1 and jumped to here, so it is not known to be a sequence
+	if TypeIs( target, TYPE_SEQUENCE ) then
+		SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT, 0 )
+	end if
+end procedure
+
 procedure opOR()
 	gencode = "@ = binary_op(OR, @, @);\n"
 	intcode = "@ = (@ != 0 || @ != 0);\n"
+	symtab_index target_sym = Code[pc+3]
 	atom_type = TYPE_INTEGER
 	dblfn="Dor"
 	pc = binary_op(pc, TRUE, target_val, intcode, intcode2,
 				   intcode_extra, gencode, dblfn, atom_type)
+	meet_short_way( target_sym )
 end procedure
 
 procedure opXOR()
@@ -4726,10 +4765,12 @@ end procedure
 procedure opAND()
 	gencode = "@ = binary_op(AND, @, @);\n"
 	intcode = "@ = (@ != 0 && @ != 0);\n"
+	symtab_index target_sym = Code[pc+3]
 	atom_type = TYPE_INTEGER
 	dblfn="Dand"
 	pc = binary_op(pc, TRUE, target_val, intcode, intcode2,
 				   intcode_extra, gencode, dblfn, atom_type)
+	meet_short_way( target_sym )
 end procedure
 
 procedure opDIVIDE()
