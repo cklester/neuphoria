@@ -71,7 +71,7 @@ export procedure deallocate(atom addr)
 	ifdef DATA_EXECUTE then
 		ifdef WINDOWS then
 			if dep_works() then
-				c_func( VirtualFree_rid, { addr, 1, MEM_RELEASE } )
+				c_func( VirtualFree_rid, { addr, 0, MEM_RELEASE } )
 				return
 			end if
 		elsedef
@@ -184,7 +184,8 @@ export atom VirtualFree_rid
 public procedure free_code( atom addr, integer size, valid_wordsize wordsize = 1 )	ifdef WINDOWS then
 
 		if dep_works() then
-			c_func(VirtualFree_rid, { addr, size*wordsize, MEM_RELEASE })
+			-- the size must be 0, or nothing is released
+			c_func(VirtualFree_rid, { addr, 0, MEM_RELEASE })
 		else
 			machine_proc( memconst:M_FREE, addr)
 		end if

@@ -231,12 +231,13 @@ static int MySetEnv(const char *name, const char *value, const int overwrite) {
 		return 0;
 
 	len = strlen(name) + 1 + strlen(value);
-	str = EMalloc(len + 1); // NOTE: This is deliberately never freed until the application ends.
+	str = EMalloc(len + 1);
 	if (! str)
 		return 0;
 	snprintf(str, len+1, "%s=%s", name, value);
 	str[len] = '\0'; // ensure NULL
-	len = putenv(str);
+	len = putenv(str); // which makes a copy, on Windows
+	EFree(str);
 	return len;
 }
 #endif

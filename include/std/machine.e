@@ -1975,10 +1975,10 @@ ifdef WINDOWS then
 	if VirtualAlloc_rid != -1 and VirtualProtect_rid != -1 
 		and GetLastError_rid != -1 and GetSystemInfo_rid != -1
 		then
-		atom vaa = VirtualAlloc( 0, 1, or_bits( MEM_RESERVE, MEM_COMMIT ), PAGE_READ_WRITE_EXECUTE ) != 0 
+		atom vaa = VirtualAlloc( 0, 1, or_bits( MEM_RESERVE, MEM_COMMIT ), PAGE_READ_WRITE_EXECUTE )
 		if vaa then
 			DEP_really_works = 1
-			c_func( VirtualFree_rid, { vaa, 1, MEM_RELEASE } )
+			c_func( VirtualFree_rid, { vaa, 0, MEM_RELEASE } )
 			vaa = 0
 		end if
 	end if
@@ -2154,7 +2154,7 @@ end function
 procedure local_free_protected_memory( atom p, integer s)
 	ifdef WINDOWS then
 		if dep_works() then
-			c_func(VirtualFree_rid, { p, s, MEM_RELEASE })
+			c_func(VirtualFree_rid, { p, 0, MEM_RELEASE })
 		else
 			machine_func(M_FREE, {p})
 		end if
