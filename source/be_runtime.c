@@ -62,6 +62,7 @@
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_runtime.h"
+#include "be_places.h"
 #include "be_machine.h"
 #include "be_inline.h"
 #include "be_w.h"
@@ -537,6 +538,79 @@ void call_crash_routines()
 	}
 }
 
+#ifdef ERUNTIME
+/* Where the program is, and the calls that led there, as text */
+static char error_place[600];
+static char error_calls[20000];
+
+struct place_text {
+	size_t used;
+	int count;
+	int same;         /* how often the last call was there */
+	int skipped;
+	char last[600];
+};
+
+static void add_call(struct place_text *text)
+{
+	size_t room = sizeof error_calls - text->used;
+	char times[40] = "";
+	int n;
+
+	if (text->same == 0)
+		return;
+	if (text->same > 1)
+		snprintf(times, sizeof times, " (%d times)", text->same);
+	n = snprintf(error_calls + text->used, room, "... called from %s%s\n", text->last, times);
+	if (n > 0 && (size_t)n < room)
+		text->used += n;
+	else {
+		error_calls[text->used] = 0;
+		text->skipped += text->same;
+	}
+}
+
+static int describe_place(struct routine_line *place, void *param)
+{
+	struct place_text *text = (struct place_text *)param;
+	char line[600], number[20] = "";
+
+	if (in_crash && text->count == 0 && strcmp(place->routine, "crash") == 0) {
+		in_crash = FALSE;
+		return 1;
+	}
+	if (place->line > 0)
+		snprintf(number, sizeof number, ":%d", place->line);
+	if (place->kind[0] == 0)
+		snprintf(line, sizeof line, "%s%s", place->file, number);
+	else
+		snprintf(line, sizeof line, "%s%s in %s %s()", place->file, number, place->kind, place->routine);
+	if (text->count++ == 0)
+		snprintf(error_place, sizeof error_place, "%s\n", line);
+	else if (text->same > 0 && strcmp(line, text->last) == 0)
+		text->same++;
+	else {
+		add_call(text);
+		text->same = 1;
+		strcpy(text->last, line);
+	}
+	return 1;
+}
+
+static void describe_places(void)
+{
+	static struct place_text text;
+
+	memset(&text, 0, sizeof text);
+	error_place[0] = error_calls[0] = 0;
+	each_place(describe_place, &text);
+	add_call(&text);
+	if (text.skipped > 0)
+		snprintf(error_calls + text.used, sizeof error_calls - text.used,
+			"... (skipping %d levels)\n", text.skipped);
+}
+#endif
+
 #if defined(__unix) || defined(EMINGW)
 static void SimpleRTFatal(char *msg, va_list ap) __attribute__ ((noreturn));
 #endif
@@ -556,6 +630,13 @@ static void SimpleRTFatal(char *msg, va_list ap)
 
 #	endif
 
+#ifdef ERUNTIME
+	if (!quiet)
+		describe_places();
+#else
+	const char *error_place = "", *error_calls = "";
+#endif
+
 #ifdef __EMSCRIPTEN__
 	if (!quiet) { /* the page shows what comes here: see web/shell.html */
 		if (crash_msg == NULL || crash_count > 0) {
@@ -571,8 +652,11 @@ static void SimpleRTFatal(char *msg, va_list ap)
 	}
 	else if (crash_msg == NULL || crash_count > 0) {
 		screen_output(stderr, "\nFatal run-time error:\n");
+		screen_output(stderr, (char *)error_place);
 		screen_output_va(stderr, msg, aq);
-		screen_output(stderr, "\n\n");
+		screen_output(stderr, "\n");
+		screen_output(stderr, (char *)error_calls);
+		screen_output(stderr, "\n");
 	}
 	else {
 		screen_output(stderr, crash_msg);
@@ -584,9 +668,9 @@ static void SimpleRTFatal(char *msg, va_list ap)
 		TempErrFile = iopen(TempErrName, "w");
 	}
 	if (TempErrFile != NULL) {
-		iprintf(TempErrFile, "Fatal run-time error:\n");
+		iprintf(TempErrFile, "Fatal run-time error:\n%s", error_place);
 		vfprintf(TempErrFile, msg, ap);
-		iprintf(TempErrFile, "\n");
+		iprintf(TempErrFile, "\n%s", error_calls);
 
 		if (last_traced_line != NULL) {
 			if (crash_msg == NULL || crash_count > 0)

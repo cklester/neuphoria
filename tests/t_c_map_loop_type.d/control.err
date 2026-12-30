@@ -1,5 +1,7 @@
-tests/t_c_map_loop_type.e:6
+t_c_map_loop_type.e:2 in procedure p() 
 a for loop with => goes through a map, not a sequence 
+
+... called from t_c_map_loop_type.e:6 
 
 
 Public & Export & Global & Local Variables

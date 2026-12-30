@@ -35,6 +35,7 @@ include opnames.e
 include error.e
 include reswords.e as res
 include symtab.e
+include shift.e as shift
 include scanner.e
 include mode.e as mode
 include intinit.e
@@ -243,8 +244,9 @@ procedure expand_source_lines()
 	end if
 end procedure
 
-function find_line(symtab_index sub, integer pc)
--- return the file name and line that matches pc in sub
+function find_places(symtab_index sub, integer pc)
+-- where pc in sub is: {routine, file name, line}. If it is in a routine that is
+-- inlined there, that comes first, then the call of it, and so on.
 	sequence linetab
 	integer line, gline
 
@@ -260,8 +262,12 @@ function find_line(symtab_index sub, integer pc)
 			exit
 		end if
 	end for
-	gline = SymTab[sub][S_FIRSTLINE] + line - 1
-	return {known_files[source_lines[gline][LOCAL_FILE_NO]], source_lines[gline][LINE]}
+	sequence places = shift:places_at(sub, pc, SymTab[sub][S_FIRSTLINE] + line - 1)
+	for i = 1 to length(places) do
+		gline = places[i][2]
+		places[i] = {places[i][1], known_files[source_lines[gline][LOCAL_FILE_NO]], source_lines[gline][LINE]}
+	end for
+	return places
 end function
 
 procedure show_var(symtab_index x)
@@ -517,6 +523,17 @@ function sub_dest_offset( integer op )
 	return offset
 end function
 
+function name_in_message(symtab_index sym)
+-- the name of a variable. That of one in an inlined routine also tells which routine
+-- that is: see inline.e. The place of the error does that already.
+	sequence name = SymTab[sym][S_NAME]
+	integer at = match(" (from inlined routine", name)
+	if at then
+		name = name[1..at-1]
+	end if
+	return name
+end function
+
 procedure LookBackForSubscriptSymbol( integer pc, integer sublevel, integer has_slice )
 
 	integer op = Code[pc]
@@ -531,7 +548,7 @@ procedure LookBackForSubscriptSymbol( integer pc, integer sublevel, integer has_
 		else
 			subtext = "subscript"
 		end if
-		both_printf(" - in %s #%d of '%s'", { subtext, sublevel, sym_name( sym ) } )
+		both_printf(" - in %s #%d of '%s'", { subtext, sublevel, name_in_message( sym ) } )
 		
 	else
 		-- find the previous subscript / slice
@@ -559,6 +576,35 @@ procedure CheckSubsError()
 		LookBackForSubscriptSymbol( pc, 1, 0 )
 	end if
 end procedure
+
+procedure print_place(sequence place)
+-- place is from find_places()
+	symtab_index sub = place[1]
+	both_printf("%s:%d", place[2..3])
+
+	if not equal(SymTab[sub][S_NAME], "<TopLevel>") then
+		switch SymTab[sub][S_TOKEN] do
+			case PROC then
+				both_puts(" in procedure ")
+
+			case FUNC then
+				both_puts(" in function ")
+
+			case TYPE then
+				both_puts(" in type ")
+
+			case else
+				RTInternal("SymTab[sub][S_TOKEN] is not a routine")
+
+		end switch
+
+		both_printf("%s()", {SymTab[sub][S_NAME]})
+	end if
+
+	both_puts("\n")
+end procedure
+
+integer in_crash = FALSE -- the error is where crash() was called, not in crash() itself
 
 procedure trace_back(sequence msg)
 -- display the call stack and variables after a crash
@@ -628,28 +674,19 @@ procedure trace_back(sequence msg)
 				both_puts("^^^ delete routine\n")
 
 			else
-				both_printf("%s:%d", find_line(sub, pc))
-
-				if not equal(SymTab[sub][S_NAME], "<TopLevel>") then
-					switch SymTab[sub][S_TOKEN] do
-						case PROC then
-							both_puts(" in procedure ")
-
-						case FUNC then
-							both_puts(" in function ")
-
-						case TYPE then
-							both_puts(" in type ")
-
-						case else
-							RTInternal("SymTab[sub][S_TOKEN] is not a routine")
-
-					end switch
-
-					both_printf("%s()", {SymTab[sub][S_NAME]})
+				sequence places = find_places(sub, pc)
+				if in_crash and show_message and equal(SymTab[places[1][1]][S_NAME], "crash") then
+					in_crash = FALSE
+					if length(places) > 1 then
+						places = places[2..$]
+					elsif length(call_stack) > 2 and call_stack[$-2] != call_back_routine then
+						SymTab[sub][S_RESIDENT_TASK] = 0
+						pc = call_stack[$-1] - 1
+						call_stack = call_stack[1..$-2]
+						continue
+					end if
 				end if
-
-				both_puts("\n")
+				print_place(places[1])
 
 				if show_message then
 					if sequence(crash_msg) then
@@ -661,6 +698,10 @@ procedure trace_back(sequence msg)
 					both_puts(" \n")
 					show_message = FALSE
 				end if
+				for i = 2 to length(places) do
+					both_puts("... called from ")
+					print_place(places[i])
+				end for
 
 				if length(call_stack) < 2 then
 					both_puts('\n')
@@ -846,7 +887,7 @@ function current_calls(integer at, integer most)
 -- the calls of the current task: {routine, file, line} for each, the last call
 -- first. at is where the program is in the routine called last, and most is
 -- how many calls to give at the most.
-	sequence calls = {}, place
+	sequence calls = {}, places
 	integer top = length(call_stack)
 	symtab_index sub
 
@@ -854,16 +895,19 @@ function current_calls(integer at, integer most)
 		sub = call_stack[top]
 		if sub = call_back_routine then
 			ifdef WINDOWS then
-				place = {"\n^^^ call-back from Windows\n", "", -1}
+				places = {{"\n^^^ call-back from Windows\n", "", -1}}
 			elsedef
-				place = {"\n^^^ call-back from external source\n", "", -1}
+				places = {{"\n^^^ call-back from external source\n", "", -1}}
 			end ifdef
 		elsif sub = delete_code_routine then
-			place = {"^^^ delete routine", "", -1}
+			places = {{"^^^ delete routine", "", -1}}
 		else
-			place = {SymTab[sub][S_NAME]} & find_line(sub, at)
+			places = find_places(sub, at)
+			for i = 1 to length(places) do
+				places[i][1] = SymTab[places[i][1]][S_NAME]
+			end for
 		end if
-		calls = append(calls, place)
+		calls &= places
 		if top = 1 then
 			exit
 		end if
@@ -871,6 +915,9 @@ function current_calls(integer at, integer most)
 		at = call_stack[top-1] - 1
 		top -= 2
 	end while
+	if length(calls) > most then
+		calls = calls[1..most] -- (the last one can have been more than one)
+	end if
 	return calls
 end function
 
@@ -1066,7 +1113,7 @@ procedure RTFatalType(integer x, object plain = NOVALUE)
 	end if
 	a = Code[x]
 	if length(SymTab[a]) >= S_NAME then
-		vname = SymTab[a][S_NAME]
+		vname = name_in_message(a)
 
 	else
 		vname = "inlined variable"
@@ -2230,7 +2277,7 @@ procedure opGLOBAL_INIT_CHECK()
 -- GLOBAL_INIT_CHECK, PRIVATE_INIT_CHECK
 	a = Code[pc+1]
 	if equal(val[a], NOVALUE) then
-		RTFatal("variable " & SymTab[a][S_NAME] & " has not been assigned a value")
+		RTFatal("variable " & name_in_message(a) & " has not been assigned a value")
 	end if
 	pc += 2
 end procedure
@@ -2295,7 +2342,7 @@ procedure opSWITCH_RT()
 			sym = -sym
 		end if
 		if equal(val[sym], NOVALUE) then
-			RTFatal( sprintf( "'%s' has not been assigned a value", {SymTab[sym][S_NAME]} ) )
+			RTFatal( sprintf( "'%s' has not been assigned a value", {name_in_message(sym)} ) )
 		end if
 		object new_value = sign * val[sym]
 		values[i] = new_value
@@ -4338,6 +4385,7 @@ procedure opMACHINE_PROC()
 
 		case M_CRASH then
 
+			in_crash = TRUE
 			RTFatal( val[b], 1 ) -- the error is where crash() was called
 
 		case else

@@ -2264,6 +2264,8 @@ object call_stack_maps(int skip_routines)
 	s1_ptr from = SEQ_PTR(stack), to;
 	intptr_t i, n = from->length - skip_routines;
 
+	if (n > MOST)
+		n = MOST; // the last one can have been more than one: some are inlined
 	to = NewS1(n);
 	for (i = 1; i <= n; i++) {
 		s1_ptr call = SEQ_PTR_U(from->base[i + skip_routines]);

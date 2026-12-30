@@ -15,6 +15,7 @@
 #define __USE_MINGW_ANSI_STDIO 1
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
@@ -26,6 +27,7 @@
 #include "be_alloc.h"
 #include "be_machine.h"
 #include "be_runtime.h"
+#include "be_symtab.h"
 
 /**********************/
 /* Exported variables */
@@ -114,6 +116,66 @@ int FindLine(intptr_t *pc, symtab_ptr proc)
 		}
 	}
 	return proc->u.subp.firstline + code_line; 
+}
+
+int32_t *inlined_routines = NULL; /* see alloc_inlined() in backend.e */
+
+static int32_t *inlined_in(symtab_ptr proc)
+/* the places of the routines that are inlined in proc: their count comes first */
+{
+	static int32_t **by_routine = NULL, highest = 0;
+	int32_t *p, i, n, pass;
+
+	for (pass = 1; by_routine == NULL && pass <= 2; pass++) {
+		/* the first time: find the highest number, and then make the table */
+		int32_t **table = pass == 1 ? NULL : (int32_t **)calloc(highest + 1, sizeof *table);
+
+		if (pass == 2 && table == NULL)
+			return NULL;
+		for (p = inlined_routines; p != NULL && *p != 0; ) {
+			if (table == NULL)
+				highest = *p;
+			else
+				table[*p] = p + 1;
+			n = p[1];
+			p += 2;
+			for (i = 0; i < n; i++)
+				p += 4 + p[3];
+		}
+		by_routine = table;
+	}
+	return proc - fe.st <= highest ? by_routine[proc - fe.st] : NULL;
+}
+
+int FindPlaces(intptr_t *pc, symtab_ptr proc, struct place *places)
+/* Where pc within proc is. If that is in a routine that is inlined there, that
+   comes first, then the call of it, and so on, up to a line of proc itself.
+   Returns how many of the MOST_PLACES places were filled in. */
+{
+	int32_t *p = inlined_in(proc), i, j, n;
+	int at = (pc - proc->u.subp.code) + 1, count = 1;
+
+	/* the last one is the first here, until they are turned around */
+	places[0].routine = proc;
+	places[0].gline = FindLine(pc, proc);
+	n = p == NULL ? 0 : *p++;
+	for (i = 0; i < n && count < MOST_PLACES; i++) {
+		if (at > p[0] && at <= p[1]) {
+			places[count].routine = &fe.st[p[2]];
+			places[count].gline = p[5];
+			for (j = 2; j < p[3] && at > p[4 + j]; j += 2)
+				places[count].gline = p[4 + j + 1];
+			count++;
+		}
+		p += 4 + p[3];
+	}
+	for (i = 0, j = count - 1; i < j; i++, j--) {
+		struct place t = places[i];
+
+		places[i] = places[j];
+		places[j] = t;
+	}
+	return count;
 }
 
 symtab_ptr last_s = NULL;

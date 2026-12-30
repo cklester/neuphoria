@@ -38,6 +38,7 @@
 #include "be_runtime.h"
 #include "be_symtab.h"
 #include "be_machine.h"
+#include "be_places.h"
 #include "be_pcre.h"
 #include "be_task.h"
 #include "be_alloc.h"
@@ -80,6 +81,7 @@
 
 
 #include <sys/mman.h>
+#include <sys/resource.h>
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -1771,6 +1773,8 @@ static object warning_file(object x)
 	return ATOM_1;
 }
 
+int in_crash = FALSE; /* the error is where crash() was called, not in crash() itself */
+
 static void do_crash(object x)
 {
 	char *message;
@@ -1781,6 +1785,7 @@ static void do_crash(object x)
 		raise_error(x, x, 1); // the error is where crash() was called
 	}
 	message = NewCString(x);
+	in_crash = TRUE;
 	RTFatal("%s", message);
 }
 
@@ -3075,13 +3080,6 @@ static object crash_routine(object x)
 #endif
 
 	if (crash_list == NULL) {
-#ifdef ERUNTIME
-		// Interpreter does this in InitExecute()
-#ifndef EDEBUG
-		signal(SIGILL,  Machine_Handler);
-		signal(SIGSEGV, Machine_Handler);
-#endif
-#endif
 		crash_size = 5;
 		crash_list = (int *)EMalloc(sizeof(int) * crash_size);
 	}
@@ -3141,8 +3139,80 @@ object eu_uname()
 #endif
 }
 
+#ifdef ERUNTIME
+static void too_deep(void)
+/* there is no room left on the stack */
+{
+	try_hooks = NULL; // the C compiler's own routines may have been in the middle of something
+	RTFatal("too many calls are inside each other. A routine may be calling itself without end");
+}
+
+#ifdef _WIN32
+void neu_signals(void)
+/* A program calls this when it starts. */
+{
+	ULONG room = 65536; // for the message, when the stack is full
+
+	SetThreadStackGuarantee(&room);
+	SetUnhandledExceptionFilter(Win_Machine_Handler);
+}
+#elif defined(__EMSCRIPTEN__)
+void neu_signals(void)
+{
+}
+#else
+static char *stack_start;
+
+static void on_signal(int sig_no, siginfo_t *info, void *context)
+{
+	struct rlimit limit;
+	char *where = (char *)info->si_addr;
+
+	if (sig_no != SIGILL && getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY
+			&& where < stack_start && (uintptr_t)(stack_start - where) < (uintptr_t)limit.rlim_cur + 1048576)
+		too_deep();
+	Machine_Handler(sig_no);
+}
+
+void neu_signals(void)
+/* A program calls this when it starts. */
+{
+	static char room[131072]; // for the message, when the stack is full
+	stack_t stack;
+	struct sigaction action;
+
+	stack_start = (char *)__builtin_frame_address(0);
+	memset(&stack, 0, sizeof stack);
+	stack.ss_sp = room;
+	stack.ss_size = sizeof room;
+	sigaltstack(&stack, NULL);
+	memset(&action, 0, sizeof action);
+	action.sa_sigaction = on_signal;
+	/* (an error in the handler itself just ends the program) */
+	action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
+	sigaction(SIGILL, &action, NULL);
+	sigaction(SIGSEGV, &action, NULL);
+	sigaction(SIGBUS, &action, NULL);
+}
+#endif
+#else
+void neu_signals(void)
+/* neu and neuc call this when they start. be_execute.c does the rest. */
+{
+#ifdef _WIN32
+	SetUnhandledExceptionFilter(Win_Machine_Handler);
+#endif
+}
+#endif
+
 #ifdef _WIN32
 long __stdcall Win_Machine_Handler(LPEXCEPTION_POINTERS p) {
+#ifdef ERUNTIME
+	exception_context = p->ContextRecord;
+	if (p->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW)
+		too_deep();
+	Machine_Handler(p->ExceptionRecord->ExceptionCode == EXCEPTION_ILLEGAL_INSTRUCTION ? SIGILL : SIGSEGV);
+#endif
 	return EXCEPTION_EXECUTE_HANDLER;
 }
 #endif
@@ -3154,12 +3224,14 @@ void Machine_Handler(int sig_no)
 	is_batch = console_application();
 #endif
 #ifdef ERUNTIME
+	try_hooks = NULL; // memory may be damaged, so this is not for a catch
 	RTFatal("A machine-level exception occurred during execution of your program (signal %d)", sig_no);
 #else
 	forget_tries(); // memory may be damaged, so this is not for a catch
 	RTFatal("A machine-level exception occurred during execution of this statement (signal %d)", sig_no);
 #endif
 }
+
 
 #ifndef ERUNTIME
 extern struct IL fe;
@@ -3178,8 +3250,8 @@ object start_backend(object x)
 
 	x_ptr = SEQ_PTR_U(x);
 
-	if (IS_ATOM(x) || x_ptr->length != 16)
-		RTFatal("BACKEND requires a sequence of length 16");
+	if (IS_ATOM(x) || x_ptr->length != 17)
+		RTFatal("BACKEND requires a sequence of length 17");
 
 
 	fe.st = (symtab_ptr)     get_pos_int(w, *(x_ptr->base+1));
@@ -3203,6 +3275,7 @@ object start_backend(object x)
 	map_get = get_pos_int(w, *(x_ptr->base+15));
 	
 	trace_lines = get_pos_int(w, *(x_ptr->base+16));
+	inlined_routines = (int32_t *) get_pos_int(w, *(x_ptr->base+17));
 	// This is checked when we try to write coverage to make sure
 	// we need to output an error message.
 	in_backend = 1;

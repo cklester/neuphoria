@@ -1,5 +1,7 @@
-tests/t_c_list_loop_type.e:7
+t_c_list_loop_type.e:2 in procedure p() 
 a for loop with in goes through a list, not a map: write key => value for a map 
+
+... called from t_c_list_loop_type.e:7 
 
 
 Public & Export & Global & Local Variables

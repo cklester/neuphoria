@@ -30,11 +30,7 @@ catch e
 	test_equal( "message", "subscript value 9 is out of bounds, reading from a sequence of length 3", e["message"] )
 	test_equal( "value is the message", e["message"], e["value"] )
 	test_equal( "routine", "fails", e["routine"] )
-	ifdef EUC then
-		test_equal( "line, not known in a translated program", 0, e["line"] )
-	elsedef
-		test_equal( "line", 10, e["line"] )
-	end ifdef
+	test_equal( "line", 10, e["line"] )
 	test_true( "file", match( "t_try.e", e["file"] ) )
 	test_equal( "stack", 2, length( e["stack"] ) )
 	test_equal( "stack, the caller", "<TopLevel>", e["stack"][2]["routine"] )
@@ -243,8 +239,8 @@ function deep_error( integer n )
 		return length( problem["stack"] )
 	end try
 end function
-test_equal( "deep", 7, deep_error( 4 ) )
-test_equal( "deep, once more", 7, deep_error( 4 ) )
+test_equal( "deep", 8, deep_error( 4 ) )
+test_equal( "deep, once more", 8, deep_error( 4 ) )
 test_equal( "deep, the stack has an end", 100, deep_error( 5000 ) )
 
 -- recursion with a try at each level

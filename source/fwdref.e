@@ -410,6 +410,8 @@ procedure patch_forward_call( token tok, integer ref )
 	sequence params = repeat( 0, args )
 	sequence orig_code = code
 	sequence orig_linetable = LineTable
+	object orig_inlined = SymTab[CurrentSub][S_INLINED]
+	SymTab[CurrentSub][S_INLINED] = 0
 	LineTable = {}
 	Code = {}
 	
@@ -462,6 +464,8 @@ procedure patch_forward_call( token tok, integer ref )
 	orig_code = {}
 	LineTable = orig_linetable
 	orig_linetable = {}
+	object new_inlined = SymTab[CurrentSub][S_INLINED]
+	SymTab[CurrentSub][S_INLINED] = orig_inlined
 	set_dont_read( 0 )
 	current_file_no = real_file
 	
@@ -488,6 +492,9 @@ procedure patch_forward_call( token tok, integer ref )
 	end if
 
 	replace_code( new_code, pc, next_pc - 1, code_sub )
+	if sequence( new_inlined ) then
+		add_inlined( new_inlined )
+	end if
 	
 	if code_sub = TopLevelSub then
 		for i = pre_refs + 1 to length( toplevel_references[fr[FR_FILE]] ) do

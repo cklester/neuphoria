@@ -90,8 +90,17 @@ int trace_enabled = TRUE;       /* flag to disable tracing */
 char *type_error_msg = "\ntype_check failure, ";   /* changeable message */
 
 static const char *field_or_name(symtab_ptr var)
-/* The parser puts a space before the name of a hidden variable. */
+/* The parser puts a space before the name of a hidden variable, and the name of
+   one in an inlined routine tells which routine that is: see inline.e. */
 {
+	static char name[200];
+	const char *end = strstr(var->name, " (from inlined routine");
+
+	if (end != NULL && end - var->name < (int)sizeof name) {
+		memcpy(name, var->name, end - var->name);
+		name[end - var->name] = 0;
+		return name;
+	}
 	return var->name[0] == ' ' ? var->name + 1 : var->name;
 }
 
@@ -1090,14 +1099,14 @@ static void sf_output(char *string)
 	}
 }
 
-static void TracePrint(symtab_ptr proc, intptr_t *pc)
+static void TracePrint(struct place *place)
 // print a line of traceback
 {
-	long gline;
+	symtab_ptr proc = place->routine;
+	long gline = place->gline;
 	unsigned int line, file;
 	char *subtype;
 
-	gline = FindLine(pc, proc);
 	if (gline == 0) {
 		LocateFail();
 	}
@@ -1229,7 +1238,7 @@ static void LookBackForSubscriptSymbol( intptr_t *pc, int sublevel, int has_slic
 	sym = (symtab_ptr) *(pc+1);
 	has_slice |= is_slice( *pc );
 	if( sym->name ){
-		snprintf(TPTempBuff, TPTEMP_BUFF_SIZE, " - in %s #%d of '%s'", has_slice ? "slice/subscript" : "subscript", sublevel, sym->name);
+		snprintf(TPTempBuff, TPTEMP_BUFF_SIZE, " - in %s #%d of '%s'", has_slice ? "slice/subscript" : "subscript", sublevel, field_or_name(sym));
 		sf_output( TPTempBuff );
 	}
 	else if( sublevel > 1 ){
@@ -1248,7 +1257,7 @@ static void LookBackForSubscriptSymbol( intptr_t *pc, int sublevel, int has_slic
 		if( *pc == rhs_subs ||  *pc == rhs_subs_check ){
 			symtab_ptr assign_to = *(pc+3);
 			if( assign_to->name ){
-				snprintf(TPTempBuff, TPTEMP_BUFF_SIZE, " - in assignment to '%s'", assign_to->name );
+				snprintf(TPTempBuff, TPTEMP_BUFF_SIZE, " - in assignment to '%s'", field_or_name(assign_to) );
 				sf_output( TPTempBuff );
 				return;
 			}
@@ -1288,7 +1297,8 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 	intptr_t *new_pc;
 	symtab_ptr current_proc;
 	
-	int levels, skipping, dash_count, i, task, show_message;
+	int levels, skipping, dash_count, i, task, show_message, places;
+	struct place place[MOST_PLACES]; // more than one if a routine is inlined there
 	char *routine_name;
 	
 	buffer_screen();
@@ -1336,7 +1346,26 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 		if (current_proc == NULL) {
 			LocateFail();
 		}
-		TracePrint(current_proc, tpc);
+		places = FindPlaces(tpc, current_proc, place);
+		if (in_crash && show_message && strcmp(place[0].routine->name, "crash") == 0) {
+			// the error is where crash() was called
+			if (places > 1) {
+				places--;
+				memmove(place, place + 1, places * sizeof(struct place));
+			}
+			else if (expr_top > expr_stack+3 && *(intptr_t *)expr_top[-2] != (intptr_t)opcode(CALL_BACK_RETURN)) {
+				expr_top -= 2;
+				tpc = (intptr_t *)*expr_top - 1;
+				current_proc->u.subp.resident_task = -1;
+				own_privates(current_proc);
+				current_proc = Locate(tpc);
+				if (current_proc == NULL) {
+					LocateFail();
+				}
+				places = FindPlaces(tpc, current_proc, place);
+			}
+		}
+		TracePrint(&place[0]);
 		
 		if (show_message) {
 			// display the error message
@@ -1358,6 +1387,11 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 			CheckSubsError();
 		}
 		sf_output(" \n");
+		for (i = 1; i < places; i++) {
+			sf_output("\n... called from ");
+			TracePrint(&place[i]);
+			sf_output(" \n");
+		}
 		
 		iflush(TempErrFile); // in case we crash later
 		
@@ -1404,9 +1438,12 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 				LocateFail();
 			}
 			if (levels < MAX_TRACEBACK) {
-				sf_output("\n... called from ");
-				TracePrint(current_proc, new_pc - 1); 
-				sf_output(" \n");
+				places = FindPlaces(new_pc - 1, current_proc, place);
+				for (i = 0; i < places; i++) {
+					sf_output("\n... called from ");
+					TracePrint(&place[i]);
+					sf_output(" \n");
+				}
 				own_privates(current_proc);
 				DumpPrivates(TempErrFile, current_proc);
 				levels++;
@@ -1991,7 +2028,7 @@ void RangeReading(object subs, int len)
 
 void NoValue(symtab_ptr s)
 {
-	RTFatal("variable %s has not been assigned a value", s->name);
+	RTFatal("variable %s has not been assigned a value", field_or_name(s));
 }
 
 void atom_condition()

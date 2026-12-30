@@ -31,6 +31,7 @@ include unbox.e
 include error.e
 include c_out.e
 include msgtext.e
+include places.e
 
 --**
 -- number of Translator passes
@@ -1370,6 +1371,7 @@ export procedure new_c_file(sequence name)
 		CompileErr(COULDNT_OPEN_C_FILE_FOR_OUTPUT)
 	end if
 
+	start_c_file(name)
 	cfile_count += 1
 	version()
 
@@ -1760,6 +1762,9 @@ export procedure GenerateUserRoutines()
 						ret_type = "void "
 					else
 						ret_type = "object "
+					end if
+					if emit_c_output then
+						start_places(s)
 					end if
 					integer s_scope = sym_scope( s )
 					integer s_file  = SymTab[s][S_FILE_NO]

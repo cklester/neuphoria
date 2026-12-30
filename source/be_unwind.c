@@ -36,6 +36,7 @@
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_machine.h"
+#include "be_places.h"
 #include "be_runtime.h"
 #include "be_try.h"
 
@@ -284,6 +285,20 @@ static _Unwind_Reason_Code trace_function(struct _Unwind_Context *context, void 
 
 #endif
 
+static int add_line(struct routine_line *place, void *param)
+/* used by each_place() */
+{
+	struct trace *trace = (struct trace *)param;
+
+	if (trace->skip > 0) {
+		trace->skip--;
+		return 1;
+	}
+	trace->list->length++;
+	trace->list->base[trace->list->length] = call_map(NewString(place->routine), NewString(place->file), place->line);
+	return trace->list->length < trace->most;
+}
+
 static object stack_maps(int skip_routines)
 /* The routines that the error is in. A small one may be missing: the C compiler
    can make it part of the routine that calls it. */
@@ -295,6 +310,8 @@ static object stack_maps(int skip_routines)
 	trace.list->length = 0;
 	trace.skip = skip_routines;
 	trace.most = MOST;
+	if (each_place(add_line, &trace))
+		goto done;
 #ifdef __EMSCRIPTEN__
 	{
 		struct holder *h;
@@ -312,6 +329,7 @@ static object stack_maps(int skip_routines)
 #endif
 	if (current_task == 0 && trace.list->length < MOST)
 		add_place(&trace, &places[place_count]);
+done:
 	trace.list->base[trace.list->length + 1] = NOVALUE;
 	trace.list->postfill = MOST - trace.list->length;
 	thrown_line = 0;

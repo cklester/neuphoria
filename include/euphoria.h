@@ -172,10 +172,18 @@ typedef long double eudouble;
 typedef double eudouble;
 #endif
 
+/* These are part of the statement that uses them: an error in one is at that
+   line of the program (see source/places.e). */
+#ifdef __clang__
+#define HELPER static __attribute__((nodebug)) inline
+#else
+#define HELPER static inline
+#endif
+
 #include <math.h>
 /* The low 64 bits of the integer part of d, in two's complement; must match
    source/execute.h. */
-static inline uint64_t eu_dbl_to_u64(eudouble d)
+HELPER uint64_t eu_dbl_to_u64(eudouble d)
 {
 	const eudouble two64 = (eudouble)18446744073709551616.0;
 	if (d < 0) {
@@ -303,21 +311,21 @@ object eu_letter(s1_ptr, intptr_t);
 int is_a_string(object);
 int make_string(object_ptr);
 s1_ptr SequenceCopy(s1_ptr);
-static inline s1_ptr SEQ_PTR_U(object ob)
+HELPER s1_ptr SEQ_PTR_U(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
 	if (IS_SEQUENCE(ob) && IS_PACKED_S1(s))
 		s = plain_seq(s);
 	return s;
 }
-static inline intptr_t SEQ_LEN(object ob)
+HELPER intptr_t SEQ_LEN(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
 	return IS_PACKED_S1(s) ? PACKED_LEN(s) : s->length;
 }
 /* An atom as a number of elements or a place in a sequence: a fraction is cut
    off, and what is out of the range of an int becomes its lowest or highest. */
-static inline int AS_COUNT(object ob)
+HELPER int AS_COUNT(object ob)
 {
 	if (IS_ATOM_INT(ob))
 		return ob > 0x7FFFFFFF ? 0x7FFFFFFF : ob < -0x7FFFFFFF ? -0x7FFFFFFF : (int)ob;
@@ -325,7 +333,7 @@ static inline int AS_COUNT(object ob)
 	return d >= 2147483647.0 ? 0x7FFFFFFF : d > -2147483647.0 ? (int)d : -0x7FFFFFFF;
 }
 /* ob is a sequence */
-static inline s1_ptr LIST_PTR(object ob)
+HELPER s1_ptr LIST_PTR(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
 	if (IS_PACKED_S1(s))
@@ -335,7 +343,7 @@ static inline s1_ptr LIST_PTR(object ob)
 /* Element i of s, for a value that only lives in one routine and that is never
    stored: when s is packed, it refers to *box, on the stack. The reference count
    is so high that nothing frees or changes the box. */
-static inline object ELEMENT(s1_ptr s, intptr_t i, d_ptr box)
+HELPER object ELEMENT(s1_ptr s, intptr_t i, d_ptr box)
 {
 	if (IS_PACKED_S1(s)) {
 		if (PACKED_ALL_DBL(s)) {
@@ -353,7 +361,7 @@ static inline object ELEMENT(s1_ptr s, intptr_t i, d_ptr box)
 
 /* Element i of s, which has one: a letter of a text, or as it is in an ordinary
    sequence. Anything else that is packed has no length either. */
-static inline object OTHER_ELEMENT(s1_ptr s, intptr_t i)
+HELPER object OTHER_ELEMENT(s1_ptr s, intptr_t i)
 {
 	if (IS_PACKED_S1(s)) {
 		uint64_t kind = (uint64_t)(uintptr_t)s->cleanup >> 34 & 3;
@@ -366,20 +374,20 @@ static inline object OTHER_ELEMENT(s1_ptr s, intptr_t i)
 	return s->base[i];
 }
 #define PLAIN_PLACE(s, i) __builtin_expect((uintptr_t)(i) - 1 < (uintptr_t)(s)->length, 1)
-static inline object READ_AT(s1_ptr s, intptr_t i)
+HELPER object READ_AT(s1_ptr s, intptr_t i)
 {
 	return PLAIN_PLACE(s, i) ? s->base[i] : OTHER_ELEMENT(s, i);
 }
 /* Whether v was put into the text in *var. If it is a text that v cannot be put
    into, it is a list after this. */
 int eu_put_letter(object_ptr var, object subscript, object v);
-static inline int PUT_LETTER(object_ptr var, object subscript, object v)
+HELPER int PUT_LETTER(object_ptr var, object subscript, object v)
 {
 	return !PLAIN_PLACE(SEQ_PTR(*var), subscript) && IS_PACKED_S1(SEQ_PTR(*var))
 		&& eu_put_letter(var, subscript, v);
 }
 /* The sequence in *var, as an ordinary one, whose elements are about to change */
-static inline s1_ptr LIST_TO_CHANGE(object_ptr var)
+HELPER s1_ptr LIST_TO_CHANGE(object_ptr var)
 {
 	s1_ptr s = SEQ_PTR(*var);
 	if (IS_PACKED_S1(s)) {
@@ -389,7 +397,7 @@ static inline s1_ptr LIST_TO_CHANGE(object_ptr var)
 	return s;
 }
 /* A text as it is, or an ordinary sequence */
-static inline s1_ptr TEXT_OR_LIST(object ob)
+HELPER s1_ptr TEXT_OR_LIST(object ob)
 {
 	s1_ptr s = SEQ_PTR(ob);
 	if (IS_PACKED_S1(s) && ((uint64_t)(uintptr_t)s->cleanup >> 34 & 3) == 0)
@@ -467,6 +475,7 @@ void Cleanup();
 void init_literal();
 char **make_arg_cv(char *cmdline, int *argc);
 void neu_manifest();
+void neu_signals(void);
 object NewDouble(eudouble);
 /* for atoms that are kept out of memory: see source/unbox.e */
 eudouble UnboxError();
@@ -477,7 +486,7 @@ eudouble UnboxError();
 void RTFatal(char *, ...);
 /* floor(a / b) of two integers, exactly: a double has only 53 of the bits.
    b is not 0. (MININT / -1 is one more than an integer can be.) */
-static inline intptr_t FLOOR_QUOTIENT(intptr_t a, intptr_t b)
+HELPER intptr_t FLOOR_QUOTIENT(intptr_t a, intptr_t b)
 {
 	intptr_t q = a / b;
 
@@ -488,13 +497,13 @@ static inline intptr_t FLOOR_QUOTIENT(intptr_t a, intptr_t b)
 			? (v) > (limit) : binary_op_a(GREATER, v, limit))
 #define LOOP_BELOW(v, limit) ((IS_ATOM_INT(v) && IS_ATOM_INT(limit)) \
 			? (v) < (limit) : binary_op_a(LESS, v, limit))
-static inline eudouble U_sqrt(eudouble a)
+HELPER eudouble U_sqrt(eudouble a)
 {
 	if (__builtin_expect(a < 0, 0))
 		RTFatal("attempt to take square root of a negative number");
 	return sqrt(a);
 }
-static inline eudouble U_divide(eudouble a, eudouble b)
+HELPER eudouble U_divide(eudouble a, eudouble b)
 {
 	if (__builtin_expect(b == 0, 0))
 		RTFatal("attempt to divide by 0");
@@ -764,7 +773,7 @@ struct map {
 #define MAP_PTR(ob) ( (struct map *) OBJ_ADDRESS(ob) )
 
 /* m.name: *at is where the name was the last time, and nearly always is again. */
-static inline object MapField(object m, object key, uint32_t *at)
+HELPER object MapField(object m, object key, uint32_t *at)
 {
 	struct map *p = MAP_PTR(m);
 	uint32_t i = *at;
@@ -775,7 +784,7 @@ static inline object MapField(object m, object key, uint32_t *at)
 }
 
 /* m.name = value, which takes over a reference to value */
-static inline void MapSetField(object_ptr m, object key, object value, uint32_t *at)
+HELPER void MapSetField(object_ptr m, object key, object value, uint32_t *at)
 {
 	struct map *p = MAP_PTR(*m);
 	uint32_t i = *at;
@@ -790,7 +799,7 @@ static inline void MapSetField(object_ptr m, object key, object value, uint32_t 
 }
 
 /* Has s an element at place, and is it a map? (see source/be_map.h) */
-static inline int MapAt(object s, object place)
+HELPER int MapAt(object s, object place)
 {
 	s1_ptr list;
 	intptr_t at;
@@ -821,7 +830,7 @@ void CheckReading(object s, object i);
 void CheckWriting(object s, object i);
 /* ob[i] for an integer i, with an error if there is no such element. An element of an
    ordinary sequence, by far the most usual, takes a single test. */
-static inline object READ_OTHER(object ob, object i)
+HELPER object READ_OTHER(object ob, object i)
 {
 	if (!(IS_SEQUENCE(ob) && IN_RANGE(ob, i)))
 		CheckReading(ob, i);
@@ -830,7 +839,7 @@ static inline object READ_OTHER(object ob, object i)
 #define READ_SEQ(ob, i) (PLAIN_PLACE(SEQ_PTR(ob), i) ? SEQ_PTR(ob)->base[i] : READ_OTHER(ob, i))
 #define READ_ANY(ob, i) (IS_SEQUENCE(ob) && PLAIN_PLACE(SEQ_PTR(ob), i) ? SEQ_PTR(ob)->base[i] : READ_OTHER(ob, i))
 /* As PUT_LETTER(), also with an error if there is no such element. *var is a sequence. */
-static inline int PUT_OTHER(object_ptr var, object i, object v)
+HELPER int PUT_OTHER(object_ptr var, object i, object v)
 {
 	if (!IN_RANGE(*var, i))
 		CheckWriting(*var, i);
@@ -840,7 +849,7 @@ static inline int PUT_OTHER(object_ptr var, object i, object v)
 /* a variable that holds its double directly, before it has a value: a NaN that
    no calculation gives */
 #define NOT_SET __builtin_nan("0x5e7")
-static inline int IS_NOT_SET(double x)
+HELPER int IS_NOT_SET(double x)
 {
 	union { double d; uint64_t bits; } it, unset;
 
@@ -921,7 +930,7 @@ object TryError(struct try_frame *frame);
 #endif
 #define TRY(t, f) (TryBegin(&(t), __builtin_frame_address(0), TRY_FUNCTION(f)), TRY_SETJMP((t).jump))
 
-static inline void let_go(object *x)
+HELPER void let_go(object *x)
 {
 	object a = *x;
 
@@ -940,7 +949,7 @@ struct holder {
 };
 extern struct holder *neu_holders;
 
-static inline void end_holding(struct holder *h)
+HELPER void end_holding(struct holder *h)
 {
 	neu_holders = h->outer;
 	if (h->variable != 0)
@@ -950,7 +959,7 @@ static inline void end_holding(struct holder *h)
 #define IN_ROUTINE(f) struct holder h_routine __attribute__((cleanup(end_holding))) = {0, (void *)(f), neu_holders}; neu_holders = &h_routine
 #endif
 
-static inline object take(object *x)
+HELPER object take(object *x)
 {
 	object a = *x;
 
