@@ -773,9 +773,37 @@ static object read_rest(object file_no)
 	return result;
 }
 
+/* At most n bytes from where a binary file is, or 0 if the file must be read one
+   character at a time: a text file, or the standard input, which can be the keyboard. */
+static object read_some(object file_no, object n)
+{
+	struct file_info *file = file_for(file_no, EF_READ);
+	size_t wanted, size, used = 0, got;
+	char *buffer;
+	object result;
+
+	if (file->text || file->fptr == stdin || file->waiting > 0)
+		return ATOM_0;
+	wanted = n > 0 ? (size_t)n : 0;
+	size = wanted < 1 << 16 ? wanted : 1 << 16;
+	buffer = EMalloc(size + 1);
+	while (used < wanted && (got = fread(buffer + used, 1, size - used, file->fptr)) > 0) {
+		used += got;
+		if (used == size && size < wanted) {
+			/* not all at once: the file can be much shorter than n */
+			size = wanted - size < size ? wanted : 2 * size;
+			buffer = ERealloc(buffer, size + 1);
+		}
+	}
+	file->fresh = 0;
+	result = NewSequence(buffer, used);
+	EFree(buffer);
+	return result;
+}
+
 /* std/seqops.e has checked the arguments. */
 enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST, SPLIT, SPLIT_ANY, TRIM, PLAIN_NUMBER,
-	TO_BYTES, TO_TEXT, ALL_OF_KIND, IS_STRING, TO_STRING, QUOTED };
+	TO_BYTES, TO_TEXT, ALL_OF_KIND, IS_STRING, TO_STRING, QUOTED, READ_SOME };
 
 object neu_seqops(object x)
 {
@@ -809,6 +837,8 @@ object neu_seqops(object x)
 			return join(SEQ_PTR_U(arg[1]), arg[2]);
 		case READ_REST:
 			return read_rest(arg[1]);
+		case READ_SOME:
+			return read_some(arg[1], arg[2]);
 		case SPLIT:
 			if (IS_SEQUENCE(arg[2]))
 				return split_any_kind(arg[1], NULL, SEQ_PTR_U(arg[2])->base + 1,

@@ -6,8 +6,10 @@ include std/error.e
 include std/filesys.e
 include std/io.e
 include std/json.e
+include std/math.e
 include std/net/server.e
 include std/os.e
+include std/search.e
 include std/socket.e as sock
 include std/unicode.e
 include std/unittest.e
@@ -397,6 +399,28 @@ for i = 1 to 60 do
 	all_good = all_good and equal(body_of(replies[i]), large)
 end for
 test_true("sixty files at the same time", all_good)
+
+-- Two visitors send all their requests at once, so that the next one is always
+-- there already. Those who come before and after them must not have to wait for all that.
+sequence order = {}
+function in_turn(map request)
+	order = append(order, param(request, "name"))
+	return "ok"
+end function
+route("GET /turn/:name", routine_id("in_turn"))
+sequence hurry = ""
+for i = 1 to 200 do
+	hurry &= "GET /turn/busy HTTP/1.1\r\nHost: x\r\n\r\n"
+end for
+hurry &= "GET /turn/busy" & LAST & "\r\n"
+visitors = {async(routine_id("fetch"), {"/turn/first", ""}), async(routine_id("ask"), {hurry}),
+	async(routine_id("ask"), {hurry}), async(routine_id("fetch"), {"/turn/last", ""})}
+replies = wait_all(visitors)
+test_equal("all requests that came at once are answered", 402, length(find_all("busy", order)))
+test_equal("and each gets its reply", 201, length(match_all("200 OK", replies[2])))
+sequence places = {find("first", order), find("last", order)}
+test_true(sprintf("busy visitors do not keep others waiting (places %d and %d of 404)", places),
+	min(places) > 0 and max(places) < 100)
 
 -- What is not a proper request ----------------------------------------------------
 

@@ -2757,6 +2757,9 @@ procedure serve_requests(integer c, sequence address)
 		map reply = answer_and_send(c, request)
 		going = reply["going"]
 		log_line(address, request, reply["status"], began)
+		-- The next request may be here already. Without this, visitors who ask
+		-- without a pause would keep the others from having a turn.
+		task_yield()
 		if going and data:has(reply, "websocket") then
 			serve_websocket(c, reply["websocket"])
 			exit
