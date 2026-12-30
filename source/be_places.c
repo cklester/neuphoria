@@ -470,13 +470,40 @@ extern int unw_init_local(void *cursor, void *context);
 extern int unw_set_reg(void *cursor, int number, uint64_t value);
 extern int unw_step(void *cursor);
 
+#ifdef __x86_64__
+static uintptr_t pushed_by(uintptr_t address)
+/* The unwinder of macOS only knows a function after its first instructions, which put
+   registers on the stack. A stack is often full at one of these. If the program is at
+   one, this returns how many bytes those before it have put there, or else -1. */
+{
+	const unsigned char *at = (const unsigned char *)start_of(address), *end = (const unsigned char *)address;
+	uintptr_t size = 0;
+
+	if (at == NULL)
+		return -1;
+	while (at < end) {
+		if (*at == 0x41) /* one of the registers 8 to 15 */
+			at++;
+		if (*at < 0x50 || *at > 0x57)
+			return -1;
+		at++;
+		size += 8;
+	}
+	if (at != end || (*at & 0xF8) != 0x50 && (at[0] != 0x41 || (at[1] & 0xF8) != 0x50)
+			&& (at[0] != 0x48 || at[1] != 0x83 && at[1] != 0x81 || at[2] != 0xEC)
+			&& *at != 0xE8)
+		return -1;
+	return size;
+}
+#endif
+
 static void use_exception(struct walk *walk)
 /* The unwinder of macOS cannot go from the handler of a signal to where that came. So
    this starts there. */
 {
 	static uint64_t context[512], cursor[2048]; /* more than enough room */
 	struct _Unwind_Context *here = (struct _Unwind_Context *)cursor;
-	uint64_t pc;
+	uint64_t pc, at_start = 0;
 	int i;
 
 	unw_getcontext(context);
@@ -494,10 +521,18 @@ static void use_exception(struct walk *walk)
 #else
 		_STRUCT_X86_THREAD_STATE64 *state = &((ucontext_t *)exception_context)->uc_mcontext->__ss;
 
+		uint64_t top = state->__rsp;
+
 		pc = state->__rip;
+		if (pushed_by(pc) != (uintptr_t)-1) {
+			at_start = pc;
+			top += pushed_by(pc);
+			pc = *(uint64_t *)top; /* where this function was called */
+			top += 8;
+		}
 		unw_set_reg(cursor, 3, state->__rbx);
 		unw_set_reg(cursor, 6, state->__rbp);
-		unw_set_reg(cursor, 7, state->__rsp);
+		unw_set_reg(cursor, 7, top);
 		unw_set_reg(cursor, 12, state->__r12);
 		unw_set_reg(cursor, 13, state->__r13);
 		unw_set_reg(cursor, 14, state->__r14);
@@ -505,8 +540,10 @@ static void use_exception(struct walk *walk)
 		(void)i;
 #endif
 	}
-	unw_set_reg(cursor, -1, pc + 1); /* last: it looks the function up. See on_signal() */
-	if (use_address(walk, pc, 0, (uintptr_t)_Unwind_GetRegionStart(here)))
+	/* last: it looks the function up. See on_signal() */
+	unw_set_reg(cursor, -1, at_start != 0 ? pc : pc + 1);
+	if ((at_start == 0 || use_address(walk, at_start, 0, start_of(at_start)))
+			&& use_address(walk, pc, at_start != 0, (uintptr_t)_Unwind_GetRegionStart(here)))
 		while (unw_step(cursor) > 0)
 			if (!use_address(walk, (uintptr_t)_Unwind_GetIP(here), 1, (uintptr_t)_Unwind_GetRegionStart(here)))
 				break;
