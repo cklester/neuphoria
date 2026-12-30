@@ -304,6 +304,9 @@ function get_number()
 	return {GET_SUCCESS, seqops:plain_number( number_string[1 .. $ - 1], '.' )}
 end function
 
+constant MAX_DEPTH = 1024 -- how deep sequences can be in each other: a task has a small stack
+integer depth = 0
+
 function Get()
 -- read a Euphoria data object as a string of characters
 -- and return {error_flag, value}
@@ -332,6 +335,9 @@ function Get()
 			end if
 		elsif ch = '{' then
 			-- process a sequence
+			if depth >= MAX_DEPTH then
+				return {GET_FAIL, 0}
+			end if
 			s = {}
 			get_ch()
 			skip_blanks()
@@ -342,7 +348,9 @@ function Get()
 
 			while TRUE do -- read: comment(s), element, comment(s), comma and so on till it terminates or errors out
 				while 1 do -- read zero or more comments and an element
+					depth += 1
 					e = Get() -- read next element, using standard function
+					depth -= 1
 					e1 = e[1]
 					if e1 = GET_SUCCESS then
 						s = append(s, e[2])
@@ -442,7 +450,9 @@ function Get2()
 
 			while TRUE do -- read: comment(s), element, comment(s), comma and so on till it terminates or errors out
 				while 1 do -- read zero or more comments and an element
+					depth += 1
 					e = Get() -- read next element, using standard function
+					depth -= 1
 					e1 = e[1]
 					if e1 = GET_SUCCESS then
 						s = append(s, e[2])
@@ -519,6 +529,7 @@ function get_value(object target, integer start_point, integer answer_type)
 		input_string = target
 		string_next = start_point
 	end if
+	depth = 0
 	if answer_type = GET_SHORT_ANSWER then
 		get_ch()
 	end if
@@ -544,7 +555,7 @@ end function
 -- * an integer, the return status. This is any of:
 -- ** ##GET_SUCCESS## ~-- object was read successfully
 -- ** ##GET_EOF## ~--     end of file before object was read completely
--- ** ##GET_FAIL## ~--    object is not syntactically correct
+-- ** ##GET_FAIL## ~--    object is not syntactically correct, or has sequences more than 1024 deep in each other
 -- ** ##GET_NOTHING## ~-- nothing was read, even a partial object string, before end of input
 -- * an object, the value that was read. This is valid only if return status is ##GET_SUCCESS##.
 -- * an integer, the number of characters read. On an error, this is the point at which the
@@ -654,7 +665,7 @@ end function
 -- * an integer, the return status. This is any of
 -- ** ##GET_SUCCESS## ~-- object was read successfully
 -- ** ##GET_EOF## ~--     end of file before object was read completely
--- ** ##GET_FAIL## ~--    object is not syntactically correct
+-- ** ##GET_FAIL## ~--    object is not syntactically correct, or has sequences more than 1024 deep in each other
 -- ** ##GET_NOTHING## ~-- nothing was read, even a partial object string, before end of input
 -- * an object, the value that was read. This is valid only if return status is ##GET_SUCCESS##.
 -- * an integer, the number of characters read. On an error, this is the point at which the

@@ -646,7 +646,11 @@ sequence spare = {}
 function on_body(atom data, atom size, atom count, atom user)
 	sequence bytes = peek({data, size * count})
 	if transfers[user][T_FILE] then
-		puts(transfers[user][T_FILE], bytes)
+		try
+			puts(transfers[user][T_FILE], bytes)
+		catch e
+			return 0 -- libcurl stops, and says that writing failed
+		end try
 		transfers[user][T_SIZE] += length(bytes)
 	else
 		-- take the body out while it grows, or each time would copy it all
@@ -1128,7 +1132,11 @@ public function http_download(sequence url, sequence filename, integer progress 
 		return {WEB_ERR_FILE, "cannot write " & part}
 	end if
 	sequence result = request("GET", url, headers, "", timeout, fn, progress)
-	close(fn)
+	try
+		close(fn)
+	catch e
+		result = {WEB_ERR_FILE, "cannot write " & part & ": " & e["message"]}
+	end try
 	integer good = 0
 	if not is_error(result) then
 		good = result[HTTP_STATUS] >= 200 and result[HTTP_STATUS] < 300

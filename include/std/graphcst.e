@@ -17,7 +17,8 @@ public enum
 	BMP_OPEN_FAILED,
 	BMP_UNEXPECTED_EOF,
 	BMP_UNSUPPORTED_FORMAT,
-	BMP_INVALID_MODE
+	BMP_INVALID_MODE,
+	BMP_WRITE_FAILED
 
 --****
 -- === video_config Sequence Accessors

@@ -115,6 +115,8 @@ void MakeCBytes(char *s, object pobj, int slen);
 object EGetc(object file_no);
 struct file_info *file_for(object file_no, int mode);
 void drop_waiting(struct file_info *file, int at_start);
+void before_write(struct file_info *file);
+void after_write(struct file_info *file);
 
 void setran();
 void call_crash_routines();

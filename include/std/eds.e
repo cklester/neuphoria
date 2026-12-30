@@ -20,6 +20,7 @@ include std/math.e
 include std/pretty.e
 include std/seqops.e
 include std/text.e
+include std/written.e
 
 -- === Database File Format
 --
@@ -239,6 +240,15 @@ procedure fatal(integer errcode, sequence msg, sequence routine_name, sequence p
 	end if
 end procedure
 
+procedure damaged()
+	sequence name = ""
+	integer n = eu:find(current_db, db_file_nums)
+	if n then
+		name = db_names[n]
+	end if
+	error:crash("the EDS database %s is damaged", {name})
+end procedure
+
 function get1()
 -- read 1-byte value at current position in database file
 	return getc(current_db)
@@ -252,11 +262,27 @@ mem3 = mem0 + 3
 
 function get4()
 -- read 4-byte value at current position in database file
+	integer last
 	poke(mem0, getc(current_db))
 	poke(mem1, getc(current_db))
 	poke(mem2, getc(current_db))
-	poke(mem3, getc(current_db))
+	last = getc(current_db)
+	if last < 0 then -- after the end of the file
+		damaged()
+	end if
+	poke(mem3, last)
 	return peek4u(mem0)
+end function
+
+function room_for(atom count, integer size)
+-- count, if the file can have that many things of size bytes
+	atom here = io:where(current_db)
+	io:seek(current_db, -1)
+	if count * size > io:where(current_db) then
+		damaged()
+	end if
+	io:seek(current_db, here)
+	return count
 end function
 
 -- The names of tables are in UTF-8. Records and keys keep any numbers.
@@ -271,8 +297,7 @@ function get_string()
 	i = 0
 	while c with entry do
 		if c = -1 then
-			fatal(MISSING_END, "string is missing 0 terminator", "get_string", {io:where(current_db)})
-			exit
+			damaged()
 		end if
 		i += 1
 		if i > length(s) then
@@ -294,8 +319,7 @@ function equal_string(sequence target)
 	i = 0
 	while c with entry do
 		if c = -1 then
-			fatal(MISSING_END, "string is missing 0 terminator", "equal_string", {io:where(current_db)})
-			return DB_FATAL_FAIL
+			damaged()
 		end if
 		i += 1
 		if i > length(target) then
@@ -340,6 +364,9 @@ function decompress(integer c)
 	if c = 0 then
 		c = getc(current_db)
 		if c < I2B then
+			if c < 0 then
+				damaged()
+			end if
 			return c + MIN1B
 		end if
 	end if
@@ -373,17 +400,25 @@ function decompress(integer c)
 			-- sequence
 			if c = S1B then
 				len = getc(current_db)
+				if len < 0 then
+					damaged()
+				end if
 			else
 				len = get4()
+				if len > 10_000 then
+					len = room_for(len, 1)
+				end if
 			end if
 			s = repeat(0, len)
 			for i = 1 to len do
 				-- in-line small integer for greater speed on strings
 				c = getc(current_db)
-				if c < I2B then
+				if c >= I2B then
+					s[i] = decompress(c)
+				elsif c >= 0 then
 					s[i] = c + MIN1B
 				else
-					s[i] = decompress(c)
+					damaged()
 				end if
 			end for
 			return s
@@ -588,8 +623,11 @@ public procedure db_dump(object file_id, integer low_level_too = 0)
 	end if
 
 	printf(fn, "Database dump as at %s\n", {datetime:format( datetime:now(), "%Y-%m-%d %H:%M:%S")})
+	if current_db = -1 then
+		fatal(NO_DATABASE, "no current database defined", "db_dump", {})
+		return
+	end if
 	io:seek(current_db, 0)
-	if length(vLastErrors) > 0 then return end if
 	magic = get1()
 	if magic != DB_MAGIC then
 		puts(fn, "This is not a Euphoria Database file.\n")
@@ -755,8 +793,11 @@ public procedure check_free_list()
 	atom free_count, free_list, addr, size, free_list_space
 	atom max
 
+	if current_db = -1 then
+		fatal(NO_DATABASE, "no current database defined", "check_free_list", {})
+		return
+	end if
 	safe_seek(-1)
-	if length(vLastErrors) > 0 then return end if
 	max = io:where(current_db)
 	safe_seek( FREE_COUNT)
 	free_count = get4()
@@ -1413,13 +1454,28 @@ end function
 -- Call this procedure when you are finished with the current database. 
 -- Any lock will be removed, allowing other processes to access the 
 -- database file. The current database becomes undefined.
+--
+-- Errors:
+-- If some of the database could not be written, because the disk is full for example, that
+-- is an error. The database is closed all the same.
 
 public procedure db_close()
--- close the current database
-	integer index
+	sequence name = db_current()
+	if close_database() = 0 then
+		crash("the EDS database %s could not be written: the disk may be full", {name})
+	end if
+end procedure
+
+-- close the current database. The result is from written().
+function close_database()
+	integer index, result = 1
 
 	if current_db = -1 then
-		return
+		return result
+	end if
+	-- What waits in memory is written before the lock ends.
+	if eu:find(db_lock_methods[eu:find(current_db, db_file_nums)], {DB_LOCK_NO, DB_LOCK_EXCLUSIVE}) then
+		result = written(current_db)
 	end if
 	-- unlock the database
 	if current_lock then
@@ -1442,7 +1498,8 @@ public procedure db_close()
 	current_table_name = ""	
 	current_db = -1
 	key_pointers = {}
-end procedure
+	return result
+end function
 
 function table_find(sequence name)
 -- find a table, given its name
@@ -1451,8 +1508,11 @@ function table_find(sequence name)
 	atom nt
 	atom t_header, name_ptr
 
+	if current_db = -1 then
+		fatal(NO_DATABASE, "no current database defined", "table_find", {})
+		return -1
+	end if
 	io:seek(current_db, TABLE_HEADERS)
-	if length(vLastErrors) > 0 then return -1 end if
 	tables = get4()
 	io:seek(current_db, tables)
 	nt = get4()
@@ -1506,7 +1566,7 @@ public function db_select_table(sequence name)
 	atom block_ptr, block_size
 	integer blocks, k
 
-	if equal(current_table_name, name) then
+	if equal(current_table_name, name) and current_table_pos != -1 then
 		return DB_OK
 	end if
 	table = table_find(name)
@@ -1532,13 +1592,16 @@ public function db_select_table(sequence name)
 		nkeys = get4()
 		blocks = get4()
 		index = get4()
-		key_pointers = repeat(0, nkeys)
+		key_pointers = repeat(0, room_for(nkeys, 4))
 		k = 1
 		for b = 0 to blocks-1 do
 			io:seek(current_db, index)
 			block_size = get4()
 			block_ptr = get4()
 			io:seek(current_db, block_ptr)
+			if k + block_size - 1 > nkeys then
+				damaged()
+			end if
 			for j = 1 to block_size do
 				key_pointers[k] = get4()
 				k += 1
@@ -1930,11 +1993,14 @@ public function db_table_list()
 	sequence table_names
 	atom tables, nt, name
 
+	if current_db = -1 then
+		fatal(NO_DATABASE, "no current database defined", "db_table_list", {})
+		return {}
+	end if
 	io:seek(current_db, TABLE_HEADERS)
-	if length(vLastErrors) > 0 then return {} end if
 	tables = get4()
 	io:seek(current_db, tables)
-	nt = get4()
+	nt = room_for(get4(), SIZEOF_TABLE_HEADER)
 	table_names = repeat(0, nt)
 	for i = 0 to nt-1 do
 		io:seek(current_db, tables + 4 + i*SIZEOF_TABLE_HEADER)
@@ -2083,6 +2149,8 @@ public function db_insert(object key, object data, object table_name=current_tab
 	if key_location > 0 then
 		-- key is already in the table
 		return DB_EXISTS_ALREADY
+	elsif key_location = 0 then
+		return DB_FATAL_FAIL -- there is no such table: db_find_key() has recorded it
 	end if
 	key_location = -key_location
 
@@ -2245,8 +2313,11 @@ public procedure db_delete_record(integer key_location, object table_name=curren
 		return
 	end if
 	key_ptr = key_pointers[key_location]
+	if current_db = -1 then
+		fatal(NO_DATABASE, "no current database defined", "db_delete_record", {})
+		return
+	end if
 	io:seek(current_db, key_ptr)
-	if length(vLastErrors) > 0 then return end if
 	data_ptr = get4()
 	db_free(key_ptr)
 	db_free(data_ptr)
@@ -2440,8 +2511,11 @@ public function db_record_data(integer key_location, object table_name=current_t
 		return -1
 	end if
 
+	if current_db = -1 then
+		fatal(NO_DATABASE, "no current database defined", "db_record_data", {})
+		return -1
+	end if
 	io:seek(current_db, key_pointers[key_location])
-	if length(vLastErrors) > 0 then return -1 end if
 	data_ptr = get4()
 	io:seek(current_db, data_ptr)
 	data_value = decompress(0)
@@ -2557,8 +2631,8 @@ end function
 -- file will retain the same name. The current table will be undefined. As
 -- a backup, the original, uncompressed file will be renamed with an extension
 -- of ##.t0 (or .t1, .t2, ..., .t99)##. In the highly unusual case that the
--- compression is unsuccessful, the database will be left unchanged, and no
--- backup will be made.
+-- compression is unsuccessful, because the disk is full for example, the database
+-- will be left unchanged, and no backup will be made.
 --
 -- When you delete items from a database, you create blocks of free space within
 -- the database file. The system keeps track of these blocks and tries to use them
@@ -2575,8 +2649,8 @@ end function
 -- </eucode>
 
 public function db_compress()
-	integer index, chunk_size, nrecs, r, fn
-	sequence new_path, table_list, record, chunk
+	integer index
+	sequence path, new_path, backup
 
 	if current_db = -1 then
 		fatal(NO_DATABASE, "no current database", "db_compress", {})
@@ -2584,33 +2658,55 @@ public function db_compress()
 	end if
 
 	index = eu:find(current_db, db_file_nums)
-	new_path = text:trim(db_names[index])
+	path = text:trim(db_names[index])
 	db_close()
 
-	fn = -1
-	sequence temp_path = filesys:temp_file()
-	fn = open( temp_path, "r" )
-	if fn != -1 then
-		return DB_EXISTS_ALREADY -- you better delete some temp files
-	end if
-
-	filesys:move_file( new_path, temp_path )
-	
-	-- create a new database
+	-- the new database gets another name until all of it is there
+	new_path = filesys:temp_file()
 	index = db_create(new_path, DB_LOCK_NO)
 	if index != DB_OK then
-		filesys:move_file( temp_path, new_path )
 		return index
 	end if
+	integer ok = written(current_db) -- a failure to write is no error now
+	index = db_open(path, DB_LOCK_NO)
+	if index = DB_OK then
+		index = copy_database(path, new_path)
+		if db_select(path) = DB_OK then
+			ok = close_database()
+		end if
+	end if
+	if db_select(new_path) = DB_OK and close_database() != 1 then
+		index = DB_FATAL_FAIL
+	end if
+	if index = DB_OK then
+		backup = filesys:temp_file()
+		if not filesys:move_file(path, backup) then
+			index = DB_OPEN_FAIL
+		elsif not filesys:move_file(new_path, path) then
+			ok = filesys:move_file(backup, path)
+			index = DB_OPEN_FAIL
+		end if
+	end if
+	if index != DB_OK then
+		ok = filesys:delete_file(new_path)
+		return index
+	end if
+	return db_open(path, DB_LOCK_NO)
+end function
 
-	index = db_open(temp_path, DB_LOCK_NO)
+-- The part of db_compress() that copies the records. Both databases are open.
+function copy_database(sequence path, sequence new_path)
+	integer index, chunk_size, nrecs, r
+	sequence table_list, record, chunk
+
+	index = db_select(path)
 	table_list = db_table_list()
 
 	for i = 1 to length(table_list) do
 		index = db_select(new_path)
 		index = db_create_table(table_list[i])
 
-		index = db_select(temp_path)
+		index = db_select(path)
 		index = db_select_table(table_list[i])
 
 		nrecs = db_table_size()
@@ -2638,12 +2734,10 @@ public function db_compress()
 				end if
 			end for
 			-- switch back to old table
-			index = db_select(temp_path)
+			index = db_select(path)
 			index = db_select_table(table_list[i])
 		end while
 	end for
-	db_close()
-	index = db_select(new_path)
 	return DB_OK
 end function
 

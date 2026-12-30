@@ -11,6 +11,7 @@ include std/text.e
 include std/search.e
 include std/seqops.e
 include std/types.e
+include std/written.e
 
 constant M_SEEK  = 19,
 		 M_WHERE = 20,
@@ -1309,15 +1310,29 @@ public function write_lines(object file, sequence lines)
 	end if
 	if fn < 0 then return -1 end if
 
-	for i = 1 to length(lines) do
-		puts(fn, lines[i])
-		puts(fn, '\n')
-	end for
+	return write_all(file, fn, lines, 1)
+end function
 
+-- Write to a file, and close it if file is its name. The result is 1, or -1 if that failed,
+-- because the disk is full for example.
+function write_all(object file, integer fn, sequence parts, integer lines)
+	integer ok = 1
 	if sequence(file) then
+		ok = written(fn)
+	end if
+	for i = 1 to length(parts) do
+		puts(fn, parts[i])
+		if lines then
+			puts(fn, '\n')
+		end if
+	end for
+	if sequence(file) then
+		ok = written(fn)
 		close(fn)
 	end if
-
+	if ok != 1 then
+		return -1
+	end if
 	return 1
 end function
 
@@ -1353,14 +1368,7 @@ public function append_lines(sequence file, sequence lines)
   	fn = open(file, "a")
 	if fn < 0 then return -1 end if
 
-	for i = 1 to length(lines) do
-		puts(fn, lines[i])
-		puts(fn, '\n')
-	end for
-
-	close(fn)
-
-	return 1
+	return write_all(file, fn, lines, 1)
 end function
 
 public enum
@@ -1548,13 +1556,7 @@ public function write_file(object file, sequence data, integer as_text = PLAIN_T
 	end if
 	if fn < 0 then return -1 end if
 
-	puts(fn, data)
-
-	if sequence(file) then
-		close(fn)
-	end if
-
-	return 1
+	return write_all(file, fn, {data}, 0)
 end function
 
 

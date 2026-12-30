@@ -963,7 +963,7 @@ public function load_map(object input_file_name)
 					data_key = search:match_replace("\\#3D", data_key, "=")
 					data_key = search:match_replace("\\#23", data_key, "#")
 					data_key = search:match_replace("\\-", data_key, "-")
-					if not t_alpha(data_key[1]) then
+					if length(data_key) and not t_alpha(data_key[1]) then
 						conv_res = stdget:value(data_key,,stdget:GET_LONG_ANSWER)
 						if conv_res[1] = stdget:GET_SUCCESS then
 							if conv_res[3] = length(data_key) then
@@ -973,7 +973,7 @@ public function load_map(object input_file_name)
 					end if
 
 					data_value = text:trim(logical_line[delim_pos+1..$])
-					if data_value[1] = '\"' and data_value[$] = '\"' then
+					if length(data_value) > 1 and data_value[1] = '\"' and data_value[$] = '\"' then
 					    data_value = data_value[2..$-1]
 					end if
 					data_value = search:match_replace("\\#2C", data_value, ",")
@@ -1050,29 +1050,27 @@ public function load_map(object input_file_name)
 		end while
 	else
 		io:seek(file_handle, 0)
-		line_in  = serialize:deserialize(file_handle)
-		if atom(line_in) then
-			-- failed to decode the file.
+		integer good = 0
+		line_in = serialize:deserialize_quietly(file_handle) -- {1, the value} or {0}
+		-- Saved Map Format version 1 and 2
+		if line_in[1] and sequence(line_in[2]) and length(line_in[2]) > 1 and find(line_in[2][1], {1, 2}) then
+			data_key   = serialize:deserialize_quietly(file_handle)
+			data_value = serialize:deserialize_quietly(file_handle)
+			if data_key[1] and data_value[1] then
+				data_key = data_key[2]
+				data_value = data_value[2]
+				good = sequence(data_key) and sequence(data_value) and length(data_key) = length(data_value)
+			end if
+		end if
+		if not good then
+			if sequence(input_file_name) then
+				close(file_handle)
+			end if
 			return -2
 		end if
-
-		if length(line_in) > 1 then
-			switch line_in[1] do
-				case 1, 2 then
-					-- Saved Map Format version 1 and 2
-					data_key   = serialize:deserialize(file_handle)
-					data_value =  serialize:deserialize(file_handle)
-
-					for i = 1 to length(data_key) do
-						put(new_map, data_key[i], data_value[i])
-					end for
-				case else
-					return -2
-			end switch
-		else
-			-- Bad file format
-			return -2
-		end if
+		for i = 1 to length(data_key) do
+			put(new_map, data_key[i], data_value[i])
+		end for
 	end if
 
 	if sequence(input_file_name) then
@@ -1180,35 +1178,20 @@ public enum
 --
 
 public function save_map(map the_map_, object file_name_p, integer type_ = SM_TEXT)
-	integer file_handle_ = -2
+	integer result_
 	sequence keys_
 	sequence values_
-	
-	if sequence(file_name_p) then
-		if type_ = SM_TEXT then
-			file_handle_ = open(file_name_p, "w")
-		else
-			file_handle_ = open(file_name_p, "wb")
-		end if
-	else
-		file_handle_ = file_name_p
-	end if
-	
-	if file_handle_ < 0 then
-		return -1
-	end if
 	
 	keys_ = keys(the_map_)
 	values_ = values(the_map_)
 	
 	if type_ = SM_RAW then
-		puts(file_handle_, serialize:serialize({
+		result_ = io:write_file(file_name_p, serialize:serialize({
 				2, -- saved map version
 				datetime:format(now_gmt(), "%Y%m%d%H%M%S" ), -- date of this saved map
-				info:version_string()} -- Euphoria version
-			 	))	
-		puts(file_handle_, serialize:serialize(keys_))
-		puts(file_handle_, serialize:serialize(values_))
+				info:version_string()}) -- Euphoria version
+				& serialize:serialize(keys_)
+				& serialize:serialize(values_), io:BINARY_MODE)
 	else
 		for i = 1 to length(keys_) do
 			keys_[i] = pretty:pretty_sprint(keys_[i], {2,0,1,0,"%d","%.15g",32,127,1,0})
@@ -1226,14 +1209,14 @@ public function save_map(map the_map_, object file_name_p, integer type_ = SM_TE
 			values_[i] = search:match_replace("=", values_[i], "\\#3D")
 			values_[i] = search:match_replace("-", values_[i], "\\-")
 				
-			printf(file_handle_, "%s = %s\n", {keys_[i], values_[i]})
+			keys_[i] &= " = " & values_[i]
 		end for
+		result_ = io:write_lines(file_name_p, keys_)
 	end if
 	
-	if sequence(file_name_p) then
-		close(file_handle_)
+	if result_ = -1 then
+		return -1
 	end if
-	
 	return length(keys_)
 end function
 

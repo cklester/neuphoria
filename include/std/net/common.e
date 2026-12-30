@@ -65,6 +65,9 @@ end function
 
 public function parse_ip_address(sequence address, integer port = -1)
 	address = seq:split(address, ':')
+	if length(address) = 0 then
+		address = {""}
+	end if
 	
 	if length(address) = 1 then
 		if port < 0 or port > 65_535 then
@@ -75,7 +78,8 @@ public function parse_ip_address(sequence address, integer port = -1)
 	else
 		if port < 0 or port > 65_535 then
 			address[2] = stdget:value(address[2])
-			if address[2][1] != stdget:GET_SUCCESS then
+			if address[2][1] != stdget:GET_SUCCESS or not integer(address[2][2])
+					or address[2][2] < 0 or address[2][2] > 65_535 then
 				address[2] = DEFAULT_PORT
 			else
 				address[2] = address[2][2]

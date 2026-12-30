@@ -1319,72 +1319,81 @@ function use(integer c, integer n)
 	return all[1 .. n]
 end function
 
--- the next line of a body in chunks
-function chunk_line(integer c, atom deadline)
-	while 1 do
-		integer k = match(CRLF, pending[c])
-		if k then
-			sequence line = use(c, k + 1)
-			return line[1 .. $ - 2]
-		end if
-		if length(pending[c]) > 4096 then
-			return 400
-		end if
-		integer status = need(c, length(pending[c]) + 1, deadline)
-		if status != -1 then
-			return status
-		end if
-	end while
-end function
-
+-- A body in chunks, or a status. The place in all moves on: to cut off each chunk would take
+-- too long if they are tiny.
 function read_chunks(integer c, atom deadline)
-	sequence body = ""
+	sequence body = "", all = pending[c]
+	integer at = 1, last_lines = 0
+	atom size = 0 -- of the chunk that comes next; 0 if it is a line
+	pending[c] = ""
 	while 1 do
-		object line = chunk_line(c, deadline)
-		if atom(line) then
-			return line
+		integer k = 0
+		if size = 0 then
+			k = match(CRLF, all, at)
 		end if
-		integer k = find(';', line)
 		if k then
-			line = line[1 .. k - 1]
-		end if
-		line = trimmed(line)
-		if length(line) = 0 or length(line) > 8 then
-			return 400
-		end if
-		atom size = 0
-		for i = 1 to length(line) do
-			integer digit = hex_digit(line[i])
-			if digit < 0 then
+			sequence line = all[at .. k - 1]
+			at = k + 2
+			if last_lines then
+				if length(line) = 0 then
+					pending[c] = all[at .. $]
+					return body
+				elsif last_lines = 100 then
+					return 400
+				end if
+				last_lines += 1
+				continue
+			end if
+			k = find(';', line)
+			if k then
+				line = line[1 .. k - 1]
+			end if
+			line = trimmed(line)
+			if length(line) = 0 or length(line) > 8 then
 				return 400
 			end if
-			size = size * 16 + digit
-		end for
-		if size = 0 then
-			exit
+			for i = 1 to length(line) do
+				integer digit = hex_digit(line[i])
+				if digit < 0 then
+					return 400
+				end if
+				size = size * 16 + digit
+			end for
+			if size = 0 then
+				last_lines = 1
+			elsif length(body) + size > max_body then
+				return 413
+			end if
+		elsif size and length(all) - at >= size + 1 then
+			if all[at + size] != '\r' or all[at + size + 1] != '\n' then
+				return 400
+			end if
+			body &= all[at .. at + size - 1]
+			at += size + 2
+			size = 0
+		else
+			if size = 0 and length(all) - at >= 4096 then
+				return 400 -- such a long line
+			end if
+			all = all[at .. $]
+			at = 1
+			atom wanted = size + 2
+			if size = 0 then
+				wanted = length(all) + 1
+			end if
+			while length(all) < wanted do
+				object more = read_more(c, deadline)
+				if sequence(more) then
+					all &= more
+				elsif more = LATE then
+					return 408
+				else
+					return 0
+				end if
+			end while
+			task_yield() -- the others have a turn too
 		end if
-		if length(body) + size > max_body then
-			return 413
-		end if
-		integer status = need(c, size + 2, deadline)
-		if status != -1 then
-			return status
-		end if
-		sequence chunk = use(c, size + 2)
-		if not equal(chunk[$ - 1 .. $], CRLF) then
-			return 400
-		end if
-		body &= chunk[1 .. $ - 2]
 	end while
-	for i = 1 to 100 do
-		object line = chunk_line(c, deadline)
-		if atom(line) then
-			return line
-		elsif length(line) = 0 then
-			return body
-		end if
-	end for
-	return 400
 end function
 
 -- a value in a header such as: form-data; name="photo"; filename="a.png"
@@ -1448,7 +1457,7 @@ function parse_multipart(sequence body, sequence content_type)
 		end if
 		integer head_end = match(CRLF & CRLF, body, from)
 		integer next = match(between, body, from)
-		if next = 0 or head_end = 0 or head_end > next then
+		if next = 0 or head_end = 0 or head_end + 4 > next then
 			return 400
 		end if
 		if length(fields) + length(files) >= 1000 then
@@ -1497,10 +1506,14 @@ end function
 -- the next request on a connection, or a status
 function read_request(integer c)
 	atom deadline = time() + patience
-	integer from = 1, k
+	integer from = 1, k, empty = 0
 	while 1 do
-		-- an empty line before a request is allowed
+		-- a few empty lines before a request are allowed
 		while length(pending[c]) >= 2 and equal(pending[c][1 .. 2], CRLF) do
+			empty += 1
+			if empty > 10 then
+				return 400
+			end if
 			pending[c] = pending[c][3 .. $]
 		end while
 		k = match(CRLF & CRLF, pending[c], from)

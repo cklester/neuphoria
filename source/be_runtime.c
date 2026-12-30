@@ -49,6 +49,7 @@
 #endif
 
 #include <string.h>
+#include <errno.h>
 #ifdef _WIN32
 	/* Ensure we set this to 0x400 whether or not it is set. */
 	#include <windows.h>
@@ -5087,16 +5088,59 @@ int strcmp_ins(char *s, char *t)
 	}
 }
 
+static void not_written(struct file_info *file)
+/* report that data did not get to the disk: it is full, for example */
+{
+	file->failed = TRUE;
+	if (!file->quiet)
+		RTFatal("could not write to the file: %s", strerror(errno));
+}
+
+void before_write(struct file_info *file)
+/* forget a failure to read, which after_write() would take for one to write */
+{
+	if ((file->mode & EF_READ) && ferror(file->fptr))
+		clearerr(file->fptr);
+}
+
+void after_write(struct file_info *file)
+/* Most data waits in memory, so a failure can show at a later write, or when the file is
+   closed. The standard output is left alone: whoever reads it may stop when they like. */
+{
+	if (ferror(file->fptr) && file >= user_file + FIRST_USER_FILE)
+		not_written(file);
+}
+
+static int close_file(object a)
+/* close a file; the result is false if some of the data could not be written */
+{
+	int ok = TRUE;
+	struct file_info *file = user_file + CheckFileNumber(a);
+
+	if (file->mode != EF_CLOSED) {
+		int writes = file->mode & EF_WRITE, reads = file->mode & EF_READ;
+		int failed = !reads && ferror(file->fptr);
+
+		if (iclose(file->fptr) != 0)
+			failed = TRUE;
+		ok = !writes || !failed || file->failed; /* it is reported once */
+		file->mode = EF_CLOSED;
+	}
+	return ok;
+}
+
 void EClose(object a)
 /* close a file */
 {
-	int file_no;
+	if (!close_file(a))
+		not_written(user_file + CheckFileNumber(a));
+}
 
-	file_no = CheckFileNumber(a);
-	if (user_file[file_no].mode != EF_CLOSED) {
-		iclose(user_file[file_no].fptr);
-		user_file[file_no].mode = EF_CLOSED;
-	}
+static void close_dropped(object a)
+/* Close a file that nothing refers to any more. That can happen in the middle of any
+   operation, where an error cannot be reported. */
+{
+	close_file(a);
 }
 
 object EOpen(object filename, object mode_obj, object cleanup)
@@ -5202,6 +5246,7 @@ object EOpen(object filename, object mode_obj, object cleanup)
 		else {
 			user_file[i].fptr = fp;
 			user_file[i].mode = mode;
+			user_file[i].failed = user_file[i].quiet = FALSE;
 			user_file[i].text = strchr(cmode, 'b') == NULL;
 			drop_waiting(&user_file[i], TRUE);
 			if (mode & EF_APPEND) {
@@ -5212,7 +5257,7 @@ object EOpen(object filename, object mode_obj, object cleanup)
 			if( get_pos_int( "open", cleanup ) ){
 				cup = (cleanup_ptr) EMalloc( sizeof( struct cleanup ) );
 				cup->type = CLEAN_FILE;
-				cup->func.builtin = &EClose;
+				cup->func.builtin = &close_dropped;
 				cup->next = 0;
 				cleanup = NewDouble( (eudouble) i );
 				DBL_PTR(cleanup)->cleanup = cup;
@@ -5832,7 +5877,10 @@ void StdPrint(object fn, object a, int new_lines)
 		print_pretty = FALSE;
 		print_width = MAX_LONG;
 	}
-	print_file = file_for(fn, EF_WRITE)->fptr;
+	struct file_info *file = file_for(fn, EF_WRITE);
+
+	before_write(file);
+	print_file = file->fptr;
 
 	print_lines = MAX_LONG;
 	print_chars = 0;
@@ -5844,16 +5892,16 @@ void StdPrint(object fn, object a, int new_lines)
 	flush_screen();
 	if (new_lines)
 		screen_output(print_file, "\n");
+	after_write(file);
 }
 
-void EPuts(object file_no, object obj)
+static void put_out(object file_no, struct file_info *file, object obj)
 /* print out a string of characters */
 {
 	object_ptr elem;
 	char *out, *end;
 	intptr_t left;
 	int to_screen;
-	struct file_info *file = file_for(file_no, EF_WRITE);
 	IFILE f = file->fptr;
 
 	if (is_text(obj) && file->text) {
@@ -5903,6 +5951,15 @@ void EPuts(object file_no, object obj)
 		else
 			iwrite(TempBuff, out - TempBuff, 1, f);  /* allow for 0's */
 	}
+}
+
+void EPuts(object file_no, object obj)
+{
+	struct file_info *file = file_for(file_no, EF_WRITE);
+
+	before_write(file);
+	put_out(file_no, file, obj);
+	after_write(file);
 }
 
 
@@ -6115,6 +6172,7 @@ object EPrintf(object file_no, object format_obj, object values)
 	int flen;
 	int s;
 	IFILE f;
+	struct file_info *file = NULL;
 	object result;
 	s1_ptr format;
 
@@ -6122,7 +6180,7 @@ object EPrintf(object file_no, object format_obj, object values)
 		f = (IFILE )DOING_SPRINTF;
 	}
 	else {
-		struct file_info *file = file_for(file_no, EF_WRITE);
+		file = file_for(file_no, EF_WRITE);
 		if (!file->text) {
 			/* only bytes can go there: EPuts() checks that */
 			result = EPrintf(DOING_SPRINTF, format_obj, values);
@@ -6130,6 +6188,7 @@ object EPrintf(object file_no, object format_obj, object values)
 			DeRef(result);
 			return ATOM_0;
 		}
+		before_write(file);
 		f = file->fptr;
 	}
 	free_cs = FALSE;
@@ -6222,8 +6281,8 @@ object EPrintf(object file_no, object format_obj, object values)
 		collect = NULL;
 		return result;
 	}
-	else
-		return ATOM_0;
+	after_write(file);
+	return ATOM_0;
 }
 
 #ifdef __unix

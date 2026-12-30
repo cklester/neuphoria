@@ -952,10 +952,14 @@ static object Seek(object x)
 	}
 	
 	f = user_file[file_no].fptr;
+	if (user_file[file_no].mode & EF_WRITE)
+		before_write(&user_file[file_no]);
 	if (IS_ATOM_INT(x2)) {
 		if ((long)x2 == -1)
 		{
 			result = iseek(f, 0, SEEK_END);
+			if (user_file[file_no].mode & EF_WRITE)
+				after_write(&user_file[file_no]);
 			drop_waiting(&user_file[file_no], FALSE);
 			return ((result == ((IOFF)-1)) ? ATOM_1 : ATOM_0);
 		}
@@ -976,6 +980,8 @@ static object Seek(object x)
 		return ATOM_1; // sequences are not permitted as position.
 		
 	result = iseek(f, pos, SEEK_SET);
+	if (user_file[file_no].mode & EF_WRITE)
+		after_write(&user_file[file_no]); /* what waited in memory is written now */
 	drop_waiting(&user_file[file_no], pos == 0);
 	return ((result == ((IOFF)-1)) ? ATOM_1 : ATOM_0);
 }
@@ -1555,8 +1561,25 @@ static object GetPosition()
 static object flush_file(object x)
 /* flush an open user file */
 {
-	iflush(file_for(x, EF_WRITE)->fptr);
+	struct file_info *file = file_for(x, EF_WRITE);
+
+	before_write(file);
+	iflush(file->fptr);
+	after_write(file);
 	return ATOM_1;
+}
+
+static object written(object x)
+/* see std/written.e */
+{
+	struct file_info *file = file_for(x, EF_WRITE);
+	int reported = file->failed && !file->quiet;
+
+	file->quiet = TRUE;
+	before_write(file);
+	iflush(file->fptr);
+	after_write(file);
+	return reported ? ATOM_M1 : file->failed ? ATOM_0 : ATOM_1;
 }
 
 static object lock_file(object x)
@@ -3671,6 +3694,9 @@ object machine(object opcode, object x)
 			case M_FLUSH:
 				return flush_file(x);
 				break;
+
+			case M_WRITTEN:
+				return written(x);
 
 			case M_LOCK_FILE:
 				return lock_file(x);

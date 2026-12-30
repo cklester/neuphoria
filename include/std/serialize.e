@@ -9,6 +9,7 @@ include std/seqops.e
 include std/convert.e
 include std/dll.e
 include std/error.e
+include std/io.e
 include std/machine.e
 
 -- Serialized format of Euphoria objects
@@ -41,124 +42,157 @@ constant MIN1B = -9,
 		 MIN8B = -power(2, 63),
 		 MAX8B =  power(2, 63)-1
 
-atom mem0, mem1, mem2, mem3, mem4, mem5, mem6, mem7
-mem0 = machine:allocate(8)
-mem1 = mem0 + 1
-mem2 = mem0 + 2
-mem3 = mem0 + 3
-mem4 = mem0 + 4
-mem5 = mem0 + 5
-mem6 = mem0 + 6
-mem7 = mem0 + 7
+atom mem0 = machine:allocate(8)
 
 function get4(integer fh)
 -- read 4-byte value at current position in file
-	poke(mem0, getc(fh))
-	poke(mem1, getc(fh))
-	poke(mem2, getc(fh))
-	poke(mem3, getc(fh))
+	poke(mem0, next_bytes(fh, 4))
 	return peek4u(mem0)
 end function
 
 function get8( integer fh )
--- read 4-byte value at current position in file
-	poke(mem0, getc(fh))
-	poke(mem1, getc(fh))
-	poke(mem2, getc(fh))
-	poke(mem3, getc(fh))
-	poke(mem4, getc(fh))
-	poke(mem5, getc(fh))
-	poke(mem6, getc(fh))
-	poke(mem7, getc(fh))
+-- read 8-byte value at current position in file
+	poke(mem0, next_bytes(fh, 8))
 	return peek8s( mem0 )
 end function
 
-function deserialize_file(integer fh, integer c)
+constant MAX_DEPTH = 1024, -- how deep sequences can be in each other, as in JSON: a task has a small stack
+	ROOM = 10_000 -- a longer sequence only gets its room as its elements come
+
+-- While quiet is 1, damaged data only sets broken, and the value read is of no use. There is
+-- no try here, as one makes all of a translated program slower.
+integer quiet = 0, broken = 0
+
+function damaged()
+	if quiet then
+		broken = 1
+		return 0
+	end if
+	error:crash("deserialize: the data is damaged, or its end is missing")
+end function
+
+procedure too_deep(sequence who)
+	error:crash("%s: sequences are more than %d deep in each other", {who, MAX_DEPTH})
+end procedure
+
+function from_list(object x)
+	if atom(x) or and_bits(length(x), 1) then
+		return damaged()
+	end if
+	return machine_func(M_MAP, {MAP_FROM_LIST, x})
+end function
+
+function from_characters(object x)
+	if atom(x) then
+		return damaged()
+	end if
+	for i = 1 to length(x) do
+		if not integer(x[i]) or x[i] < 0 or x[i] > #10FFFF then
+			return damaged()
+		end if
+	end for
+	return seqops:to_string(x)
+end function
+
+function next_bytes(integer fh, integer count)
+	sequence bytes = repeat(0, count)
+	for i = 1 to count do
+		bytes[i] = getc(fh)
+	end for
+	if bytes[count] < 0 then -- after the end of the file, each is -1
+		count = damaged()
+		return repeat(0, length(bytes))
+	end if
+	return bytes
+end function
+
+function deserialize_file(integer fh, integer c, integer depth)
 -- read a serialized Euphoria object from disk
 
 	sequence s
-	atom len
+	integer len
 
 	if c = 0 then
 		c = getc(fh)
 		if c < I2B then
+			if c < 0 then
+				return damaged()
+			end if
 			return c + MIN1B
 		end if
 	end if
-	
+
 	switch c with fallthru do
 		case I2B then
-			return getc(fh) +
-				#100 * getc(fh) +
-				MIN2B
+			s = next_bytes(fh, 2)
+			return s[1] + #100 * s[2] + MIN2B
 
 		case I3B then
-			return getc(fh) +
-				#100 * getc(fh) +
-				#10000 * getc(fh) +
-				MIN3B
+			s = next_bytes(fh, 3)
+			return s[1] + #100 * s[2] + #10000 * s[3] + MIN3B
 
 		case I4B then
 			return get4(fh) + MIN4B
 
 		case F4B then
-			return convert:float32_to_atom({getc(fh), getc(fh),
-				getc(fh), getc(fh)})
+			return convert:float32_to_atom(next_bytes(fh, 4))
 
 		case F8B then
-			return convert:float64_to_atom({getc(fh), getc(fh),
-				getc(fh), getc(fh),
-				getc(fh), getc(fh),
-				getc(fh), getc(fh)})
+			return convert:float64_to_atom(next_bytes(fh, 8))
 
 		case else
 			-- sequence
+			if depth > MAX_DEPTH then
+				if quiet then
+					return damaged()
+				end if
+				too_deep("deserialize")
+			end if
 			if c = S1B then
 				len = getc(fh)
+				if len < 0 then
+					return damaged()
+				end if
 			else
 				len = get4(fh)
-			end if
-			if len < 0  or not integer(len) or len > MAX4B then
-				return 0
 			end if
 			if c = S4B and len < 256 then
 				if len = I8B then
 					return get8(fh)
-
 				elsif len = F10B then
-					return convert:float80_to_atom({getc(fh), getc(fh),
-						getc(fh), getc(fh),
-						getc(fh), getc(fh),
-						getc(fh), getc(fh),
-						getc(fh), getc(fh)})
+					return convert:float80_to_atom(next_bytes(fh, 10))
 				elsif len = MAPB then
-					return machine_func(M_MAP, {MAP_FROM_LIST, deserialize_file(fh, 0)})
+					return from_list(deserialize_file(fh, 0, depth + 1))
 				elsif len = STRB then
-					return seqops:to_string(deserialize_file(fh, 0))
-				else
-					error:crash( "Invalid sequence serialization" )
+					return from_characters(deserialize_file(fh, 0, depth + 1))
 				end if
-			else
-				s = repeat(0, len)
-				for i = 1 to len do
-					-- in-line small integer for greater speed on strings
-					c = getc(fh)
-					if c < I2B then
-						s[i] = c + MIN1B
-					else
-						s[i] = deserialize_file(fh, c)
-					end if
-				end for
-				return s
+				return damaged()
 			end if
+			integer room = len
+			if room > ROOM then
+				room = ROOM
+			end if
+			s = repeat(0, room)
+			for i = 1 to len do
+				-- in-line small integer for greater speed on strings
+				c = getc(fh)
+				if i > room then
+					s = append(s, 0)
+				end if
+				if c >= I2B then
+					s[i] = deserialize_file(fh, c, depth + 1)
+				elsif c >= 0 then
+					s[i] = c + MIN1B
+				else
+					return damaged()
+				end if
+			end for
+			return s
 	end switch
 end function
 
 function getp4(sequence sdata, integer pos)
-	poke(mem0, sdata[pos+0])
-	poke(mem1, sdata[pos+1])
-	poke(mem2, sdata[pos+2])
-	poke(mem3, sdata[pos+3])
+	poke(mem0, sdata[pos..pos+3])
 	return peek4u(mem0)
 end function
 
@@ -167,88 +201,99 @@ function getp8( sequence sdata, integer pos)
 	return peek8s(mem0)
 end function
 
-function deserialize_object(sequence sdata, integer pos, integer c)
+procedure need(sequence sdata, integer pos, integer count)
+	if pos + count - 1 > length(sdata) then
+		pos = damaged()
+	end if
+end procedure
+
+function deserialize_object(sequence sdata, integer pos, integer c, integer depth)
 -- read a serialized Euphoria object from a sequence
 
 	sequence s
 	integer len
 
 	if c = 0 then
+		need(sdata, pos, 1)
 		c = sdata[pos]
 		pos += 1
 		if c < I2B then
 			return {c + MIN1B, pos}
 		end if
 	end if
-	
+
 	switch c with fallthru do
 		case I2B then
+			need(sdata, pos, 2)
 			return {sdata[pos] +
 				#100 * sdata[pos+1] +
 				MIN2B, pos + 2}
 
 		case I3B then
+			need(sdata, pos, 3)
 			return {sdata[pos] +
 				#100 * sdata[pos+1] +
 				#10000 * sdata[pos+2] +
 				MIN3B, pos + 3}
 
 		case I4B then
+			need(sdata, pos, 4)
 			return {getp4(sdata, pos) + MIN4B, pos + 4}
-		
+
 		case F4B then
-			return {convert:float32_to_atom({sdata[pos], sdata[pos+1],
-				sdata[pos+2], sdata[pos+3]}), pos + 4}
+			need(sdata, pos, 4)
+			return {convert:float32_to_atom(sdata[pos..pos+3]), pos + 4}
 
 		case F8B then
-			return {convert:float64_to_atom({sdata[pos], sdata[pos+1],
-				sdata[pos+2], sdata[pos+3],
-				sdata[pos+4], sdata[pos+5],
-				sdata[pos+6], sdata[pos+7]}), pos + 8}
-		
+			need(sdata, pos, 8)
+			return {convert:float64_to_atom(sdata[pos..pos+7]), pos + 8}
+
 		case else
 			-- sequence
+			if depth > MAX_DEPTH then
+				too_deep("deserialize")
+			end if
 			if c = S1B then
+				need(sdata, pos, 1)
 				len = sdata[pos]
 				pos += 1
 			else
+				need(sdata, pos, 4)
 				len = getp4(sdata, pos)
 				pos += 4
 			end if
 			if c = S4B and len < 256 then
 				if len = I8B then
+					need(sdata, pos, 8)
 					return { getp8(sdata, pos), pos + 8 }
 				elsif len = F10B then
-					return {convert:float80_to_atom({sdata[pos], sdata[pos+1],
-							sdata[pos+2], sdata[pos+3],
-							sdata[pos+4], sdata[pos+5],
-							sdata[pos+6], sdata[pos+7],
-							sdata[pos+8], sdata[pos+9]}), pos + 10}
+					need(sdata, pos, 10)
+					return {convert:float80_to_atom(sdata[pos..pos+9]), pos + 10}
 				elsif len = MAPB then
-					s = deserialize_object(sdata, pos, 0)
-					return {machine_func(M_MAP, {MAP_FROM_LIST, s[1]}), s[2]}
+					s = deserialize_object(sdata, pos, 0, depth + 1)
+					return {from_list(s[1]), s[2]}
 				elsif len = STRB then
-					s = deserialize_object(sdata, pos, 0)
-					return {seqops:to_string(s[1]), s[2]}
-				else
-					error:crash( "Invalid sequence serialization" )
+					s = deserialize_object(sdata, pos, 0, depth + 1)
+					return {from_characters(s[1]), s[2]}
 				end if
-			else
-				s = repeat(0, len)
-				for i = 1 to len do
-					-- in-line small integer for greater speed on strings
-					c = sdata[pos]
-					pos += 1
-					if c < I2B then
-						s[i] = c + MIN1B
-					else
-						sequence temp = deserialize_object(sdata, pos, c)
-						s[i] = temp[1]
-						pos = temp[2]
-					end if
-				end for
-				return {s, pos}
+				return damaged()
 			end if
+			need(sdata, pos, len) -- an element is at least one byte
+			s = repeat(0, len)
+			for i = 1 to len do
+				-- in-line small integer for greater speed on strings
+				c = sdata[pos]
+				pos += 1
+				if c < I2B then
+					s[i] = c + MIN1B
+				else
+					sequence temp = deserialize_object(sdata, pos, c, depth + 1)
+					s[i] = temp[1]
+					pos = temp[2]
+					need(sdata, pos, len - i)
+				end if
+			end for
+			return {s, pos}
 	end switch
 end function
 
@@ -274,7 +319,10 @@ end function
 -- The //first// element is the Euphoria object that corresponds to the serialized
 -- object that begins at index ##pos##, and the //second// element is the index
 -- position in the input parameter just after the serialized object.
--- 
+--
+-- Errors:
+-- Stops with an error if the data is damaged, or ends too early, or if sequences in it are
+-- more than 1024 deep in each other. For data from outside, use a ##try## block.
 -- 
 -- Comments:
 -- A serialized object is one that has been returned from the [[:serialize]] function.
@@ -358,15 +406,27 @@ public function deserialize(object sdata, integer pos = 1)
 -- read a serialized Euphoria object
 	
 	if integer(sdata) then
-		return deserialize_file(sdata, 0)
+		return deserialize_file(sdata, 0, 1)
 	end if
 	
 	if atom(sdata) then
 		return 0
 	end if
 	
-	return deserialize_object(sdata, pos, 0)
+	return deserialize_object(sdata, pos, 0, 1)
 	
+end function
+
+-- the same from a file, but damaged data is no error: {1, the value} or {0}
+export function deserialize_quietly(integer fh)
+	quiet = 1
+	broken = 0
+	object x = deserialize_file(fh, 0, 1)
+	quiet = 0
+	if broken then
+		return {0}
+	end if
+	return {1, x}
 end function
 
 --**
@@ -384,6 +444,9 @@ end function
 --
 -- You can use the [[:deserialize]] function to convert it back into a standard 
 -- Euphoria object.
+--
+-- Errors:
+-- Sequences and maps can be 1024 deep in each other. Deeper is an error.
 --
 -- Example 1:
 -- <eucode>
@@ -424,9 +487,17 @@ end function
 -- </eucode>
 --
 public function serialize(object x)
+	return serialize_object(x, 1)
+end function
+
+function serialize_object(object x, integer depth)
 -- return the serialized representation of a Euphoria object
 -- as a sequence of bytes
 	sequence x4, s
+
+	if depth > MAX_DEPTH and not atom(x) then
+		too_deep("serialize")
+	end if
 
 	if integer(x) then -- and x >= MIN4B and x <= MAX4B then
 		if x >= MIN1B and x <= MAX1B then
@@ -469,7 +540,7 @@ public function serialize(object x)
 		for i = 1 to length(x4) do
 			s &= x4[i]
 		end for
-		return S4B & {MAPB, 0, 0, 0} & serialize(s)
+		return S4B & {MAPB, 0, 0, 0} & serialize_object(s, depth + 1)
 
 	elsif seqops:is_string(x) then
 		s = S4B & {STRB, 0, 0, 0}
@@ -479,7 +550,7 @@ public function serialize(object x)
 			s &= S4B & convert:int_to_bytes(length(x))
 		end if
 		for i = 1 to length(x) do
-			s &= serialize(x[i])
+			s &= serialize_object(x[i], depth + 1)
 		end for
 		return s
 
@@ -491,7 +562,7 @@ public function serialize(object x)
 			s = S4B & convert:int_to_bytes(length(x))
 		end if
 		for i = 1 to length(x) do
-			s &= serialize(x[i])
+			s &= serialize_object(x[i], depth + 1)
 		end for
 		return s
 	end if
@@ -505,7 +576,7 @@ end function
 -- # ##filename## : the name of the file to save it to.
 --
 -- Returns:
--- An **integer**, 0 if the function fails, otherwise the number of bytes in the
+-- An **integer**, 0 if the file cannot be made or written, otherwise the number of bytes in the
 -- created file.
 -- 
 -- Comments:
@@ -525,19 +596,10 @@ end function
 -- </eucode>
 --
 public function dump(sequence data, sequence filename)
-	integer fh
-	sequence sdata
-	
-	fh = open(filename, "wb")
-	if fh < 0 then
+	sequence sdata = serialize(data)
+	if io:write_file(filename, sdata, io:BINARY_MODE) = -1 then
 		return 0
 	end if
-	
-	sdata = serialize(data)
-	puts(fh, sdata)
-	
-	close(fh)
-	
 	return length(sdata) -- Length is always > 0
 end function
 
@@ -549,7 +611,7 @@ end function
 --
 -- Returns:
 -- A **sequence**, the first element is the result code. If the result code is 0
--- then it means that the function failed, otherwise the restored data is in the 
+-- then it means that the function failed: there is no such file, or it is damaged. Otherwise the restored data is in the 
 -- second element.
 -- 
 -- Comments:
@@ -575,9 +637,8 @@ public function load(sequence filename)
 	if fh < 0 then
 		return {0}
 	end if
-	
-	sdata = deserialize(fh)
-	
+
+	sdata = deserialize_quietly(fh)
 	close(fh)
-	return {1, sdata}
+	return sdata
 end function

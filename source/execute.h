@@ -326,6 +326,8 @@ struct file_info {
 	unsigned char fresh;   // nothing read yet: a byte order mark may come first
 	unsigned char waiting; // how many bytes are in next[]: read, but not used
 	unsigned char next[3];
+	unsigned char failed;  // something could not be written: see after_write()
+	unsigned char quiet;   // which is no error, as the program asks: see std/written.e
 };
 
 struct arg_info {
@@ -652,6 +654,8 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 /* std/rand.e and std/password.e: be_secret.c and be_argon2.c */
 #define M_RANDOM_BYTES       129
 #define M_ARGON2             130
+/* std/written.e */
+#define M_WRITTEN            131
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

@@ -7,6 +7,8 @@
 namespace image
 
 include std/convert.e
+include std/io.e
+include std/written.e
 
 public include std/graphcst.e
 
@@ -56,18 +58,15 @@ function get_dword()
 	return upper * 65536 + lower
 end function
 
-function get_c_block(integer num_bytes)
--- read num_bytes bytes
-	sequence s
-	
-	s = repeat(0, num_bytes)
-	for i = 1 to num_bytes do
-		s[i] = getc(fn)
-	end for
-	if s[$] = EOF then
+function get_c_block(atom num_bytes)
+-- read num_bytes bytes, if the file has them
+	atom here = io:where(fn)
+
+	if io:seek(fn, -1) or io:where(fn) - here < num_bytes or io:seek(fn, here) then
 		error_code = BMP_UNEXPECTED_EOF
+		return {}
 	end if
-	return s
+	return io:get_bytes(fn, num_bytes)
 end function
 
 function get_rgb(integer set_size)
@@ -230,7 +229,7 @@ public function read_bitmap(sequence file_name)
 		get_dword() -- Y Pels/Meter
 		get_dword() -- Color Used
 		get_dword() -- Color Important
-		NumColors = (OffBits - SizeHeader - BMPFILEHDRSIZE) / 4
+		NumColors = floor((OffBits - SizeHeader - BMPFILEHDRSIZE) / 4)
 		if NumColors < 2 or NumColors > 256 then
 			close(fn)
 			return BMP_UNSUPPORTED_FORMAT
@@ -242,22 +241,28 @@ public function read_bitmap(sequence file_name)
 		Height = get_word()
 		Planes = get_word()
 		BitCount = get_word()
-		NumColors = (OffBits - SizeHeader - BMPFILEHDRSIZE) / 3
+		NumColors = floor((OffBits - SizeHeader - BMPFILEHDRSIZE) / 3)
+		if NumColors < 2 or NumColors > 256 then
+			close(fn)
+			return BMP_UNSUPPORTED_FORMAT
+		end if
 		Palette = get_rgb_block(NumColors, 3) 
 	else
 		close(fn)
 		return BMP_UNSUPPORTED_FORMAT
 	end if
-	if Planes != 1 or Height <= 0 or Width <= 0 then
+	-- (a Height of 2^31 or more is a negative one: the first row is at the top)
+	if Planes != 1 or Height <= 0 or Width <= 0 or Height >= #80000000 or Width >= #80000000
+			or not find(BitCount, {1, 2, 4, 8}) then
 		close(fn)
 		return BMP_UNSUPPORTED_FORMAT
 	end if
 	Bits = get_c_block(row_bytes(BitCount, Width) * Height)
 	close(fn)
-	two_d_bits = unpack(Bits, BitCount, Width, Height)
 	if error_code then
 		return error_code 
 	end if
+	two_d_bits = unpack(Bits, BitCount, Width, Height)
 	return {Palette, two_d_bits}
 end function
 
@@ -417,6 +422,7 @@ end procedure
 --     BMP_OPEN_FAILED = 1,
 --     BMP_INVALID_MODE = 4 -- invalid graphics mode
 --                          -- or invalid argument
+--     BMP_WRITE_FAILED = 5 -- the disk is full, for example
 -- </eucode>
 --
 -- 
@@ -448,11 +454,15 @@ public function save_bitmap(two_seq palette_n_image, sequence file_name)
 	numXPixels = length(image[1])   -- assume the same length with each row
 	numColors = length(color)
 
+	integer ok = written(fn) -- a failure to write is no error now
 	putBmpFileHeader(numColors)
 
 	if error_code = BMP_SUCCESS then
 		putColorTable(numColors, color)
 		putImage1(image)
+	end if
+	if written(fn) != 1 then
+		error_code = BMP_WRITE_FAILED
 	end if
 	close(fn)
 	return error_code

@@ -171,7 +171,8 @@ public enum
 -- 
 -- Notes:
 --   If the host name, port, path, username, password or query string are not part of the 
---   URL they will be returned as an integer value of zero.
+--   URL they will be returned as an integer value of zero. So is a port that is not
+--   a whole number from 1 to 65535.
 --   
 -- Example 1:
 -- <eucode>
@@ -243,7 +244,10 @@ public function parse(sequence url, integer querystring_also=0)
 	-- The port. An IPv6 address has colons of its own, in brackets.
 	pos = find(':', server, find(']', server) + 1)
 	if pos then
-		port = stdget:defaulted_value(server[pos + 1 .. $], 0)
+		object number = stdget:defaulted_value(server[pos + 1 .. $], 0)
+		if integer(number) and number > 0 and number <= 65_535 then
+			port = number
+		end if
 		server = server[1 .. pos - 1]
 	end if
 	if length(server) then
