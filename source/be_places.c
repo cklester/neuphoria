@@ -53,8 +53,12 @@
 #endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
+#include <mach/mach.h>
+#include <sys/ucontext.h>
 #endif
 #include "be_places.h"
+
+int no_places = 0;
 
 #if defined(__EMSCRIPTEN__) || INTPTR_MAX != INT64_MAX
 
@@ -244,6 +248,8 @@ static void read_table(void)
 
 #ifdef _WIN32
 void *exception_context = NULL; /* the CONTEXT where a machine-level exception came */
+#elif defined(__APPLE__)
+void *exception_context = NULL; /* the ucontext_t, for a signal */
 #endif
 
 struct walk {
@@ -448,12 +454,62 @@ static int use_address(struct walk *walk, uintptr_t address, int is_call, uintpt
 #ifndef _WIN32
 static _Unwind_Reason_Code use_function(struct _Unwind_Context *context, void *param)
 {
-	int exact = 0;
-	uintptr_t address = (uintptr_t)_Unwind_GetIPInfo(context, &exact);
+	int is_signal = 0;
+	uintptr_t address = (uintptr_t)_Unwind_GetIPInfo(context, &is_signal);
 
-	/* (where a signal came, it is the address of the instruction itself) */
-	return use_address((struct walk *)param, address, !exact, (uintptr_t)_Unwind_GetRegionStart(context))
+	/* (where a signal came, on_signal() in be_machine.c added 1) */
+	return use_address((struct walk *)param, address - is_signal, !is_signal, (uintptr_t)_Unwind_GetRegionStart(context))
 		? _URC_NO_REASON : _URC_END_OF_STACK;
+}
+#endif
+
+#ifdef __APPLE__
+/* <libunwind.h> */
+extern int unw_getcontext(void *context);
+extern int unw_init_local(void *cursor, void *context);
+extern int unw_set_reg(void *cursor, int number, uint64_t value);
+extern int unw_step(void *cursor);
+
+static void use_exception(struct walk *walk)
+/* The unwinder of macOS cannot go from the handler of a signal to where that came. So
+   this starts there. */
+{
+	static uint64_t context[512], cursor[2048]; /* more than enough room */
+	struct _Unwind_Context *here = (struct _Unwind_Context *)cursor;
+	uint64_t pc;
+	int i;
+
+	unw_getcontext(context);
+	unw_init_local(cursor, context);
+	{
+#ifdef __aarch64__
+		_STRUCT_ARM_THREAD_STATE64 *state = &((ucontext_t *)exception_context)->uc_mcontext->__ss;
+
+		pc = arm_thread_state64_get_pc(*state);
+		for (i = 19; i <= 28; i++)
+			unw_set_reg(cursor, i, state->__x[i]);
+		unw_set_reg(cursor, 29, arm_thread_state64_get_fp(*state));
+		unw_set_reg(cursor, 30, arm_thread_state64_get_lr(*state));
+		unw_set_reg(cursor, 31, arm_thread_state64_get_sp(*state));
+#else
+		_STRUCT_X86_THREAD_STATE64 *state = &((ucontext_t *)exception_context)->uc_mcontext->__ss;
+
+		pc = state->__rip;
+		unw_set_reg(cursor, 3, state->__rbx);
+		unw_set_reg(cursor, 6, state->__rbp);
+		unw_set_reg(cursor, 7, state->__rsp);
+		unw_set_reg(cursor, 12, state->__r12);
+		unw_set_reg(cursor, 13, state->__r13);
+		unw_set_reg(cursor, 14, state->__r14);
+		unw_set_reg(cursor, 15, state->__r15);
+		(void)i;
+#endif
+	}
+	unw_set_reg(cursor, -1, pc + 1); /* last: it looks the function up. See on_signal() */
+	if (use_address(walk, pc, 0, (uintptr_t)_Unwind_GetRegionStart(here)))
+		while (unw_step(cursor) > 0)
+			if (!use_address(walk, (uintptr_t)_Unwind_GetIP(here), 1, (uintptr_t)_Unwind_GetRegionStart(here)))
+				break;
 }
 #endif
 
@@ -463,8 +519,9 @@ int each_place(place_user use, void *param)
 {
 	struct walk walk = {use, param, 0};
 
-	read_table();
-	if (row_count == 0)
+	if (!no_places)
+		read_table();
+	if (no_places || row_count == 0)
 		return 0;
 #ifdef _WIN32
 	{
@@ -496,6 +553,11 @@ int each_place(place_user use, void *param)
 		}
 	}
 #else
+#ifdef __APPLE__
+	if (exception_context != NULL)
+		use_exception(&walk);
+	else
+#endif
 	_Unwind_Backtrace(use_function, &walk);
 #endif
 	return 1;

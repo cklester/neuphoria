@@ -11,7 +11,8 @@ struct routine_line {
 
 typedef int (*place_user)(struct routine_line *place, void *param);
 int each_place(place_user use, void *param);
-#ifdef _WIN32
+extern int no_places;      /* do not look for them: that failed */
+#if defined(_WIN32) || defined(__APPLE__)
 extern void *exception_context;
 #endif
 #endif

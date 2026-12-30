@@ -231,7 +231,16 @@ if known then
 	ifdef EUC then
 		check("address", "machine-level exception",
 			{{"bad_address", "procedure bad_address"}, {"main address"}})
-		check("without-end", "too many calls are inside each other", {{"without_end", "function without_end"}})
+		-- (it can be at the first line of the routine too, where that needs room)
+		sequence text = run("--without-end")
+		integer at = match("t_error_places.e:", text), next_at = match("too many calls are inside each other", text)
+		test_true("without-end: the message", next_at > at and at)
+		at = match("in function without_end()", text)
+		test_true("without-end: the place", at and at < next_at)
+		at = match("... called from t_error_places.e:" & sprint(line_of("without_end")) & " in function without_end() (", text)
+		test_true("without-end: the calls", at > next_at)
+		test_true("without-end: the first call",
+			match("... called from t_error_places.e:" & sprint(line_of("main without-end")), text) > at)
 	end ifdef
 end if
 

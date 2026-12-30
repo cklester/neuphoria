@@ -601,9 +601,12 @@ static void describe_places(void)
 {
 	static struct place_text text;
 
-	memset(&text, 0, sizeof text);
-	error_place[0] = error_calls[0] = 0;
-	each_place(describe_place, &text);
+	/* (if it failed while it did this before, some of it can be there) */
+	if (!no_places) {
+		memset(&text, 0, sizeof text);
+		error_place[0] = error_calls[0] = 0;
+		each_place(describe_place, &text);
+	}
 	add_call(&text);
 	if (text.skipped > 0)
 		snprintf(error_calls + text.used, sizeof error_calls - text.used,

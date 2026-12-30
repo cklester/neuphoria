@@ -82,6 +82,7 @@
 
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/ucontext.h>
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -3165,9 +3166,25 @@ static char *stack_start;
 
 static void on_signal(int sig_no, siginfo_t *info, void *context)
 {
+	static int count = 0;
 	struct rlimit limit;
 	char *where = (char *)info->si_addr;
+	ucontext_t *program = (ucontext_t *)context;
 
+	count++;
+	if (count == 2)
+		no_places = TRUE; // the first one failed while it looked for the places
+	else if (count > 2)
+		_exit(1);
+	/* The unwinder takes a return address, which is after the call. So this has to
+	   be after the start of the instruction too. The program does not go on. */
+#ifdef __APPLE__
+	exception_context = program;
+#elif defined(__linux__) && defined(__x86_64__)
+	program->uc_mcontext.gregs[16]++; // REG_RIP
+#elif defined(__linux__) && defined(__aarch64__)
+	program->uc_mcontext.pc++;
+#endif
 	if (sig_no != SIGILL && getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY
 			&& where < stack_start && (uintptr_t)(stack_start - where) < (uintptr_t)limit.rlim_cur + 1048576)
 		too_deep();
@@ -3177,7 +3194,7 @@ static void on_signal(int sig_no, siginfo_t *info, void *context)
 void neu_signals(void)
 /* A program calls this when it starts. */
 {
-	static char room[131072]; // for the message, when the stack is full
+	static char room[262144]; // for the message, when the stack is full
 	stack_t stack;
 	struct sigaction action;
 
@@ -3188,8 +3205,7 @@ void neu_signals(void)
 	sigaltstack(&stack, NULL);
 	memset(&action, 0, sizeof action);
 	action.sa_sigaction = on_signal;
-	/* (an error in the handler itself just ends the program) */
-	action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
+	action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
 	sigaction(SIGILL, &action, NULL);
 	sigaction(SIGSEGV, &action, NULL);
 	sigaction(SIGBUS, &action, NULL);
