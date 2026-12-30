@@ -40,6 +40,7 @@
 
 #ifdef ERUNTIME
 
+#define _GNU_SOURCE /* for dladdr() */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,7 +48,6 @@
 #ifdef _WIN32
 #include <windows.h>
 #elif !defined(__EMSCRIPTEN__)
-#define _GNU_SOURCE
 #include <dlfcn.h>
 #include <unwind.h>
 #endif
