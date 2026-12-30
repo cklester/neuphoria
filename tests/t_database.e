@@ -400,6 +400,7 @@ test_create_clear_table_init_records()
 -- The keys of the tables are kept in memory. Another table must not get them when tables are
 -- deleted, cleared, or moved in the file.
 procedure test_kept_keys()
+	sequence the_db = "kept_keys.edb"
 	delete_file( the_db )
 	db_create( the_db, DB_LOCK_NO, 2 )
 	for i = 1 to 3 do
