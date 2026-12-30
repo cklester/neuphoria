@@ -396,6 +396,8 @@ HELPER s1_ptr LIST_TO_CHANGE(object_ptr var)
 	}
 	return s;
 }
+/* A value to poke, of size bytes, that is no integer. An error if it is too large */
+uint64_t PokeValue(object x, int size);
 /* The same, to go into one of its elements. A character has no elements: that is an
    error, and the text stays a text. */
 void CheckWriting(object s, object i);

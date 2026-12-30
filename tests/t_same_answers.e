@@ -1,6 +1,7 @@
 -- neu and a translated program must give the same answers. Each of these did not: programs
 -- made at random found them.
 include std/unittest.e
+include std/machine.e
 
 function thing(object x) -- so that nothing is known of the value
 	return x
@@ -135,11 +136,25 @@ test_equal("a function that comes later", {5, {6, 6, {6, 6}}, {{6, 6, {6, 6}}, 5
 function later(object q, object r = q, object s = {r, q})
 	return {q, r, s}
 end function
+function lengths(sequence s, integer n = own_length(s & s), integer m = length(s))
+	return {n, m}
+end function
+function own_length(sequence s, integer n = length(s))
+	return n
+end function
+test_equal("the same name in a call in the default value", {6, 3}, lengths("abc"))
+test_equal("and in another call", {1, {6, 3}}, pair(1, lengths("abc")))
 function calculated(integer x)
 	return {pair(x + 1), pair(x & "abc"), outer(x, 2, pair(x + 0.5))}
 end function
 test_equal("a calculated argument, used twice", {{6, 6}, {"\x05abc", "\x05abc"}, {5, 2, {5.5, 5.5}, 0}},
 	calculated(5))
+
+-- an "or" in a default value, after a longer one: neu refused the program
+function short(sequence a = pair({pair(1), pair("q")}, pair("n")), object b = {pair(1), pair(2)}, integer c = (8 or 9))
+	return c
+end function
+test_equal("or in a default value", 1, short())
 
 -- a calculated subscript that is used again, to check the type of the field
 record person
@@ -166,5 +181,33 @@ function change_in_map(sequence key)
 	return by_name["al"].name
 end function
 test_equal("a field of an element of a map", "Alxc", change_in_map("a"))
+
+-- numbers that are too large for poke2 and so on, and what is no number at all
+constant memory = allocate(64)
+function poke_it(integer size, object value)
+	switch size do
+		case 1 then
+			poke(memory, value)
+		case 2 then
+			poke2(memory, value)
+		case 4 then
+			poke4(memory, value)
+		case 8 then
+			poke8(memory, value)
+	end switch
+	return peek({memory, 1})
+end function
+for size in {2, 4, 8} do
+	sequence too_large = sprintf("poke%d is limited to 64-bit numbers", size)
+	test_equal(sprintf("poke%d of 1e300", size), too_large, message(routine_id("poke_it"), {size, 1e300}))
+	test_equal(sprintf("poke%d of {-1e300}", size), too_large, message(routine_id("poke_it"), {size, {-1e300}}))
+	test_equal(sprintf("poke%d of a fraction", size), {"no error", {7}}, message(routine_id("poke_it"), {size, 7.9}))
+	test_equal(sprintf("poke%d of fractions", size), {"no error", {254}}, message(routine_id("poke_it"), {size, {-2.5, 1.5}}))
+end for
+for size in {1, 2, 4, 8} do
+	test_equal(sprintf("poke%d of a sequence in a sequence", size), "sequence to be poked must only contain atoms",
+		message(routine_id("poke_it"), {size, {1, {2, 3}}}))
+end for
+free(memory)
 
 test_report()

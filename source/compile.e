@@ -1115,12 +1115,19 @@ procedure seg_peek8(integer target_sym, integer source, boolean dbl, integer op)
 	SetBBType( target_sym, GType(target_sym), novalue, TYPE_OBJECT, 0)
 end procedure
 
+function value_to_poke(sequence name, integer size)
+-- C code for a value to poke that is not an integer. eu_dbl_to_u64: a negative double cast
+-- straight to an unsigned type is undefined in C (it gives 0 on ARM64)
+	if run_time_checks then
+		return sprintf("PokeValue(%s, %d)", {name, size})
+	end if
+	return sprintf("eu_dbl_to_u64(DBL_PTR(%s)->dbl)", {name})
+end function
+
 procedure seg_poke1(integer source, boolean dbl)
 -- poke a single byte value into poke_addr
 	if dbl then
-		-- eu_dbl_to_u64: a negative double cast straight to an unsigned
-		-- type is undefined in C (it gives 0 on ARM64)
-		c_stmt("*poke_addr = (uint8_t)eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*poke_addr = (uint8_t)" & value_to_poke("@", 1) & ";\n", source)
 	else
 		c_stmt("*poke_addr = (uint8_t)@;\n", source)
 	end if
@@ -1129,7 +1136,7 @@ end procedure
 procedure seg_poke2(integer source, boolean dbl)
 -- poke a word value into poke2_addr
 	if dbl then
-		c_stmt("*poke2_addr = (uint16_t)eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*poke2_addr = (uint16_t)" & value_to_poke("@", 2) & ";\n", source)
 	else
 		c_stmt("*poke2_addr = (uint16_t)@;\n", source)
 	end if
@@ -1138,7 +1145,7 @@ end procedure
 procedure seg_poke4(integer source, boolean dbl)
 -- poke a 4-byte value into poke4_addr
 	if dbl then
-		c_stmt("*poke4_addr = (uint32_t)eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*poke4_addr = (uint32_t)" & value_to_poke("@", 4) & ";\n", source)
 	else
 		c_stmt("*poke4_addr = (uint32_t)@;\n", source)
 	end if
@@ -1149,7 +1156,7 @@ procedure seg_poke8(integer source, boolean dbl)
 -- poke an 8-byte value into poke8_addr
 	-- WATCOM etc.
 	if dbl then
-		c_stmt("*poke8_addr = eu_dbl_to_u64(DBL_PTR(@)->dbl);\n", source)
+		c_stmt("*poke8_addr = " & value_to_poke("@", 8) & ";\n", source)
 	else
 		c_stmt("*poke8_addr = (uint64_t)@;\n", source)
 	end if
@@ -6608,24 +6615,21 @@ procedure opPOKE()
 		c_stmt0("break;\n")
 		c_stmt0("}\n")
 		c_stmt0("else {\n")
-		-- eu_dbl_to_u64: a negative double cast straight to an unsigned
-		-- type is undefined in C (it gives 0 on ARM64)
-		sequence _2 = "eu_dbl_to_u64(DBL_PTR(_2)->dbl)"
 		switch op do
 			case POKE_POINTER then
 				c_stmt0("*pokeptr_addr++ = pointer_value(\"poke_pointer\", _2);\n")
 
 			case POKE8 then
-				c_stmt0( sprintf( "*poke8_addr++ = %s;\n", {_2}) )
+				c_stmt0( "*poke8_addr++ = " & value_to_poke("_2", 8) & ";\n" )
 
 			case POKE4 then
-				c_stmt0( sprintf( "*poke4_addr++ = (uint32_t)%s;\n", {_2}) )
+				c_stmt0( "*poke4_addr++ = (uint32_t)" & value_to_poke("_2", 4) & ";\n" )
 				
 			case POKE2 then
-					c_stmt0( sprintf( "*poke2_addr++ = (uint16_t)%s;\n", {_2}) )
+					c_stmt0( "*poke2_addr++ = (uint16_t)" & value_to_poke("_2", 2) & ";\n" )
 				
 			case else
-					c_stmt0( sprintf( "*poke_addr++ = (uint8_t)%s;\n", {_2}) )
+					c_stmt0( "*poke_addr++ = (uint8_t)" & value_to_poke("_2", 1) & ";\n" )
 				
 		end switch
 		c_stmt0("}\n")

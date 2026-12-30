@@ -465,6 +465,18 @@ void CheckWriting(object s, object i)
 	check_subscript(s, i, TRUE);
 }
 
+uint64_t PokeValue(object x, int size)
+{
+	eudouble d;
+
+	if (IS_SEQUENCE(x))
+		RTFatal("sequence to be poked must only contain atoms");
+	d = DBL_PTR(x)->dbl;
+	if (size > 1 && (d < MIN_LONGLONG_DBL || d > MAX_LONGLONG_DBL))
+		RTFatal("poke%d is limited to 64-bit numbers", size);
+	return eu_dbl_to_u64(d);
+}
+
 void ThrowAt(object value, int line)
 {
 	thrown_line = line;
