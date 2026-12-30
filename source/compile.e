@@ -3823,7 +3823,9 @@ procedure opASSIGN()
 				  TYPE_OBJECT, HasDelete( sourcesym ) )
 	end if
 
-	if not both_are_temps then
+	if both_are_temps then
+		create_temp( targetsym, NEW_REFERENCE )
+	else
 		dispose_temp( sourcesym, SAVE_TEMP, REMOVE_FROM_MAP )
 	end if
 
@@ -7126,7 +7128,7 @@ procedure opDELETE_OBJECT()
 		end if
 	elsif TypeIs( obj, TYPE_DOUBLE ) then
 		c_stmt( "cleanup_double( DBL_PTR( @ ) );\n", obj )
-		SetBBType( obj, TYPE_DOUBLE, ObjValue(obj), TYPE_OBJECT, 0 )
+		SetBBType( obj, TYPE_DOUBLE, novalue, TYPE_OBJECT, 0 )
 
 	elsif not TypeIs( obj, TYPE_INTEGER ) then
 		c_stmt("if( !IS_ATOM_INT(@) ){\n", obj )
