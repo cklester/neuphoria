@@ -67,7 +67,7 @@ one_line() { tr -s '\n\t' '  ' <<< "$1"; }
 mkdir -p "$BUILD/include"
 cmp -s "$out/../include/be_ver.h" "$BUILD/include/be_ver.h" || cp "$out/../include/be_ver.h" "$BUILD/include/"
 headers_changed=$(find "$src" -name '*.h' -newer "$BUILD/runtime.done" 2>/dev/null | head -1 || true)
-units="unwind decompress machine map seqops coverage w alloc inline bytes json pcre socket syncolor
+units="unwind places decompress machine map seqops coverage w alloc inline bytes json pcre socket syncolor
 	runtime secret argon2 try manifest task ffi debug symtab letters text unicode utf8 execute rterror main"
 {
 	for u in $units; do echo "$src/be_$u.c"; done

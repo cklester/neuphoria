@@ -676,7 +676,6 @@ procedure trace_back(sequence msg)
 			else
 				sequence places = find_places(sub, pc)
 				if in_crash and show_message and equal(SymTab[places[1][1]][S_NAME], "crash") then
-					in_crash = FALSE
 					if length(places) > 1 then
 						places = places[2..$]
 					elsif length(call_stack) > 2 and call_stack[$-2] != call_back_routine then
@@ -694,7 +693,10 @@ procedure trace_back(sequence msg)
 						puts(2, crash_msg)
 					end if
 					both_puts(msg)
-					CheckSubsError()
+					if not in_crash then
+						CheckSubsError()
+					end if
+					in_crash = FALSE
 					both_puts(" \n")
 					show_message = FALSE
 				end if
@@ -4385,7 +4387,7 @@ procedure opMACHINE_PROC()
 
 		case M_CRASH then
 
-			in_crash = TRUE
+			in_crash = not can_catch()
 			RTFatal( val[b], 1 ) -- the error is where crash() was called
 
 		case else

@@ -645,7 +645,8 @@ subscript value 3 is out of bounds, reading from a sequence of length 2
 This costs no time while the program runs. **Neuc** puts a table at the end of the program's file that
 tells which line each part of the machine code is from, and the program only reads it
 when there is an error. The table also has the names of your source files, without their
-folders, and of your routines. It adds a few kilobytes to a small program.
+folders, and of your routines. With the code that reads it, it makes a
+program of 1.2 megabytes about 20 kilobytes larger.
 
 Some things to know:
 * Sometimes the C compiler makes one piece of machine code from two statements, or a call at the end of a routine into a

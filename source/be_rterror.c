@@ -1384,7 +1384,9 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 					Print(stderr,  s_ptr->obj, 1, 50, 0, FALSE);
 				Print(TempErrFile, s_ptr->obj, 1, 50, 0, FALSE);
 			}
-			CheckSubsError();
+			if (!in_crash)
+				CheckSubsError();
+			in_crash = FALSE;
 		}
 		sf_output(" \n");
 		for (i = 1; i < places; i++) {
