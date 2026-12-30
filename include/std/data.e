@@ -466,13 +466,20 @@ end function
 -- </eucode>
 
 public function group_by(sequence items, integer fn)
-	neu:map groups = {=>}
+	neu:map places = {=>}, groups = {=>}
+	sequence found = {}, keys_found = {}
 	for i = 1 to length(items) do
 		object key = call_func(fn, {items[i]})
-		if not has(groups, key) then
-			groups[key] = {}
+		if not has(places, key) then
+			found = append(found, {})
+			keys_found = append(keys_found, key)
+			places[key] = length(found)
 		end if
-		groups[key] = append(groups[key], items[i])
+		integer place = places[key]
+		found[place] = append(found[place], items[i])
+	end for
+	for i = 1 to length(found) do
+		groups[keys_found[i]] = found[i]
 	end for
 	return groups
 end function
@@ -487,7 +494,9 @@ function is_nested(sequence s)
 	return 0
 end function
 
-function find_changes(neu:map found, sequence path, object old, object new)
+function find_changes(sequence path, object old, object new)
+-- {{path, change}, ...}: a map of them all would be copied for each one that is added
+	sequence found = {}
 	if equal(old, new) then
 		return found
 	end if
@@ -495,15 +504,15 @@ function find_changes(neu:map found, sequence path, object old, object new)
 		for key => value in old do
 			if has(new, key) then
 				if not equal(value, new[key]) then
-					found = find_changes(found, append(path, key), value, new[key])
+					found &= find_changes(append(path, key), value, new[key])
 				end if
 			else
-				found[append(path, key)] = {"from" => value}
+				found = append(found, {append(path, key), {"from" => value}})
 			end if
 		end for
 		for key => value in new do
 			if not has(old, key) then
-				found[append(path, key)] = {"to" => value}
+				found = append(found, {append(path, key), {"to" => value}})
 			end if
 		end for
 		return found
@@ -512,14 +521,13 @@ function find_changes(neu:map found, sequence path, object old, object new)
 		if length(old) = length(new) and is_nested(old) and is_nested(new) then
 			for i = 1 to length(old) do
 				if not equal(old[i], new[i]) then
-					found = find_changes(found, append(path, i), old[i], new[i])
+					found &= find_changes(append(path, i), old[i], new[i])
 				end if
 			end for
 			return found
 		end if
 	end if
-	found[path] = {"from" => old, "to" => new}
-	return found
+	return {{path, {"from" => old, "to" => new}}}
 end function
 
 --**
@@ -548,7 +556,54 @@ end function
 --   [[:apply_changes]]
 
 public function changes(object old, object new)
-	return find_changes({=>}, {}, old, new)
+	sequence found = find_changes({}, old, new)
+	neu:map result = {=>}
+	for i = 1 to length(found) do
+		result[found[i][1]] = found[i][2]
+	end for
+	return result
+end function
+
+-- makes list[first .. last] in x, which is where element i of their paths belongs. All of
+-- those for one element that follow each other are made together, as each change of x
+-- alone would copy it.
+function apply_part(object x, sequence list, integer first, integer last, integer i)
+	while first <= last do
+		sequence path = list[first][1]
+		neu:map change = list[first][2]
+		integer next = first + 1
+		if length(path) < i then
+			if has(change, "to") then
+				x = change["to"]
+			end if
+		else
+			object key = path[i]
+			integer there
+			if neu:map(x) then
+				there = has(x, key)
+			else
+				there = has_index(x, key)
+			end if
+			if length(path) > i and there then
+				while next <= last and length(list[next][1]) > i and equal(list[next][1][i], key) do
+					next += 1
+				end while
+				object inner = x[key]
+				x[key] = 0
+				x[key] = apply_part(inner, list, first, next - 1, i + 1)
+			elsif has(change, "to") then
+				if length(path) = i and there then
+					x[key] = change["to"]
+				else
+					x = set_from(x, path, i, change["to"])
+				end if
+			elsif there then
+				x = remove(x, key)
+			end if
+		end if
+		first = next
+	end while
+	return x
 end function
 
 --**
@@ -569,12 +624,9 @@ end function
 -- </eucode>
 
 public function apply_changes(object x, neu:map found)
+	sequence list = {}
 	for path => change in found do
-		if has(change, "to") then
-			x = set_in(x, path, change["to"])
-		else
-			x = remove_in(x, path)
-		end if
+		list = append(list, {path, change})
 	end for
-	return x
+	return apply_part(x, list, 1, length(list), 1)
 end function

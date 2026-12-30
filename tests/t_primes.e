@@ -44,7 +44,8 @@ test_equal("primes missing #2" , -1, next_prime(-1))
 test_true("primes growth #4", s = length(prime_list()))
 
 
-test_true("primes time out", next_prime(100_000_000, -1, 0.1) = -1)
+test_equal("a prime far away", 100_000_007, next_prime(100_000_000))
+test_true("primes time out", next_prime(4_000_000_000_000_000_000, -1, 0.1) = -1)
 
 test_equal("fast search", 997, next_prime(996))
 

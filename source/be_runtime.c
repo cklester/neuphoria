@@ -1058,7 +1058,7 @@ void Tail(s1_ptr s1, intptr_t start, object_ptr target)
 {
 
 	int newlen;
-	object_ptr ss, op, se;
+	object_ptr op, se;
 
 	if (IS_TEXT_S1(s1)) {
 		object part = text_part(s1, start - 1, PACKED_LEN(s1) - start + 1);
@@ -1068,18 +1068,17 @@ void Tail(s1_ptr s1, intptr_t start, object_ptr target)
 	}
 
 	newlen = s1->length - start + 1;
-	if (s1->ref == 1 && MAKE_SEQ(s1) == *target) {
-		// Target is same as source and source only has one reference,
-		// so just use the existing allocation rather than creare a new sequence.
-
-		// First, dereference all existing elements before the new start position.
-		for (ss = op = (s1->base + 1), se = s1->base + start; op < se; op++)
-			DeRef(*op);
-		// Now copy the 'tail' elements to the start of the existing sequence.
-		memmove((void *)ss,(void *)se, sizeof(object_ptr)*(newlen + 1));
-		s1->postfill += start-1;
+	if (s1->ref == 1 && MAKE_SEQ(s1) == *target &&
+			s1->base + s1->length - (object_ptr)s1 < 8 * ((intptr_t)newlen + 1)) {
+		/* The only holder gets the result: as in RHS_Slice(), the sequence can start
+		   further on where it is, if that wastes little. So a queue that loses its first
+		   element each time is not moved each time. */
+		op = s1->base + 1;
+		s1->base += start - 1;
 		s1->length = newlen;
-    }
+		for (se = s1->base; op <= se; op++)
+			DeRef(*op);
+	}
     else {
 		s1_ptr s2 = NewS1(newlen);
 		object temp;

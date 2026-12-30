@@ -317,4 +317,34 @@ for i = 11 to 20 do
 end for
 test_equal("with many keys more", {101, 91, 20, 20}, {big.a1, big.a9, big["a20"], length(big)})
 
+-- a list of characters becomes a string in a field for strings, however it gets there
+type short_name(string x)
+	return length(x) < 10
+end type
+
+record labels
+	string name = "ab"
+	short_name own = "cd"
+end record
+
+procedure test_string_fields()
+	sequence z = {'z', 'z'}
+	labels a = labels()
+	sequence of labels many = {a, a}
+	a.name &= z
+	a.own &= z
+	test_equal("string field &=", {"abzz", "cdzz", 1, 1}, {a.name, a.own, string(a.name), string(a.own)})
+	a.name[1 .. 2] = z
+	a.own[3 .. 4] = {'e', 'f'}
+	test_equal("string field, a slice", {"zzzz", "cdef", 1, 1}, {a.name, a.own, string(a.name), string(a.own)})
+	many[2].name &= z
+	many[2].own[1 .. 2] = z
+	test_equal("string field in a sequence of records", {"abzz", "zz", 1, 1},
+		{many[2].name, many[2].own, string(many[2].name), string(many[2].own)})
+	test_equal("string field, the other record", labels(), many[1])
+	many[1] = many[2]
+	test_equal("string field, the record is still right", "abzz", many[1].name)
+end procedure
+test_string_fields()
+
 test_report()

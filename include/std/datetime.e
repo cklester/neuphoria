@@ -10,7 +10,6 @@ include std/seqops.e
 integer yydiff = 80
 
 include std/dll.e
-include std/get.e
 include std/machine.e
 include std/types.e
 
@@ -1114,7 +1113,7 @@ public function parse(sequence val, sequence fmt="%Y-%m-%d %H:%M:%S", integer yy
 			end switch
 			
 			if rpos then
-				sequence got
+				integer got
 				integer epos
 				while spos <= length(val) do
 					if types:t_digit(val[spos]) then
@@ -1134,24 +1133,24 @@ public function parse(sequence val, sequence fmt="%Y-%m-%d %H:%M:%S", integer yy
 				if spos > length(val) then
 					return -1
 				end if
-				got = stdget:value(val[spos .. epos-1], , stdget:GET_LONG_ANSWER)
-				if got[1] != stdget:GET_SUCCESS then
-					return -1
-				end if
+				got = 0
+				for i = spos to epos - 1 do
+					got = got * 10 + val[i] - '0'
+				end for
 
 				-- If this is a 2 digit year we have to do some special handling
 				if fmt[fpos] = 'y' then
 					-- Adjust the date to be not more than yysplit years ago
 					integer century = floor(date_now[YEAR] / 100) * 100
-					integer year = got[2] + (century - 100)
+					integer year = got + (century - 100)
 					if year < (date_now[YEAR] + yylower) then
-						year = got[2] + century
+						year = got + century
 					end if
 
-					got[2] = year
+					got = year
 				end if
 
-				res[rpos] = got[2]
+				res[rpos] = got
 				spos = epos
 			end if
 		end if

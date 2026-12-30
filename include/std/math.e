@@ -1130,6 +1130,10 @@ end function
 --		[[:power]], [[:Operations on sequences]]
 --
 
+-- the number of steps after which a Fibonacci number is infinite, with room to spare for
+-- the largest atoms (80 bits)
+constant ALL_INFINITE = 30_000
+
 --**
 -- computes the nth Fibonacci Number.
 --
@@ -1155,6 +1159,9 @@ end function
 --
 public function fib(integer i)
 	atom number = 0, following = 1, sum
+	if i > ALL_INFINITE then
+		i = ALL_INFINITE
+	end if
 	for n = 1 to i do
 		sum = number + following
 		number = following

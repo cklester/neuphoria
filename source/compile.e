@@ -5631,6 +5631,9 @@ procedure add_to_list(sequence name, integer list_at)
 	sequence operands = {result, list, x}
 	sequence place = ""
 	integer next = pc + 4
+	if next <= length(Code) and Code[next] = SEQUENCE_CHECK and Code[next+1] = result then
+		next += 2 -- of the field of a record. It does nothing, as the result is a sequence
+	end if
 	if next <= length(Code) and Code[next] = LHS_SUBS1 then
 		-- g[n][k] = append(g[n][k], x): the code goes into g next
 		place = "&@4"

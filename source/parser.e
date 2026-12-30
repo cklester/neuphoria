@@ -2126,6 +2126,19 @@ end procedure
 
 forward_expr = routine_id("Expr")
 
+function holds_strings( symtab_pointer which_type )
+-- Is it string, or a type of the program's own whose parameter is one? A list of characters
+-- becomes a string there.
+	if which_type = string_type then
+		return TRUE
+	end if
+	if which_type <= 0 or length( SymTab[which_type] ) < S_TOKEN
+	or SymTab[which_type][S_TOKEN] = VARIABLE or not SymTab[which_type][S_NEXT] then
+		return FALSE
+	end if
+	return SymTab[SymTab[which_type][S_NEXT]][S_VTYPE] = string_type
+end function
+
 procedure TypeCheck(symtab_index var)
 -- emit code to type-check a var (after it has been assigned-to)
 	integer which_type
@@ -2152,8 +2165,7 @@ procedure TypeCheck(symtab_index var)
 		return
 	end if
 
-	if which_type = string_type or (SymTab[which_type][S_NEXT] and
-	SymTab[SymTab[which_type][S_NEXT]][S_VTYPE] = string_type) then
+	if holds_strings(which_type) then
 		-- with or without type checks: this makes a list of characters a string
 		op_info1 = var
 		emit_op(STRING_CHECK)
@@ -2309,6 +2321,28 @@ procedure Read_path( integer subs )
 		emit_op( RHS_SUBS ) -- adds to current_sequence
 		current_sequence = eu:remove( current_sequence, length( current_sequence ) )
 		TempKeep( lhs_operands[i] ) -- the assignment needs it too
+	end for
+end procedure
+
+procedure Write_path( integer subs, symtab_index value )
+-- The opposite: put value there.
+	Push( lhs_operands[1] )
+	for i = 2 to subs + 1 do
+		Push( lhs_operands[i] )
+		TempKeep( lhs_operands[i] )
+		if i = subs + 1 then
+			Push( value )
+			if subs = 1 then
+				emit_op( ASSIGN_SUBS )
+			else
+				emit_op( PASSIGN_SUBS )
+				TempFree( lhs_subs1_copy_temp )
+			end if
+		elsif i = 2 then
+			emit_op( LHS_SUBS1 )
+		else
+			emit_op( LHS_SUBS )
+		end if
 	end for
 end procedure
 
@@ -2519,7 +2553,7 @@ procedure Assignment(token left_var)
 		symtab_pointer checked_value = 0
 		integer check_later = FALSE
 		if checked_subs then
-			check_later = needs_check(checked_type)
+			check_later = needs_check(checked_type) or holds_strings(checked_type)
 			if checked_subs = subs and given_part = AS_IT_IS and element_type(checked_type)
 			and ((assign_op = EQUALS and (given_type = checked_type or given_type = ANY_RECORDS))
 			or (assign_op = CONCAT_EQUALS and joined_type(checked_type, given_type) = checked_type)) then
@@ -2630,18 +2664,28 @@ procedure Assignment(token left_var)
 			end if
 		end if
 
+		-- Before any check, let go of the temporary that has the element as it was: the
+		-- interpreter lets a sequence grow where it is only if that is what comes next
+		-- (element_target() in be_execute.c).
 		if checked_value then
+			flush_temps()
 			Let_go(checked_value)
 		elsif check_later then
+			flush_temps(lhs_operands)
 			-- the type of the field is one that a change inside it can break
 			Read_path(checked_subs)
 			checked_value = Checked_value(checked_type, path)
 			if Pop() then end if
+			if holds_strings(checked_type) then
+				-- the check may have made it a string
+				Write_path(checked_subs, checked_value)
+			end if
 			Let_go(checked_value)
 		elsif checked_subs then
 			-- the rest of the record is as it was
 		elsif left_sym < 0 or SymTab[left_sym][S_VTYPE] = string_type
 		or (OpTypeCheck and SymTab[left_sym][S_VTYPE] != sequence_type) then
+			flush_temps()
 			TypeCheck(left_sym)
 		end if
 	end if

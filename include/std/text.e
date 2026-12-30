@@ -1997,12 +1997,13 @@ public function wrap(sequence content, integer width = 78, sequence wrap_with = 
 		return content
 	end if
 
-	sequence result = ""
+	sequence result = "", part
+	integer first = 1, last = length(content) -- what is left of content
 	
-	while length(content) do
+	while first <= last do
 		-- Find the first whitespace before width
 		integer split_at = 0
-		for i = width to 1 by -1 do
+		for i = first + width - 1 to first by -1 do
 			if find(content[i], wrap_at) then
 				split_at = i
 				exit
@@ -2011,7 +2012,7 @@ public function wrap(sequence content, integer width = 78, sequence wrap_with = 
 	
 		if split_at = 0 then
 			-- Cannot split at width or less, try the closest thing to width
-			for i = width to length(content) do
+			for i = first + width - 1 to last do
 				if find(content[i], wrap_at) then
 					split_at = i
 					exit
@@ -2024,7 +2025,7 @@ public function wrap(sequence content, integer width = 78, sequence wrap_with = 
 					result &= wrap_with
 				end if
 				
-				result &= content
+				result &= content[first .. last]
 				exit
 			end if
 		end if
@@ -2033,10 +2034,18 @@ public function wrap(sequence content, integer width = 78, sequence wrap_with = 
 			result &= wrap_with
 		end if
 	
-		result &= trim(content[1..split_at])
-		content = trim(content[split_at + 1..$])
-		if length(content) < width then
-			result &= wrap_with & content
+		part = content[first .. split_at]
+		result &= trim(part)
+		first = split_at + 1
+		while first <= last and find(content[first], " \t\r\n") do
+			first += 1
+		end while
+		while last >= first and find(content[last], " \t\r\n") do
+			last -= 1
+		end while
+		if last - first + 1 < width then
+			result &= wrap_with
+			result &= content[first .. last]
 			exit
 		end if
 	end while

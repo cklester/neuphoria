@@ -2360,6 +2360,10 @@ static object_ptr element_target(intptr_t *pc, object b)
 	object_ptr parent;
 	intptr_t *next = pc + 4, *after;
 
+	/* the result is a sequence, so this check of a record's field does nothing */
+	if (*next == (intptr_t)opcode(SEQUENCE_CHECK) && next[1] == pc[3])
+		next += 2;
+
 	if (*next == (intptr_t)opcode(ASSIGN_SUBS) || *next == (intptr_t)opcode(ASSIGN_SUBS_CHECK))
 		parent = (object_ptr)next[1];
 	else if (*next == (intptr_t)opcode(PASSIGN_SUBS))

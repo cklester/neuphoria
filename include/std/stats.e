@@ -753,6 +753,53 @@ public function harmean(sequence data_set, object subseq_opt = ST_ALLNUM)
 	return count / inverses
 end function
  
+-- movavg() where all weights are 1. The data is seen as blocks as long as a period. A
+-- period then is the end of one block and the start of the next, so its sum is put
+-- together from two others, and the time does not depend on the period.
+function plain_movavg(sequence data_set, integer period)
+	if length(data_set) < period then
+		data_set = repeat(0, period - length(data_set)) & data_set
+	end if
+	integer len = length(data_set), n = 0
+	sequence averages = repeat(0, len - period + 1)
+	sequence to_end = repeat(0, len) -- from here to the end of its block
+	atom total = 0
+	for i = len to 1 by -1 do
+		if remainder(i, period) = 0 then
+			total = 0
+		end if
+		if atom(data_set[i]) then
+			total += data_set[i]
+		end if
+		to_end[i] = total
+	end for
+
+	total = 0 -- from the start of the block
+	for i = 1 to len do
+		if atom(data_set[i]) then
+			total += data_set[i]
+			n += 1
+		end if
+		if i >= period then
+			integer first = i - period + 1
+			atom period_sum = to_end[first]
+			if remainder(i, period) then
+				period_sum += total
+			end if
+			if n > 0 then
+				averages[first] = period_sum / n
+			end if
+			if atom(data_set[first]) then
+				n -= 1
+			end if
+		end if
+		if remainder(i, period) = 0 then
+			total = 0
+		end if
+	end for
+	return averages
+end function
+
 --**
 -- returns the average (mean) of the data points for overlaping periods. This
 -- can be either a simple or weighted moving average.
@@ -816,7 +863,7 @@ public function movavg(object data_set, object period_delta)
 		if floor(period_delta) < 1 then
 			return {}
 		end if
-		period_delta = repeat(1, floor(period_delta))
+		return plain_movavg(data_set, floor(period_delta))
 	end if
 	
 	if length(data_set) < length(period_delta) then

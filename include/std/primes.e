@@ -153,6 +153,52 @@ public function calc_primes(integer approx_limit, atom time_limit_p = 10)
 end function
 
 
+-- From here on, next_prime() looks at the numbers after n only. Before, it is as well to
+-- find and keep all primes up to n.
+constant FAR = 1_000_000
+
+function prime_from(integer n, object fail_signal_p, atom time_out_p)
+	atom start = time()
+	-- the largest number that has to be tried as a factor. The next prime is near n: its
+	-- square root is less than 1 larger.
+	integer largest = floor(power(n, 0.5)) + 2, in_list = largest
+	if in_list > FAR then
+		in_list = FAR -- after these, all odd numbers are tried
+	end if
+	if list_of_primes[$] < in_list then
+		list_of_primes = calc_primes(in_list, time_out_p)
+		if list_of_primes[$] < in_list then
+			return fail_signal_p
+		end if
+	end if
+	if remainder(n, 2) = 0 then
+		n += 1
+	end if
+	while time_out_p < 0 or time() - start <= time_out_p label "candidate" do
+		for i = 2 to length(list_of_primes) do
+			if list_of_primes[i] > largest then
+				exit
+			end if
+			if remainder(n, list_of_primes[i]) = 0 then
+				n += 2
+				continue "candidate"
+			end if
+		end for
+		for factor = list_of_primes[$] + 2 to largest by 2 do
+			if remainder(n, factor) = 0 then
+				n += 2
+				continue "candidate"
+			end if
+			if remainder(factor, 10_000) = 1 and time_out_p >= 0
+			and time() - start > time_out_p then
+				return fail_signal_p
+			end if
+		end for
+		return n
+	end while
+	return fail_signal_p
+end function
+
 --**
 -- returns the next prime number on or after the supplied number.
 --
@@ -185,6 +231,9 @@ public function next_prime(integer n, object fail_signal_p = -1, atom time_out_p
 		return fail_signal_p
 	end if
 	if list_of_primes[$] < n then
+		if n > FAR then
+			return prime_from(n, fail_signal_p, time_out_p)
+		end if
 		list_of_primes = calc_primes(n,time_out_p)
 	end if
 	if n > list_of_primes[$] then

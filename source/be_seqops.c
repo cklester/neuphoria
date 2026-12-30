@@ -24,6 +24,7 @@
 #include "be_seqops.h"
 #include "be_unicode.h"
 #include "be_text.h"
+#include "be_map.h"
 
 /* be_json.c */
 extern double neu_nearest_double(const char *text);
@@ -801,9 +802,33 @@ static object read_some(object file_no, object n)
 	return result;
 }
 
+/*************/
+/* Searching */
+/*************/
+
+/* For each element of items, the first place in set that has its equal, or 0. */
+static object first_places(object items, object set)
+{
+	s1_ptr from = SEQ_PTR_U(items), in = SEQ_PTR_U(set), result = NewS1(from->length);
+	map_ptr m = neu_map_new(in->length < 1 << 16 ? in->length : 1 << 16);
+	object_ptr at;
+	intptr_t i;
+
+	for (i = 1; i <= in->length; i++) {
+		if (neu_map_find(m, in->base[i]) == NULL)
+			neu_map_put(&m, in->base[i], i);
+	}
+	for (i = 1; i <= from->length; i++) {
+		at = neu_map_find(m, from->base[i]);
+		result->base[i] = at ? *at : 0;
+	}
+	neu_map_free(m);
+	return MAKE_SEQ(result);
+}
+
 /* std/seqops.e has checked the arguments. */
 enum { SORT = 1, UPPER, LOWER, JOIN, READ_REST, SPLIT, SPLIT_ANY, TRIM, PLAIN_NUMBER,
-	TO_BYTES, TO_TEXT, ALL_OF_KIND, IS_STRING, TO_STRING, QUOTED, READ_SOME };
+	TO_BYTES, TO_TEXT, ALL_OF_KIND, IS_STRING, TO_STRING, QUOTED, READ_SOME, FIRST_PLACES };
 
 object neu_seqops(object x)
 {
@@ -858,6 +883,8 @@ object neu_seqops(object x)
 			else
 				result = plain_number(SEQ_PTR_U(arg[1])->base + 1, SEQ_LEN(arg[1]), arg[2]);
 			return result == NOVALUE ? MAKE_SEQ(NewS1(0)) : result;
+		case FIRST_PLACES:
+			return first_places(arg[1], arg[2]);
 		default:
 			RTFatal("machine_func: there is no such sequence operation");
 			return ATOM_0;

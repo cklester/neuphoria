@@ -26,7 +26,8 @@ constant
 	IS_STRING = 13,
 	TO_STRING = 14,
 	QUOTED = 15,
-	READ_SOME = 16
+	READ_SOME = 16,
+	FIRST_PLACES = 17
 
 -- the elements of s in the order of compare(), or the reverse if order < 0
 export function sort_elements(sequence s, integer order)
@@ -70,6 +71,12 @@ end function
 -- items[1] & delimiter & items[2] & ...
 export function join_elements(sequence items, object delimiter)
 	return machine_func(M_SEQOPS, {JOIN, items, delimiter})
+end function
+
+-- for each element of items, the first place in set that has its equal, or 0: what find()
+-- gives, but the time does not depend on the length of set
+export function first_places(sequence items, sequence set)
+	return machine_func(M_SEQOPS, {FIRST_PLACES, items, set})
 end function
 
 -- s split where delimiter is, which is one element or a sequence of some, but only at

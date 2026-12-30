@@ -1423,9 +1423,13 @@ public function find_replace_callback(regex ex, string text, integer rid, intege
 		replace_data[i] = call_func(rid, { params })
 	end for
 
-	for i = limit to 1 by -1 do
-		text = replace(text, replace_data[i], match_data[i][1][1], match_data[i][1][2])
+	sequence result = ""
+	integer next = 1
+	for i = 1 to limit do
+		result &= text[next .. match_data[i][1][1] - 1]
+		result &= replace_data[i]
+		next = match_data[i][1][2] + 1
 	end for
 	
-	return text
+	return result & text[next .. $]
 end function

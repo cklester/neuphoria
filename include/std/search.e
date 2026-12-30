@@ -684,7 +684,6 @@ public function match_replace(object needle, sequence haystack, object replaceme
 			integer max=0)
 	integer posn
 	integer needle_len
-	integer replacement_len
 	integer scan_from
 	integer cnt
 	
@@ -702,26 +701,30 @@ public function match_replace(object needle, sequence haystack, object replaceme
 		needle = {needle}
 	end if
 
-	needle_len = length(needle) - 1
-	replacement_len = 1
-	if sequence(replacement) then
-		replacement_len = length(replacement)
+	needle_len = length(needle)
+
+	posn = match(needle, haystack)
+	if posn = 0 then
+		return haystack
 	end if
 
-	scan_from = 1
-	while posn with entry do
-		haystack = replace(haystack, replacement, posn, posn + needle_len)
-
+	-- put together anew: to move the rest of a long haystack each time takes far too long
+	sequence result = head(haystack, posn - 1)
+	while 1 do
+		result &= replacement
+		scan_from = posn + needle_len
 		cnt -= 1
 		if cnt = 0 then
 			exit
 		end if
-		scan_from = posn + replacement_len
-	entry
 		posn = match(needle, haystack, scan_from)
+		if posn = 0 then
+			exit
+		end if
+		result &= haystack[scan_from .. posn - 1]
 	end while
 
-	return haystack
+	return result & haystack[scan_from .. $]
 end function
 
 --**

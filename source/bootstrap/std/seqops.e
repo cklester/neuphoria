@@ -280,6 +280,13 @@ export function all_matches_of(object re, sequence text, integer options, intege
 	end while
 end function
 
+export function first_places(sequence items, sequence set)
+	for i = 1 to length(items) do
+		items[i] = find(items[i], set)
+	end for
+	return items
+end function
+
 -- there are no strings in 4.1.0: a string is what string() is true of
 export function is_string(object x)
 	return 0

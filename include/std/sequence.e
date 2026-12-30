@@ -464,9 +464,17 @@ public function mapping(object source_arg, sequence from_set, sequence to_set, i
 			source_arg = to_set[pos]
 		end if
 	else
+		sequence places = {}
+		if length(from_set) > MANY_DIFFERENT and length(source_arg) > MANY_DIFFERENT then
+			places = seqops:first_places(source_arg, from_set)
+		end if
 		for i = 1 to length(source_arg) do
 			if atom(source_arg[i]) or one_level then
-				pos = find(source_arg[i], from_set)
+				if length(places) then
+					pos = places[i]
+				else
+					pos = find(source_arg[i], from_set)
+				end if
 				if pos >= 1  and pos <= length(to_set) then
 					source_arg[i] = to_set[pos]
 				end if
@@ -1615,6 +1623,10 @@ public function retain_all(object needles, sequence haystack)
 		return {}
 	end if
 
+	if length(needles) > MANY_DIFFERENT and length(haystack) > MANY_DIFFERENT then
+		return only_in(haystack, needles, 1)
+	end if
+
 	result = haystack
 	for i = 1 to length(haystack) do
 		if find(haystack[i], needles) then
@@ -1783,6 +1795,10 @@ public function filter(sequence source, object rid, object userdata = {}, object
 		case "in" then
 			switch rangetype do
 				case "" then
+					if sequence(userdata) and length(userdata) > MANY_DIFFERENT
+							and length(source) > MANY_DIFFERENT then
+						return only_in(source, userdata, 1)
+					end if
 					for a = 1 to length(source) do
 						if find(source[a], userdata)  then
 							idx += 1
@@ -1836,6 +1852,10 @@ public function filter(sequence source, object rid, object userdata = {}, object
 		case "out" then
 			switch rangetype do
 				case "" then
+					if sequence(userdata) and length(userdata) > MANY_DIFFERENT
+							and length(source) > MANY_DIFFERENT then
+						return only_in(source, userdata, 0)
+					end if
 					for a = 1 to length(source) do
 						if not find(source[a], userdata)  then
 							idx += 1
@@ -2918,26 +2938,29 @@ public enum
 -- looking through this many takes about as long as sorting does
 constant MANY_DIFFERENT = 100
 
-function first_ones(sequence source_data)
--- the elements that are not the same as one before them, in their order
-	sequence places = repeat(0, length(source_data))
+-- the elements of source that are in set, or those that are not. The time does not depend
+-- on the length of set.
+function only_in(sequence source, sequence set, integer wanted)
+	sequence places = seqops:first_places(source, set)
 	integer kept = 0
-
-	-- sorted with its place, the first of each comes before the others like it
-	for i = 1 to length(source_data) do
-		places[i] = {source_data[i], i}
-	end for
-	places = stdsort:sort(places)
 	for i = 1 to length(places) do
-		if i = 1 or not equal(places[i][1], source_data[places[kept]]) then
+		if (places[i] != 0) = wanted then
 			kept += 1
-			places[kept] = places[i][2]
+			source[kept] = source[i]
 		end if
 	end for
-	places = stdsort:sort(places[1 .. kept])
-	for i = 1 to kept do
-		-- (a place is never before i)
-		source_data[i] = source_data[places[i]]
+	return source[1 .. kept]
+end function
+
+function first_ones(sequence source_data)
+-- the elements that are not the same as one before them, in their order
+	sequence places = seqops:first_places(source_data, source_data)
+	integer kept = 0
+	for i = 1 to length(places) do
+		if places[i] = i then
+			kept += 1
+			source_data[kept] = source_data[i]
+		end if
 	end for
 	return source_data[1 .. kept]
 end function
