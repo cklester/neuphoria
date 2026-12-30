@@ -252,6 +252,11 @@ export function read_rest(integer fn)
 	return s
 end function
 
+-- 0: one character at a time
+export function read_some(integer fn, integer n)
+	return 0
+end function
+
 export function all_matches_of(object re, sequence text, integer options, integer from,
 		integer groups)
 	sequence matches = {}

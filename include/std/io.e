@@ -465,8 +465,14 @@ public function get_bytes(integer fn, integer n)
 
 	if n = 0 then
 		return {}
+	elsif n > 0 then
+		object some = seqops:read_some(fn, n)
+		if sequence(some) then
+			return some
+		end if
 	end if
 
+	-- text, or the keyboard
 	c = getc(fn)
 	if c = EOF then
 		return {}

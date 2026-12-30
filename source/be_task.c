@@ -496,13 +496,8 @@ void terminate_task(int task)
 		ts_delete(task);
 	}
 	tcb[task].status = ST_DEAD; // its tcb entry will be recycled later
-#ifdef _WIN32
-	if( tcb[task].mode == TRANSLATED_TASK ){
-		tcb[task].impl.translated.task = (TASK_HANDLE) 0;
-	}
-#endif
-	// Elsewhere a dead task keeps its context, so that recycling its tcb
-	// entry frees the stack.
+	// A dead translated task keeps its fiber or context, on whose stack this
+	// may be running, so that recycling its tcb entry frees the stack.
 }
 
 double Wait(double t)

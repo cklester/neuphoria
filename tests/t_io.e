@@ -298,4 +298,32 @@ writefln("The date is [4], [u2:3] [3:02], [1:4].",
 
 test_equal( "writef", WRITEF, read_file( "writef.test" ))
 delete_file( "writef.test" )
+
+-- get_bytes() reads binary files a block at a time, and others by character
+sequence all_bytes = {}
+for i = 1 to 700 do
+	for j = 0 to 255 do
+		all_bytes &= j
+	end for
+end for
+write_file("get_bytes.test", all_bytes, BINARY_MODE)
+fh = open("get_bytes.test", "rb")
+test_equal("get_bytes, none", {}, get_bytes(fh, 0))
+test_equal("get_bytes, one", {0}, get_bytes(fh, 1))
+test_equal("getc goes on from there", 1, getc(fh))
+test_equal("get_bytes, a few, with 13, 10 and 26", all_bytes[3 .. 40], get_bytes(fh, 38))
+test_equal("where, after get_bytes", 40, where(fh))
+test_equal("get_bytes, more than a block", all_bytes[41 .. 150040], get_bytes(fh, 150000))
+test_equal("get_bytes, up to the end", all_bytes[150041 .. $], get_bytes(fh, 1000000000))
+test_equal("get_bytes, at the end", {}, get_bytes(fh, 10))
+seek(fh, 255)
+test_equal("get_bytes, after seek", {255, 0}, get_bytes(fh, 2))
+close(fh)
+write_file("get_bytes.test", {'a', #C3, #A9, 'b', #E2, #82, #AC, 'c'}, BINARY_MODE)
+fh = open("get_bytes.test", "r")
+test_equal("get_bytes, characters of a text file", {'a', #E9, 'b'}, get_bytes(fh, 3))
+test_equal("get_bytes, the rest of a text file", {#20AC, 'c'}, get_bytes(fh, 9))
+close(fh)
+delete_file("get_bytes.test")
+
 test_report()

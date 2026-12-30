@@ -1,6 +1,8 @@
 -- Many tasks at once: the order in which they run, and that each keeps its own variables
 include std/unittest.e
 include std/task.e
+include std/dll.e
+include std/machine.e
 
 ifdef FEW_ROUNDS then
 	constant TASKS = 60
@@ -138,5 +140,40 @@ test_equal("the tasks are listed", TASKS + 1, length(task_list()))
 wait_for_all()
 test_equal("each task keeps its own variables", 0, wrong)
 test_equal("only the first task is left", {0}, task_list())
+
+-- a task that has ended gives its memory back
+ifdef WINDOWS then
+	constant K32 = open_dll("kernel32.dll"),
+		THIS_PROCESS = define_c_func(K32, "GetCurrentProcess", {}, C_POINTER),
+		MEMORY_INFO = define_c_func(K32, "K32GetProcessMemoryInfo", {C_POINTER, C_POINTER, C_UINT}, C_INT)
+
+	-- the bytes that the program has for itself
+	function memory_used()
+		atom info = allocate(80, 1)
+		poke4(info, 80)
+		if c_func(MEMORY_INFO, {c_func(THIS_PROCESS, {}), info, 80}) = 0 then
+			return -1
+		end if
+		return peek8u(info + 72)
+	end function
+
+	procedure short_task()
+	end procedure
+
+	procedure start_and_end(integer count)
+		for i = 1 to count do
+			task_schedule(task_create(routine_id("short_task"), {}), 1)
+			task_yield()
+		end for
+	end procedure
+
+	start_and_end(200)
+	atom before = memory_used()
+	start_and_end(4000)
+	atom more = memory_used() - before
+	test_true("the memory can be measured", before > 0)
+	-- they used to leave 20 MB behind
+	test_true(sprintf("tasks that ended leave no memory behind (%d bytes)", more), more < 2000000)
+end ifdef
 
 test_report()

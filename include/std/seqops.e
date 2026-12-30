@@ -25,7 +25,8 @@ constant
 	ALL_OF_KIND = 12,
 	IS_STRING = 13,
 	TO_STRING = 14,
-	QUOTED = 15
+	QUOTED = 15,
+	READ_SOME = 16
 
 -- the elements of s in the order of compare(), or the reverse if order < 0
 export function sort_elements(sequence s, integer order)
@@ -107,6 +108,11 @@ end function
 -- the bytes, or the characters in text mode, from where a file is to its end
 export function read_rest(integer fn)
 	return machine_func(M_SEQOPS, {READ_REST, fn})
+end function
+
+-- at most n bytes from a binary file, or 0 if it must be read one character at a time
+export function read_some(integer fn, integer n)
+	return machine_func(M_SEQOPS, {READ_SOME, fn, n})
 end function
 
 constant M_PCRE_EXEC = 70
