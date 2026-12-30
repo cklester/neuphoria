@@ -397,4 +397,44 @@ procedure test_create_clear_table_init_records()
 end procedure
 test_create_clear_table_init_records()
 
+-- The keys of the tables are kept in memory. Another table must not get them when tables are
+-- deleted, cleared, or moved in the file.
+procedure test_kept_keys()
+	delete_file( the_db )
+	db_create( the_db, DB_LOCK_NO, 2 )
+	for i = 1 to 3 do
+		db_create_table( "k" & i )
+		for j = 1 to i * 10 do
+			db_insert( j, {i, j} )
+		end for
+	end for
+	db_select_table( "k" & 1 )
+	db_delete_table( "k" & 1 )
+	db_create_table( "k" & 1 )
+	db_insert( "one", 1 )
+	db_clear_table( "k" & 2 )
+	sequence sizes = {}
+	for i = 1 to 3 do
+		db_select_table( "k" & i )
+		sizes &= db_table_size()
+	end for
+	test_equal( "tables after one is deleted and one cleared", {1, 0, 30}, sizes )
+	test_equal( "a record of the third", {3, 30}, db_record_data( db_find_key( 30 ) ) )
+	for i = 4 to 20 do -- the list of tables gets too large for its place, and moves
+		db_create_table( "k" & i )
+		db_insert( i, i )
+		db_select_table( "k" & 3 )
+		db_insert( 100 + i, i )
+	end for
+	sizes = {}
+	for i = 1 to 20 do
+		db_select_table( "k" & i )
+		sizes &= db_table_size()
+	end for
+	test_equal( "twenty tables", {1, 0, 47} & repeat( 1, 17 ), sizes )
+	db_close()
+	delete_file( the_db )
+end procedure
+test_kept_keys()
+
 test_report()

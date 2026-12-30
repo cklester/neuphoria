@@ -852,6 +852,7 @@ function db_allocate(atom n)
 			size = get4()
 			if size >= n+4 then
 				-- found a big enough block
+				addr = room_for(addr + size - 4, 1) - size + 4 -- never write far after the end
 				if size >= n+16 then
 					-- loose fit: shrink first part, return 2nd part
 					io:seek(current_db, addr - 4)
@@ -900,7 +901,8 @@ procedure db_free(atom p)
 	free_list_space = get4()-4
 	if free_list_space < 8 * (free_count+1) then
 		-- need more space for free list
-		new_space = floor(free_list_space + free_list_space / 2)
+		new_space = room_for(free_list_space, 1)
+		new_space = floor(new_space + new_space / 2)
 		to_be_freed = free_list
 		free_list = db_allocate(new_space)
 		io:seek(current_db, FREE_COUNT)
@@ -909,6 +911,9 @@ procedure db_free(atom p)
 		put4(free_list)
 		io:seek(current_db, to_be_freed)
 		remaining = io:get_bytes(current_db, 8*free_count)
+		if new_space < length(remaining) then
+			damaged()
+		end if
 		io:seek(current_db, free_list)
 		putn(remaining)
 		putn(repeat(0, new_space-length(remaining)))
@@ -1466,6 +1471,17 @@ public procedure db_close()
 	end if
 end procedure
 
+-- Forget the keys of the tables of this database. They are kept by the place of the table in the
+-- file, so this is needed when tables move there.
+procedure forget_keys()
+	for i = length(cache_index) to 1 by -1 do
+		if cache_index[i][1] = current_db then
+			cache_index = remove(cache_index, i)
+			key_cache = remove(key_cache, i)
+		end if
+	end for
+end procedure
+
 -- close the current database. The result is from written().
 function close_database()
 	integer index, result = 1
@@ -1487,13 +1503,7 @@ function close_database()
 	db_names = remove(db_names, index)
 	db_file_nums = remove(db_file_nums, index)
 	db_lock_methods = remove(db_lock_methods, index)
-	-- delete each cache entry for this database
-	for i = length(cache_index) to 1 by -1 do
-		if cache_index[i][1] = current_db then
-			cache_index = remove(cache_index, i)
-			key_cache = remove(key_cache, i)
-		end if
-	end for
+	forget_keys()
 	current_table_pos = -1
 	current_table_name = ""	
 	current_db = -1
@@ -1693,6 +1703,7 @@ public function db_create_table(sequence name, integer init_records = DEF_INIT_R
 	nt = get4()+1
 	if nt*SIZEOF_TABLE_HEADER + 8 > size then
 		-- enlarge the block of table headers
+		size = room_for(size, 1)
 		newsize = floor(size + size / 2)
 		newtables = db_allocate(newsize)
 		put4(nt)
@@ -1707,6 +1718,8 @@ public function db_create_table(sequence name, integer init_records = DEF_INIT_R
 		io:seek(current_db, TABLE_HEADERS)
 		put4(newtables)
 		tables = newtables
+		forget_keys()
+		current_table_pos = -1 -- the new table is selected below
 	else
 		io:seek(current_db, tables)
 		put4(nt)
@@ -1760,7 +1773,6 @@ public procedure db_delete_table(sequence name)
 	atom table, tables, nt, nrecs, records_ptr, blocks
 	atom p, data_ptr, index
 	sequence remaining
-	integer k
 
 	table = table_find(name)
 	if table = -1 then
@@ -1815,11 +1827,7 @@ public procedure db_delete_table(sequence name)
 	io:seek(current_db, tables)
 	put4(nt)
 
-	k = eu:find({current_db, current_table_pos}, cache_index)
-	if k != 0 then
-		cache_index = remove(cache_index, k)
-		key_cache = remove(key_cache, k)
-	end if
+	forget_keys()
 	if table = current_table_pos then
 		current_table_pos = -1
 		current_table_name = ""
@@ -1854,7 +1862,6 @@ public procedure db_clear_table(sequence name, integer init_records = DEF_INIT_R
 -- delete all of records in the table
 	atom table, nrecs, records_ptr, blocks
 	atom p, data_ptr, index_ptr
-	integer k
 	integer init_index
 
 	table = table_find(name)
@@ -1908,11 +1915,7 @@ public procedure db_clear_table(sequence name, integer init_records = DEF_INIT_R
 	put4(index_ptr)
 
 	-- Clear cache and RAM pointers
-	k = eu:find({current_db, current_table_pos}, cache_index)
-	if k != 0 then
-		cache_index = remove(cache_index, k)
-		key_cache = remove(key_cache, k)
-	end if
+	forget_keys()
 	if table = current_table_pos then
 		key_pointers = {}
 	end if
@@ -2199,6 +2202,9 @@ public function db_insert(object key, object data, object table_name=current_tab
 			exit
 		end if
 	end while
+	if r >= length(key_pointers) then -- which has the new one already
+		damaged()
+	end if
 
 	current_block = io:where(current_db)-8
 
@@ -2260,6 +2266,7 @@ public function db_insert(object key, object data, object table_name=current_tab
 		if blocks*8 > size-8 then
 			-- grow the index
 			remaining = io:get_bytes(current_db, blocks*8)
+			size = room_for(size, 1)
 			new_size = floor(size + size/2)
 			new_index_ptr = db_allocate(new_size)
 			putn(remaining)

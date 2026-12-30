@@ -328,6 +328,8 @@ test_equal("form with a file", "one\r\ntwo", part(r, {"form", "a"}))
 test_equal("the file", {JSON_ARRAY, {{JSON_ARRAY, {"f", "x;y.png", "image/png", "\r\n--X"}}}}, part(r, {"files"}))
 test_equal("form without an end", "400", status_of(post("/show", "multipart/form-data; boundary=XX",
 	"--XX\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\none")))
+test_equal("a part that ends inside its headers", "400", status_of(post("/show", "multipart/form-data; boundary=XX",
+	"--XX\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n--XX--\r\n")))
 test_equal("form without a boundary", "400", status_of(post("/show", "multipart/form-data", "--XX--")))
 
 test_equal("json", `{"a":[1,3.5],"seen":true}`, body_of(post("/json", "application/json", `{"a":[1,3.5]}`)))
@@ -428,6 +430,24 @@ function refused(sequence text)
 	return status_of(ask(text))
 end function
 
+test_equal("a few empty lines first", "200", status_of(ask("\r\n\r\nGET /hello/first" & LAST & "\r\n")))
+sequence tiny = ""
+for i = 1 to 20000 do
+	tiny &= "\r\n"
+end for
+test_equal("thousands of them", "400", refused(tiny & "GET /hello/first" & LAST & "\r\n"))
+tiny = ""
+for i = 1 to 50000 do
+	tiny &= "1\r\nx\r\n"
+end for
+-- another request follows right after the last chunk
+atom chunks_began = time()
+sequence answers = ask("POST /show HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n" & tiny &
+	"0\r\nA-Trailer: 1\r\n\r\nGET /hello/first" & LAST & "\r\n")
+test_equal("tiny chunks", "200", status_of(answers))
+integer second = match("HTTP/1.1 ", answers, 10)
+test_true("the request after them", second and equal("200", status_of(answers[second .. $])))
+test_true("which take no time", time() - chunks_began < 10)
 test_equal("nonsense", "400", refused("hello\r\n\r\n"))
 test_equal("a tab in the address", "400", refused("GET /a\tb HTTP/1.1\r\nHost: x\r\n\r\n"))
 test_equal("no slash", "400", refused("GET hello HTTP/1.1\r\nHost: x\r\n\r\n"))

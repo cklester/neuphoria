@@ -298,6 +298,11 @@ public constant EOF = (-1)
 --
 -- Avoid outputting 0's to the screen or to standard output. Your output might get truncated.
 --
+-- If a file cannot be written, because the disk is full for example, that is an error: "could not
+-- write to the file". As most data waits in memory at first, the error can come from a later
+-- ##puts##, or from [[:flush]] or [[:close]]. The same goes for [[:print]] and [[:printf]]. Use ##try##
+-- to go on after it. [[:write_file]] and [[:write_lines]] return -1 instead, for a file that they open.
+--
 -- Remember that if the output file was opened in text mode, //Windows// will change ##\n## (10) 
 -- to ##\r\n## ##(13 10)##. Open the file in binary mode if this is not what you want.
 --
@@ -873,7 +878,9 @@ end type
 -- The target file or device must be open.
 --
 -- Comments:
--- Any still-open files will be closed automatically when your program terminates.
+-- Any still-open files will be closed automatically when your program terminates. But only
+-- ##close## and [[:flush]] tell, with an error, if the last of the data could not be written, because
+-- the disk is full for example. The file is closed all the same.
 
 --**
 -- Seek (move) to any byte position in a file.
@@ -1282,7 +1289,8 @@ end function
 --     An **integer**, 1 on success, -1 on failure.
 --
 -- Errors:
---		If [[:puts]] cannot write some line of text, a runtime error will occur.
+--		If a line has something in it that [[:puts]] cannot write, such as a sequence, a runtime error
+--		will occur. So it will if ##file## is a handle and the disk is full.
 --
 -- Comments:
 --	If ##file## was a sequence, the file will be closed on completion. Otherwise, it will remain open, but at end of file.
@@ -1347,7 +1355,8 @@ end function
 --     An **integer**, 1 on success, -1 on failure.
 --
 -- Errors:
---		If [[:puts]] cannot write some line of text, a runtime error will occur.
+--		If a line has something in it that [[:puts]] cannot write, such as a sequence, a runtime error
+--		will occur.
 --
 -- Comments:
 -- ##file## is opened, written to and then closed.
@@ -1490,7 +1499,8 @@ end function
 --     An **integer**, 1 on success, -1 on failure.
 --
 -- Errors:
---		If [[:puts]] cannot write ##data##, a runtime error will occur.
+--		If ##data## has something in it that [[:puts]] cannot write, such as a sequence, a runtime error
+--		will occur. So it will if ##file## is a handle and the disk is full.
 --
 -- Comments:
 -- * When ##file## is a file handle, the file is not closed after writing is finished. When ##file## is a
