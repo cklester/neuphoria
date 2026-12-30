@@ -462,6 +462,7 @@ void show_console();
 object Dpower();
 object Dand_bits();
 object Dand();
+object Ddivide();
 object Dremainder();
 void Cleanup();
 void init_literal();
