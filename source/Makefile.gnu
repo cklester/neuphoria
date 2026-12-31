@@ -1217,7 +1217,8 @@ endif
 endif
 
 ifneq "$(OBJDIR)" ""
-$(BUILDDIR)/$(OBJDIR)/back/%.o : $(TRUNKDIR)/source/%.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+# Every header, as an object with an old idea of what a value looks like breaks a program
+$(BUILDDIR)/$(OBJDIR)/back/%.o : $(TRUNKDIR)/source/%.c $(wildcard $(TRUNKDIR)/source/*.h) $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/$*.c -o$(BUILDDIR)/$(OBJDIR)/back/$*.o
 
 # libffi itself, without its configure script (see third_party/libffi/neuphoria).
