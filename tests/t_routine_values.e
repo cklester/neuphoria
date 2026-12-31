@@ -290,4 +290,54 @@ for i = 1 to length(expected) do
 end for
 test_equal("g & 3", 1, error_of(26))
 
+-- default values that name something further on, and default values in default values
+function short_code(string a = sprintf("%d", {2}), map b = {"key" => {0, 0}, 2 => {}}, object c = further)
+	return c
+end function
+test_equal("a default value names a later function", {1, 3}, {equal(further, short_code()), call_func(short_code(), {2})})
+function first_of(object a, object b)
+	return a
+end function
+function inner(object a, object b = first_of(further, further), object c = {1, 2, 3, FURTHER, further(4)})
+	return {b, c}
+end function
+function outer(object a = inner(1), object b = inner(further(1)))
+	return {a, b}
+end function
+function further(object x)
+	return x + 1
+end function
+constant FURTHER = 7
+test_equal("a default value in a default value", repeat({further, {1, 2, 3, 7, 5}}, 2), outer())
+
+-- a function has no elements: assigning to one is an error, and changes nothing
+sequence holds = {{further, 1}, further}
+map held = {"a" => further}
+procedure into(integer n)
+	switch n do
+		case 1 then holds[2][4] = 1
+		case 2 then holds[1][1][2] = 1
+		case 3 then holds[2][1..2] = 1
+		case 4 then holds[2][1] &= 1
+		case 5 then held["a"][1] = 1
+		case 6 then holds[1][1][2][3] = 1
+	end switch
+end procedure
+for i = 1 to 6 do
+	object message = ""
+	try
+		into(i)
+	catch e
+		message = e.message
+	end try
+	test_true(sprintf("into a function %d: %v", {i, message}), match("a routine", message) > 0)
+	test_equal(sprintf("into a function %d changes nothing", {i}), {{{further, 1}, further}, {"a" => further}}, {holds, held})
+end for
+
+-- a routine id that was computed as a decimal number
+object computed = routine_id("further") + 0.5
+computed -= 0.5
+test_equal("a routine id of 2.0", {3, 3, 1}, {call_func(computed, {2}), computed(2), routine(computed)})
+test_false("2.5 is no routine", routine(computed + 0.5))
+
 test_report()

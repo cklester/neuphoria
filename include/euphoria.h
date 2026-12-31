@@ -890,7 +890,8 @@ int is_a_routine(object x);
 struct routine_list *FindCallee(object x, int count, int is_func);
 
 /* the place in _00[] for a routine or its id */
-#define ROUTINE_ID(ob) ( IS_ROUTINE(ob) ? ROUTINE_PTR(ob)->rid : (intptr_t)(ob) )
+/* a number can be an integer that was computed as 2.0 */
+#define ROUTINE_ID(ob) ( IS_ATOM_INT(ob) ? (intptr_t)(ob) : IS_ROUTINE(ob) ? ROUTINE_PTR(ob)->rid : (intptr_t)DBL_PTR(ob)->dbl )
 
 /* how a routine that a DLL exports is called: only 32-bit Windows makes a difference */
 #ifdef _WIN32

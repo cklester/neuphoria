@@ -591,6 +591,7 @@ export enum  -- values for Parser_mode
 	PAM_RECORD
 
 export integer Parser_mode = PAM_NORMAL
+export sequence psm_stack = {} -- the modes around that one
 
 -- lists of identifiers and namespaces to be parsed later
 export sequence Recorded = {}, Ns_recorded = {}, Recorded_sym = {}, Ns_recorded_sym = {}

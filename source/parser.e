@@ -575,7 +575,6 @@ procedure putback(token t)
 end procedure
 
 sequence
-	psm_stack = {},
 	can_stack = {},
 	idx_stack = {},
 	tok_stack = {}

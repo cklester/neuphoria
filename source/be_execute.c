@@ -3186,11 +3186,13 @@ void do_exec(intptr_t *start_pc)
 
 			  ls_done:
 				// error-check for something that has subscripts
-				if (!IS_ATOM(*obj_ptr)) {
+				if (!IS_ATOM(*obj_ptr) && !IS_ROUTINE(*obj_ptr)) {
 					top = pc[3]; // target temp
 					*((object_ptr)top) = (object)obj_ptr; // storing a C pointer
 					thread5();
 				}
+				if (!IS_ATOM(*obj_ptr))
+					goto rsubsfail;
 				goto asubsfail;
 				BREAK;
 
@@ -6374,9 +6376,12 @@ subsfail:
 
 asubsfail:
 	tpc = pc;
-	if (IS_ROUTINE(*(object_ptr)pc[1]))
-		RTFatal("attempt to subscript a routine\n(assigning to it)");
-	SubsAtomAss();
+	if (!IS_ROUTINE(*(object_ptr)pc[1]))
+		SubsAtomAss();
+
+rsubsfail:
+	tpc = pc;
+	RTFatal("attempt to subscript a routine\n(assigning to it)");
 
 dblplus:
 	tpc = pc;

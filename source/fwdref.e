@@ -602,7 +602,11 @@ procedure patch_forward_variable( token tok, integer ref )
 	if pc < 1 then
 		pc = 1
 	end if
-	integer vx = find( -ref, Code, pc )
+	integer vx = 0
+	if atom( fr[FR_DATA] ) then
+		vx = find( -ref, Code, pc )
+	-- else it is in a default value: that code was not kept, so pc says nothing
+	end if
 	if vx then
 		while vx do
 			-- subscript assignments might cause the
@@ -1012,7 +1016,11 @@ export function new_forward_reference( integer fwd_op, symtab_index sym, integer
 	-- get resolved.  So ignore it for now, and when someone actually calls
 	-- the routine, it will be resolved normally then.
 	
-	if CurrentSub = TopLevelSub then
+	if Parser_mode != PAM_RECORD and find( PAM_RECORD, psm_stack ) then
+		-- The default value being recorded calls a routine that has a default value too, and
+		-- this name is in that one. Only the tokens of the outer one are kept, not this code,
+		-- so nothing is to be done when the name resolves.
+	elsif CurrentSub = TopLevelSub then
 		if length( toplevel_references ) < current_file_no then
 			toplevel_references &= repeat( {}, current_file_no - length( toplevel_references ) )
 		end if

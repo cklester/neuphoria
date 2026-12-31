@@ -4,14 +4,14 @@ sys.stdout.reconfigure(encoding='utf-8',newline='\n')
 R=random.Random(int(sys.argv[1])); N=int(sys.argv[2]); r=R.random; ch=R.choice
 I=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','include')
 MODS='sequence text math search convert sort stats base64 types seqops utils map regex get datetime json serialize wildcard unicode flags scinot primes stack hash'.split()
-NO='merge|error_message|crash|get_ovector|shuffle|rand|now|now_gmt|parse|date|new_from_file|load|peek|poke|get|read|write|dump|gets|task|set_encoding|sample|pick|save|deserialize|option_spec|from_unix|custom_sort|filter|apply|mapping|build_list|transform|routine|get_bytes|get_dstring|get_encoding'
+NO='merge|error_message|crash|get_ovector|shuffle|rand|now|now_gmt|parse|date|new_from_file|load|peek|poke|get|read|write|dump|gets|task|set_encoding|sample|pick|save|deserialize|option_spec|from_unix|routine|get_bytes|get_dstring|get_encoding|days_in_year|value'
 sigs=[]
 for m in MODS:
     try: t=open('%s/std/%s.e'%(I,m),encoding='utf-8',errors='replace').read()
     except OSError: continue
     for f,p in re.findall(r'^public (?:override )?function (\w+)\s*\(((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*)\)',t,re.M):
         if re.search(NO,f) or (m,f)==('datetime','new'): continue
-        if m=='map' and re.match('new|copy',f): continue # the number of a new map means nothing
+        if m in('map','stack') and re.match('new|copy',f): continue # the number of a new map means nothing
         d=0;q='';ps=[];
         for c in p+',':
             if c==',' and d==0: ps.append(q.strip()); q=''; continue
@@ -27,6 +27,7 @@ V={'integer':['0','1','2','3','-1','5','8','-3','100','65536','46116860184273879
 'regex':['regex:new("[a-c]+")','regex:new("(\\\\w)(\\\\d*)")'],
 'datetime':['datetime:new(2024, 2, 29, 12, 30, 1.5)','datetime:new(1999, 12, 31)']}
 def val(t,d=0):
+    if t=='routine' or t in('object','sequence') and r()<.06: return ch(['one','two','small','{one, 2}'] if t!='routine' else ['one','two','small'])
     if t=='boolean': return ch(['0','1'])
     if t in('map','stack','regex','datetime') or t in V and r()<.95: return ch(V.get(t,V['map']))
     if t in('sequence','object','string') and d<1 and r()<.15:
@@ -40,11 +41,22 @@ def call(s,d=0):
     return '%s:%s(%s)'%('m_'+m if 0 else m,f,', '.join(a))
 print('without warning')
 for m in MODS: print('include std/%s.e as %s'%(m,m))
-print('''function show(object x, integer deep = 0)
+print('''function one(object x)
+	return {x, 1}
+end function
+function two(object a, object b)
+	return compare(b, a)
+end function
+function small(object x)
+	return compare(x, 3) < 0
+end function
+function show(object x, integer deep = 0)
 	if integer(x) then
 		return sprintf("%d", x)
 	elsif atom(x) then
 		return sprintf("%.13g", x) & "f"
+	elsif object(x) = 5 then
+		return sprintf("<%v>", {x})
 	elsif string(x) then
 		return '"' & x & '"'
 	elsif map(x) then

@@ -10,7 +10,9 @@ def bad(lines):
     d=os.path.join(base,'%d-%d'%(os.getpid(),next(no))); os.makedirs(d)
     try:
         with open(d+'/p.neu','wb') as f: f.write(b'without warning\n'+'\n'.join(lines).encode())
-        if setting.run(setting.NEU+['p.neu'],d,10,d+'/neu.txt')!=0: return False
+        a=setting.run(setting.NEU+['p.neu'],d,10,d+'/neu.txt')
+        if kind.startswith('says:'): return kind[5:].encode() in open(d+'/neu.txt','rb').read()
+        if a!=0: return False
         c=setting.run(setting.NEUC+['-o','p'+setting.EXE,'p.neu'],d,60,d+'/build.txt')
         if kind=='build': return c not in(0,'timeout')
         if c!=0: return False

@@ -5,6 +5,7 @@ R=random.Random(int(sys.argv[1])); N=int(sys.argv[2]); r=R.random; ch=R.choice
 INTS=['0','1','2','3','-1','-2','5','-7','10','16','255','-128','32767','32768','65535','65536','-65536','1073741823','1073741824','-1073741824','2147483647','2147483648','-2147483648','4294967295','4294967296','134217729','3037000499','9007199254740992','9007199254740993','2305843009213693952','4611686018427387903','4611686018427387902','-4611686018427387903','(-4611686018427387903-1)']
 FL=['0.5','-0.5','1.5','2.0','-3.0','0.1','1e10','1e18','4.7e18','-4.7e18','1e300','1e-300','4611686018427387904.0','9007199254740993.0','2.5','-1e-5','1e308']
 SEQ=['{1, 2, 3}','{0, -1, 1.5}','"abc"','"héy"','""','{}','{4611686018427387903, 2, -1}','{{1, 2}, 0, "a"}','{0.5, 1.5, 2.5}','repeat(3, 20)','repeat(2.5, 20)']
+ROU=['id','show','note','other']
 BIN=['+','-','*','/','=','!=','<','>','<=','>=','and','or','xor','+','-','*','/']
 FN2=['and_bits','or_bits','xor_bits','remainder','power','compare','equal']
 FN1=['not ','-','floor','sqrt','not_bits','integer','atom','sequence','object','string','length']
@@ -15,6 +16,8 @@ function show(object x)
 		return sprintf("%d", x)
 	elsif atom(x) then
 		return sprintf("%.15g", x) & "f"
+	elsif object(x) = 5 then
+		return sprintf("<%v>", {x})
 	elsif string(x) then
 		return '"' & x & '"'
 	end if
@@ -30,14 +33,19 @@ end procedure
 function id(object x)
 	return x
 end function
+function other(object x, object y)
+	return y
+end function
 ''')
-K={'I':['const','integer','atom','object','gint','call','elem'],'A':['const','atom','object','gatom','call','elem'],'S':['const','sequence','object','call','elem']}
+K={'I':['const','integer','atom','object','gint','call','elem'],'A':['const','atom','object','gatom','call','elem'],'S':['const','sequence','object','call','elem'],'R':['const','routine','object','call','elem']}
 gi=0
 for k in range(N):
     pre=[]; dec=[]; par=[]; arg=[]
     n=[0]
     def operand():
-        t=ch('IIIIIAAAS' if seqs else 'IIIIIAAA'); v=ch({'I':INTS,'A':FL,'S':SEQ}[t]); kind=ch(K[t]); n[0]+=1; x='x%d'%n[0]
+        t=ch('IIIIIAAAS' if seqs else 'IIIIIAAA')
+        if rous and r()<.3: t='R'
+        v=ch({'I':INTS,'A':FL,'S':SEQ,'R':ROU}[t]); kind=ch(K[t]); n[0]+=1; x='x%d'%n[0]
         if kind=='const': return v,t
         if kind=='call': return 'id(%s)'%v,t
         if kind=='elem': dec.append('\tsequence %s = {%s, 0}'%(x,v)); return x+'[1]',t
@@ -46,7 +54,7 @@ for k in range(N):
         if r()<.5: par.append('%s %s'%(kind,x)); arg.append(v)
         else: dec.append('\t%s %s = %s'%(kind,x,v))
         return x,t
-    seqs=r()<.25
+    seqs=r()<.25; rous=r()<.15
     def expr(d):
         if d==0: return operand()[0]
         c=r()
@@ -54,7 +62,9 @@ for k in range(N):
         if c<.7:return 'floor(%s / %s)'%(expr(0),expr(0))
         if c<.85: return '%s(%s, %s)'%(ch(FN2),expr(d-1),expr(0))
         return '%s(%s)'%(ch(FN1),expr(d-1))
+    if rous: BIN+=['==','!=','&']
     e=expr(ch([1,1,2,3])); how=ch(['ret','ret','int','if','opeq','while','andif','slot','for','atom','mix'])
+    if rous: del BIN[-3:]
     if e in SEQ and how in('int','atom'): e='id(%s)'%e # (else neu does not run the program)
     b=[]
     if how=='ret': b=['\treturn '+e]

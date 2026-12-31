@@ -179,4 +179,29 @@ end procedure
 object mult_temp = {1}
 test( mult_temp[1], repeat( mult_temp[1], 3 ) )
 
+-- short_one() and has_try() are inlined at the end, as they use names that come later. The
+-- code of the first must not take the place of the second.
+integer some_number = 5
+function short_one(atom a)
+	integer b = COMES_LATER
+	return {b}
+end function
+function has_try(string text)
+	object got = short_one(2)
+	for each in {some_number, comes_later} do
+		try
+		catch e
+		end try
+	end for
+	return text & "!"
+end function
+function calls_both()
+	return has_try("hello")
+end function
+function comes_later(object x)
+	return x
+end function
+constant COMES_LATER = 3
+test_equal("inlined at the end, with a try", "hello!", calls_both())
+
 test_report()

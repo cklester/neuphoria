@@ -17,7 +17,8 @@ once, OPTIONS=... gives more options to neuc.
     python tests/random/shorten.py random-out/programs-7/p.neu answers short.neu
 
 makes such a program as short as it can while it still goes wrong: "answers" for different
-answers, "crash" when the translated program stops, "build" when it cannot be made. A last
+answers, "crash" when the translated program stops, "build" when it cannot be made, "says:TEXT" when neu
+prints that text, as in "says:out of bounds". A last
 number is how many seconds it may take (100).
 
 What is no bug: neuc does not check types of your own (see "with type_check" in the manual),

@@ -12,7 +12,7 @@ class F: pass
 funcs=[]   # (name, param types, defaults from, return type)
 class Gen:
     def __init__(s,ptypes):
-        s.v={'I':[], 'A':[], 'S':[], 'T':[], 'O':[], 'M':[], 'L':[], 'P':[], 'Q':[]}; s.ro=set(); s.n=0; s.loop=0; s.trydepth=0; s.fin=0; s.lines=[]; s.ind=1; s.budget=ri(4,22); s.insw=0
+        s.v={'I':[], 'A':[], 'S':[], 'T':[], 'O':[], 'M':[], 'L':[], 'P':[], 'Q':[], 'R':[], 'C':[]}; s.ro=set(); s.n=0; s.loop=0; s.trydepth=0; s.fin=0; s.lines=[]; s.ind=1; s.budget=ri(4,22); s.insw=0
         for i,t in enumerate(ptypes): s.v[t].append('p%d'%i)
     def out(s,x): s.lines.append('\t'*s.ind+x)
     def new(s): s.n+=1; return 'v%d'%s.n
@@ -39,7 +39,10 @@ class Gen:
         v=s.var('I')
         if v and r()<.4: return v
         if d<=0 or r()<.15: return ch(INTS) if r()<.4 else str(ri(-3,9))
-        c=ri(0,16)
+        c=ri(0,19)
+        if c==17: return s.rcall('C',d)
+        if c==18: a=s.eR(d-1); b=s.e(ch('RRCO'),d-1); return ch(['equal(%s, %s)','(%s == %s)','(%s != %s)','compare(%s, %s)','find(%s, {1, %s})'])%(a,b)
+        if c==19: return ch(['routine(%s)','object(%s)','(object(%s) = 5)','atom(%s)','sequence(%s)','(object(%s) != 3)'])%s.e(ch('RCO'),d-1)
         if c==0: return 'length(%s)'%s.e(ch('STM'),d-1)
         if c==1: return 'find(%s, %s)'%(s.e('O',d-1),s.e('S',d-1))
         if c==2: return 'compare(%s, %s)'%(s.e('O',d-1),s.e('O',d-1))
@@ -93,7 +96,11 @@ class Gen:
         v=s.var('S')
         if v and r()<.45: return v
         if d<=0: return ch(['{}','{1, 2, 3}','{1.5, 2}','{{1}, "ab"}','"text"','{0, 0, 0, 0}','{1, 2.5, 3, 4, 5}'])
-        c=ri(0,21)
+        c=ri(0,25)
+        if c==22: return 'custom_sort(%s, %s)'%(s.eC(d-1),s.eS(d-1))
+        if c==23: return 'filter(%s, %s)'%(s.eS(d-1),ch(['is_big',s.eR(d-1)]))
+        if c==24: return 'apply(%s, %s)'%(s.eS(d-1),s.eR(d-1))
+        if c==25: return '{%s}'%', '.join(s.e(ch('RRC'),d-1) for _ in range(ri(1,3)))
         if c<=3: return '{%s}'%', '.join(s.e(ch('IAOST'),d-1) for _ in range(ri(0,4)))
         if c==4: return 'append(%s, %s)'%(s.eS(d-1),s.e('O',d-1))
         if c==5: return 'prepend(%s, %s)'%(s.eS(d-1),s.e('O',d-1))
@@ -133,6 +140,7 @@ class Gen:
         if r()<.6: a.append('n => %s'%s.eI(d-1))
         if r()<.5: a.append('x => %s'%s.eA(d-1))
         if r()<.6: a.append('data => %s'%s.eS(d-1))
+        if r()<.4: a.append('on => %s'%s.eR(d-1))
         R.shuffle(a); return 'rec(%s)'%', '.join(a)
     def eQ(s,d):
         v=s.var('Q')
@@ -151,29 +159,58 @@ class Gen:
     def eO(s,d):
         v=s.var('O')
         if v and r()<.35: return v
-        c=ri(0,15)
+        c=ri(0,19)
         if d>0:
+            if c in(16,17): return s.rcall('O',d)
+            if c==18: return s.eR(d-1)
+            if c==19: return s.eC(d-1)
             if c<=2 and (s.v['S'] or s.v['L']): b=ch(s.v['S']+s.v['L']); return '%s[%s]'%(b,ch(['1','$','2',s.small()]))
             if c==3 and s.v['M']: return '%s[%s]'%(s.var('M'),ch(KEYS))
             if c==4: return s.call('O',d) or s.eI(d-1)
             if c==5 and s.v['S']: return '%s[%s][%s]'%(s.var('S'),s.small(),s.small())
-            if c==6 and s.v['P']: return '%s.%s'%(s.var('P'),ch(['name','n','x','data']))
-            if c==8 and s.v['Q']: return '%s[%s].%s'%(s.var('Q'),ch(['1','$',s.small()]),ch(['name','n','x','data']))
+            if c==6 and s.v['P']: return '%s.%s'%(s.var('P'),ch(['name','n','x','data','on']))
+            if c==8 and s.v['Q']: return '%s[%s].%s'%(s.var('Q'),ch(['1','$',s.small()]),ch(['name','n','x','data','on']))
             if c==7: return 'id(%s)'%s.e(ch('IASTL'),d-1)
         return s.e(ch('IIAASTLMPQ' if d>0 else 'IAST'),d-1)
+    # functions by name: R takes an object and gives one, C compares two objects
+    def eR(s,d):
+        v=s.var('R')
+        if v and r()<.5: return v
+        c=[f[0] for f in funcs if f[1]==['O'] and f[3]=='O']
+        k=ri(0,5)
+        if k<=2 and c: return ch(c[-12:])
+        if k==3 and d>0: return 'pick(%s, %s, %s)'%(s.eR(d-1),s.eR(d-1),s.eI(d-1))
+        if k==4 and s.v['P']: return '%s.on'%s.var('P')
+        if k==5 and d>0: return '{%s, %s}[%s]'%(s.eR(d-1),s.eR(d-1),ch(['1','2','$']))
+        return ch(['z1','z2','z3','id'])   # those at the end of the program, and one at its start
+    def eC(s,d):
+        v=s.var('C')
+        if v and r()<.5: return v
+        c=[f[0] for f in funcs if f[1]==['O','O'] and f[3]=='I']
+        if c and r()<.6: return ch(c[-12:])
+        return ch(['by_size','by_text','by_size'])
+    def rcall(s,t,d):  # a call through a variable, or by call_func
+        d=max(d,1)
+        if t=='O':
+            v=s.var('R')
+            if v and '.' not in v and '[' not in v and r()<.8: return '%s(step(%s))'%(v,s.e('O',d-1))
+            return 'call_func(%s, {step(%s)})'%(s.eR(d-1),s.e('O',d-1))
+        v=s.var('C')
+        if v and '.' not in v and r()<.8: return '%s(step(%s), %s)'%(v,s.e('O',d-1),s.e('O',d-1))
+        return 'call_func(%s, {step(%s), %s})'%(s.eC(d-1),s.e('O',d-1),s.e('O',d-1))
     # statements
     def assignable(s,t): return [x for x in s.v[t] if x not in s.ro]
     def big(s,x):
         if s.loop or r()<.3: s.out('if too_big(%s) then'%x); s.ind+=1; s.out('%s = %s'%(x,'{=>}' if x in s.v['M'] else '""' if x in s.v['T'] else '{1, 2}')); s.ind-=1; s.out('end if')
     def stmt(s,d):
         s.budget-=1
-        c=ri(0,38)
-        if c<=5 or not any(s.assignable(t) for t in 'IASTOML'):
-            t=ch('IIAASSSTOOMLLPQ'); x=s.new(); decl={'I':'integer','A':'atom','S':'sequence','T':'string','O':'object','M':'map','L':'sequence','P':'rec','Q':'sequence of rec'}[t]
+        c=ri(0,41)
+        if c<=5 or not any(s.assignable(t) for t in 'IASTOMLRC'):
+            t=ch('IIAASSSTOOMLLPQRRC'); x=s.new(); decl={'I':'integer','A':'atom','S':'sequence','T':'string','O':'object','M':'map','L':'sequence','P':'rec','Q':'sequence of rec','R':'routine','C':'routine'}[t]
             if t=='S' and r()<.1: decl='object'
             s.out('%s %s = %s'%(decl,x,s.e(t,3))); s.scope.append((t,x)); s.v[t].append(x); return
         if c<=10:
-            t=ch([t for t in 'IASTOMLP' if s.assignable(t)] ); x=ch(s.assignable(t))
+            t=ch([t for t in 'IASTOMLPRC' if s.assignable(t)] ); x=ch(s.assignable(t))
             s.out('%s = %s'%(x,s.e(t,3)))
             if t in'STML': s.big(x)
             elif t=='O': s.out('if too_big(%s) then %s = 0 end if'%(x,x))
@@ -196,10 +233,10 @@ class Gen:
                 k=ch(KEYS)
                 s.out('%s[%s] %s %s'%(x,k,ch(['=','=','=','+=','&=']),s.e(ch('IAOS'),2)))
             elif t=='P':
-                f=ch(['name','n','x','data','data']); 
+                f=ch(['name','n','x','data','data','on']); 
                 if f=='data' and r()<.5: s.out('%s.data[%s] = %s'%(x,s.small(),s.eO(2)))
                 elif f=='data' and r()<.5: s.out('%s.data &= %s'%(x,s.eO(2)))
-                else: s.out('%s.%s = %s'%(x,f,s.e({'name':'T','n':'I','x':'A','data':'S'}[f],2)))
+                else: s.out('%s.%s = %s'%(x,f,s.e({'name':'T','n':'I','x':'A','data':'S','on':'R'}[f],2)))
             elif t=='L': s.out('%s[%s] = %s'%(x,s.small(),s.eI(2)))
             elif t=='Q':
                 i=ch(['1','$',s.small()]); k=ri(0,4)
@@ -237,7 +274,7 @@ class Gen:
             s.out('end for'); return
         if c==26:
             x=s.new(); s.out('integer %s = 0'%x); s.scope.append(('I',x)); s.v['I'].append(x); s.ro.add(x)
-            s.out('while %s < %d and %s do'%(x,ri(1,6),s.cond()) if r()<.6 else 'while %s < %d do'%(x,ri(1,6))); s.ind+=1; s.out('%s += 1'%x); s.ind-=1; s.loopb(d,[]); s.out('end while'); return
+            s.out('while %s < %d and (%s) do'%(x,ri(1,6),s.cond()) if r()<.6 else 'while %s < %d do'%(x,ri(1,6))); s.ind+=1; s.out('%s += 1'%x); s.ind-=1; s.loopb(d,[]); s.out('end while'); return
         if c==27:
             t=ch('IOT'); s.out('switch %s do'%(('small(%s)'%s.eA(2)) if t=='I' else s.e(t,2)))
             pool=['0','1','2','3','4','10'] if t=='I' else ['"a"','"abc"','""','"héy"','"x"'] if t=='T' else ['0','1','"abc"','2','"a"','-1']
@@ -274,6 +311,15 @@ class Gen:
             x=ch(s.assignable('L')); s.out('%s[%s] %s= %s'%(x,ch(['1','$',s.small()]),ch('+-*'),'small(%s)'%s.eI(1))); s.big(x); return
         if c==38 and s.assignable('T'):
             x=ch(s.assignable('T')); s.out(ch(['%s[%s] = %s'%(x,s.small(),ch(["'Q'","'€'"])),'%s = insert(%s, %s, %s)'%(x,x,ch(["'Q'","'é'"]),s.small()),'%s = %s[%s..$]'%(x,x,ch(['1','2',s.small()])),'if length(%s) then %s[$] = \'z\' end if'%(x,x)])); return
+        if c==39:
+            k=ri(0,3)
+            if k==0: s.out('%s = 0'%ch(s.assignable('R')) if s.assignable('R') and r()<.2 else 'call_proc(tell, {%s})'%s.e('O',1))
+            elif k==1: x=s.new(); s.out('routine %s = tell'%x); s.out('%s(%s)'%(x,s.e('O',2)))
+            elif k==2 and s.v['R'] and '.' not in s.v['R'][-1]: s.out('%s(step(%s))'%(s.v['R'][-1],s.e('O',1)))
+            else: x=s.new(); s.out('map %s = {%s => %s, %s => 2}'%(x,s.eR(1),s.eO(1),s.eC(1))); s.out('note(%s)'%x); s.out('note(%s[%s])'%(x,s.eR(1)))
+            return
+        if c==40:
+            x=s.new(); s.out('for %s in {%s} do'%(x,', '.join(s.eR(1) for _ in range(ri(1,3))))); s.loopb(d,[('R',x)]); s.out('end for'); return
         s.pr()
     def cond(s):
         k=ri(0,5)
@@ -282,7 +328,7 @@ class Gen:
         if k==3: return '%s or %s'%(s.eB(1),s.eB(2))
         if k==4: return 'not (%s)'%s.eB(2)
         return s.eI(2)
-    def pr(s): s.out('note(%s)'%s.e(ch('IASTOOMLPQ'),2))
+    def pr(s): s.out('note(%s)'%s.e(ch('IASTOOMLPQRC'),2))
     def block(s,d):
         old=getattr(s,'scope',None); s.scope=[]; s.ind+=1
         for _ in range(ri(1,3)):
@@ -295,13 +341,16 @@ class Gen:
         for t,x in vs: s.v[t].append(x); s.ro.add(x)
         s.loop+=1; s.block(d-1); s.loop-=1
         for t,x in vs: s.v[t].remove(x)
-T={'I':'integer','A':'atom','S':'sequence','T':'string','O':'object','M':'map','L':'sequence','P':'rec','Q':'sequence of rec'}
+T={'I':'integer','A':'atom','S':'sequence','T':'string','O':'object','M':'map','L':'sequence','P':'rec','Q':'sequence of rec','R':'routine','C':'routine'}
 print('''without warning
+include std/sort.e
+include std/sequence.e
 record rec
 	string name
 	integer n = 3
 	atom x = 1.5
 	sequence data = {1, 2}
+	routine on = z1
 end record
 integer steps = 0, lines = 0
 function wrap(object x)
@@ -322,7 +371,7 @@ function id(object x)
 	return x
 end function
 function count(object x, integer deep = 0)
-	if atom(x) or deep > 9 then
+	if atom(x) or object(x) = 5 or deep > 9 then
 		return 1
 	end if
 	integer n = 1
@@ -362,6 +411,8 @@ function show(object x)
 		return sprintf("%d", x)
 	elsif atom(x) then
 		return sprintf("%.14g", x) & "f"
+	elsif object(x) = 5 then
+		return sprintf("<%v>", {x})
 	elsif map(x) then
 		sequence s = "<"
 		for k => v in x do
@@ -387,6 +438,19 @@ procedure note(object x)
 	end if
 	puts(1, "  " & show(x) & "\\n")
 end procedure
+function step(object x)
+	steps += 1
+	if steps > 3000 then
+		throw("steps")
+	end if
+	return x
+end function
+function pick(routine a, routine b, integer n)
+	if n > 2 then
+		return a
+	end if
+	return b
+end function
 integer g_i = 5
 atom g_a = 2.5
 constant C_I = 12, C_T = "cönst", C_S = {1, "two", {3.5}}, C_A = 0.25
@@ -396,16 +460,19 @@ rec g_p = rec(name => "glob")
 sequence g_s = {1, {2, 3}, "four"}
 object g_o = "obj"
 map g_m = {"a" => 1}
+routine g_f = z2, g_c = by_size
+constant C_F = z3
 ''')
 main=[]
 for i in range(NF):
-    pt=[ch('IASTOMLPQ') for _ in range(ri(0,4))]; rt=ch('IASTOML')
+    pt=[ch('IASTOMLPQRRC') for _ in range(ri(0,4))]; rt=ch('IASTOMLR')
+    if r()<.3: pt,rt=ch([(['O'],'O'),(['O'],'O'),(['O','O'],'I')])
     g=Gen(pt); g.rt=rt
-    for t,x in (('I','g_i'),('A','g_a'),('S','g_s'),('O','g_o'),('M','g_m'),('L','g_l'),('P','g_p'),('Q','g_r'),('P','g_r[1]'),('I','C_I'),('T','C_T'),('S','C_S'),('A','C_A')):
+    for t,x in (('I','g_i'),('A','g_a'),('S','g_s'),('O','g_o'),('M','g_m'),('L','g_l'),('P','g_p'),('Q','g_r'),('P','g_r[1]'),('I','C_I'),('T','C_T'),('S','C_S'),('A','C_A'),('R','g_f'),('C','g_c'),('R','C_F')):
         if r()<.3: g.v[t].append(x); (g.ro.add(x) if x[0]=='C' else 0)
     if r()<.2: g.budget=1
     nd=len(pt); ds=[None]*len(pt)
-    if pt and r()<.4:
+    if pt and not (rt in 'OI' and pt in(['O'],['O','O'])) and r()<.4:
         nd=ri(0,len(pt)-1)
         for k in range(nd,len(pt)):
             h=Gen(pt[:k]); ds[k]=h.e(pt[k],1)
@@ -422,6 +489,32 @@ for i in range(NF):
         main.append(('f%d'%i,a))
 for k,(f,a) in enumerate(main):
     how=r()
-    call='%s(%s)'%(f,', '.join(a)) if how<.85 else 'call_func(routine_id("%s"), {%s})'%(f,', '.join(a))
+    call='%s(%s)'%(f,', '.join(a)) if how<.75 else 'call_func(%s, {%s})'%(f,', '.join(a)) if how<.9 else 'call_func(routine_id("%s"), {%s})'%(f,', '.join(a))
     print('procedure t%d()\n\tputs(1, "%s #%d\\n")\n\tsteps = 0\n\ttry\n\t\tnote(%s)\n\tcatch e\n\t\tputs(1, "ERR " & e.message & "\\n")\n\tend try\nend procedure\nt%d()'%(k,f,k,call,k))
 print('steps = 0\nnote({g_i, g_a, g_s, g_o, g_m})')
+print("""
+function z1(object x)
+	return {x, 1}
+end function
+function z2(object x)
+	if atom(x) then
+		return -x
+	end if
+	return x
+end function
+function z3(object x)
+	return g_i
+end function
+function is_big(object x)
+	return compare(x, 3) > 0
+end function
+function by_size(object a, object b)
+	return compare(count(a), count(b))
+end function
+function by_text(object a, object b)
+	return -compare(show(a), show(b))
+end function
+procedure tell(object x)
+	note({"told", x})
+end procedure
+""")

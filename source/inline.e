@@ -1058,6 +1058,9 @@ export procedure inline_deferred_calls()
 		if length( deferred_inline_calls[i] ) then
 			-- only worry about stuff that's actually called
 			integer sub = deferred_inline_decisions[i]
+			-- take the code from the symbol table: if sub was the last caller below, Code
+			-- can be that of another routine by now
+			CurrentSub = TopLevelSub
 			check_inline( sub )
 			if atom( SymTab[sub][S_INLINE] ) then
 				continue

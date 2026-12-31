@@ -956,7 +956,8 @@ void screen_output(IFILE f, char *out_string)
         }
         else {
             if (len > collect_free) {
-				collect_free = len + 200;
+				/* twice as long each time: a long text is not copied over and over */
+				collect_free = len + (collect_next < 200 ? 200 : collect_next < 0x20000000 ? collect_next : 0x1000000);
 				collect_len = collect_next + collect_free;
                 collect = ERealloc(collect, collect_len + 1);
 			} else {

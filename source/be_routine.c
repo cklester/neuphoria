@@ -77,8 +77,22 @@ intptr_t routine_number(char *where, object x)
 	return (intptr_t)get_pos_int(where, x);
 }
 
+static object whole(object x)
+/* an integer that was computed as 2.0, as an integer; anything else as it is */
+{
+	eudouble d;
+
+	if (!IS_ATOM_INT(x) && x != NOVALUE && IS_ATOM(x)) {
+		d = DBL_PTR(x)->dbl;
+		if (d >= 0 && d < 0x40000000 && d == (int)d)
+			return MAKE_INT((int)d);
+	}
+	return x;
+}
+
 int is_a_routine(object x)
 {
+	x = whole(x);
 	if (IS_ROUTINE(x))
 		return 1;
 #ifdef ERUNTIME
@@ -98,6 +112,7 @@ symtab_ptr find_callee(object x, int count, int is_func)
 	const char *name;
 	int params, is_proc;
 
+	x = whole(x);
 	if (!is_a_routine(x)) {
 		char what[100];
 
