@@ -726,6 +726,11 @@ end procedure
 --
 -- All switches are recorded in upper case.
 --
+-- With these a program can start itself, or another one, with the same interpreter and the
+-- same options. In a program made with ##neuc## there is no interpreter, and the sequence is
+-- empty. The options of ##neuc## are not kept, as they name folders on the computer that
+-- made the program.
+--
 -- Example 1:
 -- <eucode>
 -- neuw -d helLo

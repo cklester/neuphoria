@@ -1120,7 +1120,13 @@ export procedure emit_op(integer op)
 		assignable = TRUE
 	    a = Pop() -- the argument no longer has a meaning
 	    emit_opcode(RIGHT_BRACE_N)
-	    paths = Include_paths()
+	    if TRANSLATE then
+	    	-- the folders on this computer mean nothing where the program will run,
+	    	-- and are nobody else's business
+	    	paths = {}
+	    else
+	    	paths = Include_paths()
+	    end if
 	    emit(length(paths))
 	    for i=length(paths) to 1 by -1 do
 	        c = NewStringSym(paths[i], 1)

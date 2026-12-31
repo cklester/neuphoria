@@ -28,10 +28,10 @@ include places.e
 include std/math.e as math
 
 constant
-	re_include = regex:new(`^[ ]*(public)*[ \t]*include[ \t]+([A-Za-z0-9_/.]+)`),
-	inc_dirs = { "." } & include_paths(0)
+	re_include = regex:new(`^[ ]*(public)*[ \t]*include[ \t]+([A-Za-z0-9_/.]+)`)
 
 function find_file(sequence fname)
+	sequence inc_dirs = { "." } & Include_paths()
 	for i = 1 to length(inc_dirs) do
 		if file_exists(inc_dirs[i] & "/" & fname) then
 			return inc_dirs[i] & "/" & fname

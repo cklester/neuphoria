@@ -8692,8 +8692,8 @@ end procedure
 -- Translate the IL into C
 procedure BackEnd(atom ignore)
 	symtab_index tp
-	sequence string, init_name, switches, cmd_switch
-	integer tp_count, slash_ix
+	sequence string, init_name
+	integer tp_count
 	integer max_len
 
 	write_checksum( c_code )
@@ -8943,29 +8943,9 @@ procedure BackEnd(atom ignore)
 	-- the C code made here can use packed sequences
 	c_stmt0( "eu_can_use_packed();\n" )
 
-	-- options_switch initialization
-	switches = get_switches()
-	c_stmt0(sprintf("_0switch_ptr = (s1_ptr) NewS1( %d );\n", length(switches) ))
-	for i = 1 to length(switches) do
-		cmd_switch = switches[i]
-		slash_ix = 1
-		if find('\\', cmd_switch) then
-			while slash_ix <= length(cmd_switch) do
-				if cmd_switch[slash_ix] = '\\' then
-					if slash_ix = length(cmd_switch) then
-						cmd_switch &= '\\'
-					elsif cmd_switch[slash_ix+1] != '\\' then
-						cmd_switch = cmd_switch[1..slash_ix] & '\\' & cmd_switch[slash_ix+1..$]
-					end if
-					slash_ix += 1
-				end if
-				slash_ix += 1
-			end while
-		end if
-		c_stmt0(sprintf("_0switch_ptr->base[%d] = NewString(\"", i ) )
-		escape_string( seqops:text_to_bytes( cmd_switch ) )
-		c_stmt0("\");\n")
-	end for
+	-- option_switches() is for the interpreter's options. Those of neuc are no use to
+	-- the program, and would show whoever gets it the folders on this computer.
+	c_stmt0("_0switch_ptr = (s1_ptr) NewS1( 0 );\n")
 	c_stmt0( "_0switches = MAKE_SEQ( _0switch_ptr );\n")
 	c_puts("\n")
 
