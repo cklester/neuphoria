@@ -33,7 +33,7 @@ export atom
 	status = gui:static_text(),
 	win = gui:window("People", gui:column({
 		gui:row({plain("Name"), name, plain("Phone"), phone, save_button, cancel_button}),
-		gui:scroll_box(list, 480, 240),
+		gui:scroll_box(list, 520, 240),
 		status}))
 
 gui:on(name, gui:ENTERED, on_save)
@@ -42,7 +42,7 @@ gui:on(phone, gui:ENTERED, on_save)
 -- a text in a list, as wide in every row
 function cell(sequence text)
 	atom el = gui:static_text(text)
-	gui:set_attribute(el, "SIZE", "100x") -- in quarters of a letter
+	gui:set_attribute(el, "SIZE", "80x") -- in quarters of a letter
 	gui:set_attribute(el, "ELLIPSIS", "YES") -- "..." for what does not fit
 	return el
 end function
