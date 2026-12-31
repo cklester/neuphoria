@@ -1,9 +1,11 @@
 -- For check.neu and check_notepad.neu: what a user does, done by the program.
 
 include std/async.e
+include std/convert.e
 include std/dll.e
 include std/io.e
 include std/machine.e
+include std/sequence.e
 include iup/gui.e
 include iup/iup.e
 
@@ -38,7 +40,7 @@ ifdef WINDOWS then
 		EndMenu = define_c_func(user32, "EndMenu", {}, C_INT),
 		WM_CLOSE = #10, WM_KEYDOWN = #100, WM_CHAR = #102, WM_COMMAND = #111, WM_SYSCOMMAND = #112,
 		BM_CLICK = #F5, SC_MOVE = #F010, SC_KEYMENU = #F100, IDCANCEL = 2,
-		TDM_CLICK_BUTTON = #466
+		TDM_CLICK_BUTTON = #466, WM_LBUTTONDOWN = #201, WM_LBUTTONUP = #202
 	export procedure post(atom hwnd, integer msg, integer w = 0, integer l = 0)
 		c_func(PostMessage, {hwnd, msg, w, l})
 	end procedure
@@ -102,11 +104,31 @@ export procedure press(atom button)
 	elsifdef OSX then
 		post(wid(button), "performClick:")
 	elsedef
-		gui:focus(button)
-		wait_for(after(0.3))
-		key("space")
+		if equal(gui:get_attribute(button, "CANFOCUS"), "NO") then
+			click(button)
+		else
+			gui:focus(button)
+			wait_for(after(0.3))
+			key("space")
+		end if
 	end ifdef
 	wait_for(after(0.3))
+end procedure
+
+-- presses a button with the mouse itself
+export procedure click(atom button)
+	ifdef WINDOWS then
+		post(wid(button), WM_LBUTTONDOWN, 1, #A000A)
+		post(wid(button), WM_LBUTTONUP, 0, #A000A)
+		wait_for(after(0.3))
+	elsifdef OSX then
+		press(button)
+	elsedef
+		sequence place = split(gui:get_attribute(button, "SCREENPOSITION"), ',')
+		system(sprintf("xdotool mousemove %d %d click 1",
+			{to_number(place[1]) + 10, to_number(place[2]) + 10}), 2)
+		wait_for(after(0.3))
+	end ifdef
 end procedure
 
 export procedure type_a(atom box)
@@ -186,6 +208,36 @@ export procedure menu_key(atom box, integer letter)
 		key("ctrl+" & (letter + 32))
 	end ifdef
 	wait_for(after(0.3))
+end procedure
+
+-- a key of the calculator, while the user is in box: a digit, + - * / . = or one of
+-- \r (Enter), < (Backspace) and \e (Escape)
+export procedure type_key(atom box, integer char)
+	gui:focus(box)
+	ifdef OSX then
+		wait_for(after(0.1))
+	end ifdef
+	sequence all = "0123456789+-*/.=\r<\e"
+	integer which = find(char, all)
+	ifdef WINDOWS then
+		-- the signs are those beside the digits on the right, but for =
+		sequence codes = {#30, #31, #32, #33, #34, #35, #36, #37, #38, #39, #6B, #6D, #6A, #6F, #6E, #BB, #0D, #08, #1B}
+		post(wid(box), WM_KEYDOWN, codes[which])
+	elsifdef OSX then
+		sequence codes = {29, 18, 19, 20, 21, 23, 22, 26, 28, 25, 69, 78, 67, 75, 65, 24, 36, 51, 53}
+		if char = '<' then
+			char = 127
+		end if
+		post_key(box, char, codes[which], 0)
+	elsedef
+		sequence names = {"plus", "minus", "asterisk", "slash", "period", "equal", "Return", "BackSpace", "Escape"}
+		if which <= 10 then
+			key({char})
+		else
+			key(names[which - 10])
+		end if
+	end ifdef
+	wait_for(after(0.15))
 end procedure
 
 -- closes a window as the user does; on macOS, by Quit in the menu

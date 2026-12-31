@@ -3,7 +3,9 @@
 include std/async.e
 include std/convert.e
 include std/io.e
+include std/pretty.e
 include iup/gui.e
+include iup/iup.e
 include user.neu
 
 atom hold = 0
@@ -19,12 +21,31 @@ procedure calculate(sequence keys, sequence result)
 	check(keys, equal(gui:text_of(display), result), gui:text_of(display))
 end procedure
 
+-- the same with the keyboard: \r is Enter, < Backspace, \e Escape
+procedure use_keys(sequence keys, sequence result)
+	for k in keys do
+		type_key(display, k)
+	end for
+	check("keys " & pretty_sprint(keys, {2}), equal(gui:text_of(display), result), gui:text_of(display))
+end procedure
+
 procedure use_it()
 	wait_for(after(1))
 	calculate("12+30=", "42")
 	calculate("−2×3=", "120")
 	calculate("0.5÷4=", "0.125")
 	calculate("5÷0=", "Cannot divide by 0")
+	use_keys("\e12+30\r", "42")
+	use_keys("*2/4-1=", "20")
+	use_keys("98<.5", "9.5")
+	use_keys("\e", "0")
+	-- a click leaves the user in the display, so that Enter does not press the 7 again
+	click(buttons[1])
+	check("a button does not take the keyboard", IupGetFocus() = display, {IupGetFocus(), display})
+	type_key(IupGetFocus(), '+')
+	click(buttons[1])
+	type_key(IupGetFocus(), '\r')
+	check("the mouse and the keyboard together", equal(gui:text_of(display), "14"), gui:text_of(display))
 	calculate("007.5.1", "7.51")
 	puts(1, "window up\n")
 	flush(1)

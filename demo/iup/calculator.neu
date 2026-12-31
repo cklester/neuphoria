@@ -4,6 +4,9 @@
 --
 -- All its digits share one procedure, and so do its signs. Each button has a value
 -- that says which one it is.
+--
+-- The keyboard works too: digits, + - * /, Enter for =, Backspace for the last digit
+-- and Escape for C.
 
 include std/convert.e
 include iup/gui.e
@@ -23,7 +26,7 @@ gui:set_attribute(display, "READONLY", "YES")
 gui:set_attribute(display, "ALIGNMENT", "ARIGHT")
 gui:set_font_size(display, 18)
 
-procedure on_digit(atom button, integer digit)
+procedure on_digit(atom el, integer digit)
 	if length(typed) = 15 or (digit = '.' and find('.', typed)) then
 		return
 	end if
@@ -34,11 +37,11 @@ procedure on_digit(atom button, integer digit)
 	gui:set_text(display, typed)
 end procedure
 
-procedure on_sign(atom button, integer new_sign)
+procedure on_sign(atom el, integer new_sign)
 	if length(typed) then
 		atom number = to_number(typed)
 		if sign = '÷' and number = 0 then
-			on_clear(button)
+			on_clear(el)
 			gui:set_text(display, "Cannot divide by 0")
 			return
 		end if
@@ -55,32 +58,59 @@ procedure on_sign(atom button, integer new_sign)
 	gui:set_text(display, sprintf("%.12g", total))
 end procedure
 
-procedure on_clear(atom button)
+procedure on_clear(atom el)
 	typed = ""
 	total = 0
 	sign = '='
 	gui:set_text(display, "0")
 end procedure
 
--- a button that grows with the window
-function key(sequence text, routine action, object value)
-	atom el = gui:button(text, action, value)
+function on_key(atom el, integer key)
+	switch key do
+		case '+' then on_sign(el, '+')
+		case '-' then on_sign(el, '−')
+		case '*', 'x' then on_sign(el, '×')
+		case '/' then on_sign(el, '÷')
+		case '=', gui:KEY_ENTER then on_sign(el, '=')
+		case '.', ',' then on_digit(el, '.')
+		case 'c', 'C', gui:KEY_ESCAPE, gui:KEY_DELETE then on_clear(el)
+		case gui:KEY_BACKSPACE then
+			if length(typed) then
+				typed = typed[1 .. $ - 1]
+				if length(typed) then
+					gui:set_text(display, typed)
+				else
+					typed = "0"
+					gui:set_text(display, "0")
+				end if
+			end if
+		case else
+			if key < '0' or key > '9' then
+				return 0 -- not for us
+			end if
+			on_digit(el, key)
+	end switch
+	return 1
+end function
+
+-- A button for the mouse only: the user stays in the display. Otherwise the Enter key
+-- would press the button that was clicked last.
+function key_button(atom el, sequence expand = "YES") -- to grow with the window
 	gui:set_attribute(el, "SIZE", "32x20")
-	gui:set_attribute(el, "EXPAND", "YES")
+	gui:set_attribute(el, "EXPAND", expand)
+	gui:set_attribute(el, "CANFOCUS", "NO")
 	return el
 end function
 
 export sequence buttons = {} -- in the order of KEYS
-atom clear = gui:button("C", on_clear)
-gui:set_attribute(clear, "SIZE", "32x20")
-sequence rows = {gui:row({display, clear})}
+sequence rows = {gui:row({display, key_button(gui:button("C", on_clear), "NO")})}
 for line in KEYS do
 	sequence keys = {}
 	for char in line do
 		if find(char, "0123456789.") then
-			keys &= key({char}, on_digit, char)
+			keys &= key_button(gui:button({char}, on_digit, char))
 		else
-			keys &= key({char}, on_sign, char)
+			keys &= key_button(gui:button({char}, on_sign, char))
 		end if
 	end for
 	rows &= gui:row(keys)
@@ -88,5 +118,6 @@ for line in KEYS do
 end for
 
 export atom win = gui:window("Calculator", gui:column(rows))
+gui:on(win, gui:KEY_PRESSED, on_key)
 gui:show(win)
 gui:run()

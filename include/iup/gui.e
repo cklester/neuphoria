@@ -88,6 +88,7 @@ include iup/iup.e
 -- | ##CARET_MOVED##   | a text box         | line, column; both from 1 |
 -- | ##CELL_CHOSEN##   | a table            | row, column |
 -- | ##FILE_DROPPED##  | a window, a text box | the file's name; once for each file |
+-- | ##KEY_PRESSED##   | a window, or an element that the user can be in | the key |
 -- | ##CLOSING##       | a window           | |
 
 public constant
@@ -97,7 +98,27 @@ public constant
 	CARET_MOVED  = "CARET_CB",
 	CELL_CHOSEN  = "ENTERITEM_CB",
 	FILE_DROPPED = "DROPFILES_CB",
+	KEY_PRESSED  = "K_ANY",
 	CLOSING      = "CLOSE_CB"
+
+--**
+-- Keys without a character, for ##KEY_PRESSED##. A key with one is its character,
+-- such as ##'a'##, ##'A'## or ##'+'##. The others are in ##iup/iup.e##: ##K_F1## is
+-- F1, ##K_cS## is Ctrl+S.
+
+public constant
+	KEY_ENTER     = K_CR,
+	KEY_ESCAPE    = K_ESC,
+	KEY_BACKSPACE = K_BS,
+	KEY_DELETE    = K_DEL,
+	KEY_LEFT      = K_LEFT,
+	KEY_RIGHT     = K_RIGHT,
+	KEY_UP        = K_UP,
+	KEY_DOWN      = K_DOWN,
+	KEY_HOME      = K_HOME,
+	KEY_END       = K_END,
+	KEY_PAGE_UP   = K_PGUP,
+	KEY_PAGE_DOWN = K_PGDN
 
 --**
 -- Answers of [[:ask]].
@@ -289,6 +310,18 @@ function handler_of(atom el, sequence event)
 	return map:get(map:get(handlers, el), event, {})
 end function
 
+-- asks the function for an event, if there is one
+function answer_to(atom el, sequence event, sequence more, integer otherwise)
+	sequence handler = handler_of(el, event)
+	if length(handler) = 0 then
+		return otherwise
+	end if
+	at_work += 1
+	object answer = call_func(handler[1], el & more & handler[2])
+	at_work -= 1
+	return not equal(answer, 0)
+end function
+
 -- calls the routine for an event, if there is one
 procedure happened(atom el, sequence event, sequence more = {})
 	sequence handler = handler_of(el, event)
@@ -329,6 +362,18 @@ function on_dropped(atom el, atom file, integer left, integer x, integer y)
 	return IUP_DEFAULT
 end function
 
+function on_key(atom el, atom key)
+	-- the keys on the right of a keyboard have numbers of their own: the same as the
+	-- others are in the last 7 bits
+	if key = #FF8D or key = #FFBD or (key >= #FFAA and key <= #FFB9) then
+		key = and_bits(key, #7F)
+	end if
+	if answer_to(el, KEY_PRESSED, {key}, 0) then
+		return IUP_IGNORE
+	end if
+	return IUP_CONTINUE -- to what the element is in, and then to the system
+end function
+
 procedure note_closed(atom win)
 	integer at = find(win, open_windows)
 	if at then
@@ -338,14 +383,8 @@ procedure note_closed(atom win)
 end procedure
 
 function on_closing(atom win)
-	sequence handler = handler_of(win, CLOSING)
-	if length(handler) then
-		at_work += 1
-		object may_close = call_func(handler[1], win & handler[2])
-		at_work -= 1
-		if not may_close then
-			return IUP_IGNORE
-		end if
+	if not answer_to(win, CLOSING, {}, 1) then
+		return IUP_IGNORE
 	end if
 	note_closed(win)
 	return IUP_DEFAULT -- IUP hides it, and ends its loop after the last one
@@ -359,6 +398,7 @@ constant EVENTS = {
 	{CARET_MOVED,  on_caret,   {C_POINTER, C_INT, C_INT, C_INT}, 3},
 	{CELL_CHOSEN,  on_cell,    {C_POINTER, C_INT, C_INT}, 3},
 	{FILE_DROPPED, on_dropped, {C_POINTER, C_POINTER, C_INT, C_INT, C_INT}, 2},
+	{KEY_PRESSED,  on_key,     {C_POINTER, C_UINT}, 2},
 	{CLOSING,      on_closing, {C_POINTER}, 1}
 }
 sequence c_routines = repeat(0, length(EVENTS)) -- made when first needed
@@ -402,10 +442,12 @@ end procedure
 -- Parameters:
 --   # ##el## : the element
 --   # ##event## : ##CLICKED##, ##CHANGED##, ##ENTERED##, ##CARET_MOVED##,
---     ##CELL_CHOSEN##, ##FILE_DROPPED## or ##CLOSING##
+--     ##CELL_CHOSEN##, ##FILE_DROPPED##, ##KEY_PRESSED## or ##CLOSING##
 --   # ##rid## : a procedure. Its first parameter is the
 --     element; some events have more, see above. For ##CLOSING## it is a
---     function, which returns 1 if the window may close and 0 if not.
+--     function, which returns 1 if the window may close and 0 if not. For
+--     ##KEY_PRESSED## it is a function too. It returns 1 if it used the key, and 0
+--     if the key has to do what it always does.
 --   # ##value## : anything; your routine gets it as its last parameter. Without
 --     it, the routine has no such parameter.
 --
@@ -415,6 +457,12 @@ end procedure
 --   take a value too. In a list that can change, give the number that the thing
 --   has in your data, not the number of the row: that is another one as soon as
 --   a row above it is gone.
+--
+--   ##KEY_PRESSED## of a window has the keys of everything in it, but what the user
+--   types in a text box comes there as well. The Enter key and the space bar press
+--   the button that the user is in, before anything else. A button that must leave
+--   the user where they are, as on a calculator, has
+--   ##gui:set_attribute(el, "CANFOCUS", "NO")## before the window is shown.
 --
 --   An element has one routine for each event; a second call replaces the
 --   first. Set ##FILE_DROPPED## before you show the window.
