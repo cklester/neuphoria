@@ -27,8 +27,7 @@ if libc = 0 then
     puts(2, "couldn't find /lib/libc.so.6 - try just \"libc.so\"\n")
 end if
 
-qid = routine_id("qcompare")
-qaddr = call_back(qid)  -- address for the Euphoria routine
+qaddr = call_back(qcompare)  -- address for the Euphoria routine
 
 qsort = define_c_proc(libc, "qsort", {C_POINTER, C_INT, C_INT, C_POINTER})
 

@@ -63,6 +63,18 @@ test_false("no sequence", sequence(f))
 test_false("no map", neu:map(f))
 test_equal("object()", 5, object(f))
 test_equal("object(name)", 5, object(twice))
+function kind(object x)
+	if object(x) = 5 then
+		return "routine"
+	elsif object(x) = 4 then
+		return "map"
+	elsif object(x) = 3 then
+		return "sequence"
+	end if
+	return "number"
+end function
+test_equal("object() in a condition", {"routine", "map", "sequence", "number"},
+	{kind(twice), kind({1 => 2}), kind({1}), kind(1.5)})
 test_false("a sequence is no routine", routine({1}))
 test_false("a map is no routine", routine({=>}))
 test_false("-1 is no routine", routine(-1))

@@ -320,7 +320,7 @@ end function
 -- Parameters:
 --   # ##x## : the data
 --   # ##path## : where to change it
---   # ##fn## : the routine_id of a function that takes the old value and returns the
+--   # ##fn## : a function that takes the old value and returns the
 --     new one
 --   # ##otherwise## : the old value to give the function if there is nothing at the
 --     path. The default is 0.
@@ -333,13 +333,13 @@ end function
 -- function heal(atom hp)
 --     return hp + 10
 -- end function
--- game = data:update_in(game, {"players", 2, "hp"}, routine_id("heal"))
+-- game = data:update_in(game, {"players", 2, "hp"}, heal)
 -- </eucode>
 --
 -- See Also:
 --   [[:set_in]]
 
-public function update_in(object x, sequence path, integer fn, object otherwise = 0)
+public function update_in(object x, sequence path, routine fn, object otherwise = 0)
 	return set_from(x, path, 1, call_func(fn, {get_in(x, path, otherwise)}))
 end function
 
@@ -450,7 +450,7 @@ end function
 --
 -- Parameters:
 --   # ##items## : the sequence
---   # ##fn## : the routine_id of a function that takes an element and returns the key
+--   # ##fn## : a function that takes an element and returns the key
 --     of its group
 --
 -- Returns:
@@ -461,11 +461,11 @@ end function
 -- function size(sequence word)
 --     return length(word)
 -- end function
--- ? data:group_by({"to", "the", "be"}, routine_id("size"))
+-- ? data:group_by({"to", "the", "be"}, size)
 -- -- {2 => {"to", "be"}, 3 => {"the"}}
 -- </eucode>
 
-public function group_by(sequence items, integer fn)
+public function group_by(sequence items, routine fn)
 	neu:map places = {=>}, groups = {=>}
 	sequence found = {}, keys_found = {}
 	for i = 1 to length(items) do

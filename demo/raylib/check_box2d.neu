@@ -112,7 +112,7 @@ function take_shape(sequence id, atom context)
 	return 1 -- go on
 end function
 b2World_OverlapAABB(world, {0, 0}, {{-1, 0.2}, {1, 0.8}}, b2DefaultQueryFilter(),
-	b2OverlapResultCallbackFcn(routine_id("take_shape")), 5)
+	b2OverlapResultCallbackFcn(take_shape), 5)
 test_equal("a call-back gets the shapes in a box", {{shape, 5}}, found)
 
 -- a pendulum: a joint keeps its distance

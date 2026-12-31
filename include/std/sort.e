@@ -74,7 +74,7 @@ end function
 -- sorts the elements of a sequence according to a user-defined order.
 --
 -- Parameters:
---		# ##custom_compare## : an integer, the routine-id of the user defined routine that compares two items which appear in the sequence to sort.
+--		# ##custom_compare## : the user defined routine that compares two items which appear in the sequence to sort.
 --		# ##x## : the sequence of items to be sorted.
 --		# ##data## : an object, either ##{}## (no custom data, the default), an atom or a non-empty sequence.
 --		# ##order## : an integer, either ##NORMAL_ORDER## (the default) or ##REVERSE_ORDER##.
@@ -137,14 +137,14 @@ end function
 --     return compare(a[2], b[2])
 -- end function
 --
--- sorted_byage = custom_sort( routine_id("byage"), students )
+-- sorted_byage = custom_sort( byage, students )
 -- -- result is {{"Chris",16}, {"Freya",16},
 -- --            {"Eddy",17},  {"Anne",18},
 -- --            {"Ian",19},   {"George",20},
 -- --            {"Heidi",20}, {"Bob",21},
 -- --            {"Diane",23}}
 --
--- sorted_byage = custom_sort( routine_id("byage"), students,, REVERSE_ORDER )
+-- sorted_byage = custom_sort( byage, students,, REVERSE_ORDER )
 -- -- result is {{"Diane",23}, {"Bob",21},
 -- --            {"Heidi",20}, {"George",20},
 -- --            {"Ian",19},   {"Anne",18},
@@ -180,7 +180,7 @@ end function
 --
 -- -- Order is age:descending, Surname, Given Name
 -- sequence column_order = {-3,2,1}
--- sorted = custom_sort( routine_id("colsort"), students, {column_order} )
+-- sorted = custom_sort( colsort, students, {column_order} )
 -- -- result is
 -- {
 --     {"Diane","Fry",23},
@@ -194,7 +194,7 @@ end function
 --     {"Chris","du Pont",16}
 -- }
 --
--- sorted = custom_sort( routine_id("colsort"), students, {column_order}, REVERSE_ORDER )
+-- sorted = custom_sort( colsort, students, {column_order}, REVERSE_ORDER )
 -- -- result is
 -- {
 --     {"Chris","du Pont",16},
@@ -211,7 +211,7 @@ end function
 -- See Also:
 --   [[:compare]], [[:sort]]
 
-public function custom_sort(integer custom_compare, sequence x, object data = {}, integer order = NORMAL_ORDER)
+public function custom_sort(object custom_compare, sequence x, object data = {}, integer order = NORMAL_ORDER)
 	-- A merge sort: pairs of sorted runs of x are merged into y, then the runs are
 	-- twice as long and x and y change places.
 	integer n = length(x), run = 1
@@ -362,7 +362,7 @@ end function
 -- Parameters:
 -- # ##a## : a sequence, holding pre-sorted data.
 -- # ##b## : a sequence, holding pre-sorted data.
--- # ##compfunc## : an integer, either -1 or the routine id of a user-defined
+-- # ##compfunc## : an integer, either -1 or a user-defined
 --                  comparision function.
 --
 -- Returns:
@@ -388,7 +388,7 @@ end function
 -- See Also:
 --	 [[:compare]], [[:sort]]
 
-public function merge(sequence a, sequence b, integer compfunc = -1, object userdata = "")
+public function merge(sequence a, sequence b, object compfunc = -1, object userdata = "")
 	integer al,bl,n,r
 	sequence s
 	
@@ -396,7 +396,7 @@ public function merge(sequence a, sequence b, integer compfunc = -1, object user
 	bl = 1
 	n = 1
 	s = repeat(0, length(a) + length(b))
-	if compfunc >= 0 then
+	if not integer(compfunc) or compfunc >= 0 then
 		while al <= length(a) and bl <= length(b) do
 			r = call_func(compfunc,{a[al], b[bl], userdata})
 			if r <= 0 then
@@ -440,7 +440,7 @@ end function
 -- # ##e## : an object. If this is an atom, it is sorted in with ##s##. If this
 -- is a non-empty sequence then ##s## and ##e## are both sorted independantly using
 -- this ##insertion_sort## function and then the results are merged and returned.
--- # ##compfunc## : an integer, either -1 or the routine id of a user-defined
+-- # ##compfunc## : an integer, either -1 or a user-defined
 --                  comparision function.
 --
 -- Returns:
@@ -472,7 +472,7 @@ end function
 -- See Also:
 --	 [[:compare]], [[:sort]], [[:merge]]
 
-public function insertion_sort(sequence s, object e = "",  integer compfunc = -1, object userdata = "")
+public function insertion_sort(sequence s, object e = "",  object compfunc = -1, object userdata = "")
 	object key
 	integer a
 	

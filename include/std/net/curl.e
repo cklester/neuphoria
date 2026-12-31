@@ -1241,177 +1241,177 @@ public constant
 	curl_ws_frame = define_c_struct({{"age", C_INT}, {"flags", C_INT}, {"offset", C_LONGLONG}, {"bytesleft", C_LONGLONG}, {"len", C_SIZE_T}})
 
 -- a curl_progress_callback call-back that calls the routine rid
-public function curl_progress_callback(integer rid)
+public function curl_progress_callback(object rid)
 	return call_back(rid, {C_POINTER, C_DOUBLE, C_DOUBLE, C_DOUBLE, C_DOUBLE}, C_INT)
 end function
 
 -- a curl_xferinfo_callback call-back that calls the routine rid
-public function curl_xferinfo_callback(integer rid)
+public function curl_xferinfo_callback(object rid)
 	return call_back(rid, {C_POINTER, C_LONGLONG, C_LONGLONG, C_LONGLONG, C_LONGLONG}, C_INT)
 end function
 
 -- a curl_write_callback call-back that calls the routine rid
-public function curl_write_callback(integer rid)
+public function curl_write_callback(object rid)
 	return call_back(rid, {C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER}, C_SIZE_T)
 end function
 
 -- a curl_resolver_start_callback call-back that calls the routine rid
-public function curl_resolver_start_callback(integer rid)
+public function curl_resolver_start_callback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_POINTER}, C_INT)
 end function
 
 -- a curl_chunk_bgn_callback call-back that calls the routine rid
-public function curl_chunk_bgn_callback(integer rid)
+public function curl_chunk_bgn_callback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_INT}, C_LONG)
 end function
 
 -- a curl_chunk_end_callback call-back that calls the routine rid
-public function curl_chunk_end_callback(integer rid)
+public function curl_chunk_end_callback(object rid)
 	return call_back(rid, {C_POINTER}, C_LONG)
 end function
 
 -- a curl_fnmatch_callback call-back that calls the routine rid
-public function curl_fnmatch_callback(integer rid)
+public function curl_fnmatch_callback(object rid)
 	return call_back(rid, {C_POINTER, C_STRING, C_STRING}, C_INT)
 end function
 
 -- a curl_seek_callback call-back that calls the routine rid
-public function curl_seek_callback(integer rid)
+public function curl_seek_callback(object rid)
 	return call_back(rid, {C_POINTER, C_LONGLONG, C_INT}, C_INT)
 end function
 
 -- a curl_read_callback call-back that calls the routine rid
-public function curl_read_callback(integer rid)
+public function curl_read_callback(object rid)
 	return call_back(rid, {C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER}, C_SIZE_T)
 end function
 
 -- a curl_trailer_callback call-back that calls the routine rid
-public function curl_trailer_callback(integer rid)
+public function curl_trailer_callback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER}, C_INT)
 end function
 
 -- a curl_sockopt_callback call-back that calls the routine rid
-public function curl_sockopt_callback(integer rid)
+public function curl_sockopt_callback(object rid)
 	return call_back(rid, {C_POINTER, curl_socket_t, C_UINT}, C_INT)
 end function
 
 -- a curl_opensocket_callback call-back that calls the routine rid
-public function curl_opensocket_callback(integer rid)
+public function curl_opensocket_callback(object rid)
 	return call_back(rid, {C_POINTER, C_UINT, C_POINTER}, curl_socket_t)
 end function
 
 -- a curl_closesocket_callback call-back that calls the routine rid
-public function curl_closesocket_callback(integer rid)
+public function curl_closesocket_callback(object rid)
 	return call_back(rid, {C_POINTER, curl_socket_t}, C_INT)
 end function
 
 -- a curl_ioctl_callback call-back that calls the routine rid
-public function curl_ioctl_callback(integer rid)
+public function curl_ioctl_callback(object rid)
 	return call_back(rid, {C_POINTER, C_INT, C_POINTER}, C_UINT)
 end function
 
 -- a curl_malloc_callback call-back that calls the routine rid
-public function curl_malloc_callback(integer rid)
+public function curl_malloc_callback(object rid)
 	return call_back(rid, {C_SIZE_T}, C_POINTER)
 end function
 
 -- a curl_free_callback call-back that calls the routine rid
-public function curl_free_callback(integer rid)
+public function curl_free_callback(object rid)
 	return call_back(rid, {C_POINTER}, 0)
 end function
 
 -- a curl_realloc_callback call-back that calls the routine rid
-public function curl_realloc_callback(integer rid)
+public function curl_realloc_callback(object rid)
 	return call_back(rid, {C_POINTER, C_SIZE_T}, C_POINTER)
 end function
 
 -- a curl_strdup_callback call-back that calls the routine rid
-public function curl_strdup_callback(integer rid)
+public function curl_strdup_callback(object rid)
 	return call_back(rid, {C_STRING}, C_POINTER)
 end function
 
 -- a curl_calloc_callback call-back that calls the routine rid
-public function curl_calloc_callback(integer rid)
+public function curl_calloc_callback(object rid)
 	return call_back(rid, {C_SIZE_T, C_SIZE_T}, C_POINTER)
 end function
 
 -- a curl_debug_callback call-back that calls the routine rid
-public function curl_debug_callback(integer rid)
+public function curl_debug_callback(object rid)
 	return call_back(rid, {C_POINTER, C_UINT, C_POINTER, C_SIZE_T, C_POINTER}, C_INT)
 end function
 
 -- a curl_prereq_callback call-back that calls the routine rid
-public function curl_prereq_callback(integer rid)
+public function curl_prereq_callback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_POINTER, C_INT, C_INT}, C_INT)
 end function
 
 -- a curl_conv_callback call-back that calls the routine rid
-public function curl_conv_callback(integer rid)
+public function curl_conv_callback(object rid)
 	return call_back(rid, {C_POINTER, C_SIZE_T}, C_UINT)
 end function
 
 -- a curl_ssl_ctx_callback call-back that calls the routine rid
-public function curl_ssl_ctx_callback(integer rid)
+public function curl_ssl_ctx_callback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_POINTER}, C_UINT)
 end function
 
 -- a curl_sshkeycallback call-back that calls the routine rid
-public function curl_sshkeycallback(integer rid)
+public function curl_sshkeycallback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_POINTER, C_UINT, C_POINTER}, C_INT)
 end function
 
 -- a curl_sshhostkeycallback call-back that calls the routine rid
-public function curl_sshhostkeycallback(integer rid)
+public function curl_sshhostkeycallback(object rid)
 	return call_back(rid, {C_POINTER, C_INT, C_STRING, C_SIZE_T}, C_INT)
 end function
 
 -- a curl_hstsread_callback call-back that calls the routine rid
-public function curl_hstsread_callback(integer rid)
+public function curl_hstsread_callback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_POINTER}, C_UINT)
 end function
 
 -- a curl_hstswrite_callback call-back that calls the routine rid
-public function curl_hstswrite_callback(integer rid)
+public function curl_hstswrite_callback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_POINTER, C_POINTER}, C_UINT)
 end function
 
 -- a curl_formget_callback call-back that calls the routine rid
-public function curl_formget_callback(integer rid)
+public function curl_formget_callback(object rid)
 	return call_back(rid, {C_POINTER, C_STRING, C_SIZE_T}, C_SIZE_T)
 end function
 
 -- a curl_lock_function call-back that calls the routine rid
-public function curl_lock_function(integer rid)
+public function curl_lock_function(object rid)
 	return call_back(rid, {C_POINTER, C_UINT, C_UINT, C_POINTER}, 0)
 end function
 
 -- a curl_unlock_function call-back that calls the routine rid
-public function curl_unlock_function(integer rid)
+public function curl_unlock_function(object rid)
 	return call_back(rid, {C_POINTER, C_UINT, C_POINTER}, 0)
 end function
 
 -- a curl_ssls_export_cb call-back that calls the routine rid
-public function curl_ssls_export_cb(integer rid)
+public function curl_ssls_export_cb(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_STRING, C_STRING, C_SIZE_T, C_STRING, C_SIZE_T, C_LONGLONG, C_INT, C_STRING, C_SIZE_T}, C_UINT)
 end function
 
 -- a curl_socket_callback call-back that calls the routine rid
-public function curl_socket_callback(integer rid)
+public function curl_socket_callback(object rid)
 	return call_back(rid, {C_POINTER, curl_socket_t, C_INT, C_POINTER, C_POINTER}, C_INT)
 end function
 
 -- a curl_multi_timer_callback call-back that calls the routine rid
-public function curl_multi_timer_callback(integer rid)
+public function curl_multi_timer_callback(object rid)
 	return call_back(rid, {C_POINTER, C_LONG, C_POINTER}, C_INT)
 end function
 
 -- a curl_push_callback call-back that calls the routine rid
-public function curl_push_callback(integer rid)
+public function curl_push_callback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_SIZE_T, C_POINTER, C_POINTER}, C_INT)
 end function
 
 -- a curl_notify_callback call-back that calls the routine rid
-public function curl_notify_callback(integer rid)
+public function curl_notify_callback(object rid)
 	return call_back(rid, {C_POINTER, C_UINT, C_POINTER, C_POINTER}, 0)
 end function
 

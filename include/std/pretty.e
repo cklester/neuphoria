@@ -136,7 +136,10 @@ procedure rPrint(object a)
 	sequence sbuff
 	integer multi_line, all_ascii
 	
-	if not atom(a) and not sequence(a) then
+	if object(a) = 5 then
+		pretty_out(sprintf("%v", {a})) -- the name of a routine
+
+	elsif not atom(a) and not sequence(a) then
 		print_map(a)
 
 	elsif atom(a) then

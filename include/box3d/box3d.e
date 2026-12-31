@@ -1167,117 +1167,117 @@ public constant
 	b3RecQueryHit_fraction = 4
 
 -- a b3AllocFcn call-back that calls the routine rid
-public function b3AllocFcn(integer rid)
+public function b3AllocFcn(object rid)
 	return call_back(rid, {C_SIZE_T, C_INT}, C_POINTER)
 end function
 
 -- a b3FreeFcn call-back that calls the routine rid
-public function b3FreeFcn(integer rid)
+public function b3FreeFcn(object rid)
 	return call_back(rid, {C_POINTER, C_SIZE_T}, 0)
 end function
 
 -- a b3AssertFcn call-back that calls the routine rid
-public function b3AssertFcn(integer rid)
+public function b3AssertFcn(object rid)
 	return call_back(rid, {C_STRING, C_STRING, C_INT}, C_INT)
 end function
 
 -- a b3LogFcn call-back that calls the routine rid
-public function b3LogFcn(integer rid)
+public function b3LogFcn(object rid)
 	return call_back(rid, {C_STRING}, 0)
 end function
 
 -- a b3TaskCallback call-back that calls the routine rid
-public function b3TaskCallback(integer rid)
+public function b3TaskCallback(object rid)
 	return call_back(rid, {C_POINTER}, 0)
 end function
 
 -- a b3EnqueueTaskCallback call-back that calls the routine rid
-public function b3EnqueueTaskCallback(integer rid)
+public function b3EnqueueTaskCallback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_POINTER, C_UINT}, C_POINTER)
 end function
 
 -- a b3FinishTaskCallback call-back that calls the routine rid
-public function b3FinishTaskCallback(integer rid)
+public function b3FinishTaskCallback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER}, 0)
 end function
 
 -- a b3CreateDebugShapeCallback call-back that calls the routine rid
-public function b3CreateDebugShapeCallback(integer rid)
+public function b3CreateDebugShapeCallback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER}, C_POINTER)
 end function
 
 -- a b3DestroyDebugShapeCallback call-back that calls the routine rid
-public function b3DestroyDebugShapeCallback(integer rid)
+public function b3DestroyDebugShapeCallback(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER}, 0)
 end function
 
 -- a b3FrictionCallback call-back that calls the routine rid
-public function b3FrictionCallback(integer rid)
+public function b3FrictionCallback(object rid)
 	return call_back(rid, {C_FLOAT, C_UINT64, C_FLOAT, C_UINT64}, C_FLOAT)
 end function
 
 -- a b3RestitutionCallback call-back that calls the routine rid
-public function b3RestitutionCallback(integer rid)
+public function b3RestitutionCallback(object rid)
 	return call_back(rid, {C_FLOAT, C_UINT64, C_FLOAT, C_UINT64}, C_FLOAT)
 end function
 
 -- a b3CustomFilterFcn call-back that calls the routine rid
-public function b3CustomFilterFcn(integer rid)
+public function b3CustomFilterFcn(object rid)
 	return call_back(rid, {b3ShapeId, b3ShapeId, C_POINTER}, C_BOOL8)
 end function
 
 -- a b3PreSolveFcn call-back that calls the routine rid
-public function b3PreSolveFcn(integer rid)
+public function b3PreSolveFcn(object rid)
 	return call_back(rid, {b3ShapeId, b3ShapeId, b3Vec3, b3Vec3, C_POINTER}, C_BOOL8)
 end function
 
 -- a b3OverlapResultFcn call-back that calls the routine rid
-public function b3OverlapResultFcn(integer rid)
+public function b3OverlapResultFcn(object rid)
 	return call_back(rid, {b3ShapeId, C_POINTER}, C_BOOL8)
 end function
 
 -- a b3CastResultFcn call-back that calls the routine rid
-public function b3CastResultFcn(integer rid)
+public function b3CastResultFcn(object rid)
 	return call_back(rid, {b3ShapeId, b3Vec3, b3Vec3, C_FLOAT, C_UINT64, C_INT, C_INT, C_POINTER}, C_FLOAT)
 end function
 
 -- a b3TreeQueryCallbackFcn call-back that calls the routine rid
-public function b3TreeQueryCallbackFcn(integer rid)
+public function b3TreeQueryCallbackFcn(object rid)
 	return call_back(rid, {C_INT, C_UINT64, C_POINTER}, C_BOOL8)
 end function
 
 -- a b3TreeQueryClosestCallbackFcn call-back that calls the routine rid
-public function b3TreeQueryClosestCallbackFcn(integer rid)
+public function b3TreeQueryClosestCallbackFcn(object rid)
 	return call_back(rid, {C_FLOAT, C_INT, C_UINT64, C_POINTER}, C_FLOAT)
 end function
 
 -- a b3TreeBoxCastCallbackFcn call-back that calls the routine rid
-public function b3TreeBoxCastCallbackFcn(integer rid)
+public function b3TreeBoxCastCallbackFcn(object rid)
 	return call_back(rid, {C_POINTER, C_INT, C_UINT64, C_POINTER}, C_FLOAT)
 end function
 
 -- a b3TreeRayCastCallbackFcn call-back that calls the routine rid
-public function b3TreeRayCastCallbackFcn(integer rid)
+public function b3TreeRayCastCallbackFcn(object rid)
 	return call_back(rid, {C_POINTER, C_INT, C_UINT64, C_POINTER}, C_FLOAT)
 end function
 
 -- a b3PlaneResultFcn call-back that calls the routine rid
-public function b3PlaneResultFcn(integer rid)
+public function b3PlaneResultFcn(object rid)
 	return call_back(rid, {b3ShapeId, C_POINTER, C_INT, C_POINTER}, C_BOOL8)
 end function
 
 -- a b3MoverFilterFcn call-back that calls the routine rid
-public function b3MoverFilterFcn(integer rid)
+public function b3MoverFilterFcn(object rid)
 	return call_back(rid, {b3ShapeId, C_POINTER}, C_BOOL8)
 end function
 
 -- a b3CompoundQueryFcn call-back that calls the routine rid
-public function b3CompoundQueryFcn(integer rid)
+public function b3CompoundQueryFcn(object rid)
 	return call_back(rid, {C_POINTER, C_INT, C_POINTER}, C_BOOL8)
 end function
 
 -- a b3MeshQueryFcn call-back that calls the routine rid
-public function b3MeshQueryFcn(integer rid)
+public function b3MeshQueryFcn(object rid)
 	return call_back(rid, {b3Vec3, b3Vec3, b3Vec3, C_INT, C_POINTER}, C_BOOL8)
 end function
 

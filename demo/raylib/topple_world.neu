@@ -217,7 +217,7 @@ function take_touched(sequence shape, atom context)
 	end if
 	return 1
 end function
-constant TAKE_TOUCHED = b2OverlapResultCallbackFcn(routine_id("take_touched"))
+constant TAKE_TOUCHED = b2OverlapResultCallbackFcn(take_touched)
 
 public procedure let_go()
 	if not is_null_id(held) and b2Joint_IsValid(held) then

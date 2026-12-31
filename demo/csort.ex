@@ -1,8 +1,8 @@
 --****
 -- === csort.ex
 --
--- Demo of custom_sort(), routine_id() The Euphoria custom_sort routine is passed the 
--- routine id of the comparison function to be used when sorting.
+-- Demo of custom_sort(), and of functions as values. custom_sort() is passed the
+-- comparison function to be used when sorting: its name, without parentheses.
 --
 
 include std/sort.e -- contains custom_sort()
@@ -36,14 +36,8 @@ function compare_pop(sequence a, sequence b)
 	return compare(b[POPULATION], a[POPULATION])
 end function
 
-sequence sorted_by_pop, sorted_by_name
-integer by_pop, by_name
-
-by_pop = routine_id("compare_pop")
-by_name = routine_id("compare_name")
-
-sorted_by_pop = custom_sort(by_pop, statistics)
-sorted_by_name = custom_sort(by_name, statistics)
+sequence sorted_by_pop = custom_sort(compare_pop, statistics)
+sequence sorted_by_name = custom_sort(compare_name, statistics)
 
 puts(1, "sorted by population\t\t  sorted by name\n\n")
 for i = 1 to length(sorted_by_pop) do

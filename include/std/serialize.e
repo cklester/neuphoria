@@ -533,6 +533,9 @@ function serialize_object(object x, integer depth)
 			end if
 		end if
 
+	elsif object(x) = 5 then
+		error:crash("serialize: the routine %v cannot be written, as another program would not know it. Write its name, and look it up in a map", {x})
+
 	elsif not sequence(x) then
 		-- map
 		x4 = machine_func(M_MAP, {MAP_PAIRS, x})

@@ -219,12 +219,12 @@ sequence Alias_Details = {}
 --**
 -- This is an //Exception handler//.
 --
--- Set this to a valid routine_id value for a procedure that
+-- Set this to a procedure that
 -- will be called whenever the library detects a serious error. Your procedure
 -- will be passed a single text string that describes the error. It may also
 -- call [[:db_get_errors]] to get more detail about the cause of the error.
 
-public integer db_fatal_id 
+public object db_fatal_id 
 
 db_fatal_id = DB_FATAL_FAIL	-- Initialized separately from declaration so
                             -- the initial value doesn't show up in docs.
@@ -235,7 +235,7 @@ sequence vLastErrors = {}
 
 procedure fatal(integer errcode, sequence msg, sequence routine_name, sequence parms)
 	vLastErrors = append(vLastErrors, {errcode, msg, routine_name, parms})
-	if db_fatal_id >= 0 then
+	if not integer(db_fatal_id) or db_fatal_id >= 0 then
 		call_proc(db_fatal_id, {sprintf("Error Code %d: %s, from %s", {errcode, msg, routine_name})})
 	end if
 end procedure

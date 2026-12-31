@@ -151,7 +151,7 @@ object ignored = sock:set_blocking(server, 0)
 while 1 do
 	object client = sock:accept(server)
 	if sequence(client) then
-		async(routine_id("serve"), client[1 .. 2])
+		async(serve, client[1 .. 2])
 	else
 		wait_for(after(0.02))
 	end if

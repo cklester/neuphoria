@@ -517,7 +517,7 @@ function default_dir(sequence path)
 	end if
 end function
 
--- override the dir sorting function with your own routine id
+-- override the dir sorting function with your own function
 constant DEFAULT_DIR_SOURCE = -2
 
 -- it's better not to use routine_id() here,
@@ -525,24 +525,24 @@ constant DEFAULT_DIR_SOURCE = -2
 
 --**
 -- **Deprecated**, so therefore not documented.
-public integer my_dir = DEFAULT_DIR_SOURCE  
+public object my_dir = DEFAULT_DIR_SOURCE  
 
 --**
 -- Generalized Directory Walker
 --
 -- Parameters:
 -- 	# ##path_name## : a sequence, the name of the directory to walk through
--- 	# ##your_function## : the routine id of a function that will receive each path
+-- 	# ##your_function## : a function that will receive each path
 --                       returned from the result of ##dir_source##, one at a time.
 --                       Optionally, to include extra data for your function, ##your_function##
---                       can be a 2 element sequence, with the routine_id as the first element and other data
+--                       can be a 2 element sequence, with the function as the first element and other data
 --                       as the second element.
 -- # ##scan_subdirs## : an optional integer, ##1## to also walk though subfolders, ##0## (the default) to skip them all.
---  # ##dir_source## : an optional integer. A routine_id of a user-defined routine that 
+--  # ##dir_source## : a user-defined routine that 
 --                    returns the list of paths to pass to ##your_function##. If omitted,
 --                    the [[:dir]]() function is used. If your routine requires an extra parameter,
 --                    ##dir_source## may be a 2 element sequence where the first element is the
---                    routine id and the second is the extra data to be passed as the second parameter
+--                    function and the second is the extra data to be passed as the second parameter
 --                    to your function.
 --
 -- Returns:
@@ -553,7 +553,7 @@ public integer my_dir = DEFAULT_DIR_SOURCE
 --
 -- Comments:
 -- This routine will "walk" through a directory named ##path_name##. For each entry in the 
--- directory, it will call a function, whose routine_id is ##your_function##.
+-- directory, it will call the function ##your_function##.
 -- If ##scan_subdirs## is non-zero (TRUE), then the subdirectories in
 -- ##path_name## will be walked through recursively in the very same way.
 --
@@ -566,7 +566,7 @@ public integer my_dir = DEFAULT_DIR_SOURCE
 -- while ##walk_dir## handles the process of walking through all the files and subdirectories.
 --
 -- By default, the files and subdirectories will be visited in alphabetical order. To use 
--- a different order, use the ##dir_source## to pass the routine_id of your own modified
+-- a different order, use the ##dir_source## to pass your own modified
 -- [[:dir]] function that sorts the directory entries differently.
 --
 -- The path that you supply to ##walk_dir## must not contain wildcards (##*## or ##?##). Only a 
@@ -608,8 +608,8 @@ public integer my_dir = DEFAULT_DIR_SOURCE
 --  return sort_columns(d, {-D_SIZE})
 -- end function
 --
--- exit_code = walk_dir("C:\\MYFILES\\", routine_id("look_at"), TRUE, 
---                                                         routine_id("mysort"))
+-- exit_code = walk_dir("C:\\MYFILES\\", look_at, TRUE, 
+--                                                         mysort)
 -- </eucode>
 --
 -- See Also:
@@ -636,13 +636,13 @@ public function walk_dir(sequence path_name, object your_function, integer scan_
 
 	-- get the full directory information
 	if not equal(dir_source, types:NO_ROUTINE_ID) then
-		if atom(source_orig_func) then
+		if not sequence(source_orig_func) then
 			d = call_func(dir_source, {path_name})
 		else
 			d = call_func(dir_source, {path_name, source_user_data})
 		end if
 		
-	elsif my_dir = DEFAULT_DIR_SOURCE then
+	elsif equal(my_dir, DEFAULT_DIR_SOURCE) then
 		d = machine_func(M_DIR, path_name)
 	else
 		d = call_func(my_dir, {path_name})

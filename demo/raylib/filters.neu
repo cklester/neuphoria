@@ -44,16 +44,16 @@ constant BACK = {24, 26, 32, 255}, SOFT = {150, 156, 175, 255}
 -- The filters: a name, the routine, and how strong it is at first (0: always the same)
 enum F_NAME, F_ROUTINE, F_STRENGTH
 sequence filters = {
-	{"Blur", routine_id("blur"), 4},
-	{"Sharpen", routine_id("sharpen"), 4},
-	{"Edges", routine_id("edges"), 4},
-	{"Pencil", routine_id("pencil"), 4},
-	{"Cartoon", routine_id("cartoon"), 4},
+	{"Blur", blur, 4},
+	{"Sharpen", sharpen, 4},
+	{"Edges", edges, 4},
+	{"Pencil", pencil, 4},
+	{"Cartoon", cartoon, 4},
 	{"Text art", -1, 9},
-	{"Mosaic", routine_id("mosaic"), 4},
-	{"Emboss", routine_id("emboss"), 4},
-	{"Old photo", routine_id("old_photo"), 8},
-	{"Grey", routine_id("grey"), 0}}
+	{"Mosaic", mosaic, 4},
+	{"Emboss", emboss, 4},
+	{"Old photo", old_photo, 8},
+	{"Grey", grey, 0}}
 constant TEXT_ART = 6
 
 -- The pictures -----------------------------------------------------------------------------
@@ -115,7 +115,8 @@ procedure use_filter()
 		integer high = 28 - filter[F_STRENGTH] * 2, wide = floor(high * 0.6)
 		draw_art(blocks(before, wide, high), wide, high)
 	else
-		after_tex = to_texture(call_func(filter[F_ROUTINE], {before, filter[F_STRENGTH]}))
+		routine change = filter[F_ROUTINE]
+		after_tex = to_texture(change(before, filter[F_STRENGTH]))
 	end if
 	took = GetTime() - start
 	note = ""

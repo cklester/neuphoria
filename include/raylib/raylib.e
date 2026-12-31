@@ -578,32 +578,32 @@ public constant
 	AutomationEventList_events = 3
 
 -- a TraceLogCallback call-back that calls the routine rid
-public function TraceLogCallback(integer rid)
+public function TraceLogCallback(object rid)
 	return call_back(rid, {C_INT, C_STRING, C_POINTER}, 0)
 end function
 
 -- a LoadFileDataCallback call-back that calls the routine rid
-public function LoadFileDataCallback(integer rid)
+public function LoadFileDataCallback(object rid)
 	return call_back(rid, {C_STRING, C_POINTER}, C_POINTER)
 end function
 
 -- a SaveFileDataCallback call-back that calls the routine rid
-public function SaveFileDataCallback(integer rid)
+public function SaveFileDataCallback(object rid)
 	return call_back(rid, {C_STRING, C_POINTER, C_INT}, C_BOOL8)
 end function
 
 -- a LoadFileTextCallback call-back that calls the routine rid
-public function LoadFileTextCallback(integer rid)
+public function LoadFileTextCallback(object rid)
 	return call_back(rid, {C_STRING}, C_POINTER)
 end function
 
 -- a SaveFileTextCallback call-back that calls the routine rid
-public function SaveFileTextCallback(integer rid)
+public function SaveFileTextCallback(object rid)
 	return call_back(rid, {C_STRING, C_STRING}, C_BOOL8)
 end function
 
 -- a AudioCallback call-back that calls the routine rid
-public function AudioCallback(integer rid)
+public function AudioCallback(object rid)
 	return call_back(rid, {C_POINTER, C_UINT}, 0)
 end function
 

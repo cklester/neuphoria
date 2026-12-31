@@ -77,7 +77,7 @@ number: ##"abc"[1]## is ##'a'##, or 97.
 | ##a, b = f()##                               | ##{a, b} = f()##                             |
 | ##raise##, ##except##                        | ##throw(x)##, ##try ... catch e ... end try## |
 | ##import json##                              | ##include std/json.e##                       |
-| a function as a value                        | ##routine_id("name")##, which ##call_func(id, {x})## calls |
+| a function as a value                        | its name: ##custom_sort(by_age, people)##. ##f(x)## calls what is in the variable ##f## |
 | a struct or a class                          | ##record person ... end record##, see below  |
 
 === Types
@@ -90,6 +90,7 @@ There are few, and a variable says which one it takes:
 | ##sequence##   | a list, also a text                                     |
 | ##string##     | a text only                                             |
 | ##map##        | keys with values                                        |
+| ##routine##    | a function or a procedure                               |
 | ##object##     | anything                                                |
 
 A list can hold values of any kind, also other lists. You can make a type of your own from

@@ -37,7 +37,7 @@ constant WORDS = {
 	{{"foreach"},
 		"Write \"for x in list do\"."},
 	{{"lambda"},
-		"Neuphoria has no functions without a name. Give it one, and pass routine_id(\"name\")."},
+		"Neuphoria has no functions without a name. Give it one, and pass its name: sort_by(by_age)."},
 	{{"raise", "panic"},
 		"Write throw(\"what went wrong\")."},
 	{{"except", "rescue"},

@@ -62,7 +62,7 @@ public constant
 
 public enum
 	--**
-	-- Additional help routine id. See [[:cmd_parse]]
+	-- Additional help: a procedure or text. See [[:cmd_parse]]
 	HELP_RID,
 
 	--**
@@ -294,9 +294,9 @@ function update_opts( sequence opts )
 
 		if sequence(opt[CALLBACK]) then
 			opt[CALLBACK] = -1
-		elsif not integer(opt[CALLBACK]) then
+		elsif atom(opt[CALLBACK]) and not integer(opt[CALLBACK]) then
 			opt[CALLBACK] = -1
-		elsif opt[CALLBACK] < 0 then
+		elsif integer(opt[CALLBACK]) and opt[CALLBACK] < 0 then
 			opt[CALLBACK] = -1
 		end if
 
@@ -528,7 +528,7 @@ procedure local_help(sequence opts, object add_help_rid = -1, sequence cmds = co
 					po += 1
 					add_help_rid = parse_options[po]
 				else
-					error:crash("HELP_RID was given to cmd_parse with no routine_id")
+					error:crash("HELP_RID was given to cmd_parse with no procedure or text")
 				end if
 			
 			case NO_HELP then
@@ -554,8 +554,8 @@ end procedure
 --------------------------------
 procedure call_user_help( object add_help_rid )
 --------------------------------
-	if atom(add_help_rid) then
-		if add_help_rid >= 0 then
+	if not sequence(add_help_rid) then
+		if not integer(add_help_rid) or add_help_rid >= 0 then
 			puts(1, "\n")
 			call_proc(add_help_rid, {})
 			puts(1, "\n")
@@ -741,7 +741,7 @@ end procedure
 --
 -- Parameters:
 -- # ##opts## : a sequence of options. See the [[:cmd_parse]] for details.
--- # ##add_help_rid## : an object. Either a routine_id or a set of text strings.
+-- # ##add_help_rid## : an object. Either a procedure or a set of text strings.
 -- The default is -1 meaning that no additional help text will be used.
 -- # ##cmds## : a sequence of strings. By default this is the output from [[:command_line]]
 -- # ##parse_options## : An option set of behavior modifiers.  See the [[:cmd_parse]] for details.
@@ -750,7 +750,7 @@ end procedure
 -- * ##opts## is identical to the one used by [[:cmd_parse]]
 -- * ##add_help_rid## can be used to provide additional help text. By default, just
 -- the option switches and their descriptions will be displayed. However you can
--- provide additional text by either supplying a routine_id of a procedure that
+-- provide additional text by either supplying a procedure that
 -- accepts no parameters; this procedure is expected to write text to the stdout
 -- device. Or you can supply one or more lines of text that will be displayed.
 --
@@ -796,7 +796,7 @@ end procedure
 -- show_help({
 --     {"q", "silent", "Suppresses any output to console", NO_PARAMETER, -1},
 --     {"r", 0, "Sets how many lines the console should display", 
---      {HAS_PARAMETER,"lines"}, -1}}, routine_id("sh"))
+--      {HAS_PARAMETER,"lines"}, -1}}, sh)
 -- </eucode>
 -- Outputs~:
 -- {{{
@@ -1061,7 +1061,7 @@ function parse_commands( sequence cmds, sequence opts, map parsed_opts, sequence
 	integer from_
 	sequence cmd
     integer find_extra      = 0  -- Idx into the option definitions for the 'EXTRA' ones
-    integer extras_callback = -1 -- Routine ID for calling funtion that handles extra values.
+    object extras_callback = -1 -- the function that handles extra values.
 
     -- Locate which, of any, of the option specs, relates to the 'EXTRA' values 
     for i = length(opts) to 1 by -1 do
@@ -1088,7 +1088,7 @@ function parse_commands( sequence cmds, sequence opts, map parsed_opts, sequence
 
 		if (opts_done or find(cmd[1], os:CMD_SWITCHES) = 0 or length(cmd) = 1) then
               
-            if extras_callback >= 0 then
+            if not integer(extras_callback) or extras_callback >= 0 then
        		    --                              OPT_IDX        OPT_CNT         OPT_VAL  OPT_REV
                 call_count[find_extra] += 1
       		    if call_func(extras_callback, {{find_extra, call_count[find_extra], cmd,  0}}) = 0 then
@@ -1100,7 +1100,7 @@ function parse_commands( sequence cmds, sequence opts, map parsed_opts, sequence
     		has_extra = 1
     		if validation = NO_VALIDATION_AFTER_FIRST_EXTRA then
     			for i = arg_idx + 1 to length(cmds) do
-                    if extras_callback >= 0 then
+                    if not integer(extras_callback) or extras_callback >= 0 then
                         --                              OPT_IDX        OPT_CNT         OPT_VAL  OPT_REV
                         call_count[find_extra] += 1
       		            if call_func(extras_callback, {{find_extra, call_count[find_extra], cmds[i],  0}}) = 0 then
@@ -1206,7 +1206,7 @@ function handle_opt( sequence find_result, integer arg_idx, sequence opts, map p
 		param = find_result[4]
 	end if
 
-	if opt[CALLBACK] >= 0 then
+	if not integer(opt[CALLBACK]) or opt[CALLBACK] >= 0 then
 		integer pos = find_result[1]
 		call_count[pos] += 1
 		--                              OPT_IDX        OPT_CNT         OPT_VAL  OPT_REV
@@ -1285,13 +1285,13 @@ end function
 --   was encountered. This is helpful for programs such as the Interpreter itself:
 --   ##neu -D TEST greet.ex -name John##. -D TEST should be validated but anything after
 --   "greet.ex" should not as it is meant for greet.ex to handle, not neu.
--- # ##HELP_RID## ~-- The next Parse Option must either a routine id or a set of
+-- # ##HELP_RID## ~-- The next Parse Option must be either a procedure or a set of
 --   text strings. The routine is called or the text is displayed when a parse error
 --  (invalid option given, mandatory option not given, no parameter given for an option that requires a
 --   parameter, etc...) occurs. This can be used to provide additional
 --   help text. By default, just the option switches and their descriptions will be
 --   displayed. However you can provide additional text by either supplying a
---   routine_id of a procedure that accepts no parameters, or a sequence containing
+--   procedure that accepts no parameters, or a sequence containing
 --   lines of text (one line per element).  The procedure is expected
 --   to write text to the stdout device.
 -- # ##PAUSE_MSG## ~-- The next Parse Option must be some text that will be displayed
@@ -1325,7 +1325,7 @@ end function
 --
 -- An example of parse options~:
 -- <eucode>
--- { HELP_RID, routine_id("my_help"), NO_VALIDATION }
+-- { HELP_RID, my_help, NO_VALIDATION }
 -- </eucode>
 --
 -- Comments:
@@ -1388,7 +1388,7 @@ end function
 --  ** If both ##ONCE## and ##MULTIPLE## are omitted then switches that also have
 --     ##HAS_PARAMETER## are only allowed once but switches without ##HAS_PARAMETER##
 --     can have multuple occurances but only one is recorded in the output map.
--- # an integer; a [[:routine_id]]. This function will be called when the option is located
+-- # a function, or -1 for none. This function will be called when the option is located
 --   on the command line and before it updates the map. \\
 --   Use -1 if cmd_parse is not to invoke a function for this option.\\
 --   The user defined function must accept a single sequence parameter containing four values.
@@ -1412,7 +1412,7 @@ end function
 --
 -- If you want ##cmd_parse## to call a user routine for the extra command line values,
 -- you need to specify an Option Record that has neither a short name or a long name,
--- in which case only the routine_id field is used.
+-- in which case only the function field is used.
 --
 -- For more details on how the command line is being pre-parsed, see [[:command_line]].
 --
@@ -1471,12 +1471,12 @@ end function
 --     { "h", "hash",    "Calc hash values", { NO_PARAMETER }, -1 },
 --     { HEADER,         "Input and output" },
 --     { "o", "output",  "Output filename",  { MANDATORY, HAS_PARAMETER, ONCE } , 
---                                             routine_id("opt_output_filename") },
+--                                             opt_output_filename },
 --     { "i", "import",  "An import path",   { HAS_PARAMETER, MULTIPLE}, -1 },
 --     { HEADER,         "Miscellaneous" },
---     { "v", "verbose", "Verbose output",   { NO_PARAMETER }, routine_id("opt_verbose") },
+--     { "v", "verbose", "Verbose output",   { NO_PARAMETER }, opt_verbose },
 --     { "e", "version", "Display version",  { VERSIONING, "myprog v1.0" } },
---     {  0, 0, 0, 0, routine_id("extras")}
+--     {  0, 0, 0, 0, extras}
 -- }
 --
 -- map:map opts = cmd_parse(option_definition, NO_HELP)
@@ -1531,7 +1531,7 @@ public function cmd_parse(sequence opts, object parse_options = {}, sequence cmd
 					po += 1
 					add_help_rid = parse_options[po]
 				else
-					error:crash("HELP_RID was given to cmd_parse with no routine_id")
+					error:crash("HELP_RID was given to cmd_parse with no procedure or text")
 				end if
 
 			case NO_HELP_ON_ERROR then

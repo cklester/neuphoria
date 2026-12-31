@@ -451,11 +451,7 @@ procedure WinMain()
 	atom msg = allocate(SIZE_OF_MESSAGE,1)
 	atom szAppName = allocate_string("HelloWin",1)
 
-	integer id = routine_id("WndProc")
-	if id = -1 then
-		crash("routine_id failed!")
-	end if
-	atom WndProcAddress = call_back(id) -- get address for callback
+	atom WndProcAddress = call_back(WndProc) -- get address for callback
 
 	atom class = register_class( wndclass, WndProcAddress, szAppName )
 	if class = 0 then

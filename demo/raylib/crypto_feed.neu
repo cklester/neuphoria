@@ -361,7 +361,7 @@ public procedure feed_start(sequence coin, integer step)
 	tries = 0
 	connections = 0
 	state = FEED_LOADING
-	job = async(routine_id("run"), {coin, step})
+	job = async(run, {coin, step})
 end procedure
 
 -- For tests: another server ("127.0.0.1:8080"), how long it may be quiet, and

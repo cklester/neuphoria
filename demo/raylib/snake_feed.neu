@@ -101,7 +101,7 @@ end function
 -- Serve the page. The result is the port, or 0.
 public function serve_snakes(integer port, integer shared, sequence page_text)
 	html = page_text
-	route("GET /", routine_id("page"))
-	websocket(PLACE, routine_id("visit"), {"max_message" => 1000})
+	route("GET /", page)
+	websocket(PLACE, visit, {"max_message" => 1000})
 	return start_page_server(port, shared)
 end function

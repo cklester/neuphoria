@@ -551,18 +551,11 @@ To set this up, you must get a 32-bit "call-back"
 address for your routine and give it to Windows. For example (taken from
 **demo\win32\window.exw**):
 <eucode>
-integer id
-atom WndProcAddress
-
-id = routine_id("WndProc")
-
-WndProcAddress = call_back(id)
+atom WndProcAddress = call_back(WndProc)
 </eucode>
 
-[[:routine_id]] uniquely identifies a
-Euphoria procedure or function by returning an integer value. This
-value can be used later to call the routine. You can also use it as an
-argument to the [[:call_back]] function.
+The name of a function without parentheses is the function itself, which [[:call_back]]
+takes. See [[:Functions as values]].
 
 In the example above, The 32-bit //call-back address//, ##WndProcAddress##,
 can be stored in a C structure and passed to //Windows// via the

@@ -328,55 +328,51 @@ procedure on_about(atom item)
 	gui:message("A small text editor, written in Neuphoria with iup/gui.e.", PROGRAM, win)
 end procedure
 
-function item(sequence text, sequence name)
-	return gui:menu_item(text, routine_id(name))
-end function
-
 -- opens the window, with a file in it if name is not ""
 export procedure start(sequence name)
-	area = gui:text_area("", routine_id("on_change"), 1)
+	area = gui:text_area("", on_change, 1)
 	gui:set_font_size(area, points)
 	find_box = gui:text_box()
-	gui:on(find_box, gui:ENTERED, routine_id("on_find_next"))
+	gui:on(find_box, gui:ENTERED, on_find_next)
 	atom prompt = gui:static_text("Find:")
 	gui:set_attribute(prompt, "EXPAND", "NO")
 	find_bar = gui:row({
 		prompt, find_box,
-		gui:button("Next", routine_id("on_find_next")),
-		gui:button("Close", routine_id("on_find_close"))})
+		gui:button("Next", on_find_next),
+		gui:button("Close", on_find_close)})
 	status = gui:static_text("")
 	win = gui:window(PROGRAM, gui:column({find_bar, area, status}), 720, 520)
 	gui:set_visible(find_bar, 0)
 	gui:set_menus(win, {
 		gui:menu("&File", {
-			item("&New\tCtrl+N", "on_new"),
-			item("&Open...\tCtrl+O", "on_open"),
-			item("&Save\tCtrl+S", "on_save"),
-			item("Save &As...\tCtrl+Shift+S", "on_save_as"),
+			gui:menu_item("&New\tCtrl+N", on_new),
+			gui:menu_item("&Open...\tCtrl+O", on_open),
+			gui:menu_item("&Save\tCtrl+S", on_save),
+			gui:menu_item("Save &As...\tCtrl+Shift+S", on_save_as),
 			gui:menu_line(),
-			item("E&xit", "on_exit")}),
+			gui:menu_item("E&xit", on_exit)}),
 		gui:menu("&Edit", {
-			item("&Undo\tCtrl+Z", "on_undo"),
-			item("&Redo\tCtrl+Y", "on_redo"),
+			gui:menu_item("&Undo\tCtrl+Z", on_undo),
+			gui:menu_item("&Redo\tCtrl+Y", on_redo),
 			gui:menu_line()} & gui:edit_items() & {
 			gui:menu_line(),
-			item("&Find...\tCtrl+F", "on_find"),
-			item("Find &Next\tF3", "on_find_next"),
+			gui:menu_item("&Find...\tCtrl+F", on_find),
+			gui:menu_item("Find &Next\tF3", on_find_next),
 			gui:menu_line(),
-			item("&Time and Date\tF5", "on_time")}),
+			gui:menu_item("&Time and Date\tF5", on_time)}),
 		gui:menu("&View", {
-			item("&Larger Text", "on_larger"),
-			item("&Smaller Text", "on_smaller")}),
+			gui:menu_item("&Larger Text", on_larger),
+			gui:menu_item("&Smaller Text", on_smaller)}),
 		gui:menu("&Help", {
-			item("&About", "on_about")})})
-	gui:on(area, gui:CARET_MOVED, routine_id("on_caret"))
-	gui:on(area, gui:FILE_DROPPED, routine_id("on_dropped"))
-	gui:on(win, gui:CLOSING, routine_id("on_closing"))
+			gui:menu_item("&About", on_about)})})
+	gui:on(area, gui:CARET_MOVED, on_caret)
+	gui:on(area, gui:FILE_DROPPED, on_dropped)
+	gui:on(win, gui:CLOSING, on_closing)
 	gui:show(win)
 	gui:focus(area)
 	begin_with("", "")
 	if length(name) then
 		open_file(name)
 	end if
-	async(routine_id("count_words"))
+	async(count_words)
 end procedure

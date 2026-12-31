@@ -111,7 +111,7 @@ end procedure
 -- creates a new task, given a home procedure and the arguments passed to it.
 --
 -- Parameters:
--- 		# ##rid## : an integer, the routine_id of a user-defined Euphoria procedure.
+-- 		# ##rid## : a user-defined Euphoria procedure.
 -- 		# ##args## : a sequence, the list of arguments that will be passed to this procedure when the task starts executing.
 --
 -- Returns:
@@ -137,7 +137,7 @@ end procedure
 --  
 -- Example 1:
 -- <eucode>
---  mytask = task_create(routine_id("myproc"), {5, 9, "ABC"})
+--  mytask = task_create(myproc, {5, 9, "ABC"})
 -- </eucode>
 --  
 -- See Also: 

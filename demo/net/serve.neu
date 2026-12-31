@@ -94,7 +94,7 @@ function start_page(map request)
 `)
 end function
 
-route("GET /", routine_id("start_page"))
+route("GET /", start_page)
 static_files("/games/", FOLDER)
 printf(1, "http://%s:%d/\n", {address, PORT})
 serve(PORT, {"address" => address})

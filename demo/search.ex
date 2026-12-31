@@ -164,11 +164,11 @@ function lower_dir(sequence path)
 	return d
     else
 	-- sort by name
-	return custom_sort(routine_id("lcompare"), d)
+	return custom_sort(lcompare, d)
     end if
 end function
 
-my_dir = routine_id("lower_dir")
+my_dir = lower_dir
 
 constant LINE_WIDTH = 79
 
@@ -542,7 +542,7 @@ else
     top_dir = current_dir()
 end if
 
-if walk_dir(top_dir, routine_id("look_at"), scan_subdirs) then
+if walk_dir(top_dir, look_at, scan_subdirs) then
 end if
 
 final_stats(FALSE)

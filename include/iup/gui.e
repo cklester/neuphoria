@@ -25,7 +25,7 @@
 -- end procedure
 --
 -- atom win = gui:window("Greeting", gui:column({
---     gui:row({name, gui:button("Greet", routine_id("greet"))}),
+--     gui:row({name, gui:button("Greet", greet)}),
 --     answer}))
 -- gui:show(win)
 -- gui:run()
@@ -56,7 +56,7 @@
 -- end procedure
 --
 -- procedure on_fetch(atom button)
---     async(routine_id("fetch"), {status})
+--     async(fetch, {status})
 -- end procedure
 -- </eucode>
 --
@@ -139,8 +139,8 @@ procedure put(atom el, sequence name, object value)
 	IupSetStrAttribute(el, name, value)
 end procedure
 
-procedure check_routine(integer rid, sequence what)
-	if rid < 0 then
+procedure check_routine(object rid, sequence what)
+	if not routine(rid) then
 		error:crash("gui:%s: there is no such routine", {what})
 	end if
 end procedure
@@ -220,7 +220,7 @@ procedure start()
 	IupSetStrGlobal("UTF8MODE_FILE", "YES")
 	ticker = IupTimer()
 	IupSetInt(ticker, "TIME", TICK_MS)
-	IupSetCallback(ticker, "ACTION_CB", call_back(routine_id("on_tick"), {C_POINTER}, C_INT))
+	IupSetCallback(ticker, "ACTION_CB", call_back(on_tick, {C_POINTER}, C_INT))
 end procedure
 
 -- before and after the program waits in IUP
@@ -307,8 +307,8 @@ procedure note_closed(atom win)
 end procedure
 
 function on_closing(atom win)
-	integer rid = handler_of(win, CLOSING)
-	if rid >= 0 and not call_func(rid, {win}) then
+	object rid = handler_of(win, CLOSING)
+	if routine(rid) and not call_func(rid, {win}) then
 		return IUP_IGNORE
 	end if
 	note_closed(win)
@@ -316,13 +316,13 @@ function on_closing(atom win)
 end function
 
 constant EVENTS = {
-	{CLICKED,      routine_id("on_clicked"), {C_POINTER}},
-	{CHANGED,      routine_id("on_changed"), {C_POINTER}},
-	{ENTERED,      routine_id("on_entered"), {C_POINTER, C_INT}},
-	{CARET_MOVED,  routine_id("on_caret"),   {C_POINTER, C_INT, C_INT, C_INT}},
-	{CELL_CHOSEN,  routine_id("on_cell"),    {C_POINTER, C_INT, C_INT}},
-	{FILE_DROPPED, routine_id("on_dropped"), {C_POINTER, C_POINTER, C_INT, C_INT, C_INT}},
-	{CLOSING,      routine_id("on_closing"), {C_POINTER}}
+	{CLICKED,      on_clicked, {C_POINTER}},
+	{CHANGED,      on_changed, {C_POINTER}},
+	{ENTERED,      on_entered, {C_POINTER, C_INT}},
+	{CARET_MOVED,  on_caret,   {C_POINTER, C_INT, C_INT, C_INT}},
+	{CELL_CHOSEN,  on_cell,    {C_POINTER, C_INT, C_INT}},
+	{FILE_DROPPED, on_dropped, {C_POINTER, C_POINTER, C_INT, C_INT, C_INT}},
+	{CLOSING,      on_closing, {C_POINTER}}
 }
 sequence c_routines = repeat(0, length(EVENTS)) -- made when first needed
 
@@ -346,7 +346,7 @@ end procedure
 --   # ##el## : the element
 --   # ##event## : ##CLICKED##, ##CHANGED##, ##ENTERED##, ##CARET_MOVED##,
 --     ##CELL_CHOSEN##, ##FILE_DROPPED## or ##CLOSING##
---   # ##rid## : the routine id of a procedure. Its first parameter is the
+--   # ##rid## : a procedure. Its first parameter is the
 --     element; some events have more, see above. For ##CLOSING## it is a
 --     function, which returns 1 if the window may close and 0 if not.
 --
@@ -359,10 +359,10 @@ end procedure
 -- function may_close(atom win)
 --     return gui:ask("Really stop?", "Work", "YESNO", win) = gui:YES
 -- end function
--- gui:on(win, gui:CLOSING, routine_id("may_close"))
+-- gui:on(win, gui:CLOSING, may_close)
 -- </eucode>
 
-public procedure on(atom el, sequence event, integer rid)
+public procedure on(atom el, sequence event, object rid)
 	check_routine(rid, "on")
 	if not map:has(handlers, el) then
 		error:crash("gui:on: this is not an element")
@@ -393,7 +393,7 @@ end function
 -- makes a button. ##rid## is the routine that is called when it is pressed;
 -- its parameter is the button.
 
-public function button(sequence text, integer rid)
+public function button(sequence text, object rid)
 	check_routine(rid, "button")
 	start()
 	atom el = made(IupButton(text))
@@ -406,10 +406,10 @@ end function
 -- makes a box to tick. ##rid##, if you give one, is called when it changes.
 -- See [[:is_ticked]].
 
-public function check_box(sequence text, integer rid = -1)
+public function check_box(sequence text, object rid = -1)
 	start()
 	atom el = made(IupToggle(text))
-	if rid >= 0 then
+	if not equal(rid, -1) then
 		on(el, CHANGED, rid)
 	end if
 	return el
@@ -419,12 +419,12 @@ end function
 -- makes a box for one line of text. ##rid##, if you give one, is called when
 -- the user changes the text.
 
-public function text_box(sequence text = "", integer rid = -1)
+public function text_box(sequence text = "", object rid = -1)
 	start()
 	atom el = made(IupText())
 	put(el, "EXPAND", "HORIZONTAL")
 	put(el, "VALUE", text)
-	if rid >= 0 then
+	if not equal(rid, -1) then
 		on(el, CHANGED, rid)
 	end if
 	return el
@@ -439,7 +439,7 @@ end function
 --   # ##wrap## : 1 to break long lines at the edge, 0 to let them go on. This
 --     cannot be changed later.
 
-public function text_area(sequence text = "", integer rid = -1, integer wrap = 0)
+public function text_area(sequence text = "", object rid = -1, integer wrap = 0)
 	start()
 	atom el = IupText()
 	put(el, "MULTILINE", "YES")
@@ -452,7 +452,7 @@ public function text_area(sequence text = "", integer rid = -1, integer wrap = 0
 	put(el, "VISIBLELINES", 10)
 	put(el, "VALUE", text)
 	made(el)
-	if rid >= 0 then
+	if not equal(rid, -1) then
 		on(el, CHANGED, rid)
 	end if
 	return el
@@ -466,7 +466,7 @@ end function
 --   # ##rid## : the routine that is called when the user chooses, or -1
 --   # ##drop_down## : 1 for a list that opens when it is clicked
 
-public function list_box(sequence items = {}, integer rid = -1, integer drop_down = 0)
+public function list_box(sequence items = {}, object rid = -1, integer drop_down = 0)
 	start()
 	atom el = IupList()
 	if drop_down then
@@ -476,7 +476,7 @@ public function list_box(sequence items = {}, integer rid = -1, integer drop_dow
 	end if
 	made(el)
 	set_items(el, items)
-	if rid >= 0 then
+	if not equal(rid, -1) then
 		on(el, CHANGED, rid)
 	end if
 	return el
@@ -780,9 +780,9 @@ end procedure
 --   # ##text## : its text. After a tab comes its key, which works without the
 --     menu too: ##"Save\tCtrl+S"##. On macOS Ctrl is the Command key. A ##&##
 --     stands before the letter that chooses it on Windows and Linux.
---   # ##rid## : the routine id of a procedure; its parameter is the menu item
+--   # ##rid## : a procedure; its parameter is the menu item
 
-public function menu_item(sequence text, integer rid)
+public function menu_item(sequence text, object rid)
 	check_routine(rid, "menu_item")
 	start()
 	atom el = made(IupMenuItem(text))
@@ -856,16 +856,16 @@ end procedure
 --
 -- Example 1:
 -- <eucode>
--- gui:menu("&Edit", gui:edit_items() & gui:menu_item("Clear", routine_id("clear")))
+-- gui:menu("&Edit", gui:edit_items() & gui:menu_item("Clear", clear))
 -- </eucode>
 
 public function edit_items()
 	has_edit_items = 1
 	return {
-		menu_item("Cu&t\tCtrl+X", routine_id("on_cut")),
-		menu_item("&Copy\tCtrl+C", routine_id("on_copy")),
-		menu_item("&Paste\tCtrl+V", routine_id("on_paste")),
-		menu_item("Select &All\tCtrl+A", routine_id("on_select_all"))}
+		menu_item("Cu&t\tCtrl+X", on_cut),
+		menu_item("&Copy\tCtrl+C", on_copy),
+		menu_item("&Paste\tCtrl+V", on_paste),
+		menu_item("Select &All\tCtrl+A", on_select_all)}
 end function
 
 --**
@@ -883,9 +883,9 @@ end function
 -- <eucode>
 -- gui:set_menus(win, {
 --     gui:menu("&File", {
---         gui:menu_item("&Open...\tCtrl+O", routine_id("on_open")),
+--         gui:menu_item("&Open...\tCtrl+O", on_open),
 --         gui:menu_line(),
---         gui:menu_item("E&xit", routine_id("on_exit"))})})
+--         gui:menu_item("E&xit", on_exit)})})
 -- </eucode>
 
 public procedure set_menus(atom win, sequence menus)

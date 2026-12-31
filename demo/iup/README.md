@@ -17,7 +17,7 @@ procedure greet(atom button)
 end procedure
 
 gui:show(gui:window("Greeting", gui:column({
-    gui:row({name, gui:button("Greet", routine_id("greet"))}),
+    gui:row({name, gui:button("Greet", greet)}),
     answer})))
 gui:run()
 ```

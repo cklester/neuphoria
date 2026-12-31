@@ -4433,7 +4433,7 @@ procedure opIS_AN_OBJECT()
 	end if
 	c_stmt0("}\n")
 	CDeRefStr("_0")
-	target = {0, 1}
+	target = {0, 5}
 	SetBBType(Code[pc+2], TYPE_INTEGER, target, TYPE_OBJECT, 0)
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
 	pc += 3

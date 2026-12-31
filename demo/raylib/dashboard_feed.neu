@@ -329,8 +329,8 @@ atom weather_running = 0, quake_running = 0, coin_running = 0
 public procedure board_start(sequence place)
 	quakes = new_panel()
 	coins = new_panel()
-	quake_running = async(routine_id("quake_job"))
-	coin_running = async(routine_id("coin_job"))
+	quake_running = async(quake_job)
+	coin_running = async(coin_job)
 	set_place(place)
 end procedure
 
@@ -342,7 +342,7 @@ public procedure set_place(sequence place)
 	end if
 	weather = new_panel()
 	if length(place) then
-		weather_running = async(routine_id("weather_job"), {place})
+		weather_running = async(weather_job, {place})
 	end if
 end procedure
 

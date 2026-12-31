@@ -378,13 +378,21 @@ public function columnize(sequence source, object cols = {}, object defval = 0)
 end function
 
 
+constant M_ROUTINE_INFO = 114
+
+function takes_one(object rid)
+-- does this function have only one parameter, so that it does not get the user data?
+	object info = machine_func(M_ROUTINE_INFO, rid)
+	return sequence(info) and info[2] = 1
+end function
+
 --**
 -- applies a function to every element of a sequence returning a new sequence of
 -- the same size.
 --
 -- Parameters:
 -- * ##source## : the sequence to map
--- * ##rid## : the [[:routine_id]] of function to use as converter
+-- * ##rid## : the function to use as converter: its name, without parentheses
 -- * ##userdata## : an object passed to each invocation of ##rid##. If omitted,
 --                 ##{}## is used.
 --
@@ -393,9 +401,9 @@ end function
 -- corresponding element in ##source## mapped using the routine referred to by ##rid##.
 --
 -- Comments:
--- The supplied routine must take two arguments. The type of the first arguments must
--- be compatible with all the elements in ##source##. The second parameter is
--- an ##object## containing ##userdata##.
+-- The supplied function takes one or two arguments. The type of the first argument must
+-- be compatible with all the elements in ##source##. The second one, if it
+-- has one, is an ##object## and gets ##userdata##.
 --
 -- Example 1:
 -- <eucode>
@@ -403,14 +411,20 @@ end function
 --     return o[1] & ", " & o[2] & d
 -- end function
 --
--- s = apply({{"Hello", "John"}, {"Goodbye", "John"}},routine_id("greeter"),"!")
+-- s = apply({{"Hello", "John"}, {"Goodbye", "John"}},greeter,"!")
 -- -- s is {"Hello, John!", "Goodbye, John!"}
 -- </eucode>
 --
 -- See Also:
 --   [[:filter]]
 
-public function apply(sequence source, integer rid, object userdata = {})
+public function apply(sequence source, object rid, object userdata = {})
+	if takes_one(rid) then
+		for a = 1 to length(source) do
+			source[a] = call_func(rid, {source[a]})
+		end for
+		return source
+	end if
 	for a = 1 to length(source) do
 		source[a] = call_func(rid, {source[a], userdata})
 	end for
@@ -1642,7 +1656,7 @@ end function
 --
 -- Parameters:
 -- * ##source## : sequence to filter
--- * ##rid## : Either a [[:routine_id]] of function to use as comparator or one
+-- * ##rid## : Either a function to use as comparator or one
 -- of the predefined comparitors.
 -- * ##userdata## : an object passed to each invocation of ##rid##. If omitted,
 --                 ##{}## is used.
@@ -1661,8 +1675,8 @@ end function
 --
 -- Comments:
 -- * The only items from ##source## that are returned are those that pass the test.
--- * When ##rid## is a routine_id, that user defined routine must be a function.
--- Each item in ##source##, along with the ##userdata## is passed to the function.
+-- * When ##rid## is a function, each item in ##source## is passed to it, along with
+-- the ##userdata## if it has a second parameter.
 -- The function must return a non-zero atom if the item is to be included in the
 -- result sequence, otherwise it should return zero to exclude it from the result.
 --
@@ -1695,14 +1709,14 @@ end function
 --     return and_bits(a, t) != 0
 -- end function
 --
--- function even_nums(atom a, atom t)
+-- function even_nums(atom a)
 --     return and_bits(a,1) = 0
 -- end function
 --
 -- constant data = {5,8,20,19,3,2,10}
--- filter(data, routine_id("mask_nums"), 1) --> {5,19,3}
--- filter(data, routine_id("mask_nums"), 2) -->{19, 3, 2, 10}
--- filter(data, routine_id("even_nums")) -->{8, 20, 2, 10}
+-- filter(data, mask_nums, 1) --> {5,19,3}
+-- filter(data, mask_nums, 2) -->{19, 3, 2, 10}
+-- filter(data, even_nums) -->{8, 20, 2, 10}
 --
 -- -- Using 'in' and 'out' with sets.
 -- filter(data, "in", {3,4,5,6,7,8}) -->{5,8,3}
@@ -1910,6 +1924,15 @@ public function filter(sequence source, object rid, object userdata = {}, object
 			end switch
 		
 		case else
+			if takes_one(rid) then
+				for a = 1 to length(source) do
+					if call_func(rid, {source[a]}) then
+						idx += 1
+						dest[idx] = source[a]
+					end if
+				end for
+				return seqops:like(dest[1..idx], source)
+			end if
 			for a = 1 to length(source) do
 				if call_func(rid, {source[a], userdata}) then
 					idx += 1
@@ -1932,7 +1955,7 @@ end function
 -- </eucode>
 --
 -- Description:
--- Predefined routine_id for use with [[:filter]].
+-- Predefined function for use with [[:filter]].
 --
 -- Comments:
 -- Used to filter out non-alphabetic characters from a string.
@@ -2483,8 +2506,7 @@ end function
 --
 -- Parameters:
 --   # ##source## : A sequence. The list of items to base the new list upon.
---   # ##transformer## : One or more routine_ids. These are [[:routine_id | routine ids]]
---        of functions that must receive three parameters (object x, sequence i, object u)
+--   # ##transformer## : One or more functions. They must receive three parameters (object x, sequence i, object u)
 --        where 'x' is an item in the ##source## list, 'i' contains the position that 'x' is
 --        found in the ##source## list and the length of ##source##, and 'u'
 --        is the ##user_data## value. Each transformer
@@ -2516,7 +2538,7 @@ end function
 --
 -- sequence s
 -- -- Remove negative elements (x < 0)
--- s = build_list({-3, 0, 1.1, -2, 2, 3, -1.5}, routine_id("remitem"), , 0)
+-- s = build_list({-3, 0, 1.1, -2, 2, 3, -1.5}, remitem, , 0)
 -- -- s is {0, 1.1, 2, 3}
 -- </eucode>
 
@@ -2526,7 +2548,7 @@ public function build_list( sequence source, object transformer, integer singlet
 	object new_x
 
 	-- Special case where only one transformer is supplied.
-	if atom(transformer) then
+	if not sequence(transformer) then
 		transformer = {transformer}
 	end if
 
@@ -2535,7 +2557,7 @@ public function build_list( sequence source, object transformer, integer singlet
 
 		for j = 1 to length(transformer) do
 
-			if transformer[j] >= 0 then
+			if not integer(transformer[j]) or transformer[j] >= 0 then
 				new_x = call_func(transformer[j], x)
 				if length(new_x) = 0 then
 					-- This didn't return anything so go to the next transformer.
@@ -2578,7 +2600,7 @@ end function
 --
 -- Parameters:
 -- # ##source_data## : A sequence to be transformed.
--- # ##transformer_rids## : An object. One or more routine_ids used to transform the input.
+-- # ##transformer_rids## : An object. One or more functions used to transform the input.
 --
 -- Returns:
 -- The source **sequence**, that has been transformed.
@@ -2591,17 +2613,17 @@ end function
 -- to be transformed and others are any user data that may have been supplied
 -- to the ##transform## routine.
 -- * Each transformer routine returns a transformed sequence.
--- * The ##transformer_rids## parameters is either a single routine_id or a sequence
--- of routine_ids. In this second case, the routine_id may actually be a
--- multi-element sequence containing the real routine_id and some user data to
+-- * The ##transformer_rids## parameters is either a single function or a sequence
+-- of functions. In this second case, there may be, in place of a function, a
+-- multi-element sequence containing the function and some user data to
 -- pass to the transformer routine. If there is no user data then the transformer
 -- is called with only one parameter.
 --
 -- Example 1:
 -- <eucode>
 -- res = transform(" hello    ", {
---     { routine_id("trim"), " ", 0 },
---     routine_id("upper")
+--     { trim, " ", 0 },
+--     upper
 -- })
 -- --> "HELLO"
 -- </eucode>
@@ -2610,12 +2632,12 @@ public function transform( sequence source_data, object transformer_rids)
 	sequence lResult
 
 	lResult = source_data
-	if atom(transformer_rids) then
+	if not sequence(transformer_rids) then
 		transformer_rids = {transformer_rids}
 	end if
 
 	for i = 1 to length(transformer_rids) do
-		if atom(transformer_rids[i]) then
+		if not sequence(transformer_rids[i]) then
 			lResult = call_func(transformer_rids[i], {lResult})
 		else
 			lResult = call_func(transformer_rids[i][1], {lResult} & transformer_rids[i][2..$])

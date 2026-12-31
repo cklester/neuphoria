@@ -181,9 +181,9 @@ end function
 -- Keep a board, and serve it. The result is the port, or 0.
 public function keep_board(integer port, integer shared, sequence page_text)
 	html = page_text
-	route("GET /", routine_id("page"))
+	route("GET /", page)
 	-- a lot can wait for a newcomer, who gets the whole drawing
-	websocket(PLACE, routine_id("visit"), {"max_message" => 20_000, "max_waiting" => 20_000_000})
+	websocket(PLACE, visit, {"max_message" => 20_000, "max_waiting" => 20_000_000})
 	return start_page_server(port, shared)
 end function
 
@@ -315,7 +315,7 @@ public procedure join_board(sequence address, sequence name)
 	keeps = 0
 	news = {0}
 	outbox = {}
-	job = async(routine_id("join_job"), {address, name})
+	job = async(join_job, {address, name})
 end procedure
 
 -- see the board that this program keeps

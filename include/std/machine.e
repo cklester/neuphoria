@@ -2436,7 +2436,7 @@ memconst:FREE_RID = routine_id("free")
 -- associates a routine for cleaning up after a Euphoria object.
 -- 
 -- Comments:
--- ##delete_routine## associates a euphoria object with a routine id meant
+-- ##delete_routine## associates a euphoria object with a routine meant
 -- to clean up any allocated resources.  It always returns an atom
 -- (double) or a sequence, depending on what was passed (integers are
 -- promoted to atoms).
@@ -2580,7 +2580,7 @@ end type
 -- <built-in> function routine_id(sequence routine_name)
 --
 -- Description:
--- returns an integer id number for a user-defined Euphoria procedure or function.
+-- returns an integer id number for a user-defined procedure or function, given its name as text.
 --
 -- Parameters:
 --              # ##routine_name## : a string, the name of the procedure or function.
@@ -2592,6 +2592,11 @@ end type
 -- ##routine_name## should not exceed 1,024 characters.
 --
 -- Comments:
+-- Use it for a name that your program gets as data, such as from a file. Otherwise the
+-- function's own name, without quotes or parentheses, does the same and more: a wrong name is
+-- found before the program starts, and the function may come later in the file. See
+-- [[:Functions as values]].
+--
 -- The id number can be passed to [[:call_proc]] or [[:call_func]], to indirectly call
 -- the routine named by ##routine_name##. This id depends on the internal process of 
 -- parsing your code, not on ##routine_name##.
@@ -2601,21 +2606,11 @@ end type
 --
 -- Indirect calls to the routine can appear earlier in the program than the definition of the routine,
 -- but the id number can only be obtained in code that comes after the definition
--- of the routine - see example 2 below.
+-- of the routine.
 --
 -- Once obtained, a valid routine id can be used at any place in the program to call
 -- a routine indirectly via [[:call_proc]] or [[:call_func]], including at places where
 -- the routine is no longer in scope.
---
--- Some typical uses of ##routine_id## are:
---
--- # Creating a subroutine that takes another routine as a parameter. (See Example 2 below)
--- # Using a sequence of routine id's to make a case (switch) statement. Using the 
--- [[:switch statement]] is more efficient.
--- # Setting up an Object-Oriented system.
--- # Getting a routine id so you can pass it to [[:call_back]]. (See [[:Platform-Specific Issues]])
--- # Getting a routine id so you can pass it to [[:task_create]]. (See [[:Multitasking in Euphoria]])
--- # Calling a routine that is defined later in a program. This is no longer needed from v4.0 onward.
 --
 -- Note that C routines, callable by Euphoria, also have ids, but they cannot be used where 
 -- routine ids are, because of the different type checking and other technical issues.
@@ -2637,24 +2632,21 @@ end type
 --  
 -- Example 2:  
 -- <eucode>
--- function apply_to_all(sequence s, integer f)
---     -- apply a function to all elements of a sequence
---     sequence result
---     result = {}
---     for i = 1 to length(s) do
---         -- we can call add1() here although it comes later in the program
---         result = append(result, call_func(f, {s[i]}))
---     end for
---     return result
+-- function do_north()
+--     return "You go north"
 -- end function
--- 
--- function add1(atom x)
---     return x + 1
+--
+-- function do_look()
+--     return "It is dark"
 -- end function
--- 
--- -- add1() is visible here, so we can ask for its routine id
--- ? apply_to_all({1, 2, 3}, routine_id("add1"))
--- -- displays {2,3,4}
+--
+-- -- what the player types decides which function runs
+-- integer id = routine_id("do_" & command)
+-- if id = -1 then
+--     puts(1, "I do not know how to do that\n")
+-- else
+--     puts(1, call_func(id) & "\n")
+-- end if
 -- </eucode>
 --  
 -- See Also:
@@ -2663,13 +2655,14 @@ end type
 
 --****
 -- Signature:
--- <built-in> function call_func(integer id, sequence args={})
+-- <built-in> function call_func(routine id, sequence args={})
 --
 -- Description:
---  calls the user-defined Euphoria function by routine id.
+-- calls a user-defined function with its arguments in a sequence.
 --
 -- Parameters:
---   # ##id## : an integer, the routine id of the function to call
+--   # ##id## : the function to call: its name, a variable with a function in it, or an id
+--     from [[:routine_id]]
 --   # ##args## : a sequence, the parameters to pass to the function.
 --
 -- Returns:
@@ -2681,7 +2674,8 @@ end type
 -- If the length of ##args## is not the number of parameters the function takes, an error occurs.
 --
 -- Comments: 
--- ##id## must be a valid routine id returned by [[:routine_id]].
+-- If the number of arguments is known when you write the program, ##f(a, b)## is shorter
+-- and faster, with the function in the variable ##f##. See [[:Functions as values]].
 --
 -- ##args## must be a sequence of argument values of length n, where n is the number of
 -- arguments required by the called function. Defaulted parameters currently cannot be
@@ -2698,13 +2692,14 @@ end type
 
 --****
 -- Signature:
--- <built-in> procedure call_proc(integer id, sequence args={})
+-- <built-in> procedure call_proc(routine id, sequence args={})
 --
 -- Description:
--- calls a user-defined Euphoria procedure by routine id.
+-- calls a user-defined procedure with its arguments in a sequence.
 --
 -- Parameters:
---   # ##id## : an integer, the routine id of the procedure to call
+--   # ##id## : the procedure to call: its name, a variable with a procedure in it, or an id
+--     from [[:routine_id]]
 --   # ##args## : a sequence, the parameters to pass to the function.
 --
 -- Errors:
@@ -2713,7 +2708,8 @@ end type
 -- If the length of ##args## is not the number of parameters the function takes, an error occurs.
 --
 -- Comments: 
--- ##id## must be a valid routine id returned by [[:routine_id]].
+-- If the number of arguments is known when you write the program, ##f(a, b)## is shorter
+-- and faster, with the function in the variable ##f##. See [[:Functions as values]].
 --
 -- ##args## must be a sequence of argument values of length n, where n is the number of
 -- arguments required by the called procedure. Defaulted parameters currently cannot be
@@ -2723,17 +2719,17 @@ end type
 --
 -- Example 1:
 -- <eucode>
--- public integer foo_id
+-- routine f
 --
 -- procedure x()
---     call_proc(foo_id, {1, "Hello World\n"})
+--     call_proc(f, {1, "Hello World\n"}) -- the same as f(1, "Hello World\n")
 -- end procedure
 -- 
 -- procedure foo(integer a, sequence s)
 --     puts(a, s)
 -- end procedure
 -- 
--- foo_id = routine_id("foo")
+-- f = foo
 -- 
 -- x()
 -- </eucode>

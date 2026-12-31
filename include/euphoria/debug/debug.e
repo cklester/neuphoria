@@ -103,7 +103,7 @@ integer
 	break_routine_cid = -1,
 	$
 
-integer
+object
 	show_debug_rid     = -1,
 	display_var_rid    = -1,
 	update_globals_rid = -1,
@@ -115,7 +115,7 @@ integer
 atom showing_line = -1
 
 function show_debug()
-	if show_debug_rid != -1 then
+	if not equal(show_debug_rid, -1) then
 		showing_line = peek_pointer( data_buffer )
 		call_proc( show_debug_rid, { showing_line } )
 	end if
@@ -123,7 +123,7 @@ function show_debug()
 end function
 
 function display_var()
-	if display_var_rid != -1 then
+	if not equal(display_var_rid, -1) then
 		call_proc( display_var_rid, peek_pointer( data_buffer & 2 ) )
 	end if
 	return 0
@@ -131,28 +131,28 @@ end function
 
 
 function update_globals()
-	if update_globals_rid != -1 then
+	if not equal(update_globals_rid, -1) then
 		call_proc( update_globals_rid, {} )
 	end if
 	return 0
 end function
 
 function debug_screen()
-	if debug_screen_rid != -1 then
+	if not equal(debug_screen_rid, -1) then
 		call_proc( debug_screen_rid, {} )
 	end if
 	return 0
 end function
 
 function erase_privates( atom proc_sym )
-	if erase_privates_rid != -1 then
+	if not equal(erase_privates_rid, -1) then
 		call_proc( erase_privates_rid, { proc_sym } )
 	end if
 	return 0
 end function
 
 function erase_symbol( atom sym )
-	if erase_symbol_rid != -1 then
+	if not equal(erase_symbol_rid, -1) then
 		call_proc( erase_symbol_rid, { sym } )
 	end if
 	return 0
@@ -240,8 +240,8 @@ end procedure
 -- 
 -- Parameters:
 -- # ##rtn## : A [[:DEBUG_ROUTINE Enum Type]] enum that signifies which routine
--- # ##rid## : The routine id that will be called when a specified debugging routine is called
-public procedure set_debug_rid( DEBUG_ROUTINE rtn, integer rid )
+-- # ##rid## : The routine that will be called when a specified debugging routine is called
+public procedure set_debug_rid( DEBUG_ROUTINE rtn, object rid )
 	switch rtn do
 		case SHOW_DEBUG then
 			show_debug_rid = rid

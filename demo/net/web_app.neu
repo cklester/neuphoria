@@ -82,10 +82,10 @@ function one_entry(map request)
 	return entries[number]
 end function
 
-route("GET /", routine_id("show_book"))
-route("POST /entries", routine_id("add_entry"))
-route("GET /api/entries", routine_id("list_entries"))
-route("GET /api/entries/:number", routine_id("one_entry"))
+route("GET /", show_book)
+route("POST /entries", add_entry)
+route("GET /api/entries", list_entries)
+route("GET /api/entries/:number", one_entry)
 
 sequence cmd = command_line()
 integer port = 8080

@@ -139,7 +139,7 @@ public function open_chat(sequence address, sequence name)
 	last_chat += 1
 	integer c = last_chat
 	chats[c] = {CONNECTING, "", clean_name(name), {}, ""}
-	jobs[c] = async(routine_id("run_chat"), {c, trim(address)})
+	jobs[c] = async(run_chat, {c, trim(address)})
 	return c
 end function
 

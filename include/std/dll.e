@@ -569,7 +569,7 @@ constant M_CALL_BACK = 52
 -- gets a machine address for an Euphoria procedure.
 --
 -- Parameters:
---   # ##id## : an object, either the id returned by [[:routine_id]] (for the function or procedure), or a pair ##{'+', id}##.
+--   # ##id## : an object, either the function or procedure (its name, or the id that [[:routine_id]] returned), or a pair ##{'+', id}##.
 --   # ##arg_types## : optional, a sequence of the C types of the routine's
 --     arguments, one per parameter. Without it, every argument is a
 --     pointer-size integer (the classic call-back).
@@ -600,7 +600,7 @@ constant M_CALL_BACK = 52
 -- procedure on_cursor(atom window, atom x, atom y)
 --     printf(1, "%g, %g\n", {x, y})
 -- end procedure
--- atom cb = call_back(routine_id("on_cursor"), {C_POINTER, C_DOUBLE, C_DOUBLE}, 0)
+-- atom cb = call_back(on_cursor, {C_POINTER, C_DOUBLE, C_DOUBLE}, 0)
 -- </eucode>
 --
 --   With the libffi FFI, the classic form also takes any number of
@@ -637,7 +637,7 @@ constant M_CALL_BACK = 52
 --  See~: ##.../euphoria/demo/linux/qsort.ex##
 --
 -- See Also:
---     [[:routine_id]]
+--     [[:Functions as values]], [[:routine_id]]
 
 public function call_back(object id, object arg_types = 0, atom return_type = C_POINTER)
 	if sequence(arg_types) then

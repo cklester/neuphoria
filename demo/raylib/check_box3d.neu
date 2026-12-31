@@ -130,7 +130,7 @@ function take_shape(sequence id, atom context)
 	return 1 -- go on
 end function
 b3World_OverlapAABB(world, {{-1, 0.2, -1}, {1, 0.8, 1}}, b3DefaultQueryFilter(),
-	b3OverlapResultFcn(routine_id("take_shape")), 5)
+	b3OverlapResultFcn(take_shape), 5)
 test_equal("a call-back gets the shapes in a box", {{shape, 5}}, found)
 
 -- a mesh, which stays in use: a ball rolls into a bowl of waves and stays above it

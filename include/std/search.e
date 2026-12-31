@@ -368,7 +368,7 @@ public constant
 --		# ##needle## : an object, either what to look up, or a list of items to look up
 --		# ##haystack## : a sequence, where to look up
 --		# ##flags## : options to the function, see Comments section.  Defaults to 0.
---		# ##routine## : an integer, the routine_id of an user supplied equal/find function. Defaults to  [[:types:NO_ROUTINE_ID]].
+--		# ##routine## : an user supplied equal/find function. Defaults to  [[:types:NO_ROUTINE_ID]].
 --
 -- Returns:
 -- A possibly empty **sequence**, of results, one for each hit.
@@ -385,7 +385,7 @@ public constant
 --
 -- If ##s## is a single index list, or position, from the returned sequence, then ##fetch(haystack, s) = needle##.
 --
--- If a routine id is supplied, the routine must behave like [[:equal]] if the ##NESTED_ANY##
+-- If a routine is supplied, the routine must behave like [[:equal]] if the ##NESTED_ANY##
 -- flag is not supplied, and like [[:find]] if it is. The routine is being passed the current
 -- ##haystack## item and ##needle##. The returned integer is interpreted as if returned by
 -- [[:equal]] or [[:find]].
@@ -415,7 +415,7 @@ public constant
 -- See Also:
 -- [[:find]], [[:rfind]], [[:find_any]], [[:fetch]]
 
-public function find_nested(object needle, sequence haystack, integer flags=0, integer rtn_id=types:NO_ROUTINE_ID)
+public function find_nested(object needle, sequence haystack, integer flags=0, object rtn_id=types:NO_ROUTINE_ID)
 	sequence occurrences = {} -- accumulated results
 	integer depth = 0
 	sequence branches = {}, indexes = {}, last_indexes = {} -- saved states
@@ -435,7 +435,7 @@ public function find_nested(object needle, sequence haystack, integer flags=0, i
 	        x = haystack[current_idx]
 	        
 	        -- is x what we want?
-			if rtn_id = NO_ROUTINE_ID then
+			if equal(rtn_id, NO_ROUTINE_ID) then
 	         	if any then
 	         		rc = find(x, needle)
 	         	else

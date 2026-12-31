@@ -98,7 +98,7 @@ printf(1, `Looking for lines containing "%s"`, { search_phrase })
 
 sequence jobs = {}
 for i, url in URLs do
-	jobs = append(jobs, async(routine_id("search_url"), { i, url, search_phrase }))
+	jobs = append(jobs, async(search_url, { i, url, search_phrase }))
 end for
 wait_all(jobs)
 

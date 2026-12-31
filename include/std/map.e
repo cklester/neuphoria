@@ -1383,7 +1383,7 @@ end function
 --
 -- Parameters:
 --   # ##source_map## : The map containing the data to process
---   # ##user_rid##: The routine_id of a user defined processing function
+--   # ##user_rid##: A user defined processing function
 --   # ##user_data##: An object. Optional. This is passed, unchanged to each call
 --                    of the user defined routine. By default, zero (0) is used.
 --   # ##in_sorted_order##: An integer. Optional. If non-zero the items in the
@@ -1455,9 +1455,9 @@ end function
 -- map:put(m1, "crc", "4F71AE10")
 --
 -- -- Unsorted 
--- map:for_each(m1, routine_id("Process_A"))
+-- map:for_each(m1, Process_A)
 -- -- Sorted
--- map:for_each(m1, routine_id("Process_B"), "List of Items", 1)  
+-- map:for_each(m1, Process_B, "List of Items", 1)  
 -- </eucode>
 --
 -- The output from the first call could be...
@@ -1479,7 +1479,7 @@ end function
 -- }}}
 --
 
-public function for_each(map source_map, integer user_rid, object user_data = 0, 
+public function for_each(map source_map, routine user_rid, object user_data = 0, 
 			integer in_sorted_order = 0, integer signal_boundary = 0)
 	sequence lKV
 	object lRes

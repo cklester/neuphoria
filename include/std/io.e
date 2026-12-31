@@ -1195,7 +1195,7 @@ end function
 -- Parameters:
 -- # ##file## : an object. Either a file path or the handle to an open file. An 
 -- empty string signifies ##STDIN## ~-- the console keyboard.
--- # ##proc## : an integer. The routine_id of a function that will process the line.
+-- # ##proc## : a function that will process the line.
 -- # ##user_data## : on object. This is passed untouched to ##proc## for each line.
 --
 -- Returns:
@@ -1222,13 +1222,13 @@ end function
 --   end if
 -- end function
 -- -- Show the first 20 lines.
--- process_lines("sample.txt", routine_id("show"), {"[1z:4] : [2]", 20})
+-- process_lines("sample.txt", show, {"[1z:4] : [2]", 20})
 -- </eucode>
 --
 -- See Also:
 --		[[:gets]], [[:read_lines]], [[:read_file]]
 
-public function process_lines(object file, integer proc, object user_data = 0)
+public function process_lines(object file, object proc, object user_data = 0)
 	integer fh
 	object aLine
 	object res

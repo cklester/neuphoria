@@ -125,7 +125,7 @@ function without_marks(sequence who, object key)
 		end if
 		return key
 	elsif not sequence(key) then
-		error:crash("%s: a key cannot have a map in it", {who})
+		error:crash("%s: a key cannot have a map or a routine in it", {who})
 	end if
 	sequence list = repeat(0, length(key))
 	for i = 1 to length(key) do

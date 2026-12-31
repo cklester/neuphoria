@@ -569,12 +569,14 @@ public function json_from_data(object x)
 		sequence keys = {}, values = {}
 		for key => value in x do
 			if not sequence(key) then
-				error:crash("json_from_data: the key %g is a number, but keys in JSON are strings", key)
+				error:crash("json_from_data: the key %v is not a string, as keys in JSON are", {key})
 			end if
 			keys = append(keys, key)
 			values = append(values, json_from_data(value))
 		end for
 		return {JSON_OBJECT, keys, values}
+	elsif routine(x) and not atom(x) then
+		error:crash("json_from_data: the routine %v has no form in JSON", {x})
 	elsif atom(x) or string(x) then
 		return x
 	elsif find(x, {JSON_NULL, JSON_TRUE, JSON_FALSE}) then

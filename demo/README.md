@@ -86,7 +86,7 @@ All of these run in Neuphoria and in Euphoria 4.x.
 | `buzz.ex` | Makes up business buzzwords. |
 | `callmach.ex` | Calls machine code from Euphoria. |
 | `color.ex` | Tests the terminal's colors. |
-| `csort.ex` | Sorts with `custom_sort()` and `routine_id()`. |
+| `csort.ex` | Sorts with `custom_sort()`, which gets a function to compare with. |
 | `dsearch.ex` | Finds which DLL has a given routine. |
 | `eprint.ex` | Prints a Euphoria program. |
 | `eused.ex` | A `sed`-like tool. |

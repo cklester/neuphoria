@@ -95,6 +95,8 @@ public function sprint(object x)
 
 	if atom(x) then
 		return sprintf("%.10g", x)
+	elsif object(x) = 5 then
+		return sprintf("%v", {x}) -- the name of a routine
 	elsif not sequence(x) then
 		-- a map
 		x = machine_func(M_MAP, {MAP_PAIRS, x})

@@ -1238,16 +1238,16 @@ as identifiers:
 !! |$$(k and             )|$$(k export           )|$$(k public )|
 !! |$$(k  as              )|$$(k fallthru         )|$$(k retry    )|
 !! |$$(k  break           )|$$(k for              )|$$(k return  )|
-!! |$$(k by              )|$$(k function         )|$$(k routine  )|
-!! |$$(k case            )|$$(k global           )|$$(k switch  )|
-!! |$$(k constant        )|$$(k goto             )|$$(k then  )|
-!! |$$(k continue        )|$$(k if               )|$$(k to  )|
-!! |$$(k do              )|$$(k ifdef            )|$$(k type  )|
-!! |$$(k else            )|$$(k include          )|$$(k until  )|
-!! |$$(k elsedef         )|$$(k label            )|$$(k while  )|
-!! |$$(k elsif           )|$$(k loop             )|$$(k with  )|
-!! |$$(k elsifdef        )|$$(k namespace        )|$$(k without  )|
-!! |$$(k end             )|$$(k not              )|$$(k xor  )|
+!! |$$(k by              )|$$(k function         )|$$(k switch  )|
+!! |$$(k case            )|$$(k global           )|$$(k then  )|
+!! |$$(k constant        )|$$(k goto             )|$$(k to  )|
+!! |$$(k continue        )|$$(k if               )|$$(k type  )|
+!! |$$(k do              )|$$(k ifdef            )|$$(k until  )|
+!! |$$(k else            )|$$(k include          )|$$(k while  )|
+!! |$$(k elsedef         )|$$(k label            )|$$(k with  )|
+!! |$$(k elsif           )|$$(k loop             )|$$(k without  )|
+!! |$$(k elsifdef        )|$$(k namespace        )|$$(k xor  )|
+!! |$$(k end             )|$$(k not              )||
 !! |$$(k entry           )|$$(k or  )||
 !! |$$(k enum            )|$$(k override  )||
 !! |$$(k exit            )|$$(k procedure   )||
@@ -1259,16 +1259,16 @@ as identifiers:
 and             export           public 
 as              fallthru         retry  
 break           for              return 
-by              function         routine
-case            global           switch 
-constant        goto             then
-continue        if               to 
-do              ifdef            type 
-else            include          until
-elsedef         label            while
-elsif           loop             with 
-elsifdef        namespace        without
-end             not              xor 
+by              function         switch
+case            global           then
+constant        goto             to
+continue        if               type
+do              ifdef            until
+else            include          while
+elsedef         label            with
+elsif           loop             without
+elsifdef        namespace        xor
+end             not
 entry           or
 enum            override
 exit            procedure
@@ -1303,7 +1303,7 @@ date            not_bits        remove          xor_bits
 delete          object          repeat          ?
 delete_routine  open            replace         &
 equal           option_switches routine_id      $
-find            or_bits         sequence        
+find            or_bits         routine         sequence
 find_from       peek            sin             
 floor           peek_string     splice          
 get_key         peek2s          sprintf
@@ -2003,12 +2003,12 @@ m.width *= 2           -- m is {"width" => 20}
 There is one difference: with a dot you cannot add a key. ##m.widht = 5## stops the program
 with ##key "widht" is not in the map##, while ##m["widht"] = 5## adds it.
 
-A key that is no name, such as ##"shoe size"##, needs ##[]##. To call a routine whose id is
+A key that is no name, such as ##"shoe size"##, needs ##[]##. To call a function that is
 in a field, take it out first:
 
 <eucode>
-integer on_click = b.on_click
-call_proc(on_click, {b})
+routine on_click = b.on_click
+on_click(b)
 </eucode>
 
 ==== integer
@@ -2130,6 +2130,17 @@ string blanks = repeat(' ', 10)     -- a string
 </eucode>
 
 Bytes, such as ##x"48 69"## and what ##peek## gives, are lists.
+
+==== routine
+
+A function or a procedure: its name, without parentheses, or an id from [[:routine_id]].
+
+<eucode>
+routine order = by_age
+? order(a, b)          -- calls by_age(a, b)
+</eucode>
+
+See [[:Functions as values]].
 
 ==== object
 

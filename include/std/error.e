@@ -227,7 +227,7 @@ end procedure
 -- specifies a function to be called when an error takes place at run time.
 --
 -- Parameters:
--- 		# ##func## : an integer, the routine_id of the function to link in.
+-- 		# ##func## : the function to link in.
 --
 -- Comments:
 --   The supplied function must have only one argument, which should be integer or more general. 
@@ -251,13 +251,13 @@ end procedure
 --	  mylib:email("maintainer@remote_site.org", "ex.err")
 --    return 0 and dummy
 -- end function
--- crash_routine(routine_id("report_error"))
+-- crash_routine(report_error)
 -- </eucode>
 --
 -- See Also:
 -- 	[[:crash_file]], [[:routine_id]], [[:Debugging and Profiling]]
 
-public procedure crash_routine(integer func)
+public procedure crash_routine(object func)
 	machine_proc(M_CRASH_ROUTINE, func)
 end procedure
 

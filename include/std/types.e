@@ -23,6 +23,14 @@ public constant OBJ_ATOM = 2
 -- Object is sequence
 public constant OBJ_SEQUENCE = 3
 
+--**
+-- Object is map
+public constant OBJ_MAP = 4
+
+--**
+-- Object is a function or a procedure
+public constant OBJ_ROUTINE = 5
+
 --****
 -- Signature:
 -- <built-in> type object(object x)
@@ -36,6 +44,8 @@ public constant OBJ_SEQUENCE = 3
 -- ** ##OBJ_INTEGER## if ##x## holds an integer value.
 -- ** ##OBJ_ATOM## if ##x## holds a number that is not an integer.
 -- ** ##OBJ_SEQUENCE## if ##x## holds a sequence value.
+-- ** ##OBJ_MAP## if ##x## holds a map.
+-- ** ##OBJ_ROUTINE## if ##x## holds a function or a procedure.
 --
 -- Example 1:
 -- <eucode>

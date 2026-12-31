@@ -84,7 +84,7 @@ procedure check_all()
 	round += 1
 	jobs = {}
 	for i = 1 to length(sites) do
-		jobs = append(jobs, async(routine_id("check"), {i, round}))
+		jobs = append(jobs, async(check, {i, round}))
 	end for
 end procedure
 
@@ -167,7 +167,7 @@ procedure draw_controls()
 
 	GuiCheckBox({290, 24, 24, 24}, sprintf("every %d seconds", PAUSE), automatic)
 	if peek(automatic) and repeater = 0 then
-		repeater = async(routine_id("keep_checking"))
+		repeater = async(keep_checking)
 	elsif not peek(automatic) and repeater then
 		cancel(repeater)
 		repeater = 0
@@ -179,7 +179,7 @@ procedure draw_controls()
 	if length(sites) < MAX_SITES then
 		if GuiButton({410, 66, 100, 32}, "Add") then
 			sites = append(sites, new_site(peek_string(new_url)))
-			jobs = append(jobs, async(routine_id("check"), {length(sites), round}))
+			jobs = append(jobs, async(check, {length(sites), round}))
 			poke(new_url, "https://" & 0)
 		end if
 	end if

@@ -697,7 +697,7 @@ if euphoria then
 			skip_list = lower(skip_list)
 		end ifdef
 		
-		if walk_dir(d, routine_id("look_at"), TRUE) then
+		if walk_dir(d, look_at, TRUE) then
 		end if
 		print_chunk_list()
 		abort(0)
@@ -712,7 +712,7 @@ else
 	top_dir = current_dir()
 end if
 
-if walk_dir(top_dir, routine_id("look_at"), TRUE) then
+if walk_dir(top_dir, look_at, TRUE) then
 end if
 
 print_chunk_list()

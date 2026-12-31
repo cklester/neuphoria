@@ -60,8 +60,8 @@
 -- error value like the others here.
 --
 -- <eucode>
--- atom a = async(routine_id("http_get"), {url_a, {}, 30})
--- atom b = async(routine_id("http_get"), {url_b, {}, 30})
+-- atom a = async(http_get, {url_a, {}, 30})
+-- atom b = async(http_get, {url_b, {}, 30})
 -- sequence answers = wait_all({a, b})
 -- </eucode>
 --
@@ -683,9 +683,9 @@ function start_multi()
 		if multi = 0 then
 			return 0
 		end if
-		body_callback = call_back(routine_id("on_body"),
+		body_callback = call_back(on_body,
 			{C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER}, C_SIZE_T)
-		header_callback = call_back(routine_id("on_header"),
+		header_callback = call_back(on_header,
 			{C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER}, C_SIZE_T)
 	end if
 	return 1
@@ -760,7 +760,7 @@ function move_on(atom seconds)
 	machine:free(out)
 	return running > 0
 end function
-constant MOVE_ON = routine_id("move_on")
+constant MOVE_ON = move_on
 
 -- seconds between two calls of a progress routine
 constant PROGRESS_STEP = 0.1
@@ -770,7 +770,7 @@ constant PROGRESS_STEP = 0.1
 -- connection of a WebSocket. And with stop_at it ends at that time, 0 for
 -- none: once connected, libcurl has no time limit for the handshake of a
 -- WebSocket.
-function perform(integer t, integer progress, integer keep = 0, atom stop_at = 0)
+function perform(integer t, object progress, integer keep = 0, atom stop_at = 0)
 	atom h = transfers[t][T_EASY], event = transfers[t][T_EVENT]
 	integer rc = curl_multi_add_handle(multi, h)
 	if rc != CURLM_OK then
@@ -788,7 +788,7 @@ function perform(integer t, integer progress, integer keep = 0, atom stop_at = 0
 			integer busy = move_on(PROGRESS_STEP)
 		else
 			atom limit = 0
-			if progress != -1 then
+			if not equal(progress, -1) then
 				limit = PROGRESS_STEP
 			elsif stop_at then
 				limit = stop_at - time()
@@ -802,7 +802,7 @@ function perform(integer t, integer progress, integer keep = 0, atom stop_at = 0
 				exit
 			end if
 		end if
-		if progress != -1 and time() - told >= PROGRESS_STEP then
+		if not equal(progress, -1) and time() - told >= PROGRESS_STEP then
 			told = time()
 			call_proc(progress, {transfers[t][T_SIZE],
 				curl_getinfo(h, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T)})
@@ -875,7 +875,7 @@ end function
 
 -- fn: a file for the body, or 0 to return it
 function request(sequence method, sequence url, sequence headers, sequence body,
-		atom timeout, integer fn, integer progress)
+		atom timeout, integer fn, object progress)
 	integer rc
 	if not start() then
 		return no_library()
@@ -1089,7 +1089,7 @@ end function
 -- Parameters:
 --   # ##url## : a sequence, the address, with ##http:~//## or ##https:~//##
 --   # ##filename## : a sequence, the file. One that is there is replaced.
---   # ##progress## : an integer, the routine id of a procedure to call about
+--   # ##progress## : a procedure to call about
 --     ten times a second, or -1, the default, for none. It gets the number of
 --     bytes that have arrived, and the number there will be, or -1 if the
 --     server did not tell.
@@ -1115,8 +1115,8 @@ end function
 --     end if
 -- end procedure
 --
--- atom job = async(routine_id("http_download"),
---     {url, "map.png", routine_id("show"), {}, 0})
+-- atom job = async(http_download,
+--     {url, "map.png", show, {}, 0})
 -- -- and when the user has had enough:
 -- cancel(job)
 -- </eucode>
@@ -1124,7 +1124,7 @@ end function
 -- See Also:
 --   [[:http_get]], [[:http_request]]
 
-public function http_download(sequence url, sequence filename, integer progress = -1,
+public function http_download(sequence url, sequence filename, object progress = -1,
 		sequence headers = {}, atom timeout = 0)
 	sequence part = filename & ".part"
 	integer fn = open(part, "wb")

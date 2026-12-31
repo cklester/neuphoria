@@ -784,92 +784,92 @@ public constant
 	b2ReplayQueryHit_fraction = 4
 
 -- a b2AllocCallbackFcn call-back that calls the routine rid
-public function b2AllocCallbackFcn(integer rid)
+public function b2AllocCallbackFcn(object rid)
 	return call_back(rid, {C_SIZE_T, C_INT}, C_POINTER)
 end function
 
 -- a b2FreeCallbackFcn call-back that calls the routine rid
-public function b2FreeCallbackFcn(integer rid)
+public function b2FreeCallbackFcn(object rid)
 	return call_back(rid, {C_POINTER, C_SIZE_T}, 0)
 end function
 
 -- a b2AssertCallbackFcn call-back that calls the routine rid
-public function b2AssertCallbackFcn(integer rid)
+public function b2AssertCallbackFcn(object rid)
 	return call_back(rid, {C_STRING, C_STRING, C_INT}, C_INT)
 end function
 
 -- a b2LogCallbackFcn call-back that calls the routine rid
-public function b2LogCallbackFcn(integer rid)
+public function b2LogCallbackFcn(object rid)
 	return call_back(rid, {C_STRING}, 0)
 end function
 
 -- a b2TreeQueryCallbackFcn call-back that calls the routine rid
-public function b2TreeQueryCallbackFcn(integer rid)
+public function b2TreeQueryCallbackFcn(object rid)
 	return call_back(rid, {C_INT, C_UINT64, C_POINTER}, C_BOOL8)
 end function
 
 -- a b2TreeRayCastCallbackFcn call-back that calls the routine rid
-public function b2TreeRayCastCallbackFcn(integer rid)
+public function b2TreeRayCastCallbackFcn(object rid)
 	return call_back(rid, {C_POINTER, C_INT, C_UINT64, C_POINTER}, C_FLOAT)
 end function
 
 -- a b2TreeBoxCastCallbackFcn call-back that calls the routine rid
-public function b2TreeBoxCastCallbackFcn(integer rid)
+public function b2TreeBoxCastCallbackFcn(object rid)
 	return call_back(rid, {C_POINTER, C_INT, C_UINT64, C_POINTER}, C_FLOAT)
 end function
 
 -- a b2TaskCallbackFcn call-back that calls the routine rid
-public function b2TaskCallbackFcn(integer rid)
+public function b2TaskCallbackFcn(object rid)
 	return call_back(rid, {C_POINTER}, 0)
 end function
 
 -- a b2EnqueueTaskCallbackFcn call-back that calls the routine rid
-public function b2EnqueueTaskCallbackFcn(integer rid)
+public function b2EnqueueTaskCallbackFcn(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER, C_POINTER}, C_POINTER)
 end function
 
 -- a b2FinishTaskCallbackFcn call-back that calls the routine rid
-public function b2FinishTaskCallbackFcn(integer rid)
+public function b2FinishTaskCallbackFcn(object rid)
 	return call_back(rid, {C_POINTER, C_POINTER}, 0)
 end function
 
 -- a b2FrictionCallbackFcn call-back that calls the routine rid
-public function b2FrictionCallbackFcn(integer rid)
+public function b2FrictionCallbackFcn(object rid)
 	return call_back(rid, {C_FLOAT, C_UINT64, C_FLOAT, C_UINT64}, C_FLOAT)
 end function
 
 -- a b2RestitutionCallbackFcn call-back that calls the routine rid
-public function b2RestitutionCallbackFcn(integer rid)
+public function b2RestitutionCallbackFcn(object rid)
 	return call_back(rid, {C_FLOAT, C_UINT64, C_FLOAT, C_UINT64}, C_FLOAT)
 end function
 
 -- a b2CustomFilterCallbackFcn call-back that calls the routine rid
-public function b2CustomFilterCallbackFcn(integer rid)
+public function b2CustomFilterCallbackFcn(object rid)
 	return call_back(rid, {b2ShapeId, b2ShapeId, C_POINTER}, C_BOOL8)
 end function
 
 -- a b2PreSolveCallbackFcn call-back that calls the routine rid
-public function b2PreSolveCallbackFcn(integer rid)
+public function b2PreSolveCallbackFcn(object rid)
 	return call_back(rid, {b2ShapeId, b2ShapeId, C_POINTER, C_POINTER}, 0)
 end function
 
 -- a b2PreContinuousCallbackFcn call-back that calls the routine rid
-public function b2PreContinuousCallbackFcn(integer rid)
+public function b2PreContinuousCallbackFcn(object rid)
 	return call_back(rid, {b2ShapeId, b2ShapeId, b2Vec2, b2Vec2, C_POINTER}, C_BOOL8)
 end function
 
 -- a b2OverlapResultCallbackFcn call-back that calls the routine rid
-public function b2OverlapResultCallbackFcn(integer rid)
+public function b2OverlapResultCallbackFcn(object rid)
 	return call_back(rid, {b2ShapeId, C_POINTER}, C_BOOL8)
 end function
 
 -- a b2CastResultCallbackFcn call-back that calls the routine rid
-public function b2CastResultCallbackFcn(integer rid)
+public function b2CastResultCallbackFcn(object rid)
 	return call_back(rid, {b2ShapeId, b2Vec2, b2Vec2, C_FLOAT, C_POINTER}, C_FLOAT)
 end function
 
 -- a b2PlaneResultCallbackFcn call-back that calls the routine rid
-public function b2PlaneResultCallbackFcn(integer rid)
+public function b2PlaneResultCallbackFcn(object rid)
 	return call_back(rid, {b2ShapeId, C_POINTER, C_POINTER}, C_BOOL8)
 end function
 

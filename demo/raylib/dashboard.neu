@@ -470,7 +470,7 @@ while not WindowShouldClose() do
 		end if
 	end if
 	if submit and looking = 0 and length(peek_string(city)) then
-		looking = async(routine_id("find_place"), {peek_string(city)})
+		looking = async(find_place, {peek_string(city)})
 		search_note = ""
 	end if
 	if peek(city) = 0 then

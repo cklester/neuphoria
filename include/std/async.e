@@ -20,7 +20,7 @@
 --
 -- sequence jobs = {}
 -- for i = 1 to length(sites) do
---     jobs = append(jobs, async(routine_id("check"), {sites[i]}))
+--     jobs = append(jobs, async(check, {sites[i]}))
 -- end for
 -- sequence results = wait_all(jobs)
 -- </eucode>
@@ -51,7 +51,7 @@
 -- while not WindowShouldClose() do
 --     BeginDrawing()
 --     if GuiButton({20, 20, 100, 30}, "Check") then
---         job = async(routine_id("check"), {url})
+--         job = async(check, {url})
 --     end if
 --     if GuiButton({130, 20, 100, 30}, "Cancel") and job then
 --         cancel(job)
@@ -72,7 +72,7 @@
 -- then, as if it had called the routine itself. A ##try## around it catches it:
 --
 -- <eucode>
--- atom job = async(routine_id("check"), {site})
+-- atom job = async(check, {site})
 -- try
 --     puts(1, wait_for(job))
 -- catch problem
@@ -121,7 +121,7 @@ enum W_TASK, W_IDS, W_UNTIL
 sequence waiters = {}
 
 sequence timers = {}          -- ids
-sequence pollers = {}         -- routine ids
+sequence pollers = {}         -- functions
 
 -- the task that wakes the others
 atom watcher = -1
@@ -174,7 +174,7 @@ end function
 procedure on_drop(object id)
 	dropped &= id + 0 -- a new number: the object itself is about to be freed
 end procedure
-constant ON_DROP = routine_id("on_drop")
+constant ON_DROP = on_drop
 
 function new_op(integer kind, object value, atom due = 0)
 	atom id = next_id
@@ -200,13 +200,13 @@ end procedure
 procedure fail(object problem)
 	throw(problem)
 end procedure
-constant FAIL = routine_id("fail")
+constant FAIL = fail
 
-integer error_routine = -1
+object error_routine = -1
 
 procedure nobody_waits(sequence op)
 	if op[O_FAILED] and not op[O_WAITED] then
-		if error_routine = -1 then
+		if equal(error_routine, -1) then
 			task_schedule(task_create(FAIL, {op[O_VALUE]}), 1)
 		else
 			call_proc(error_routine, {op[O_VALUE]})
@@ -433,7 +433,7 @@ procedure watch()
 		task_yield()
 	end while
 end procedure
-constant WATCH = routine_id("watch")
+constant WATCH = watch
 
 -- have the watcher look as soon as this task gives up its turn
 procedure look_soon()
@@ -728,13 +728,13 @@ end function
 --****
 -- === Operations
 
-procedure run_job(atom id, integer rid, integer is_procedure, sequence args)
+procedure run_job(atom id, routine rid, integer is_procedure, sequence args)
 	object result = 0
 	sweep()
 	sequence op = map:get(ops, id)
 	if op[O_DONE] then
 		-- cancelled before it began
-	elsif not op[O_KEPT] and error_routine = -1 then
+	elsif not op[O_KEPT] and equal(error_routine, -1) then
 		-- nobody can wait for it: no try, so that the report of an error has
 		-- the values of its variables
 		if is_procedure then
@@ -769,19 +769,19 @@ procedure run_job(atom id, integer rid, integer is_procedure, sequence args)
 		map:put(ops, id, op)
 	else
 		map:remove(ops, id)
-		if error_routine = -1 and op[O_FAILED] and not op[O_WAITED] then
+		if equal(error_routine, -1) and op[O_FAILED] and not op[O_WAITED] then
 			throw(op[O_VALUE])
 		end if
 		nobody_waits(op)
 	end if
 end procedure
-constant RUN_JOB = routine_id("run_job")
+constant RUN_JOB = run_job
 
 --**
 -- has a procedure told of the errors of jobs that nobody waits for.
 --
 -- Parameters:
---   # ##rid## : an integer, the routine id of a procedure with one parameter,
+--   # ##rid## : a procedure with one parameter,
 --     the error, or -1 for such errors to stop the program again
 --
 -- Returns:
@@ -796,14 +796,14 @@ constant RUN_JOB = routine_id("run_job")
 -- procedure note_error(map problem)
 --     puts(2, error_text(problem) & "\n")
 -- end procedure
--- integer before = on_job_error(routine_id("note_error"))
+-- integer before = on_job_error(note_error)
 -- </eucode>
 --
 -- See Also:
 --   [[:async]], [[:error_text]]
 
-public function on_job_error(integer rid)
-	integer before = error_routine
+public function on_job_error(object rid)
+	object before = error_routine
 	error_routine = rid
 	return before
 end function
@@ -812,7 +812,7 @@ end function
 -- starts a routine as a job, and returns without waiting for it.
 --
 -- Parameters:
---   # ##rid## : an integer, the routine id of a function or a procedure
+--   # ##rid## : a function or a procedure
 --   # ##args## : a sequence, its arguments. All of them: the routine's
 --     default values are not filled in.
 --
@@ -830,7 +830,7 @@ end function
 --
 -- Example 1:
 -- <eucode>
--- atom job = async(routine_id("http_get"), {"https://example.com/", {}, 30})
+-- atom job = async(http_get, {"https://example.com/", {}, 30})
 -- -- something else in the meantime
 -- sequence r = wait_for(job)
 -- </eucode>
@@ -838,10 +838,10 @@ end function
 -- See Also:
 --   [[:wait_for]], [[:wait_all]], [[:cancel]]
 
-public function async(integer rid, sequence args = {})
+public function async(object rid, sequence args = {})
 	object info = machine_func(M_ROUTINE_INFO, rid)
 	if atom(info) then
-		error:crash("async: %d is not a routine id", rid)
+		error:crash("async: %v is not a function or a procedure", {rid})
 	end if
 	if length(args) != info[2] then
 		error:crash("async: %s() takes %d arguments, but %d were given",
@@ -997,7 +997,7 @@ end procedure
 -- has a function called again and again while tasks wait.
 --
 -- Parameters:
---   # ##rid## : an integer, the routine id of a function. It gets the most
+--   # ##rid## : a function. It gets the most
 --     seconds it may wait, which is 0 when other tasks have work to do. It
 --     returns 1 while there is something left to watch. After it returned 0
 --     it is not called any more, until ##add_poller## is called again.
@@ -1008,9 +1008,9 @@ end procedure
 --
 --   Nothing happens if the function is there already.
 
-public procedure add_poller(integer rid)
+public procedure add_poller(routine rid)
 	if not find(rid, pollers) then
-		pollers &= rid
+		pollers = append(pollers, rid)
 	end if
 	look_soon()
 end procedure

@@ -89,8 +89,8 @@ if length(cmd) >= 3 then
 	end if
 end if
 
-route("GET /", routine_id("page"))
-websocket(PLACE, routine_id("watch"))
+route("GET /", page)
+websocket(PLACE, watch)
 integer used = start_page_server(iff(port, port, 8080), shared)
 if used = 0 then
 	puts(2, "The page cannot be served: is there a network?\n")

@@ -383,14 +383,12 @@ end procedure
 
 sequence task_ids
 task_ids = {}
-integer rid
 atom tid, scale
 
 -- create the spin tasks:
-rid = routine_id("spin_task")
 for i = 1 to NTASKS do
 	scale = sqrt(9/NTASKS)
-	tid = task_create(rid, {E, 
+	tid = task_create(spin_task, {E, 
 				{6, 8, 7.5}/2.2, 
 				0.005*rand(9), 
 				0.165 * scale,
@@ -463,17 +461,12 @@ procedure WinMain()
 	atom wndclass
 	atom WndProcAddress
 	atom class
-	integer id
 	
 	wndclass = allocate(SIZE_OF_WNDCLASS,1)
 	msg = allocate(SIZE_OF_MESSAGE,1)
 	szAppName = allocate_string("HelloWin",1)
 	
-	id = routine_id("WndProc")
-	if id = -1 then
-		crash("routine_id failed!")
-	end if
-	WndProcAddress = call_back(id) -- get address for callback
+	WndProcAddress = call_back(WndProc) -- get address for callback
 	
 	class = register_class( wndclass, WndProcAddress, szAppName )
 	if class = 0 then

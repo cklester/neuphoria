@@ -63,7 +63,7 @@ end procedure
 
 write_file(FILE, BOM & utf8_encode(BEGIN), BINARY_MODE)
 start(FILE)
-async(routine_id("use_it"))
+async(use_it)
 gui:run()
 delete_file(FILE)
 puts(1, "closed\n")

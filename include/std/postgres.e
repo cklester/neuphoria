@@ -233,7 +233,7 @@ function open_installed()
 	end for
 	atom h = 0
 	integer set_folder = define_c_func(open_dll("kernel32.dll"), "SetDllDirectoryW", {C_POINTER}, C_BOOL)
-	for version in custom_sort(routine_id("by_version"), versions) do
+	for version in custom_sort(by_version, versions) do
 		sequence folder = programs & `\PostgreSQL\` & version & `\bin`
 		if file_exists(folder & `\libpq.dll`) then
 			atom wide = allocate_wstring(folder)
@@ -317,7 +317,7 @@ procedure open_library()
 	PQputCopyEnd = func("PQputCopyEnd", {P, S}, I)
 	PQgetCopyData = func("PQgetCopyData", {P, P, I}, I)
 	PQfreemem = define_c_proc(lib, "PQfreemem", {P})
-	notice_callback = call_back(routine_id("ignore_notice"), {C_POINTER, C_POINTER}, C_INT)
+	notice_callback = call_back(ignore_notice, {C_POINTER, C_POINTER}, C_INT)
 end procedure
 
 ------------------------------------------------------------------ connections
@@ -395,7 +395,7 @@ function poll_sockets(atom seconds)
 	end if
 	return length(w_sockets) > 0
 end function
-constant POLL_SOCKETS = routine_id("poll_sockets")
+constant POLL_SOCKETS = poll_sockets
 
 enum type outcome
 	IS_READY, IS_LATE, IS_CANCELLED
@@ -1017,8 +1017,8 @@ function list_text(sequence list)
 		if i > 1 then
 			text &= ','
 		end if
-		if map(x) then
-			return 0
+		if object(x) > 3 then
+			return 0 -- a map or a routine
 		elsif atom(x) then
 			text &= number_text(x)
 		elsif equal(x, SQL_NULL) then
@@ -1046,6 +1046,8 @@ end function
 function one_parameter(object x, object name)
 	if map(x) then
 		return bad_parameter(name, "is a map: store its text, from json_text()")
+	elsif object(x) = 5 then
+		return bad_parameter(name, "is a routine, which cannot be stored")
 	elsif atom(x) then
 		if integer(x) or x = floor(x) then
 			return {0, 0, number_text(x)}

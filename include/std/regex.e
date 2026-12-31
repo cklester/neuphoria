@@ -1332,7 +1332,7 @@ end function
 -- Parameters:
 --   # ##re## : a regex which will be used for matching
 --   # ##text## : a string on which search and replace will apply
---   # ##rid## : routine id to execute for each match
+--   # ##rid## : the function to call for each match
 --   # ##limit## : the number of matches to process
 --   # ##from## : optional start position
 --   # ##options## : options, defaults to [[:DEFAULT]].  See [[:Match Time Option Constants]].
@@ -1379,7 +1379,7 @@ end function
 -- end function
 -- 
 -- regex r = re:new(`\d`)
--- sequence result = re:find_replace_callback(r, "125",routine_id("my_convert"))
+-- sequence result = re:find_replace_callback(r, "125",my_convert)
 -- -- result = "one two unknown "
 -- 
 -- 
@@ -1390,15 +1390,15 @@ end function
 --       return upper( params[1] )
 -- end function
 -- 
--- result = find_replace_callback(r2, "John Doe", routine_id("my_toupper"))
+-- result = find_replace_callback(r2, "John Doe", my_toupper)
 -- -- params[2] is "Doe"
 -- -- result = "JOHN DOE"
 -- printf(1, "result=%s\n", {result} )
--- result = find_replace_callback(r2, "Mary", routine_id("my_toupper"))
+-- result = find_replace_callback(r2, "Mary", my_toupper)
 -- -- result = "MARY"
 -- </eucode>
 --
-public function find_replace_callback(regex ex, string text, integer rid, integer limit=0,
+public function find_replace_callback(regex ex, string text, object rid, integer limit=0,
                 integer from=1, option_spec options=DEFAULT)
 	if sequence(options) then 
 		options = math:or_all(options) 

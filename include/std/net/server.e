@@ -12,7 +12,7 @@
 --     return "Hello, " & param(request, "name")
 -- end function
 --
--- route("GET /hello/:name", routine_id("hello"))
+-- route("GET /hello/:name", hello)
 -- serve(8080)
 -- </eucode>
 --
@@ -343,12 +343,12 @@ sequence routes = {}      -- those with parameters, in the order they were added
 map exact = {=>}          -- "GET /about" => a route without parameters
 map exact_paths = {=>}    -- "/about" => the methods it has
 sequence folders = {}     -- {segments of the address, folder, options}
-integer before_handler = -1, error_handler = -1
+object before_handler = -1, error_handler = -1
 
-procedure check_handler(sequence who, integer rid, integer count, sequence takes)
+procedure check_handler(sequence who, object rid, integer count, sequence takes)
 	object info = machine_func(M_ROUTINE_INFO, rid)
 	if atom(info) then
-		error:crash("%s: %d is not a routine id. Is the function defined above this line, and its name spelled right?",
+		error:crash("%s: %v is not a function. Write its name, without quotes or parentheses",
 			{who, rid})
 	end if
 	if info[2] != count then
@@ -369,7 +369,7 @@ end procedure
 --     ##"GET /users/:id"##. A part that starts with a colon matches anything up
 --     to the next slash. A last part that starts with a star matches all the
 --     rest, slashes too: ##"GET /docs/*page"##.
---   # ##handler## : an integer, the routine id of a function that gets the
+--   # ##handler## : a function that gets the
 --     request and returns the reply. Both are described above.
 --
 -- Comments:
@@ -384,18 +384,18 @@ end procedure
 -- function show_user(map request)
 --     return "User number " & param(request, "id")
 -- end function
--- route("GET /users/:id", routine_id("show_user"))
+-- route("GET /users/:id", show_user)
 -- </eucode>
 --
 -- See Also:
 --   [[:param]], [[:static_files]], [[:serve]]
 
-public procedure route(sequence pattern, integer handler)
+public procedure route(sequence pattern, object handler)
 	check_handler("route(\"" & pattern & "\")", handler, 1, "one parameter, the request")
 	add_route(pattern, handler, 0)
 end procedure
 
-procedure add_route(sequence pattern, integer handler, object extra)
+procedure add_route(sequence pattern, routine handler, object extra)
 	integer k = find(' ', pattern)
 	if k < 2 or k = length(pattern) or pattern[k + 1] != '/' then
 		error:crash("route: \"%s\" should be a method, a space and a path that starts with a slash, such as \"GET /users\"",
@@ -432,7 +432,7 @@ end procedure
 --         send_to_all("/chat", message)
 --     end while
 -- end procedure
--- websocket("/chat", routine_id("talk"))
+-- websocket("/chat", talk)
 -- </eucode>
 --
 -- In the page:
@@ -456,7 +456,7 @@ end procedure
 -- Parameters:
 --   # ##path## : a sequence, the path. It can have parts such as ##:room##, as in
 --     [[:route]].
---   # ##handler## : an integer, the routine id of a procedure that gets the
+--   # ##handler## : a procedure that gets the
 --     visitor, an atom, and the request. The connection is closed when the
 --     procedure returns.
 --   # ##options## : a map
@@ -478,10 +478,10 @@ end procedure
 -- See Also:
 --   [[:receive_message]], [[:send_message]], [[:send_to_all]]
 
-public procedure websocket(sequence path, integer handler, neu:map options = {=>})
+public procedure websocket(sequence path, object handler, neu:map options = {=>})
 	object info = machine_func(M_ROUTINE_INFO, handler)
 	if atom(info) then
-		error:crash("websocket(\"%s\"): %d is not a routine id. Is the procedure defined above this line, and its name spelled right?",
+		error:crash("websocket(\"%s\"): %v is not a procedure. Write its name, without quotes or parentheses",
 			{path, handler})
 	elsif info[2] != 2 or not info[1] then
 		error:crash("websocket(\"%s\"): %s() must be a procedure with two parameters, the visitor and the request",
@@ -545,7 +545,7 @@ end procedure
 -- has a function look at every request before its handler does.
 --
 -- Parameters:
---   # ##handler## : an integer, the routine id of a function that gets the
+--   # ##handler## : a function that gets the
 --     request. It returns the request, to let it go on, or a reply, which then
 --     goes to the visitor at once.
 --
@@ -566,10 +566,10 @@ end procedure
 --     request["user"] = user
 --     return request
 -- end function
--- before_each(routine_id("check_login"))
+-- before_each(check_login)
 -- </eucode>
 
-public procedure before_each(integer handler)
+public procedure before_each(object handler)
 	check_handler("before_each", handler, 1, "one parameter, the request")
 	before_handler = handler
 end procedure
@@ -578,7 +578,7 @@ end procedure
 -- has a function make the pages that tell of an error, such as 404.
 --
 -- Parameters:
---   # ##handler## : an integer, the routine id of a function with three
+--   # ##handler## : a function with three
 --     parameters: the request, the status number and a message in English. It
 --     returns the reply.
 --
@@ -592,10 +592,10 @@ end procedure
 -- function on_error(map request, integer status, sequence message)
 --     return html_reply(page("Sorry", escape_html(message)), status)
 -- end function
--- error_pages(routine_id("on_error"))
+-- error_pages(on_error)
 -- </eucode>
 
-public procedure error_pages(integer handler)
+public procedure error_pages(object handler)
 	check_handler("error_pages", handler, 3, "three parameters: request, status and message")
 	error_handler = handler
 end procedure
@@ -1059,7 +1059,7 @@ function poll_sockets(atom seconds)
 	end if
 	return length(w_sockets) > 0
 end function
-constant POLL_SOCKETS = routine_id("poll_sockets")
+constant POLL_SOCKETS = poll_sockets
 
 -- Let others work until the socket is ready. The result is 0 if the time was up
 -- or the server stops.
@@ -1771,7 +1771,7 @@ function match_path(sequence wanted, sequence segments)
 end function
 
 function error_for(neu:map request, integer status, sequence message = "")
-	if error_handler != -1 then
+	if not equal(error_handler, -1) then
 		if length(message) = 0 then
 			message = data:get(EXPLAINED, status, reason(status))
 		end if
@@ -1824,7 +1824,7 @@ function use_route(sequence found, neu:map request)
 end function
 
 function answer(neu:map request)
-	if before_handler != -1 then
+	if not equal(before_handler, -1) then
 		object checked = call_func(before_handler, {request})
 		if not neu:map(checked) then
 			return to_reply(checked, request)
@@ -2089,7 +2089,7 @@ end procedure
 procedure report_job(object problem)
 	report("a job", problem)
 end procedure
-constant REPORT_JOB = routine_id("report_job")
+constant REPORT_JOB = report_job
 
 -- the page for a request whose handler failed
 function failed_reply(neu:map request)
@@ -2377,7 +2377,7 @@ procedure send_waiting(integer c)
 	end while
 	visitors[c][V_WRITING] = 0
 end procedure
-constant SEND_WAITING = routine_id("send_waiting")
+constant SEND_WAITING = send_waiting
 
 -- The result is 0 if the visitor is gone.
 function send_frame(integer c, sequence bytes)
@@ -2564,7 +2564,7 @@ procedure read_job(integer c)
 		visitors[c][V_READING] = 0
 	end try
 end procedure
-constant READ_JOB = routine_id("read_job")
+constant READ_JOB = read_job
 
 -- The connection is one of these from now on, until the handler returns.
 procedure serve_websocket(integer c, sequence how)
@@ -2791,7 +2791,7 @@ procedure serve_connection(integer c, sequence address)
 		connections -= 1
 	end try
 end procedure
-constant SERVE_CONNECTION = routine_id("serve_connection")
+constant SERVE_CONNECTION = serve_connection
 
 procedure accept_connections()
 	while not stopping do
@@ -2818,7 +2818,7 @@ procedure accept_connections()
 	object ignored = sock:close(listener)
 	listener = 0
 end procedure
-constant ACCEPT_CONNECTIONS = routine_id("accept_connections")
+constant ACCEPT_CONNECTIONS = accept_connections
 
 --****
 -- === Running
@@ -2903,7 +2903,7 @@ public function start_server(integer port = 8080, neu:map options = {=>})
 	stopping = 0
 	if not has_crash_routine then
 		has_crash_routine = 1
-		crash_routine(routine_id("on_crash"))
+		crash_routine(on_crash)
 	end if
 	integer own = on_job_error(REPORT_JOB)
 	if own != -1 then

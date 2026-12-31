@@ -92,8 +92,8 @@ puts(1, "main task: start\n")
 
 atom t1, t2
 
-t1 = task_create(routine_id("task1"), {"Hello"})
-t2 = task_create(routine_id("task2"), {"Goodbye"})
+t1 = task_create(task1, {"Hello"})
+t2 = task_create(task2, {"Goodbye"})
 
 task_schedule(t1, {2.5, 3})
 task_schedule(t2, {5, 5.1})

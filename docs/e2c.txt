@@ -428,12 +428,12 @@ Euphoria 4 could also pass its own atoms and sequences to such a library, with t
 ##E_INTEGER##, ##E_ATOM##, ##E_SEQUENCE## and ##E_OBJECT##. Neuphoria does not have these:
 they tied every library to the way sequences are laid out in memory.
 
-Currently, file numbers returned by [[:open]], and routine id's returned by
+Currently, file numbers returned by [[:open]], and the numbers of
 [[:routine_id]], can be passed and returned, but the library and the main
 program each have their own separate ideas of what these numbers mean. Instead
 of passing the file number of an open file, you could instead pass the file
 name and let the shared dynamically loading library open it. Unfortunately there
-is no simple solution for passing routine id's. This might be fixed in the 
+is no simple solution for passing functions. This might be fixed in the 
 future.
 
 A Euphoria shared dynamically loading library currently may not execute any 
