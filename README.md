@@ -22,7 +22,7 @@ Neuphoria is based on OpenEuphoria 4.2 (the `all-fixes` line). It is in alpha:
 you can [download a release](https://github.com/cklester/neuphoria/releases) for
 Windows, Linux and macOS, but details may still change before 1.0.
 
-Do you know Python, Lua, C or Rust? [docs/newcomers.txt](docs/newcomers.txt) shows how
+Do you know Python, Lua, C or Rust? [This page](manual/newcomers.md) shows how
 things are written in Neuphoria, and what works differently.
 
 ## Installing
@@ -67,8 +67,8 @@ printf(STDOUT, "%d primes:\n", length(primes))
 ? primes
 ```
 
-The Euphoria language reference applies to Neuphoria:
-<https://openeuphoria.org/docs/>.
+[The manual](manual/README.md) has the language, the tools and the library. It is being
+rewritten from that of Euphoria 4.
 
 ## Packages
 
@@ -86,7 +86,7 @@ neu my-game.neu
 After that, `include csv/csv.e` works in the project. `neu.lock` keeps the exact versions,
 with a SHA-256 of each, so that `neupkg install` gives everyone the same files. A package
 is a public git repository with a `neu.json`, and its versions are its tags:
-[docs/packages.txt](docs/packages.txt) tells how to make one.
+[Packages](manual/using/packages.md) tells how to make one.
 
 ## Building
 
@@ -243,7 +243,7 @@ No test is expected to fail, on any platform.
   every alphabet, and file names can have any character on Windows too, from Windows 10
   version 1903. English text works as before. A program that writes data to a file
   opened with `"w"`, or converts text itself, needs a change: see
-  [docs/text.txt](docs/text.txt).
+  [Text in any language](manual/language/text.md).
 - **`string` is a new type**, for text only. `string name = "Ann"` refuses anything
   else, and `string(x)` tells text from a list of numbers. `"Hi"` still equals
   `{72,105}`, but `?` and `print` show text in quotes. Text takes far less memory.
