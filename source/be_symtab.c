@@ -26,6 +26,7 @@
 #include "be_execute.h"
 #include "be_alloc.h"
 #include "be_machine.h"
+#include "be_routine.h"
 #include "be_runtime.h"
 #include "be_symtab.h"
 
@@ -119,6 +120,21 @@ int FindLine(intptr_t *pc, symtab_ptr proc)
 }
 
 int32_t *inlined_routines = NULL; /* see alloc_inlined() in backend.e */
+int32_t *routine_values = NULL;   /* see alloc_routine_values() there */
+
+void set_routine_values(void)
+/* Give the hidden constants that stand for the names of routines their values. For
+   each there are the numbers of the constant and of the routine; 0 ends it all. */
+{
+	int32_t *p;
+
+	for (p = routine_values; p != NULL && *p != 0; p += 2) {
+		symtab_ptr routine = &fe.st[p[1]];
+		object value = NewRoutine(routine_place(routine), routine->name);
+		ROUTINE_PTR(value)->routine = routine;
+		fe.st[p[0]].obj = value;
+	}
+}
 
 static int32_t *inlined_in(symtab_ptr proc)
 /* the places of the routines that are inlined in proc: their count comes first */
@@ -401,7 +417,6 @@ int RoutineId(symtab_ptr current_sub, object name, int file_no)
 	char *routine_string;
 	s1_ptr routine_ptr;
 	symtab_ptr p;
-	int i;
 	
 	if (IS_ATOM(name))
 		return ATOM_M1;
@@ -420,6 +435,14 @@ int RoutineId(symtab_ptr current_sub, object name, int file_no)
 					  p->token != FUNC &&
 					  p->token != TYPE))
 		return ATOM_M1;
+
+	return routine_place(p);
+}
+
+int routine_place(symtab_ptr p)
+/* The id of a routine: its place in e_routine[]. It gets one if it has none. */
+{
+	int i;
 
 	for (i = 0; i < e_routine_next; i++) {
 		if (e_routine[i] == p)

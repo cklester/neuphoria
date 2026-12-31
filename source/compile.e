@@ -1296,7 +1296,7 @@ constant ELEMENT_READS = {RHS_SUBS, RHS_SUBS_I, RHS_SUBS_CHECK, ASSIGN_OP_SUBS, 
 
 -- these can run any code of the program, or C code that calls it
 constant RUNS_CODE = {PROC, PROC_TAIL, PROC_FORWARD, FUNC_FORWARD, CALL_PROC, CALL_FUNC,
-	CALL, C_PROC, C_FUNC, MACHINE_FUNC, MACHINE_PROC, TASK_YIELD, TASK_SCHEDULE,
+	CALL_VALUE, CALL_VALUE_FUNC, CALL, C_PROC, C_FUNC, MACHINE_FUNC, MACHINE_PROC, TASK_YIELD, TASK_SCHEDULE,
 	ASSIGN_SUBS, ASSIGN_SUBS_CHECK, ASSIGN_SUBS_I, PASSIGN_SUBS, ASSIGN_SLICE, PASSIGN_SLICE}
 
 --**
@@ -1369,7 +1369,7 @@ export procedure FindSubscripts(symtab_index sub)
 		if atom( made ) then
 			made = {made}
 		end if
-		if find( code[at], {PROC, PROC_TAIL, FUNC_FORWARD, RIGHT_BRACE_N, CONCAT_N} ) then
+		if find( code[at], {PROC, PROC_TAIL, FUNC_FORWARD, CALL_VALUE, CALL_VALUE_FUNC, RIGHT_BRACE_N, CONCAT_N} ) then
 			made &= code[next-1] -- the target is the last word, if there is one
 		end if
 		for i = 1 to length( made ) do
@@ -1393,7 +1393,7 @@ export procedure FindTries(symtab_index sub)
 			if atom( made ) then
 				made = {made}
 			end if
-			if find( code[at], {PROC, PROC_TAIL, FUNC_FORWARD, RIGHT_BRACE_N, CONCAT_N} ) then
+			if find( code[at], {PROC, PROC_TAIL, FUNC_FORWARD, CALL_VALUE, CALL_VALUE_FUNC, RIGHT_BRACE_N, CONCAT_N} ) then
 				made &= code[advance( at, code )-1] -- the target is the last word, if there is one
 			end if
 			for i = 1 to length( made ) do
@@ -3244,7 +3244,7 @@ procedure opINTEGER_CHECK()
 end procedure
 
 procedure opATOM_CHECK()
--- ATOM_CHECK / SEQUENCE_CHECK / MAP_CHECK
+-- ATOM_CHECK / SEQUENCE_CHECK / MAP_CHECK / ROUTINE_CHECK
 	symtab_index sym = Code[pc+1]
 	if run_time_checks and SymTab[sym][S_MODE] = M_NORMAL and not IsUnboxed( sym ) then
 		integer known = BB_var_type( sym ), type_of = TYPE_OBJECT
@@ -3257,6 +3257,9 @@ procedure opATOM_CHECK()
 			type_of = TYPE_ATOM
 			test = "IS_ATOM"
 			letter = "a"
+		elsif opcode = ROUTINE_CHECK then
+			test = "is_a_routine"
+			letter = "r"
 		end if
 		if type_of = TYPE_OBJECT
 		or (known != type_of and not (type_of = TYPE_ATOM and find( known, {TYPE_INTEGER, TYPE_DOUBLE} ))) then
@@ -4304,6 +4307,16 @@ procedure opIS_A_STRING()
 	pc += 3
 end procedure
 
+procedure opIS_A_ROUTINE()
+	CSaveStr("_0", Code[pc+2], Code[pc+1], 0, 0)
+	c_stmt("@ = is_a_routine(@);\n", {Code[pc+2], Code[pc+1]})
+	CDeRefStr("_0")
+	target = {0, 1}
+	SetBBType(Code[pc+2], TYPE_INTEGER, target, TYPE_OBJECT, 0)
+	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
+	pc += 3
+end procedure
+
 procedure opSTRING_CHECK()
 -- makes a list of characters a string, with or without run_time_checks
 	symtab_index sym = Code[pc+1]
@@ -4416,7 +4429,7 @@ procedure opIS_AN_OBJECT()
 		c_stmt("} } else if (IS_SEQUENCE(@))\n", Code[pc+1])
 		c_stmt("@ = 3;\n", Code[pc+2])
 		c_stmt0("else\n")
-		c_stmt("@ = 4;\n", Code[pc+2]) -- a map
+		c_stmt("@ = IS_MAP(@) ? 4 : 5;\n", {Code[pc+2], Code[pc+1]}) -- a map or a routine
 	end if
 	c_stmt0("}\n")
 	CDeRefStr("_0")
@@ -5323,7 +5336,7 @@ procedure opCALL_PROC()
 			c_stmt0("_2 = (object)((s1_ptr)_1)->base;\n")
 		end if
 
-		c_stmt("_0 = (object)_00[@].addr;\n", Code[pc+1])
+		c_stmt("_0 = (object)_00[ROUTINE_ID(@)].addr;\n", Code[pc+1])
 
 		if len = NOVALUE then
 			c_stmt0("switch(((s1_ptr)_1)->length) {\n")
@@ -5346,7 +5359,7 @@ procedure opCALL_PROC()
 						{iif(Code[pc] = CALL_FUNC, "_1 = ", ""), Code[pc] = CALL_FUNC, i}))
 				else
 			    m_stmtln("#if _WIN32")
-					c_stmt("if (_00[@].convention) {\n", Code[pc+1])
+					c_stmt("if (_00[ROUTINE_ID(@)].convention) {\n", Code[pc+1])
 					if Code[pc] = CALL_FUNC then
 						c_stmt0("_1 = (*(intptr_t (__stdcall *)())_0)(\n")
 						arg_list(i)
@@ -5395,6 +5408,116 @@ procedure opCALL_PROC()
 	end if
 	dispose_temp( Code[pc+2], DISCARD_TEMP, REMOVE_FROM_MAP )
 	pc += 3 + (Code[pc] = CALL_FUNC)
+end procedure
+
+procedure value_call( sequence return_type, sequence convention, integer n )
+-- the C expression that calls what _2 stands for, with the n arguments at pc+3
+	c_puts( "((" & return_type & " (" & convention & "*)(" )
+	for i = 1 to n do
+		c_puts( iif( i > 1, ", object", "object" ) )
+	end for
+	c_puts( "))((struct routine_list *)_2)->addr)(" )
+	value_arguments( n )
+	c_puts( ");\n" )
+end procedure
+
+procedure value_arguments( integer n )
+	for i = 1 to n do
+		symtab_index arg = Code[pc+2+i]
+		if i > 1 then
+			c_puts( ", " )
+		end if
+		if find( arg, Code[pc+3+i..pc+2+n] ) then
+			CName( arg ) -- it is in the list again
+		else
+			hand_over( arg )
+		end if
+	end for
+end procedure
+
+procedure opCALL_VALUE()
+-- CALL_VALUE / CALL_VALUE_FUNC
+-- Call the routine in a variable. It is known only at run time which one that is, so the
+-- arguments and the result can be anything.
+	integer n = Code[pc+2], is_func = Code[pc] = CALL_VALUE_FUNC
+	symtab_index result = Code[pc+3+n]
+	sequence temps = {}
+
+	c_stmt( sprintf( "_2 = (object)Callee(@, %d, %d);\n", {n, is_func} ), Code[pc+1] )
+	for i = 1 to n do
+		symtab_index arg = Code[pc+2+i]
+		if is_temp( arg ) then
+			temps &= arg
+			if map:get( dead_temp_walking, arg, NEW_REFERENCE ) = NO_REFERENCE
+			or find( arg, Code[pc+3+i..pc+2+n] ) then
+				CRef( arg )
+			end if
+		else
+			CRef( arg )
+		end if
+		SymTab[arg][S_ONE_REF] = FALSE
+	end for
+
+	if TWEB then
+		-- (a call through a pointer of another type is an error there)
+		if is_func then
+			c_stmt0( "_1 = " )
+		else
+			c_stmt0( "{\nint is_func = !((struct routine_list *)_2)->is_proc;\nobject result = " )
+		end if
+		c_puts( sprintf( "neu_web_call((object)((struct routine_list *)_2)->addr, %s, %d, ",
+			{iif( is_func, "1", "is_func" ), n} ) )
+		if n then
+			c_puts( "(object[]){" )
+			value_arguments( n )
+			c_puts( "}" )
+		else
+			c_puts( "(object *)0" )
+		end if
+		c_puts( ");\n" )
+		if not is_func then
+			c_stmt0( "_1 = is_func ? result : 0;\n}\n" )
+		end if
+	else
+		if not is_func then
+			c_stmt0( "if (((struct routine_list *)_2)->is_proc) {\n" )
+			if dll_option then
+				c_stmt0( "if (((struct routine_list *)_2)->convention)\n" )
+				c_stmt0( "" )
+				value_call( "void", "STDCALL_ROUTINE ", n )
+				c_stmt0( "else\n" )
+			end if
+			c_stmt0( "" )
+			value_call( "void", "", n )
+			c_stmt0( "_1 = 0;\n" )
+			c_stmt0( "}\n" )
+			c_stmt0( "else {\n" )
+		end if
+		if dll_option then
+			c_stmt0( "if (((struct routine_list *)_2)->convention)\n" )
+			c_stmt0( "_1 = " )
+			value_call( "object", "STDCALL_ROUTINE ", n )
+			c_stmt0( "else\n" )
+		end if
+		c_stmt0( "_1 = " )
+		value_call( "object", "", n )
+		if not is_func then
+			c_stmt0( "}\n" )
+		end if
+	end if
+
+	NewBB( 1, E_ALL_EFFECT, 0 )
+
+	CDeRef( result )
+	c_stmt( "@ = _1;\n", result )
+	SymTab[result][S_ONE_REF] = FALSE
+	SetBBType( result, TYPE_OBJECT, novalue, TYPE_OBJECT, GDelete() )
+	create_temp( result, 1 )
+	for i = 1 to length( temps ) do
+		-- the routine lets go of its arguments
+		dispose_temp( temps[i], SAVE_TEMP, REMOVE_FROM_MAP )
+	end for
+	pc += 4 + n
 end procedure
 
 procedure opCALL_BACK_RETURN()
@@ -6881,13 +7004,13 @@ procedure opMACHINE_PROC()
 end procedure
 
 procedure DeleteRoutine( symtab_index rid )
-	c_stmt("_1 = (object) _00[@].cleanup;\n", rid )
+	c_stmt("_1 = (object) _00[ROUTINE_ID(@)].cleanup;\n", rid )
 	c_stmt0("if( _1 == 0 ){\n")
 		c_stmt0("_1 = (object) TransAlloc( sizeof(struct cleanup) );\n")
-		c_stmt( "_00[@].cleanup = (cleanup_ptr)_1;\n", rid)
+		c_stmt( "_00[ROUTINE_ID(@)].cleanup = (cleanup_ptr)_1;\n", rid)
 	c_stmt0("}\n")
 	c_stmt0("((cleanup_ptr)_1)->type = CLEAN_UDT_RT;\n")
-	c_stmt( "((cleanup_ptr)_1)->func.rid = @;\n", rid)
+	c_stmt( "((cleanup_ptr)_1)->func.rid = ROUTINE_ID(@);\n", rid)
 	c_stmt0("((cleanup_ptr)_1)->next = 0;\n")
 end procedure
 
@@ -7612,7 +7735,7 @@ export procedure init_opcodes()
 			case "WHILE" then
 				operation[i] = routine_id("opIF")
 
-			case "SEQUENCE_CHECK", "MAP_CHECK" then
+			case "SEQUENCE_CHECK", "MAP_CHECK", "ROUTINE_CHECK" then
 				operation[i] = routine_id("opATOM_CHECK")
 
 			case "ASSIGN_SUBS_CHECK", "ASSIGN_SUBS_I", "PASSIGN_SUBS" then
@@ -7660,6 +7783,12 @@ export procedure init_opcodes()
 			-- assume only these two ENDFORs are emitted by the front end
 			case "ENDFOR_INT_UP1" then
 				operation[i] = routine_id("opENDFOR_GENERAL")
+
+			case "IS_A_ROUTINE" then
+				operation[i] = routine_id("opIS_A_ROUTINE")
+
+			case "CALL_VALUE", "CALL_VALUE_FUNC" then
+				operation[i] = routine_id("opCALL_VALUE")
 
 			case "CALL_FUNC" then
 				operation[i] = routine_id("opCALL_PROC")
@@ -8164,7 +8293,7 @@ end procedure
 
 -- What an instruction needs its operands to be, for run_time_checks:
 -- {{place, C test, message}, ...}
-constant CONDITION = "a condition must be a number, not a list or a map. To ask whether two values are the same, use =="
+constant CONDITION = "a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use =="
 sequence needs = repeat( {}, MAX_OPCODE )
 
 procedure need( sequence ops, integer place, sequence test, sequence message )
@@ -8905,6 +9034,13 @@ procedure BackEnd(atom ignore)
 	c_stmt0("extern char *string_ptr;\n")
 	c_stmt0("extern double sqrt();\n")
 	c_stmt0("setran(); /* initialize random generator seeds */\n")
+
+	-- the routines that are values
+	for i = 1 to length( routine_values ) do
+		symtab_index value = SymTab[routine_values[i][1]][S_ROUTINE_VALUE]
+		c_stmt0( sprintf( "_%d%s = MakeRoutine(%d, \"%s\");\n", {SymTab[value][S_FILE_NO],
+			SymTab[value][S_NAME], routine_values[i][2], SymTab[routine_values[i][1]][S_NAME]} ) )
+	end for
 
 	-- initialize the (non-integer) literals
 	tp = literal_init

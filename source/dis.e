@@ -779,6 +779,27 @@ procedure opIS_A_STRING()
     is_an()
 end procedure
 
+procedure opIS_A_ROUTINE()
+	is_an()
+end procedure
+
+procedure opROUTINE_CHECK()
+	check()
+end procedure
+
+procedure opCALL_VALUE() -- or CALL_VALUE_FUNC
+	integer n = Code[pc+2]
+	sequence dsm = sprintf( "%s: %s(", {opnames[Code[pc]], name_or_literal(Code[pc+1])} )
+	for i = 1 to n do
+		dsm &= name_or_literal(Code[pc+2+i])
+		if i < n then
+			dsm &= ", "
+		end if
+	end for
+	il( dsm & sprintf(") => %s", {name_or_literal(Code[pc+3+n])}), n + 3 )
+	pc += n + 4
+end procedure
+
 procedure opSTRING_CHECK()
 	check()
 end procedure
@@ -1885,6 +1906,8 @@ procedure InitBackEnd( object ignore )
 			name = "ENDFOR_GENERAL"
 		elsif equal(name, "CALL_FUNC") then
 			name = "CALL_PROC"
+		elsif equal(name, "CALL_VALUE_FUNC") then
+			name = "CALL_VALUE"
 		elsif find(name, {"DISPLAY_VAR", "ERASE_PRIVATE_NAMES",
 				"ERASE_SYMBOL"}) then
 			name = "PROFILE"

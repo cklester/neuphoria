@@ -42,6 +42,7 @@
 #include "be_alloc.h"
 #include "be_machine.h"
 #include "be_map.h"
+#include "be_routine.h"
 #include "be_runtime.h"
 #include "be_unicode.h"
 #include "be_value.h"
@@ -332,6 +333,8 @@ static object bind_value(sqlite3_stmt *stmt, int i, object x)
 
 	if (IS_MAP(x))
 		return bad_parameter(stmt, i, "is a map: store its text, from json_text()");
+	if (IS_ROUTINE(x))
+		return bad_parameter(stmt, i, "is a routine: store a name for it");
 
 	if (!IS_SEQUENCE(x)) {
 		/* 5.0 is stored as the integer 5, but -0.0 stays as it is */

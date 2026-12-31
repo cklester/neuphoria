@@ -250,10 +250,14 @@
 #define MAP_RECORD          237
 #define KNOWN_CALL          238
 #define KNOWN_ARGS          239
+#define IS_A_ROUTINE        240
+#define ROUTINE_CHECK       241
+#define CALL_VALUE          242
+#define CALL_VALUE_FUNC     243
 /* only made by code_set_pointers() in be_execute.c: */
-#define RECORD_N            240
-#define RECORD_TYPE         241
-#define MAX_OPCODE          241
+#define RECORD_N            244
+#define RECORD_TYPE         245
+#define MAX_OPCODE          245
 
 /* remember to update reswords.e, opnames.e,
    opnames.h, optable[], localjumptab[]

@@ -109,7 +109,9 @@ export constant
 	                                       -- or 0 if none
 	S_INLINE = 29,                         -- 0 if routine cannot be inlined, or sequence of
 	                                       -- inline code if it can
-	S_DEPRECATED = 30
+	S_DEPRECATED = 30,
+	S_ROUTINE_VALUE = 31 + 25 * TRANSLATE  -- the hidden constant that is the routine as a
+	                                       -- value (see routine_value() in symtab.e), or 0
 	
 
 -- extra fields for TRANSLATOR (for temps and vars/routines)
@@ -176,7 +178,7 @@ end procedure
 	
 		
 export constant
-	SIZEOF_ROUTINE_ENTRY = 30 + 25 * TRANSLATE,
+	SIZEOF_ROUTINE_ENTRY = 31 + 25 * TRANSLATE,
 	SIZEOF_VAR_ENTRY     = 17 + 37 * TRANSLATE,
 	SIZEOF_BLOCK_ENTRY   = 19 + 35 * TRANSLATE,
 	SIZEOF_TEMP_ENTRY    =  6 + 32 * TRANSLATE

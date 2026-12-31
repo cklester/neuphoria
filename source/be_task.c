@@ -46,6 +46,7 @@
 #include "symtab.h"
 #include "reswords.h"
 #include "be_runtime.h"
+#include "be_routine.h"
 #include "be_try.h"
 #include "be_task.h"
 #include "be_alloc.h"
@@ -998,7 +999,7 @@ object task_create(object r_id, object args)
 	
 	
 	
-	r_id = (object)get_pos_int("task_create", r_id);
+	r_id = (object)routine_number("task_create", r_id);
 
   
 	if ( r_id < 0 || r_id >= e_routine_next)
@@ -1143,7 +1144,7 @@ object ctask_create(object r_id, object args)
 	double id, t;
 	
 	
-	r_id = (object)get_pos_int("task_create", r_id);
+	r_id = (object)routine_number("task_create", r_id);
 
 	if ((unsigned)(r_id) >= 0xFFFFFF00) // small negatives will be caught
 		RTFatal("invalid routine id");

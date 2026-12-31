@@ -51,6 +51,7 @@
 #include "be_rterror.h"
 #include "be_runtime.h"
 #include "be_map.h"
+#include "be_routine.h"
 
 #define SMALL_MAP 8                 /* the most entries without an index */
 #define MIN_ROWS 4
@@ -137,6 +138,8 @@ static inline uint64_t hash_word(object x)
 	}
 	if (IS_MAP(x))
 		return hash_map(MAP_PTR(x));
+	if (IS_ROUTINE(x))
+		return neu_routine_hash(x);
 	if (is_text(x))
 		return hash_text(SEQ_PTR(x));
 	return hash_sequence(SEQ_PTR_U(x));
@@ -289,6 +292,9 @@ static int same_key(object a, object b)
 	}
 	else if (IS_MAP(a)) {
 		return IS_MAP(b) && same_map(MAP_PTR(a), MAP_PTR(b), same_key);
+	}
+	else if (IS_ROUTINE(a)) {
+		return IS_ROUTINE(b) && neu_routine_compare(a, b) == 0;
 	}
 	else {
 		s1_ptr sa, sb;
@@ -1032,7 +1038,7 @@ static void missing_key(object key)
 		strcpy(text + i, s->length > shown ? "\"..." : "\"");
 	}
 	else
-		RTFatal("a key (a map) is not in the map");
+		RTFatal("a key (a %s) is not in the map", kind_of(key));
 	RTFatal("key %s is not in the map", text);
 }
 
@@ -1119,7 +1125,7 @@ object MapGet(object m, object key)
 static map_ptr need_map(object m)
 {
 	if (!IS_MAP(m))
-		RTFatal("%s was passed where a map is required", IS_ATOM(m) ? "an atom" : "a sequence");
+		RTFatal("%s was passed where a map is required", IS_ATOM(m) ? "an atom" : IS_ROUTINE(m) ? "a routine" : "a sequence");
 	return MAP_PTR(m);
 }
 
@@ -1144,7 +1150,7 @@ int MapNext(object m, object_ptr row, object_ptr key, object_ptr value)
 	object old_key, old_value;
 
 	if (!IS_MAP(m))
-		RTFatal("a for loop with => goes through a map, not %s", IS_ATOM(m) ? "an atom" : "a sequence");
+		RTFatal("a for loop with => goes through a map, not %s", IS_ATOM(m) ? "an atom" : IS_ROUTINE(m) ? "a routine" : "a sequence");
 	if (!neu_map_next(MAP_PTR(m), &pos, &r))
 		return 0;
 	*row = pos;

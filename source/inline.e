@@ -501,7 +501,7 @@ export procedure check_inline( symtab_index sub )
 	
 		integer op = inline_code[pc]
 		switch op do
-			case TRY_BEGIN then
+			case TRY_BEGIN, CALL_VALUE, CALL_VALUE_FUNC then
 				restore_code()
 				return
 

@@ -512,6 +512,50 @@ procedure patch_forward_call( token tok, integer ref )
 	resolved_reference( ref )
 end procedure
 
+procedure patch_forward_value_call( token tok, integer ref )
+-- a call of a name that turned out to be a variable, with a routine in it
+	sequence fr = forward_references[ref]
+	if sequence( fr[FR_DATA] ) then
+		patch_forward_call( tok, ref ) -- in a default value: the same for both
+		return
+	end if
+	symtab_index var = tok[T_SYM]
+	object given = fr[FR_ARG_NAMES]
+	-- for the errors
+	sequence real_place = {ThisLine, bp, line_number, current_file_no}
+	prep_forward_error( ref )
+	check_callable( var )
+	SymTab[var][S_USAGE] = or_bits( U_READ, SymTab[var][S_USAGE] )
+	SymTab[fr[FR_SUBPROG]][S_EFFECT] = or_bits( SymTab[fr[FR_SUBPROG]][S_EFFECT], E_ALL_EFFECT )
+	set_code( ref )
+	integer pc = fr[FR_PC], args = Code[pc+2]
+	if sequence( given ) then
+		for i = 1 to length( given ) do
+			if sequence( given[i] ) and not sequence( given[i][1] ) then
+				CompileErr( NO_NAMES_IN_CALL, {fr[FR_NAME]} )
+			end if
+		end for
+	end if
+	if find( 0, Code[pc+3..pc+2+args] ) then
+		CompileErr( NO_NAMES_IN_CALL, {fr[FR_NAME]} )
+	end if
+	if Code[pc] = FUNC_FORWARD then
+		Code[pc] = CALL_VALUE_FUNC
+		Code[pc+1] = var
+	else
+		integer old_temps_allocated = temps_allocated
+		temps_allocated = 0
+		symtab_index result = NewTempSym()
+		SymTab[fr[FR_SUBPROG]][S_STACK_SPACE] += temps_allocated
+		temps_allocated = old_temps_allocated
+		replace_code( {CALL_VALUE, var} & Code[pc+2..pc+2+args] & {result, DEREF_TEMP, result},
+			pc, pc + 2 + args, fr[FR_SUBPROG] )
+	end if
+	{ThisLine, bp, line_number, current_file_no} = real_place
+	reset_code()
+	resolved_reference( ref )
+end procedure
+
 procedure set_error_info( integer ref )
 	sequence fr = forward_references[ref]
 	ThisLine        = fr[FR_THISLINE]
@@ -524,8 +568,17 @@ procedure patch_forward_variable( token tok, integer ref )
 -- forward reference for a variable
 	sequence fr = forward_references[ref]
 	symtab_index sym = tok[T_SYM]
+	integer is_routine = find( SymTab[sym][S_TOKEN], RTN_TOKS )
+	if is_routine then
+		-- its name, without parentheses
+		if fr[FR_OP] = ASSIGN then
+			forward_error( tok, ref )
+		end if
+		note_params( sym )
+		sym = routine_value( sym )
+	end if
 	
-	if SymTab[sym][S_FILE_NO] = fr[FR_FILE] 
+	if not is_routine and SymTab[sym][S_FILE_NO] = fr[FR_FILE] 
 	and fr[FR_SUBPROG] = TopLevelSub then
 		return
 	end if
@@ -568,6 +621,9 @@ procedure patch_forward_variable( token tok, integer ref )
 				symtab_index param = d[2]
 				token old = {RECORDED, d[3]}
 				token new = {VARIABLE, sym}
+				if is_routine then
+					new = tok
+				end if
 				SymTab[param][S_CODE] = find_replace( old, SymTab[param][S_CODE], new )
 			end if
 		end for
@@ -584,7 +640,11 @@ procedure patch_forward_init_check( token tok, integer ref )
 		-- init check in default param code
 		resolved_reference( ref )
 	elsif fr[FR_PC] > 0 then
-		Code[fr[FR_PC]+1] = tok[T_SYM]
+		if find( SymTab[tok[T_SYM]][S_TOKEN], RTN_TOKS ) then
+			Code[fr[FR_PC]+1] = routine_value( tok[T_SYM] )
+		else
+			Code[fr[FR_PC]+1] = tok[T_SYM]
+		end if
 		resolved_reference( ref )
 	else
 		forward_error( tok, ref )
@@ -627,6 +687,9 @@ end procedure
 
 procedure patch_forward_case( token tok, integer ref )
 	sequence fr = forward_references[ref]
+	if find( SymTab[tok[T_SYM]][S_TOKEN], RTN_TOKS ) then
+		forward_error( tok, ref )
+	end if
 	
 	integer switch_pc = fr[FR_DATA]
 
@@ -757,6 +820,10 @@ procedure patch_forward_type_check( token tok, integer ref )
 					
 				elsif which_type = map_type then
 					insert_code( { MAP_CHECK, var }, pc, fr[FR_SUBPROG])
+					pc += 2
+					
+				elsif which_type = routine_type then
+					insert_code( { ROUTINE_CHECK, var }, pc, fr[FR_SUBPROG])
 					pc += 2
 					
 				elsif which_type = atom_type then
@@ -1040,6 +1107,10 @@ function resolve_file( sequence refs, integer report_errors, integer unincluded_
 				if sym_tok = TYPE then
 					sym_tok = FUNC
 				end if
+				if find( sym_tok, {VARIABLE, CONSTANT} ) then
+					patch_forward_value_call( tok, ref )
+					break "fr_type"
+				end if
 				if sym_tok != fr_type then
 					if sym_tok != FUNC and fr_type != PROC then
 						forward_error( tok, ref )
@@ -1063,7 +1134,7 @@ function resolve_file( sequence refs, integer report_errors, integer unincluded_
 				end if
 				
 				switch sym_tok do
-					case CONSTANT, ENUM, VARIABLE then
+					case CONSTANT, ENUM, VARIABLE, FUNC, PROC, TYPE then
 						patch_forward_variable( tok, ref )
 						break "fr_type"
 					case else

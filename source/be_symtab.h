@@ -22,6 +22,9 @@ struct place {            /* where an error, or a call, is */
 int FindPlaces(intptr_t *pc, symtab_ptr proc, struct place *places);
 extern int32_t *inlined_routines;
 int RoutineId(symtab_ptr current_sub, object name, int file_no);
+int routine_place(symtab_ptr p);
+extern int32_t *routine_values;
+void set_routine_values(void);
 int PrivateName(char *name, symtab_ptr proc);
 int ValidPrivate(symtab_ptr sym, symtab_ptr proc);
 

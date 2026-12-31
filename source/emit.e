@@ -121,7 +121,6 @@ constant token_name =
 	{RIGHT_BRACE, "}"},
 	{RIGHT_ROUND, ")"},
 	{RIGHT_SQUARE, "]"},
-	{ROUTINE, "routine"},
 	{SLICE, "a slice"},
 	{STRING, "a character string"},
 	{SWITCH, "switch"},
@@ -504,6 +503,7 @@ op_result[IS_AN_ATOM] = T_INTEGER
 op_result[IS_A_SEQUENCE] = T_INTEGER
 op_result[IS_A_MAP] = T_INTEGER
 op_result[IS_A_STRING] = T_INTEGER
+op_result[IS_A_ROUTINE] = T_INTEGER
 op_result[MAP_HAS] = T_INTEGER
 op_result[MAP_AT] = T_INTEGER
 op_result[COMPARE] = T_INTEGER
@@ -1091,6 +1091,24 @@ export procedure emit_op(integer op)
 			emit_temp( c, NEW_REFERENCE )
 		end if
 		
+	case CALL_VALUE, CALL_VALUE_FUNC then
+		-- the routine in the variable op_info1. The statement has a target too, because
+		-- it is not known whether it calls a function
+		n = Pop() -- number of args
+		emit_opcode(op)
+		emit_addr(op_info1)
+		emit_addr(n)
+		for i = cgi-n+1 to cgi do
+			emit_addr(cg_stack[i])
+			emit_temp( cg_stack[i], NEW_REFERENCE )
+		end for
+		cgi -= n
+		assignable = op = CALL_VALUE_FUNC
+		c = NewTempSym()
+		Push(c)
+		emit_addr(c)
+		emit_temp( c, NEW_REFERENCE )
+
 	case WARNING then
 		assignable = FALSE
 	    a = Pop()
@@ -1221,6 +1239,12 @@ export procedure emit_op(integer op)
 			last_pc = last_pc_backup
 		end if
 
+
+	case ROUTINE_CHECK then
+		assignable = FALSE
+		emit_opcode(op)
+		emit_addr(op_info1)
+		clear_temp( Code[$-1] )
 
 	case MAP_CHECK then
 		assignable = FALSE
@@ -1464,7 +1488,7 @@ export procedure emit_op(integer op)
 	case GETC, SQRT, SIN, COS, TAN, ARCTAN, LOG, GETS, GETENV then
 		cont11ii(op, FALSE)
 
-	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_A_MAP, IS_A_STRING, IS_AN_OBJECT, MAP_LITERAL then
+	case IS_AN_INTEGER, IS_AN_ATOM, IS_A_SEQUENCE, IS_A_MAP, IS_A_STRING, IS_A_ROUTINE, IS_AN_OBJECT, MAP_LITERAL then
 		if op = MAP_LITERAL then
 			last_pc = last_pc_backup
 			op = map_literal_opcode()

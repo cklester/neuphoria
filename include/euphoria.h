@@ -67,6 +67,7 @@ typedef int128_t eu_product;
 #define DBL_MASK     (uintptr_t)INT64_C( 0xA000000000000000 )
 #define SEQ_MASK     (uintptr_t)INT64_C( 0x8000000000000000 )
 #define MAP_MASK     (uintptr_t)INT64_C( 0x9000000000000000 )
+#define ROUTINE_MASK (uintptr_t)INT64_C( 0x9800000000000000 )
 #define DS_MASK      (uintptr_t)INT64_C( 0xE000000000000000 )
 #define MININT       (intptr_t) INT64_C( 0xC000000000000000 )
 #define MAXINT       (intptr_t) INT64_C( 0x3FFFFFFFFFFFFFFF )
@@ -122,14 +123,17 @@ typedef int128_t eu_product;
    of a sequence, and a mark in its header that no sequence has. */
 #if INTPTR_MAX == INT32_MAX
 #define MAP_MARK                -1      /* in postfill */
+#define ROUTINE_MARK            -2
 #define IS_MAP(ob)              (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill == MAP_MARK)
-#define IS_SEQUENCE(ob)         (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill != MAP_MARK)
+#define IS_ROUTINE(ob)          (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill == ROUTINE_MARK)
+#define IS_SEQUENCE(ob)         (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill >= 0)
 #else
-#define IS_MAP(ob)              ((uintptr_t)(ob) - MAP_MASK < DBL_MASK - MAP_MASK)
+#define IS_MAP(ob)              ((uintptr_t)(ob) - MAP_MASK < ROUTINE_MASK - MAP_MASK)
+#define IS_ROUTINE(ob)          ((uintptr_t)(ob) - ROUTINE_MASK < DBL_MASK - ROUTINE_MASK)
 #define IS_SEQUENCE(ob)         (((object)(ob))  < (object)MAP_MASK)
 #endif
 
-#define ASEQ(s) (((uintptr_t)(s) & (uintptr_t)DS_MASK) == (uintptr_t)SEQ_MASK && !IS_MAP(s))
+#define ASEQ(s) (((uintptr_t)(s) & (uintptr_t)DS_MASK) == (uintptr_t)SEQ_MASK && IS_SEQUENCE(s))
 
 /* true for maps too: anything that has a reference count */
 #define IS_DBL_OR_SEQUENCE(ob)  (((object)(ob)) < NOVALUE)
@@ -275,14 +279,14 @@ struct ns_list {
 typedef struct d  *d_ptr;
 typedef struct s1 *s1_ptr;
 
-/* The tag is the top 3 bits of an object, or 4 if it is a map; addresses on
-   64-bit systems never need the 4th. DBL_PTR drops only 3, so it is just for
+/* The tag is the top 3 bits of an object, or 5 if it is a map or a routine; addresses on
+   64-bit systems never need those. DBL_PTR drops only 3, so it is just for
    doubles. SEQ_PTR is right for doubles, sequences and maps: where the
    reference count and the clean-up are is the same in all of them. */
 #if INTPTR_MAX == INT32_MAX
 #define OBJ_ADDRESS(ob) ( ((uintptr_t)(ob)) << 3 )
 #else
-#define OBJ_ADDRESS(ob) ( (((uintptr_t)(ob)) << 4) >> 1 )
+#define OBJ_ADDRESS(ob) ( (((uintptr_t)(ob)) << 5) >> 2 )
 #endif
 #define MAKE_DBL(x) ( (object) (((uintptr_t)(x) >> 3) + DBL_MASK) )
 #define DBL_PTR(ob) ( (d_ptr)  (((uintptr_t)(ob)) << 3) )
@@ -871,6 +875,40 @@ HELPER int IS_NOT_SET(double x)
 	return it.bits == unset.bits;
 }
 extern int run_time_checks;
+
+/* a function as a value: see be_routine.c, whose be_routine.h has the same */
+struct routine_value {
+	struct s1 s;
+	intptr_t rid;
+	const char *name;
+	void *routine;
+	object end;
+};
+#define ROUTINE_PTR(ob) ( (struct routine_value *) OBJ_ADDRESS(ob) )
+object MakeRoutine(int rid, const char *name);
+int is_a_routine(object x);
+struct routine_list *FindCallee(object x, int count, int is_func);
+
+/* the place in _00[] for a routine or its id */
+#define ROUTINE_ID(ob) ( IS_ROUTINE(ob) ? ROUTINE_PTR(ob)->rid : (intptr_t)(ob) )
+
+/* how a routine that a DLL exports is called: only 32-bit Windows makes a difference */
+#ifdef _WIN32
+#define STDCALL_ROUTINE __stdcall
+#else
+#define STDCALL_ROUTINE
+#endif
+
+/* what a call of the routine in a variable calls */
+HELPER struct routine_list *Callee(object x, int count, int is_func)
+{
+	if (IS_ROUTINE(x)) {
+		struct routine_list *r = (struct routine_list *)ROUTINE_PTR(x)->routine;
+		if (r->num_args == count && !(is_func && r->is_proc))
+			return r;
+	}
+	return FindCallee(x, count, is_func);
+}
 void NotSet(char *name);
 void WrongType(object_ptr var, int type, char *name);
 void CheckInteger(object_ptr var, char *name);

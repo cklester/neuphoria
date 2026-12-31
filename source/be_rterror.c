@@ -53,6 +53,7 @@
 #include "be_task.h"
 #include "be_debug.h"
 #include "be_map.h"
+#include "be_routine.h"
 #include "be_text.h"
 
 
@@ -1634,6 +1635,7 @@ static int fits(object value, const char *type)
 			|| (IS_ATOM(value) && DBL_PTR(value)->dbl == (eudouble)(object)DBL_PTR(value)->dbl);
 		case 'a': return IS_ATOM(value);
 		case 'm': return IS_MAP(value);
+		case 'r': return is_a_routine(value);
 		case 's': return type[1] == 't' ? IS_SEQUENCE(value) && *why_not_string(value) == 0 : IS_SEQUENCE(value);
 	}
 	return 1;
@@ -1761,7 +1763,8 @@ int is_record(object value, symtab_ptr type)
 	for (i = 0; i < r->count; i++) {
 		object x = m->fields[r->field[i].place];
 		if (IS_ATOM_INT(x)) {
-			if (r->field[i].kind != 'a' && r->field[i].kind != 'i' && r->field[i].kind != 'o')
+			if (r->field[i].kind != 'a' && r->field[i].kind != 'i' && r->field[i].kind != 'o'
+			&& (r->field[i].kind != 'r' || !is_a_routine(x)))
 				return 0;
 			continue;
 		}
@@ -1769,6 +1772,7 @@ int is_record(object value, symtab_ptr type)
 			case 'o': break;
 			case 'a': if (!IS_ATOM(x)) return 0; break;
 			case 'm': if (!IS_MAP(x)) return 0; break;
+			case 'r': if (!is_a_routine(x)) return 0; break;
 			case 'e': if (!IS_SEQUENCE(x)) return 0; break;
 			case 't': if (!IS_SEQUENCE(x) || !is_text(x)) return 0; break;
 			default: return 0;
@@ -2035,7 +2039,7 @@ void NoValue(symtab_ptr s)
 
 void atom_condition()
 {
-	RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==");
+	RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==");
 }
 
 /* signal handlers */

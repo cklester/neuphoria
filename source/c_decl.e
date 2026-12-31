@@ -1157,6 +1157,9 @@ procedure declare_prototype( symtab_index s )
 	c_hputs(");\n")
 end procedure
 
+-- {routine, its place in _00[]} for each that is also a value
+export sequence routine_values = {}
+
 procedure add_to_routine_list( symtab_index s, integer seq_num, integer first )
 	if not first then
 		c_puts(",\n")
@@ -1224,6 +1227,8 @@ export procedure DeclareRoutineList()
 	-- add all possible routine_id targets to the routine list
 	seq_num = 0
 	first = TRUE
+	integer place = 0
+	routine_values = {}
 	c_puts("struct routine_list _00[] = {\n")
 
 	for f = 1 to length( file_routines ) do
@@ -1234,6 +1239,10 @@ export procedure DeclareRoutineList()
 				
 				add_to_routine_list( s, seq_num, first )
 				first = FALSE
+				if SymTab[s][S_ROUTINE_VALUE] then
+					routine_values = append( routine_values, {s, place} )
+				end if
+				place += 1
 				
 			end if
 			seq_num += 1

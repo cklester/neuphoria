@@ -240,6 +240,10 @@ static char *opnames[] = {
 	"MAP_RECORD",
 	"KNOWN_CALL",
 	"KNOWN_ARGS",
+	"IS_A_ROUTINE",
+	"ROUTINE_CHECK",
+	"CALL_VALUE",
+	"CALL_VALUE_FUNC",
 	"RECORD_N",
 	"RECORD_TYPE"
 };

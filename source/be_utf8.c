@@ -16,6 +16,7 @@
 
 #include "alldefs.h"
 #include "be_runtime.h"
+#include "be_routine.h"
 #include "be_machine.h"
 #include "be_alloc.h"
 #include "be_rterror.h"
@@ -332,7 +333,7 @@ uint32_t neu_text_char(object x)
 	if (IS_ATOM_INT(x))
 		return (uintptr_t)x <= MAX_CODE_POINT ? (uint32_t)x : REPLACEMENT;
 	if (!IS_ATOM(x))
-		RTFatal("%s found inside character string", IS_MAP(x) ? "map" : "sequence");
+		RTFatal("%s found inside character string", kind_of(x));
 	d = DBL_PTR(x)->dbl;
 	return d > -1 && d < MAX_CODE_POINT + 1 ? (uint32_t)d : REPLACEMENT;
 }
@@ -347,7 +348,7 @@ int neu_data_byte(object x)
 	else if (IS_ATOM(x))
 		d = DBL_PTR(x)->dbl;
 	else
-		RTFatal("%s found inside character string", IS_MAP(x) ? "map" : "sequence");
+		RTFatal("%s found inside character string", kind_of(x));
 	if (d >= 256)
 		RTFatal("%.15g is not a byte (0 to 255): text must be encoded first, or go to a file in text mode", (double)d);
 	return (int)(intptr_t)d & 0xFF;

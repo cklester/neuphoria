@@ -38,6 +38,7 @@
 #include "be_machine.h"
 #include "be_alloc.h"
 #include "be_map.h"
+#include "be_routine.h"
 #include "be_value.h"
 #include "be_unicode.h"
 
@@ -558,6 +559,9 @@ static int write_value(write_state *st, object x, place *up, int depth)
 		DeRefDS(values);
 		return ok;
 	}
+	if (IS_ROUTINE(x))
+		return fail(st, up, "a routine (%s) cannot be written as JSON: write a name for it, and keep a map from names to routines in the program",
+			ROUTINE_PTR(x)->name);
 	if (!IS_SEQUENCE(x))
 		return write_number(st, x, up);
 	s = SEQ_PTR_U(x);

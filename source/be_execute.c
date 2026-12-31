@@ -68,6 +68,7 @@
 #include "be_rterror.h"
 #include "be_symtab.h"
 #include "be_map.h"
+#include "be_routine.h"
 #include "be_w.h"
 #include "be_callc.h"
 #include "be_coverage.h"
@@ -1113,6 +1114,7 @@ void code_set_pointers(intptr_t **code)
 			case ATOM_CHECK:
 			case SEQUENCE_CHECK:
 			case MAP_CHECK:
+			case ROUTINE_CHECK:
 			case STRING_CHECK:
 			case DATE:
 			case TIME:
@@ -1174,6 +1176,7 @@ void code_set_pointers(intptr_t **code)
 			case IS_A_SEQUENCE:
 			case IS_A_MAP:
 			case IS_A_STRING:
+			case IS_A_ROUTINE:
 			case MAP_LITERAL:
 			case MAP_RECORD:
 			case UMINUS:
@@ -1491,6 +1494,15 @@ void code_set_pointers(intptr_t **code)
 				}
 
 				i += 2 + n;
+				break;
+
+			case CALL_VALUE:
+			case CALL_VALUE_FUNC:
+				code[i+1] = SET_OPERAND(code[i+1]);
+				n = (intptr_t)code[i+2];
+				for (j = 3; j <= n + 3; j++)
+					code[i+j] = SET_OPERAND(code[i+j]);
+				i += n + 4;
 				break;
 
 			case RIGHT_BRACE_N:
@@ -1845,6 +1857,7 @@ int gline_number;  /* last global line number in program */
 void fe_set_pointers()
 {
 	symtab_set_pointers();
+	set_routine_values();
 
 	slist = fe.sl;
 
@@ -2536,7 +2549,10 @@ void do_exec(intptr_t *start_pc)
 /* 234 (previous) */
   &&L_SC1_AND_ANY, &&L_SC1_OR_ANY,
 /* 236 (previous) */
-  &&L_MAP_RECORD, &&L_KNOWN_CALL, &&L_KNOWN_ARGS, &&L_RECORD_N, &&L_RECORD_TYPE
+  &&L_MAP_RECORD, &&L_KNOWN_CALL, &&L_KNOWN_ARGS,
+/* 239 (previous) */
+  &&L_IS_A_ROUTINE, &&L_ROUTINE_CHECK, &&L_CALL_VALUE, &&L_CALL_VALUE_FUNC,
+  &&L_RECORD_N, &&L_RECORD_TYPE
   };
 #endif
 	if (start_pc == NULL) {
@@ -3461,6 +3477,28 @@ void do_exec(intptr_t *start_pc)
 				inc3pc();
 				BREAK;
 
+			case L_IS_A_ROUTINE:
+			deprintf("case L_IS_A_ROUTINE:");
+				top = is_a_routine(*(object_ptr)pc[1]);
+				if( ((symtab_ptr)pc[1])->mode == M_TEMP ){
+					DeRef( ((symtab_ptr)pc[1])->obj );
+					((symtab_ptr)pc[1])->obj = NOVALUE;
+				}
+				DeRefx(*(object_ptr)pc[2]);
+				*(object_ptr)pc[2] = top;
+				inc3pc();
+				BREAK;
+
+			case L_ROUTINE_CHECK:
+			deprintf("case L_ROUTINE_CHECK:");
+				pc += 2;
+				if (is_a_routine(*(object_ptr)pc[-1])) {
+					thread();
+					BREAK;
+				}
+				RTFatalType(pc-1);
+				BREAK;
+
 			case L_IS_A_STRING:
 			deprintf("case L_IS_A_STRING:");
 				top = is_text(*(object_ptr)pc[1]);
@@ -3652,8 +3690,10 @@ void do_exec(intptr_t *start_pc)
 					}
 					else if (IS_SEQUENCE(top))
 						top = 3;
+					else if (IS_MAP(top))
+						top = 4;
 					else
-						top = 4;    // a map
+						top = 5;    // a routine
 				}
 				else
 					top = ATOM_0;
@@ -4680,7 +4720,7 @@ void do_exec(intptr_t *start_pc)
 				}
 
 				// get the routine symtab_ptr:
-				a = get_pos_int("call_proc/call_func", *(object_ptr)pc[1]);
+				a = routine_number("call_proc/call_func", *(object_ptr)pc[1]);
 				if (a < 0 || a >= e_routine_next) {
 					RTFatal("invalid routine id");
 				}
@@ -4779,6 +4819,74 @@ void do_exec(intptr_t *start_pc)
 				*expr_top++ = (object)obj_ptr; // push return address
 				*expr_top++ = (object)sub;             // push sub symtab pointer
 				pc = sub->u.subp.code;         // start executing the sub
+				thread();
+				BREAK;
+
+			case L_CALL_VALUE_FUNC: /* in an expression, so it has to be a function */
+				cf = TRUE;
+				/* fall through */
+			case L_CALL_VALUE: /* call the routine in a variable: variable, n, arguments, target */
+			deprintf("case L_CALL_VALUE:");
+				tpc = pc;
+				c = cf;
+				cf = FALSE;
+				if (expr_top >= expr_limit) {
+					expr_max = BiggerStack();
+					expr_limit = expr_max - 3;
+				}
+				a = *(object_ptr)pc[1];
+				b = pc[2];
+				if (IS_ROUTINE(a) && (sub = (symtab_ptr)ROUTINE_PTR(a)->routine) != NULL
+				&& sub->u.subp.num_args == b
+				&& !(c && sub->token == PROC))
+					; /* as it nearly always is */
+				else
+					sub = find_callee(a, (int)b, (int)c);
+				sym = sub->next;
+				obj_ptr = (object_ptr)(pc + 3);
+				if (sub->u.subp.resident_task != -1) {
+					/* It is running already, and the arguments can be its own variables. So
+					   put them all on the stack before the first of those changes. */
+					object_ptr args;
+
+					while (expr_top + b >= expr_limit) {
+						expr_max = BiggerStack();
+						expr_limit = expr_max - 3;
+					}
+					args = expr_top;
+					for (a = 0; a < b; a++) {
+						args[a] = *(object_ptr)obj_ptr[a];
+						Ref(args[a]);
+					}
+					block = save_private_block(sub);
+					for (a = 0; a < b; a++) {
+						*block++ = sym->obj;
+						sym->obj = args[a];
+						sym = sym->next;
+					}
+					while (sym && sym->scope <= S_PRIVATE) {
+						*block++ = sym->obj;
+						sym->obj = NOVALUE;
+						sym = sym->next;
+					}
+					sym = sub->u.subp.temps;
+					while (sym != NULL) {
+						*block++ = sym->obj;
+						sym->obj = NOVALUE;
+						sym = sym->next;
+					}
+				}
+				else {
+					for (a = 0; a < b; a++) {
+						sym->obj = *(object_ptr)obj_ptr[a];
+						Ref(sym->obj);
+						sym = sym->next;
+					}
+				}
+				sub->u.subp.resident_task = current_task;
+				*expr_top++ = (object)(pc + 4 + b); // after the target, which RETURNF looks for
+				*expr_top++ = (object)sub;
+				pc = sub->u.subp.code;
 				thread();
 				BREAK;
 
@@ -5034,7 +5142,7 @@ void do_exec(intptr_t *start_pc)
 				a = *(object_ptr)pc[1]; // the object
 
 				// get the routine symtab_ptr:
-				b = get_pos_int("call_proc/call_func", *(object_ptr)pc[2]);
+				b = routine_number("delete_routine", *(object_ptr)pc[2]);
 				
 				// do not count on returned value being positive.
 				if (b < 0 || b >= e_routine_next) {
@@ -6262,10 +6370,12 @@ void do_exec(intptr_t *start_pc)
 
 subsfail:
 	tpc = pc;
-	RTFatal("attempt to subscript an atom\n(reading from it)");
+	RTFatal("attempt to subscript %s\n(reading from it)", IS_ROUTINE(*(object_ptr)pc[1]) ? "a routine" : "an atom");
 
 asubsfail:
 	tpc = pc;
+	if (IS_ROUTINE(*(object_ptr)pc[1]))
+		RTFatal("attempt to subscript a routine\n(assigning to it)");
 	SubsAtomAss();
 
 dblplus:

@@ -22,6 +22,7 @@
 #include "be_alloc.h"
 #include "be_machine.h"
 #include "be_map.h"
+#include "be_routine.h"
 #include "be_runtime.h"
 #include "be_try.h"
 #include "be_unicode.h"
@@ -130,6 +131,8 @@ char *describe(object value, char *text, int size)
 		snprintf(text, size, "%.10g", (double)DBL_PTR(value)->dbl);
 	else if (IS_MAP(value))
 		snprintf(text, size, "a map");
+	else if (IS_ROUTINE(value))
+		snprintf(text, size, "the routine %s", ROUTINE_PTR(value)->name);
 	else {
 		len = SEQ_LEN(value);
 		for (i = 1; i <= len && i <= 60 && i < size - 2; i++) {
@@ -246,7 +249,7 @@ void throw_value(object value)
 		else if (IS_ATOM_DBL(value))
 			snprintf(buff, sizeof buff, "throw(%.10g)", (double)DBL_PTR(value)->dbl);
 		else
-			snprintf(buff, sizeof buff, "throw() of %s without a message", IS_MAP(value) ? "a map" : "a sequence");
+			snprintf(buff, sizeof buff, "throw() of a %s without a message", kind_of(value));
 		message = NewString(buff);
 	}
 	if (can_catch()) {
@@ -324,7 +327,7 @@ void WrongType(object_ptr var, int type, char *name)
 		DeRef(pairs);
 	}
 	else
-		*var = ATOM_0;
+		*var = ATOM_0; /* (there is no plain routine) */
 	DeRef(value);
 	RTFatal("%s", message);
 }
@@ -355,7 +358,7 @@ void BadComparison(object a, object b)
 			"This compares element by element. To ask whether two values are the same, use ==, "
 			"and to ask which comes first, compare(a, b)",
 			(long)SEQ_LEN(a), (long)SEQ_LEN(b));
-	RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==");
+	RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==");
 }
 
 intptr_t routine_count(void)
@@ -377,7 +380,7 @@ void CheckPoke(object values)
 
 	if (IS_ATOM(values))
 		return;
-	if (IS_MAP(values))
+	if (!IS_SEQUENCE(values))
 		RTFatal("sequence to be poked must only contain atoms");
 	s = SEQ_PTR_U(values);
 	for (i = 1; i <= s->length; i++)
@@ -388,7 +391,7 @@ void CheckPoke(object values)
 void CheckDeleteRoutine(object id)
 /* before delete_routine() */
 {
-	intptr_t r = (intptr_t)get_pos_int("delete_routine", id);
+	intptr_t r = routine_number("delete_routine", id);
 
 	if (r < 0 || r >= routine_count())
 		RTFatal("invalid routine id");
@@ -415,9 +418,7 @@ void CheckCall(object id, object args, int is_proc)
 {
 	intptr_t r;
 
-	if (!IS_ATOM(id))
-		RTFatal("call_proc/call_func: an integer was expected, not a sequence");
-	r = IS_ATOM_INT(id) ? id : (intptr_t)DBL_PTR(id)->dbl;
+	r = routine_number("call_proc/call_func", id);
 	if (r < 0 || r >= routine_count())
 		RTFatal("invalid routine id");
 	if (rt00[r].is_proc && !is_proc)
@@ -439,8 +440,8 @@ static void check_subscript(object s, object i, int writing)
 	if (IS_MAP(s))
 		return;
 	if (!IS_SEQUENCE(s))
-		RTFatal(writing ? "attempt to subscript an atom\n(assigning to it)"
-		                : "attempt to subscript an atom\n(reading from it)");
+		RTFatal("attempt to subscript %s\n(%s it)", IS_ROUTINE(s) ? "a routine" : "an atom",
+			writing ? "assigning to" : "reading from");
 	if (!IS_ATOM(i))
 		RTFatal(writing ? "subscript must be an atom\n(assigning to subscript of a sequence)"
 		                : "subscript must be an atom\n(reading an element of a sequence: only a map or a record has fields)");
@@ -469,7 +470,7 @@ uint64_t PokeValue(object x, int size)
 {
 	eudouble d;
 
-	if (IS_SEQUENCE(x))
+	if (!IS_ATOM(x))
 		RTFatal("sequence to be poked must only contain atoms");
 	d = DBL_PTR(x)->dbl;
 	if (size > 1 && (d < MIN_LONGLONG_DBL || d > MAX_LONGLONG_DBL))

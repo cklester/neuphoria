@@ -70,6 +70,7 @@
 #include "be_callc.h"
 #include "be_task.h"
 #include "be_map.h"
+#include "be_routine.h"
 #include "be_try.h"
 #include "be_unicode.h"
 
@@ -770,8 +771,8 @@ void Prepend(object_ptr target, object s1, object a)
 	int len, new_len;
 	object temp;
 
-	if (IS_MAP(s1))
-		RTFatal("a map cannot be appended to, as if it were a sequence");
+	if (!IS_SEQUENCE(s1) && !IS_ATOM(s1))
+		RTFatal("a %s cannot be appended to, as if it were a sequence", kind_of(s1));
 	if (is_text(s1) && text_prepend(target, s1, a))
 		return;
 	t = (s1_ptr)*target;
@@ -821,8 +822,8 @@ void Append(object_ptr target, object s1, object a)
 	object_ptr base, last;
 	object temp;
 
-	if (IS_MAP(s1))
-		RTFatal("a map cannot be appended to, as if it were a sequence");
+	if (!IS_SEQUENCE(s1) && !IS_ATOM(s1))
+		RTFatal("a %s cannot be appended to, as if it were a sequence", kind_of(s1));
 	s1p = SEQ_PTR(s1);
 	if (IS_PACKED_S1(s1p)) {
 		/* the usual case for a text: a character of one byte, and there is room */
@@ -1885,6 +1886,10 @@ void de_reference(s1_ptr a)
 		neu_map_free((map_ptr)SEQ_PTR(a));
 	}
 
+	else if (IS_ROUTINE(a)) {
+		neu_routine_free(ROUTINE_PTR(a));
+	}
+
 	else { /* SEQUENCE */
 		/* sequence reference count has reached 0 */
 		a = SEQ_PTR(a);
@@ -1941,6 +1946,9 @@ void de_reference(s1_ptr a)
 					}
 					else if (IS_MAP(t)) {
 						neu_map_free((map_ptr)SEQ_PTR(t));
+					}
+					else if (IS_ROUTINE(t)) {
+						neu_routine_free(ROUTINE_PTR(t));
 					}
 					else {
 						// switch to subsequence
@@ -2022,6 +2030,10 @@ void de_reference_i(s1_ptr a)
 
 	else if (IS_MAP(a)) {
 		neu_map_free((map_ptr)SEQ_PTR(a));
+	}
+
+	else if (IS_ROUTINE(a)) {
+		neu_routine_free(ROUTINE_PTR(a));
 	}
 
 	else { /* SEQUENCE */
@@ -2912,6 +2924,8 @@ void NotAList(object x)
 {
 	if (IS_MAP(x))
 		RTFatal("a for loop with in goes through a list, not a map: write key => value for a map");
+	if (IS_ROUTINE(x))
+		RTFatal("a for loop with in goes through a list, not a routine");
 	RTFatal("a for loop with in goes through a list, not an atom");
 }
 
@@ -3322,6 +3336,8 @@ object unary_op_in(int fn, object a)
 	else {
 		if (IS_MAP(a))
 			MapInExpression();
+		if (IS_ROUTINE(a))
+			RoutineInExpression();
 		/* a must be a SEQUENCE */
 		if (is_text(a))
 			a = MAKE_SEQ(text_as_list(SEQ_PTR(a)));
@@ -3461,6 +3477,8 @@ object binary_op_in(int fn, object a, object b)
 
 	if (IS_MAP(a) || IS_MAP(b))
 		MapInExpression();
+	if (IS_ROUTINE(a) || IS_ROUTINE(b))
+		RoutineInExpression();
 
 	if (WORTH_PACKING(a, b) && (x = packed_op(fn, a, b, NOVALUE)) != NOVALUE)
 		return x;
@@ -3805,7 +3823,7 @@ object binary_op_to_in(int fn, object a, object b, object old)
 	if ((old != a && old != b) || a == b || !IS_SEQUENCE(old) || !reusable_op(fn))
 		return binary_op_in(fn, a, b);
 	if (WORTH_PACKING(a, b)) {
-		object x = IS_MAP(a) || IS_MAP(b) ? NOVALUE : packed_op(fn, a, b, old);
+		object x = (!IS_ATOM(a) && !IS_SEQUENCE(a)) || (!IS_ATOM(b) && !IS_SEQUENCE(b)) ? NOVALUE : packed_op(fn, a, b, old);
 		if (x != NOVALUE)
 			return x;
 		if (EITHER_PACKED(a, b))
@@ -3866,9 +3884,10 @@ object binary_op_to_in(int fn, object a, object b, object old)
  * a Euphoria integer, and casting a double beyond the range of object is
  * undefined behavior, which clang may fold into "is it a whole number".
  */
-/* (A map counts as a number that is the same for equal maps.) */
+/* (A map counts as a number that is the same for equal maps, and a routine too.) */
 #define IS_DOUBLE_AN_INTEGER( X ) \
 if( IS_MAP( X ) ) X = (object)(neu_map_hash( MAP_PTR( X ) ) >> 2); else \
+if( IS_ROUTINE( X ) ) X = (object)(neu_routine_hash( X ) >> 2); else \
 if( !IS_ATOM_INT( X ) && IS_ATOM( X ) ){ \
 	eudouble TMP_dbl = DBL_PTR( X )->dbl; \
 	if( TMP_dbl >= MININT_DBL && TMP_dbl < MAXINT_DBL_PLUS1 && \
@@ -4264,6 +4283,8 @@ object calc_hash(object a, object b)
 	IS_DOUBLE_AN_INTEGER(a)
 	if (IS_MAP(b))
 		b = (object)(neu_map_hash(MAP_PTR(b)) >> 2);
+	else if (IS_ROUTINE(b))
+		b = (object)(neu_routine_hash(b) >> 2);
 	if (IS_ATOM_INT(b)) {
 		if (b == -6)
 			return calc_hsieh30(a);	// Will always return a Euphoria integer.
@@ -4438,7 +4459,7 @@ object calc_hash(object a, object b)
 object compare(object a, object b)
 /* Compare general objects a and b. Return 0 if they are identical,
    1 if a > b, -1 if a < b. All atoms are less than all sequences, and
-   those are less than all maps.
+   those are less than all maps. The greatest are routines.
    The INT-INT case *must* be taken care of by the caller */
 {
 	object_ptr ap, bp;
@@ -4465,13 +4486,16 @@ object compare(object a, object b)
 		return (da < db) ? -1: (da == db) ? 0: 1;
 	}
 
+	else if (IS_ROUTINE(a)) {
+		return IS_ROUTINE(b) ? neu_routine_compare(a, b) : 1;
+	}
 	else if (!IS_SEQUENCE(a)) {
-		return IS_MAP(b) ? neu_map_compare(MAP_PTR(a), MAP_PTR(b)) : 1;
+		return IS_ROUTINE(b) ? -1 : IS_MAP(b) ? neu_map_compare(MAP_PTR(a), MAP_PTR(b)) : 1;
 	}
 	else {
 		/* a must be a SEQUENCE */
 		if (!IS_SEQUENCE(b))
-			return IS_MAP(b) ? -1 : 1;
+			return IS_ATOM(b) ? 1 : -1;
 		if (is_text(a)) {
 			if (is_text(b))
 				return text_compare(SEQ_PTR(a), SEQ_PTR(b));
@@ -4576,7 +4600,7 @@ object find(object a, s1_ptr b)
 			}
 		}
 	}
-	else { // a sequence or a map (which has a length of 0 in its s1)
+	else { // a sequence, or a map or a routine (which have a length of 0 in their s1)
 
 		int a_len;
 
@@ -4715,8 +4739,8 @@ void RHS_Slice( object a, object start, object end)
 	object_ptr p, q, sentinel;
 	object save;
 
-	if (IS_MAP(a))
-		RTFatal("attempt to slice a map");
+	if (!IS_SEQUENCE(a) && !IS_ATOM(a))
+		RTFatal("attempt to slice a %s", kind_of(a));
 
 	if (IS_ATOM_INT(start))
 		startval = INT_VAL(start);
@@ -4815,8 +4839,8 @@ void AssignSlice(object start, object end, object val)
 	object_ptr v_elem;
 
 	seq_ptr = assign_slice_seq; /* "4th" arg */
-	if (IS_MAP(*seq_ptr))
-		RTFatal("attempt to assign to a slice of a map");
+	if (!IS_SEQUENCE(*seq_ptr) && !IS_ATOM(*seq_ptr))
+		RTFatal("attempt to assign to a slice of a %s", kind_of((object)*seq_ptr));
 
 	if (IS_ATOM_INT(start))
 		startval = INT_VAL(start);
@@ -5786,6 +5810,10 @@ static void rPrint(object a)
 	else if (IS_MAP(a)) {
 		print_map(MAP_PTR(a));
 	}
+	else if (IS_ROUTINE(a)) {
+		screen_output(print_file, (char *)ROUTINE_PTR(a)->name);
+		print_chars += strlen(ROUTINE_PTR(a)->name);
+	}
 	else if (is_text(a)) {
 		print_text(a);
 	}
@@ -6010,8 +6038,8 @@ object_ptr v_elem;
 			return f_elem;
 		}
 	}
-	if (IS_MAP(*v_elem))
-		RTFatal("a map cannot be printed with printf() or sprintf(), but for %%v");
+	if (!IS_SEQUENCE(*v_elem) && !IS_ATOM(*v_elem))
+		RTFatal("a %s cannot be printed with printf() or sprintf(), but for %%v", kind_of(*v_elem));
 	if (c == 's') {
 		char *sval = NewCString(*v_elem);
 		size_t bytes = strlen(sval);
@@ -8033,7 +8061,7 @@ object find_from(object a, object bobj, object c)
 			}
 		}
 	}
-	else { // a sequence or a map (which has a length of 0 in its s1)
+	else { // a sequence, or a map or a routine (which have a length of 0 in their s1)
 		int a_len;
 
 		length -= c - 1;
@@ -8384,6 +8412,8 @@ object AddCleanup( object x, cleanup_ptr cup, int from ){
 	cleanup_ptr before;
 	int copy;
 
+	if( IS_ROUTINE( x ) )
+		RTFatal("a routine cannot have a clean-up routine of its own");
 	if( IS_ATOM_INT( x ) ){
 		x = NewDouble( (eudouble)x );
 		DBL_PTR( x )->cleanup = cup;

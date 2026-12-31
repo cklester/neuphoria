@@ -249,7 +249,11 @@ export constant
 	MAP_RECORD          = 237,  -- MAP_LITERAL with names as keys: maps with the same ones share them
 	KNOWN_CALL          = 238,  -- before a PROC: its records are known to be right
 	KNOWN_ARGS          = 239,  -- the start of a routine: the checks up to an address are of records
-	MAX_OPCODE          = 239
+	IS_A_ROUTINE        = 240,
+	ROUTINE_CHECK       = 241,
+	CALL_VALUE          = 242,  -- a statement that calls the routine in a variable: variable, n, arguments, target
+	CALL_VALUE_FUNC     = 243,  -- the same, but in an expression: it has to be a function
+	MAX_OPCODE          = 243
 
 
 -- adding new opcodes possibly affects reswords.h (C-coded backend),

@@ -63,6 +63,7 @@
 #define DBL_MASK     (uintptr_t)INT64_C( 0xA000000000000000 )
 #define SEQ_MASK     (uintptr_t)INT64_C( 0x8000000000000000 )
 #define MAP_MASK     (uintptr_t)INT64_C( 0x9000000000000000 )
+#define ROUTINE_MASK (uintptr_t)INT64_C( 0x9800000000000000 )
 #define DS_MASK      (uintptr_t)INT64_C( 0xE000000000000000 )
 #define MININT       (intptr_t) INT64_C( 0xC000000000000000 )
 #define MAXINT       (intptr_t) INT64_C( 0x3FFFFFFFFFFFFFFF )
@@ -107,19 +108,23 @@ typedef unsigned int uint128_t __attribute__((mode(TI)));
 
 #define IS_ATOM(ob)             (((object)(ob)) >= (object)DBL_MASK)
 
-/* A map is neither an atom nor a sequence. In a 64-bit object there is a tag bit
-   to spare for them. In a 32-bit one there is not, so there a map has the tag
-   of a sequence, and a mark in its header that no sequence has. */
+/* A map is neither an atom nor a sequence, and a routine (a function as a value) is
+   none of the three. In a 64-bit object there are tag bits to spare for them. In a
+   32-bit one there are not, so there they have the tag of a sequence, and a mark in
+   their header that no sequence has. */
 #if INTPTR_MAX == INT32_MAX
 #define MAP_MARK                -1      /* in postfill */
+#define ROUTINE_MARK            -2
 #define IS_MAP(ob)              (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill == MAP_MARK)
-#define IS_SEQUENCE(ob)         (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill != MAP_MARK)
+#define IS_ROUTINE(ob)          (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill == ROUTINE_MARK)
+#define IS_SEQUENCE(ob)         (((object)(ob)) < (object)DBL_MASK && SEQ_PTR(ob)->postfill >= 0)
 #else
-#define IS_MAP(ob)              ((uintptr_t)(ob) - MAP_MASK < DBL_MASK - MAP_MASK)
+#define IS_MAP(ob)              ((uintptr_t)(ob) - MAP_MASK < ROUTINE_MASK - MAP_MASK)
+#define IS_ROUTINE(ob)          ((uintptr_t)(ob) - ROUTINE_MASK < DBL_MASK - ROUTINE_MASK)
 #define IS_SEQUENCE(ob)         (((object)(ob))  < (object)MAP_MASK)
 #endif
 
-#define ASEQ(s) (((uintptr_t)(s) & (uintptr_t)DS_MASK) == (uintptr_t)SEQ_MASK && !IS_MAP(s))
+#define ASEQ(s) (((uintptr_t)(s) & (uintptr_t)DS_MASK) == (uintptr_t)SEQ_MASK && IS_SEQUENCE(s))
 
 /* true for maps too: anything that has a reference count */
 #define IS_DBL_OR_SEQUENCE(ob)  (((object)(ob)) < NOVALUE)
@@ -206,14 +211,14 @@ struct replace_block {
 
 
 /* MACROS */
-/* The tag is the top 3 bits of an object, or 4 if it is a map; addresses on
-   64-bit systems never need the 4th. DBL_PTR drops only 3, so it is just for
+/* The tag is the top 3 bits of an object, or 5 if it is a map or a routine; addresses on
+   64-bit systems never need those. DBL_PTR drops only 3, so it is just for
    doubles. SEQ_PTR is right for doubles, sequences and maps: where the
    reference count and the clean-up are is the same in all of them. */
 #if INTPTR_MAX == INT32_MAX
 #define OBJ_ADDRESS(ob) ( ((uintptr_t)(ob)) << 3 )
 #else
-#define OBJ_ADDRESS(ob) ( (((uintptr_t)(ob)) << 4) >> 1 )
+#define OBJ_ADDRESS(ob) ( (((uintptr_t)(ob)) << 5) >> 2 )
 #endif
 #define MAKE_DBL(x) ( (object) (((uintptr_t)(x) >> 3) | DBL_MASK) )
 #define DBL_PTR(ob) ( (d_ptr)  (((uintptr_t)(ob)) << 3) )
@@ -656,6 +661,8 @@ static inline uint64_t eu_dbl_to_u64(eudouble d)
 #define M_ARGON2             130
 /* std/written.e */
 #define M_WRITTEN            131
+/* be_routine.c: for execute.e */
+#define M_ROUTINE_VALUE      132
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

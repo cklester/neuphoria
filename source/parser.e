@@ -1554,6 +1554,103 @@ function has_names()
 	return found
 end function
 
+function type_name( symtab_pointer var )
+-- "an integer" and so on for a variable that cannot have a routine in it, or ""
+	if length( SymTab[var] ) < S_VTYPE then
+		return "" -- an argument that a default value uses can be any value
+	end if
+	symtab_pointer t = SymTab[var][S_VTYPE]
+	if t <= 0 then
+		return ""
+	elsif find( t, {integer_type, atom_type, sequence_type, string_type, map_type} ) then
+		return with_article( SymTab[t][S_NAME] )
+	elsif record_maker( t ) then
+		return with_article( call_name( record_maker( t ) ) )
+	elsif element_type( t ) then
+		return "a sequence"
+	end if
+	return ""
+end function
+
+export procedure check_callable( symtab_index var )
+-- before a call of the routine in a variable
+	sequence name = type_name( var )
+	if length( name ) then
+		CompileErr( "[1] is [2], and only a routine can be called\n" &
+			"(A variable for a function or a procedure is declared with: routine [1])", {SymTab[var][S_NAME], name} )
+	end if
+end procedure
+
+export constant NO_NAMES_IN_CALL = "[1] is a variable, so it is not known here which names the arguments have. Give all of them, in order"
+
+export procedure note_params( symtab_index sub )
+-- call_func() and call_proc() of a translated program may get this routine
+	if SymTab[sub][S_NUM_ARGS] > last_max_params then
+		last_max_params = SymTab[sub][S_NUM_ARGS]
+	end if
+	if last_routine_id = 0 then
+		last_routine_id = 1
+	end if
+end procedure
+
+function routine_as_value( token tok )
+-- The value that the name of a routine without parentheses stands for: a symbol
+	symtab_index sub = tok[T_SYM]
+	UndefinedVar( sub )
+	if SymTab[sub][S_SCOPE] = SC_PREDEF then
+		CompileErr( "[1] needs its arguments here: [1](...). A built-in routine is not a value\n" &
+			"(To pass it on, write a function that calls it, and pass that.)", {SymTab[sub][S_NAME]} )
+	end if
+	note_params( sub )
+	return routine_value( sub )
+end function
+
+procedure Value_call( token tok, integer opcode )
+-- parse the rest of a call of the routine in a variable, after the (
+	symtab_pointer var = tok[T_SYM]
+	integer args = 0
+	if var < 0 then
+		-- a default value calls an argument, and that is a name that comes later
+		var = - new_forward_reference( VARIABLE, var )
+	else
+		UndefinedVar( var )
+		check_callable( var )
+		SymTab[var][S_USAGE] = or_bits( SymTab[var][S_USAGE], U_READ )
+		InitCheck( var, TRUE )
+	end if
+	short_circuit -= 1
+	tok = next_token()
+	if tok[T_ID] != RIGHT_ROUND then
+		putback( tok )
+		while 1 do
+			tok = next_token()
+			putback( tok )
+			if tok[T_ID] = COMMA or sequence( arg_name() ) then
+				CompileErr( NO_NAMES_IN_CALL, {name_of( var )} )
+			end if
+			call_proc( forward_expr, {} )
+			args += 1
+			tok = next_token()
+			if tok[T_ID] = RIGHT_ROUND then
+				exit
+			elsif tok[T_ID] != COMMA then
+				CompileErr( EXPECTED__OR )
+			end if
+		end while
+	end if
+	emit_opnd( args )
+	op_info1 = var
+	-- it can be any routine
+	SymTab[CurrentSub][S_EFFECT] = or_bits( SymTab[CurrentSub][S_EFFECT], E_ALL_EFFECT )
+	emit_op( opcode )
+	if not TRANSLATE then
+		if OpTrace then
+			emit_op(UPDATE_GLOBALS)
+		end if
+	end if
+	short_circuit += 1
+end procedure
+
 procedure Object_call( token tok )
 	token tok2, tok3
 	symtab_index sym
@@ -1581,7 +1678,7 @@ procedure Object_call( token tok )
 			if SymTab[tok2[T_SYM]][S_SCOPE] = SC_UNDEFINED then
 				Forward_call( tok2, FUNC_FORWARD )
 			else
-				Function_call( tok2 )
+				Value_call( tok2, CALL_VALUE_FUNC )
 			end if
 		else
 			-- since we can only put back
@@ -1753,7 +1850,7 @@ function Field( token tok, symtab_pointer record_type )
 	token after = next_token()
 	if after[T_ID] = LEFT_ROUND then
 		CompileErr( "a function in a field cannot be called with .[1](...)\n" &
-			"Put it in a variable first: integer f = x.[1]. Then use call_func(f, {...}) or call_proc(f, {...}).",
+			"Put it in a variable first: routine f = x.[1]. Then use f(...).",
 			{name} )
 	end if
 	putback( after )
@@ -1864,7 +1961,11 @@ procedure Factor()
 			if sym < 0 or SymTab[sym][S_SCOPE] = SC_UNDEFINED then
 				token forward = next_token()
 				if forward[T_ID] = LEFT_ROUND then
-					Forward_call( tok, FUNC_FORWARD )
+					if sym < 0 then
+						Value_call( tok, CALL_VALUE_FUNC )
+					else
+						Forward_call( tok, FUNC_FORWARD )
+					end if
 					Subscripts( Top() )
 					break "factor"
 				else
@@ -1873,6 +1974,13 @@ procedure Factor()
 				end if
 
 			else
+				token after = next_token()
+				if after[T_ID] = LEFT_ROUND then
+					Value_call( tok, CALL_VALUE_FUNC )
+					Subscripts( Top() )
+					break "factor"
+				end if
+				putback( after )
 				UndefinedVar(sym)
 				SymTab[sym][S_USAGE] = or_bits(SymTab[sym][S_USAGE], U_READ)
 				InitCheck(sym, TRUE)
@@ -1924,9 +2032,17 @@ procedure Factor()
 			tok_match(RIGHT_ROUND)
 			Subscripts( Top() )
 
-		case FUNC, TYPE, QUALIFIED_FUNC, QUALIFIED_TYPE then
-			Function_call( tok )
-			Subscripts( Top() )
+		case FUNC, TYPE, QUALIFIED_FUNC, QUALIFIED_TYPE, PROC, QUALIFIED_PROC then
+			token after = next_token()
+			putback( after )
+			if after[T_ID] != LEFT_ROUND then
+				emit_opnd( routine_as_value( tok ) )
+			elsif id = PROC or id = QUALIFIED_PROC then
+				CompileErr( "[1] is a procedure, so [1](...) has no value", {SymTab[tok[T_SYM]][S_NAME]} )
+			else
+				Function_call( tok )
+				Subscripts( Top() )
+			end if
 
 		case else
 			CompileErr(GetMsgText(SYNTAX_ERROR__EXPECTED_TO_SEE_AN_EXPRESSION_NOT_1) & hints:for_sign(ThisLine, bp),
@@ -2186,6 +2302,9 @@ procedure TypeCheck(symtab_index var)
 				case map_type then
 					op_info1 = var
 					emit_op(MAP_CHECK)
+				case routine_type then
+					op_info1 = var
+					emit_op(ROUTINE_CHECK)
 				case integer_type then
 					-- need to do this to coerce atoms to integers
 					op_info1 = var
@@ -2216,6 +2335,10 @@ procedure TypeCheck(symtab_index var)
 				elsif which_type = map_type then
 						op_info1 = var
 						emit_op(MAP_CHECK)
+
+				elsif which_type = routine_type then
+						op_info1 = var
+						emit_op(ROUTINE_CHECK)
 
 				elsif which_type = atom_type then
 						op_info1 = var
@@ -2361,7 +2484,7 @@ function needs_check( symtab_pointer field_type )
 		return FALSE
 	end if
 	return not TRANSLATE or field_type < 0 or SymTab[field_type][S_EFFECT] != 0
-		or find( field_type, {integer_type, atom_type, sequence_type, map_type, string_type} )
+		or find( field_type, {integer_type, atom_type, sequence_type, map_type, string_type, routine_type} )
 end function
 
 procedure Check_given( symtab_pointer var, integer var_type, integer given_type, integer part, sequence name )
@@ -4646,7 +4769,7 @@ export function CompileType(symtab_index type_ptr)
 	elsif type_ptr = sequence_type or type_ptr = string_type then
 		return TYPE_SEQUENCE
 
-	elsif type_ptr = object_type or type_ptr = map_type then
+	elsif find( type_ptr, {object_type, map_type, routine_type} ) then
 		return TYPE_OBJECT
 
 	else
@@ -5388,6 +5511,19 @@ procedure force_uninitialize( sequence uninitialized )
 	end for
 end procedure
 
+procedure Variable_statement( token tok )
+-- a statement that starts with a variable: it is given a value, or the routine in it is called
+	token after = next_token()
+	if after[T_ID] = LEFT_ROUND and tok[T_SYM] > 0 and SymTab[tok[T_SYM]][S_SCOPE] != SC_UNDEFINED then
+		Value_call( tok, CALL_VALUE )
+		clear_op()
+		Ignore_result( Pop() )
+	else
+		putback( after )
+		Assignment( tok )
+	end if
+end procedure
+
 procedure Statement_list()
 -- Parse a list of statements
 	token tok
@@ -5439,7 +5575,7 @@ procedure Statement_list()
 				putback( forward )
 			end if
 			StartSourceLine(TRUE)
-			Assignment(tok)
+			Variable_statement(tok)
 
 		elsif id = PROC or id = QUALIFIED_PROC then
 			if id = PROC then
@@ -5604,7 +5740,7 @@ symtab_index record_type_sym
 function type_word( token tok )
 -- "integer" and so on for a built-in type, which run-time errors know, or "?"
 	if tok[T_ID] = TYPE
-	and find( tok[T_SYM], {integer_type, atom_type, sequence_type, map_type, string_type, object_type} ) then
+	and find( tok[T_SYM], {integer_type, atom_type, sequence_type, map_type, string_type, object_type, routine_type} ) then
 		return SymTab[tok[T_SYM]][S_NAME]
 	end if
 	return "?"
@@ -6497,7 +6633,7 @@ export procedure real_parser(integer nested)
 				continue
 			end if
 			StartSourceLine(TRUE)
-			Assignment(tok)
+			Variable_statement(tok)
 			ExecCommand()
 
 		elsif id = PROCEDURE or id = FUNCTION or id = TYPE_DECL then

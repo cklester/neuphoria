@@ -43,6 +43,7 @@
 #include "be_task.h"
 #include "be_alloc.h"
 #include "be_map.h"
+#include "be_routine.h"
 #include "be_try.h"
 #include "be_seqops.h"
 #include "be_unicode.h"
@@ -270,7 +271,7 @@ uintptr_t get_pos_int(char *where, object x)
 		return (uintptr_t)d;
 	}
 	else {
-		RTFatal("%s: an integer was expected, not a sequence", where);
+		RTFatal("%s: an integer was expected, not a %s", where, kind_of(x));
 	}
 }
 
@@ -299,7 +300,7 @@ uintptr_t pointer_value(char *where, object x)
 	if (IS_ATOM_INT(x))
 		return (uintptr_t)x;
 	if (!IS_ATOM(x))
-		RTFatal("%s: a pointer was expected, not a sequence", where);
+		RTFatal("%s: a pointer was expected, not a %s", where, kind_of(x));
 	d = DBL_PTR(x)->dbl;
 #if INTPTR_MAX != INT32_MAX
 	/* written so that a NaN fails too */
@@ -342,7 +343,7 @@ uint64_t get_uint64( object x ){
 	if (IS_ATOM(x)){
 		return eu_dbl_to_u64(DBL_PTR(x)->dbl);
 	}
-	RTFatal("an integer was expected, not a sequence");
+	RTFatal("an integer was expected, not a %s", kind_of(x));
 }
 
 object get_int(object x)
@@ -360,7 +361,7 @@ object get_int(object x)
 			return (object)(uintptr_t)(DBL_PTR(x)->dbl);
 		}
 	}
-	RTFatal("an integer was expected, not a sequence");
+	RTFatal("an integer was expected, not a %s", kind_of(x));
 
 }
 
@@ -2658,10 +2659,10 @@ object CallBack(object x)
 		}
 		if (get_int( x_ptr->base[1] ) != '+')
 			RTFatal("for cdecl, use call_back({'+', routine_id})");
-		routine_id = get_int( x_ptr->base[2] );
+		routine_id = routine_number("call_back", x_ptr->base[2]);
 	}
 	else {
-		routine_id = get_int(x);
+		routine_id = routine_number("call_back", x);
 #if defined(_WIN32)
 		convention = C_STDCALL;
 #endif
@@ -2868,7 +2869,7 @@ object CallBackTyped(object x)
 			RTFatal("call_back() argument must be routine_id, or {'+', routine_id}");
 		id = SEQ_PTR_U(id)->base[2];
 	}
-	routine_id = get_int(id);
+	routine_id = routine_number("call_back", id);
 
 #ifdef ERUNTIME
 	num_args = rt00[routine_id].num_args;
@@ -3053,7 +3054,7 @@ static object routine_info(object x)
 {
 	s1_ptr s;
 	object_ptr obj;
-	int r = get_int(x);
+	intptr_t r = IS_SEQUENCE(x) || IS_MAP(x) ? -1 : routine_number("a routine id", x);
 #ifdef ERUNTIME
 	int i;
 #endif
@@ -3089,7 +3090,7 @@ static object crash_routine(object x)
 {
 	int r;
 
-	r = get_int(x);
+	r = routine_number("crash_routine", x);
 	if (r < 0 || r >=
 #ifdef ERUNTIME
 	1000000
@@ -3299,8 +3300,8 @@ object start_backend(object x)
 
 	x_ptr = SEQ_PTR_U(x);
 
-	if (IS_ATOM(x) || x_ptr->length != 17)
-		RTFatal("BACKEND requires a sequence of length 17");
+	if (IS_ATOM(x) || x_ptr->length != 18)
+		RTFatal("BACKEND requires a sequence of length 18");
 
 
 	fe.st = (symtab_ptr)     get_pos_int(w, *(x_ptr->base+1));
@@ -3325,6 +3326,7 @@ object start_backend(object x)
 	
 	trace_lines = get_pos_int(w, *(x_ptr->base+16));
 	inlined_routines = (int32_t *) get_pos_int(w, *(x_ptr->base+17));
+	routine_values = (int32_t *) get_pos_int(w, *(x_ptr->base+18));
 	// This is checked when we try to write coverage to make sure
 	// we need to output an error message.
 	in_backend = 1;
@@ -3618,6 +3620,9 @@ object machine(object opcode, object x)
 
 			case M_ROUTINE_INFO:
 				return routine_info(x);
+
+			case M_ROUTINE_VALUE:
+				return neu_routine_machine(x);
 
 			case M_PLATFORM:
 				/* obsolete, but keep it */

@@ -59,6 +59,7 @@ constant M_CALL_BACK = 52,
 		 M_NUMBERED_CALL_BACK = 123,
 		 M_CRASH_ROUTINE = 66,
 		 M_ROUTINE_INFO = 114,
+		 M_ROUTINE_VALUE = 132, -- see be_routine.c
 		 M_CRASH_MESSAGE = 37,
 		 M_CRASH_FILE = 57,
 		 M_TICK_RATE = 38,
@@ -189,6 +190,33 @@ integer
 	ts_first = 1  -- unsorted list of active ts tasks (initialized to initial task)
 
 sequence e_routine = {} -- list of routines with a routine id assigned to them
+
+function routine_place(symtab_index sub)
+-- the routine id of sub, which gets one if it has none
+	for i = 1 to length(e_routine) do
+		if e_routine[i] = sub then
+			return i - 1
+		end if
+	end for
+	e_routine = append(e_routine, sub)
+	return length(e_routine) - 1
+end function
+
+function is_routine_value(object x)
+-- (this file has to work with an interpreter that does not know the type routine yet)
+	return not atom(x) and not sequence(x) and not neu:map(x)
+end function
+
+function routine_number(object x)
+-- The routine id for a function or a number, or -1 if there is no such routine
+	if is_routine_value(x) then
+		x = machine_func(M_ROUTINE_VALUE, x)
+	end if
+	if not integer(x) or x < 0 or x >= length(e_routine) then
+		return -1
+	end if
+	return x
+end function
 integer err_file
 sequence err_file_name = "ex.err"
 
@@ -1006,6 +1034,8 @@ function describe(object value)
 		return sprintf("%.10g", value)
 	elsif is_map(value) then
 		return "a map"
+	elsif is_routine_value(value) then
+		return "the routine " & SymTab[e_routine[routine_number(value) + 1]][S_NAME]
 	end if
 	integer readable = length(value) > 0 and length(value) <= 60
 	for i = 1 to length(value) do
@@ -1084,6 +1114,8 @@ function why_no_record(object value, symtab_index type_sym)
 			fits = atom(x)
 		elsif t = map_type then
 			fits = is_map(x)
+		elsif t = routine_type then
+			fits = routine_number(x) >= 0
 		elsif t = sequence_type then
 			fits = sequence(x) and not is_map(x)
 		elsif t = string_type then
@@ -1170,7 +1202,7 @@ procedure RTFatal(sequence msg, integer skip_routines = 0)
 end procedure
 
 function is_text(object x)
-	if atom(x) or is_map(x) or length(x) = 0 then
+	if atom(x) or is_map(x) or is_routine_value(x) or length(x) = 0 then
 		return FALSE
 	end if
 	for i = 1 to length(x) do
@@ -1230,6 +1262,8 @@ procedure opTHROW()
 			message = "throw() of a map without a message"
 		elsif sequence(value) then
 			message = "throw() of a sequence without a message"
+		elsif is_routine_value(value) then
+			message = "throw() of a routine without a message"
 		elsif integer(value) then
 			message = sprintf("throw(%d)", value)
 		else
@@ -1581,17 +1615,18 @@ procedure opTASK_CREATE()
 	boolean recycle
 
 	a = Code[pc+1] -- routine id
-	if val[a] < 0 or val[a] >= length(e_routine) then
+	integer rid = routine_number(val[a])
+	if rid < 0 then
 		RTFatal("invalid routine id")
 	end if
-	sub = e_routine[val[a]+1]
+	sub = e_routine[rid+1]
 	if SymTab[sub][S_TOKEN] != PROC then
 		RTFatal("specify the routine id of a procedure, not a function or type")
 	end if
 	b = Code[pc+2] -- args
 
 	-- initially it's suspended
-	new_entry = {val[a], next_task_id, T_REAL_TIME, ST_SUSPENDED, 0,
+	new_entry = {rid, next_task_id, T_REAL_TIME, ST_SUSPENDED, 0,
 				 0, 0, 0, TASK_NEVER, 1, 1, 0, val[b], 0, {}, {}}
 
 	recycle = FALSE
@@ -2007,7 +2042,7 @@ constant
 	MAP_AT_PLACE = 11
 
 function is_map(object x)
-	return not atom(x) and not sequence(x)
+	return neu:map(x)
 end function
 
 procedure map_check_key(object m, object key)
@@ -2074,6 +2109,8 @@ procedure opLIST_CHECK()
 		RTFatal("a for loop with in goes through a list, not an atom")
 	elsif is_map(list) then
 		RTFatal("a for loop with in goes through a list, not a map: write key => value for a map")
+	elsif is_routine_value(list) then
+		RTFatal("a for loop with in goes through a list, not a routine")
 	end if
 	pc += 2
 end procedure
@@ -2154,6 +2191,9 @@ procedure opRHS_SUBS()
 		pc += 4
 		return
 	end if
+	if not sequence(x) then
+		RTFatal("attempt to subscript a routine\n(reading from it)")
+	end if
 	if not atom(sub) then
 		RTFatal("subscript must be an atom\n(reading an element of a sequence: only a map or a record has fields)")
 	end if
@@ -2177,6 +2217,9 @@ end procedure
 
 procedure opIF()
 	a = Code[pc+1]
+	if not atom(val[a]) then
+		RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==")
+	end if
 	if val[a] = 0 then
 		pc = Code[pc+2]
 	else
@@ -2275,6 +2318,9 @@ end procedure
 procedure opWHILE()
 -- sometimes emit.c optimizes this away
 	a = Code[pc+1]
+	if not atom(val[a]) then
+		RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==")
+	end if
 	if val[a] = 0 then
 		pc = Code[pc+2]
 	else
@@ -2397,6 +2443,9 @@ function var_subs(object x, sequence subs)
 		if is_map(x) then
 			map_check_key(x, si)
 		else
+			if is_routine_value(x) then
+				RTFatal("attempt to subscript a routine\n(reading from it)")
+			end if
 			if not atom(si) then
 				RTFatal("A subscript must be an atom")
 			end if
@@ -2490,6 +2539,9 @@ procedure lhs_check_subs(object seq, object subs)
 	if is_map(seq) then
 		return
 	end if
+	if is_routine_value(seq) then
+		RTFatal("attempt to subscript a routine\n(assigning to it)")
+	end if
 	if not atom(subs) then
 		RTFatal(
 		sprintf(
@@ -2568,6 +2620,9 @@ function var_slice(object x, sequence subs, atom lower, atom upper)
 	for i = 1 to length(subs) do
 		if sequence(subs[i]) then
 			RTFatal("subscript must be an atom")
+		end if
+		if is_routine_value(x) then
+			RTFatal("attempt to subscript a routine\n(reading from it)")
 		end if
 		subs = floor(subs)
 		if subs[i] > length(x) or subs[i] < 1 then
@@ -2956,7 +3011,7 @@ procedure opEQUALS_IFW()
 	b = Code[pc+2]
 
 	if sequence( val[a] ) or sequence( val[b] ) then
-		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
+		RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==")
 	end if
 	if val[a] = val[b] then
 		pc += 4
@@ -3152,7 +3207,7 @@ procedure opSC1_AND()
 			return
 		end if
 	else
-		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
+		RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==")
 	end if
 	pc += 4
 end procedure
@@ -3167,7 +3222,7 @@ procedure opSC1_AND_IF()
 			return
 		end if
 	else
-		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
+		RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==")
 	end if
 	pc += 4
 end procedure
@@ -3182,7 +3237,7 @@ procedure opSC1_OR()
 			return
 		end if
 	else
-		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
+		RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==")
 	end if
 	pc += 4
 end procedure
@@ -3198,7 +3253,7 @@ procedure opSC1_OR_IF()
 			return
 		end if
 	else
-		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
+		RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==")
 	end if
 	pc += 4
 end procedure
@@ -3236,7 +3291,7 @@ procedure opSC2_OR()
 	if atom(val[a]) then
 		val[b] = val[a] != 0
 	else
-		RTFatal("a condition must be a number, not a list or a map. To ask whether two values are the same, use ==")
+		RTFatal("a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use ==")
 	end if
 	pc += 3
 end procedure
@@ -3566,11 +3621,19 @@ procedure opCALL_PROC()
 	cf = Code[pc] = CALL_FUNC
 
 	a = Code[pc+1]  -- routine id
-	if val[a] < 0 or val[a] >= length(e_routine) then
+	integer rid = routine_number(val[a])
+	if rid < 0 then
+		if sequence(val[a]) or is_map(val[a]) then
+			sequence kind = "sequence"
+			if is_map(val[a]) then
+				kind = "map"
+			end if
+			RTFatal("call_proc/call_func: a function or its routine id was expected, not a " & kind)
+		end if
 		RTFatal("invalid routine id")
 	end if
 
-	sub = e_routine[val[a]+1]
+	sub = e_routine[rid+1]
 	b = Code[pc+2]  -- argument list
 
 	if cf then
@@ -3596,6 +3659,52 @@ procedure opCALL_PROC()
 	do_call_proc( sub, val[b], 3 + cf )
 end procedure
 
+procedure opCALL_VALUE()
+-- CALL_VALUE, CALL_VALUE_FUNC - call the routine in a variable
+	integer n = Code[pc+2]
+	object x = val[Code[pc+1]]
+	integer rid = routine_number(x)
+	if rid < 0 then
+		if equal(x, NOVALUE) then
+			RTFatal("the variable that is called here has not been assigned a value")
+		end if
+		RTFatal("only a routine can be called, and this is " & describe(x))
+	end if
+	symtab_index sub = e_routine[rid+1]
+	if Code[pc] = CALL_VALUE_FUNC and SymTab[sub][S_TOKEN] = PROC then
+		RTFatal(sprintf("%s() does not return a value", {SymTab[sub][S_NAME]}))
+	end if
+	integer params = SymTab[sub][S_NUM_ARGS]
+	if params != n then
+		sequence plural = "s"
+		if params = 1 then
+			plural = ""
+		end if
+		RTFatal(sprintf("%s() takes %d argument%s, not %d", {SymTab[sub][S_NAME], params, plural, n}))
+	end if
+	sequence args = repeat(0, n)
+	for i = 1 to n do
+		args[i] = val[Code[pc+2+i]]
+	end for
+	do_call_proc( sub, args, 4 + n )
+end procedure
+
+procedure opIS_A_ROUTINE()
+	a = Code[pc+1]
+	target = Code[pc+2]
+	val[target] = routine_number(val[a]) >= 0
+	kill_temp( a )
+	pc += 3
+end procedure
+
+procedure opROUTINE_CHECK()
+	a = Code[pc+1]
+	if routine_number(val[a]) < 0 then
+		RTFatalType(pc+1, 0)
+	end if
+	pc += 2
+end procedure
+
 procedure opROUTINE_ID()
 -- get the routine id for a routine name
 -- routine id's start at 0 (for compatibility with C-coded back-end)
@@ -3618,14 +3727,7 @@ procedure opROUTINE_ID()
 		val[target] = -1  -- name is not a routine
 		return
 	end if
-	for i = 1 to length(e_routine) do
-		if e_routine[i] = p then
-			val[target] = i - 1  -- routine was already assigned an id
-			return
-		end if
-	end for
-	e_routine = append(e_routine, p)
-	val[target] = length(e_routine) - 1
+	val[target] = routine_place(p)
 end procedure
 
 procedure opAPPEND()
@@ -4228,7 +4330,8 @@ procedure do_callback(object id, object arg_types, object return_type)
 		end if
 		id = id[2]
 	end if
-	if not integer(id) or id < 0 or id >= length(e_routine) then
+	id = routine_number(id)
+	if id < 0 then
 		RTFatal("call_back: bad routine id")
 	end if
 
@@ -4249,8 +4352,8 @@ procedure do_crash_routine(integer b)
 -- add a crash routine to the list
 	object x
 
-	x = val[b]
-	if atom(x) and x >= 0 and x < length(e_routine) then
+	x = routine_number(val[b])
+	if x >= 0 then
 		crash_list = append(crash_list, x)
 	else
 		RTFatal("crash routine requires a valid routine id")
@@ -4294,9 +4397,9 @@ end procedure
 
 procedure do_routine_info(integer b)
 -- what a routine id stands for: {is a procedure, number of parameters, name}
-	object r = val[b]
+	integer r = routine_number(val[b])
 	val[target] = 0
-	if integer(r) and r >= 0 and r < length(e_routine) then
+	if r >= 0 then
 		symtab_index s = e_routine[r + 1]
 		val[target] = {SymTab[s][S_TOKEN] = PROC, SymTab[s][S_NUM_ARGS], SymTab[s][S_NAME]}
 	end if
@@ -4535,8 +4638,8 @@ eu_delete_rid[20] = routine_id("user_delete_20")
 procedure opDELETE_ROUTINE()
 	a = Code[pc+1]
 
-	integer rid = val[Code[pc+2]]
-	if rid < 0 or rid >= length(e_routine) then
+	integer rid = routine_number(val[Code[pc+2]])
+	if rid < 0 then
 		RTFatal("invalid routine id")
 	end if
 	b = find( rid, user_delete_rid )
@@ -5023,6 +5126,15 @@ procedure run_code()
 			case MAP_CHECK then
 				opMAP_CHECK()
 
+			case ROUTINE_CHECK then
+				opROUTINE_CHECK()
+
+			case IS_A_ROUTINE then
+				opIS_A_ROUTINE()
+
+			case CALL_VALUE, CALL_VALUE_FUNC then
+				opCALL_VALUE()
+
 			case STRING_CHECK then
 				opSTRING_CHECK()
 
@@ -5241,6 +5353,15 @@ procedure InitBackEnd()
 		end if
 		if not repl then -- the next line may use a constant
 			SymTab[i][S_OBJ] = 0
+		end if
+	end for
+
+	-- the names of routines as values
+	for i = 1 to length(SymTab) do
+		if length(SymTab[i]) >= S_ROUTINE_VALUE and SymTab[i][S_ROUTINE_VALUE]
+		and equal(val[SymTab[i][S_ROUTINE_VALUE]], NOVALUE) then
+			val[SymTab[i][S_ROUTINE_VALUE]] = machine_func(M_ROUTINE_VALUE,
+				{routine_place(i), SymTab[i][S_NAME]})
 		end if
 	end for
 end procedure

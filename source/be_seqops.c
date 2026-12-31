@@ -25,6 +25,7 @@
 #include "be_unicode.h"
 #include "be_text.h"
 #include "be_map.h"
+#include "be_routine.h"
 
 /* be_json.c */
 extern double neu_nearest_double(const char *text);
@@ -232,7 +233,7 @@ static object change_case(object x, uint32_t (*changed)(uint32_t))
 		return x;
 	}
 	if (!IS_SEQUENCE(x))
-		RTFatal("a map cannot be changed to upper or lower case");
+		RTFatal("a %s cannot be changed to upper or lower case", kind_of(x));
 
 	if (is_text(x))
 		return text_case(SEQ_PTR(x), changed);

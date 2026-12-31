@@ -66,6 +66,23 @@ function alloc_inlined()
 	return addr
 end function
 
+function alloc_routine_values()
+-- For set_routine_values() of be_symtab.c, 4-byte integers: for each hidden constant that
+-- is a routine as a value, its number and that of the routine. 0 ends it all.
+	sequence all = {}
+	for i = 1 to length(SymTab) do
+		object eentry = SymTab[i]
+		if sequence(eentry) and length(eentry) >= S_ROUTINE_VALUE and eentry[S_MODE] = M_NORMAL
+		and find(eentry[S_TOKEN], RTN_TOKS) and eentry[S_ROUTINE_VALUE] then
+			all &= {eentry[S_ROUTINE_VALUE], i}
+		end if
+	end for
+	all &= 0
+	atom addr = allocate(4 * length(all))
+	poke4(addr, all)
+	return addr
+end function
+
 procedure BackEnd(integer ignore)
 -- Store the required front-end data structures in memory.
 -- Offsets are used in some places rather than pointers.
@@ -75,7 +92,7 @@ procedure BackEnd(integer ignore)
 	integer string_size, size, repcount
 	sequence lit_string, other_strings
 	object eentry
-	atom inlined = alloc_inlined()
+	atom inlined = alloc_inlined(), values = alloc_routine_values()
 	
 	-- create a smaller back-end version of symbol table 
 	
@@ -303,6 +320,7 @@ procedure BackEnd(integer ignore)
 			routine_id( "map:get" ),
 			trace_lines,
 			inlined,
+			values,
 			$
 		})
 end procedure

@@ -31,6 +31,7 @@ export symtab_index atom_type         -- s.t. index of atom type
 export symtab_index sequence_type     -- s.t. index of sequence type
 export symtab_index integer_type      -- s.t. index of integer type
 export symtab_index map_type          -- s.t. index of map type
+export symtab_index routine_type      -- s.t. index of routine type
 export symtab_index string_type = 0   -- s.t. index of string type
 
 ifdef EUDIS then
@@ -182,6 +183,41 @@ export function NewEntry(sequence name, integer varnum, integer scope,
 		register_forward_type( last_sym, type_sym )
 	end if
 	return last_sym
+end function
+
+--**
+-- The name of a routine without parentheses is a value. It is kept in a hidden constant,
+-- one for each routine, that gets its value before the program starts: see
+-- set_routine_values() in be_symtab.c, InitBackEnd() in execute.e and BackEnd() in
+-- compile.e. This returns the constant, and makes it the first time.
+export function routine_value( symtab_index sub )
+	symtab_pointer value = SymTab[sub][S_ROUTINE_VALUE]
+	if value then
+		return value
+	end if
+	sequence name = SymTab[sub][S_NAME]
+	if TRANSLATE then
+		name &= "_ROUTINE_" -- a name in C
+	else
+		name = ' ' & name -- no name that a program can have
+	end if
+	value = NewBasicEntry( name, 0, SC_LOCAL, CONSTANT, NBUCKETS + 1, 0, object_type )
+	SymTab[value][S_MODE] = M_CONSTANT
+	SymTab[value][S_OBJ] = NOVALUE
+	SymTab[value][S_USAGE] = U_USED
+	SymTab[value][S_FILE_NO] = SymTab[sub][S_FILE_NO]
+	-- (not at the end, which can be among the variables of a routine)
+	SymTab[value][S_NEXT] = SymTab[TopLevelSub][S_NEXT]
+	SymTab[TopLevelSub][S_NEXT] = value
+	if last_sym = TopLevelSub then
+		last_sym = value
+	end if
+	SymTab[sub][S_ROUTINE_VALUE] = value
+	if TRANSLATE then
+		-- anything may call it, with anything
+		SymTab[sub][S_RI_TARGET] += 1
+	end if
+	return value
 end function
 
 constant BLANK_ENTRY = repeat(0, SIZEOF_TEMP_ENTRY)
@@ -656,6 +692,8 @@ export procedure InitSymTab()
 				sequence_type = st_index
 			elsif equal(kname, "map") then
 				map_type = st_index
+			elsif equal(kname, "routine") then
+				routine_type = st_index
 			elsif equal(kname, "string") then
 				string_type = st_index
 			end if

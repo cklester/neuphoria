@@ -181,6 +181,8 @@ procedure init_op_info()
 	op_info[KNOWN_ARGS          ] = { FIXED_SIZE, 3, {1}, {}, {} }
 	op_info[IS_A_MAP            ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[MAP_CHECK           ] = { FIXED_SIZE, 2, {}, {}, {} }
+	op_info[IS_A_ROUTINE        ] = { FIXED_SIZE, 3, {}, {2}, {} }
+	op_info[ROUTINE_CHECK       ] = { FIXED_SIZE, 2, {}, {}, {} }
 	op_info[IS_A_STRING         ] = { FIXED_SIZE, 3, {}, {2}, {} }
 	op_info[STRING_CHECK        ] = { FIXED_SIZE, 2, {}, {}, {} }
 	op_info[MAP_GET             ] = { FIXED_SIZE, 5, {}, {4}, {} }
@@ -292,6 +294,8 @@ procedure init_op_info()
 
 	op_info[PROC_FORWARD        ] = { VARIABLE_SIZE, 0, {}, {}, {} }
 	op_info[FUNC_FORWARD        ] = { VARIABLE_SIZE, 0, {}, {}, {} }
+	op_info[CALL_VALUE          ] = { VARIABLE_SIZE, 0, {}, {}, {} }
+	op_info[CALL_VALUE_FUNC     ] = { VARIABLE_SIZE, 0, {}, {}, {} }
 
 	op_info[RIGHT_BRACE_N       ] = { VARIABLE_SIZE, 3, {}, {}, {} } -- target: [pc+1] + 2
 	op_info[CONCAT_N            ] = { VARIABLE_SIZE, 0, {}, {}, {} } -- target: [pc+1] + 2
@@ -323,7 +327,7 @@ function variable_op_size( integer pc, integer op, sequence code = Code )
 		case PROC_FORWARD then
 			int = code[pc+2]
 			int += 3
-		case FUNC_FORWARD then
+		case FUNC_FORWARD, CALL_VALUE, CALL_VALUE_FUNC then
 			int = code[pc+2]
 			int += 4
 		case RIGHT_BRACE_N, CONCAT_N then
@@ -638,7 +642,7 @@ export function get_target_sym( sequence opseq )
 					return opseq[$]
 				end if
 
-			case FUNC_FORWARD then
+			case FUNC_FORWARD, CALL_VALUE, CALL_VALUE_FUNC then
 				return opseq[$]
 
 			case RIGHT_BRACE_N, CONCAT_N then
