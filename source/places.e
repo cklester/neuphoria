@@ -381,6 +381,149 @@ procedure drop_debug_sections(sequence program)
 	write_file(program, bytes[1..offset], BINARY_MODE)
 end procedure
 
+export procedure drop_elf_debug_sections(sequence program)
+-- Linux: the same. They also name the folders where the program was made. What comes
+-- after the first one moves down. The sections keep their numbers, as symbols use them.
+	object bytes = read_file(program, BINARY_MODE)
+	if atom(bytes) then
+		return
+	end if
+	data = bytes[1..64]
+	if data[5] != 2 then
+		return -- not a 64-bit program
+	end if
+	at = 33
+	atom segments = number(8), table = number(8)
+	at = 55
+	integer segment_size = number(2), segment_count = number(2),
+		size = number(2), count = number(2), names_index = number(2)
+	if size != 64 or count = 0 or table + size * count > length(bytes) then
+		return
+	end if
+	sequence headers = bytes[table+1..table+size*count]
+	data = headers
+	at = names_index * size + 25
+	atom offset = number(8)
+	sequence names = bytes[offset+1..offset+number(8)]
+
+	-- {where it is in the file, its number, its size, its alignment}
+	sequence sections = {}, dropped = {}
+	atom first = length(bytes)
+	for i = 0 to count - 1 do
+		data = headers
+		at = i * size + 1
+		sequence name = text_at(names, number(4) + 1)
+		integer kind = number(4)
+		atom flags = number(8)
+		at += 8
+		offset = number(8)
+		atom section_size = number(8)
+		at += 8
+		atom alignment = number(8)
+		if match(".debug_", name) = 1 and not and_bits(flags, 2) then
+			dropped &= i
+			if offset < first then
+				first = offset
+			end if
+		elsif kind != 0 and kind != 8 then -- (8 has nothing in the file)
+			sections = append(sections, {offset, i, section_size, alignment, and_bits(flags, 2)})
+		end if
+	end for
+	if length(dropped) = 0 or table < first then
+		return
+	end if
+	-- nothing that is loaded when the program runs may move
+	for i = 1 to length(sections) do
+		if sections[i][5] and sections[i][1] + sections[i][3] > first then
+			return
+		end if
+	end for
+	data = bytes[segments+1..segments+segment_size*segment_count]
+	for i = 0 to segment_count - 1 do
+		at = i * segment_size + 9
+		offset = number(8)
+		at += 16
+		if offset + number(8) > first then
+			return
+		end if
+	end for
+
+	sequence made = bytes[1..first]
+	sections = sort(sections)
+	for i = 1 to length(sections) do
+		sequence section = sections[i]
+		if section[1] >= first then
+			while section[4] > 1 and remainder(length(made), section[4]) do
+				made &= 0
+			end while
+			integer header_at = section[2] * size
+			headers[header_at+25..header_at+32] = as_bytes(length(made), 8)
+			made &= bytes[section[1]+1..section[1]+section[3]]
+		end if
+	end for
+	for i = 1 to length(dropped) do
+		integer header_at = dropped[i] * size
+		headers[header_at+9..header_at+16] = repeat(0, 8)            -- not compressed any more
+		headers[header_at+25..header_at+32] = as_bytes(first, 8)
+		headers[header_at+33..header_at+40] = repeat(0, 8)
+	end for
+	while remainder(length(made), 8) do
+		made &= 0
+	end while
+	made[41..48] = as_bytes(length(made), 8)
+	write_file(program, made & headers, BINARY_MODE)
+end procedure
+
+export function without_mach_paths(sequence bytes)
+-- For macOS, the debug information is not in the program, but the paths of the object
+-- files and the folders of the C files are. This gives {the program without them, whether
+-- it is signed}.
+	data = bytes
+	at = 17
+	integer count = number(4), command_at = 33, signed = 0
+	for i = 1 to count do
+		at = command_at
+		integer command = number(4)
+		command_at += number(4)
+		if command = #1D then -- LC_CODE_SIGNATURE
+			signed = 1
+		elsif command = 2 then -- LC_SYMTAB
+			atom symbols = number(4), symbol_count = number(4), strings = number(4)
+			for j = 0 to symbol_count - 1 do
+				at = symbols + 16 * j + 1
+				atom name = number(4)
+				if name and find(number(1), {#64, #66}) then -- N_SO and N_OSO
+					atom letter = strings + name + 1
+					while bytes[letter] do
+						bytes[letter] = 0
+						letter += 1
+					end while
+				end if
+			end for
+		end if
+	end for
+	return {bytes, signed}
+end function
+
+procedure drop_mach_paths(sequence program)
+	object bytes = read_file(program, BINARY_MODE)
+	if atom(bytes) then
+		return
+	end if
+	sequence made = without_mach_paths(bytes)
+	if equal(made[1], bytes) then
+		return
+	end if
+	write_file(program, made[1], BINARY_MODE)
+	if not made[2] then
+		return
+	end if
+	-- a Mac does not run a program that changed after it was signed. Every Mac has codesign.
+	if system_exec(sprintf(`/usr/bin/codesign --force --sign - "%s" 2> /dev/null`, {program}), 2) then
+		write_file(program, bytes, BINARY_MODE)
+	end if
+end procedure
+
 --**
 -- For macOS, the debug information stays in the object files, and the program tells which
 -- those are. This gives {{object file, {name, address in the program, ...}}, ...}.
@@ -1026,8 +1169,14 @@ export procedure add_places(sequence program, integer keep_debug)
 		fh = program_fh
 	end if
 	close(fh)
-	if equal(magic[1..2], "MZ") and not keep_debug then
-		drop_debug_sections(program)
+	if not keep_debug then
+		if equal(magic[1..2], "MZ") then
+			drop_debug_sections(program)
+		elsif equal(magic, {#7F, 'E', 'L', 'F'}) then
+			drop_elf_debug_sections(program)
+		elsif equal(magic, {#CF, #FA, #ED, #FE}) then
+			drop_mach_paths(program)
+		end if
 	end if
 	data = ""
 	if main_address = -1 or length(row_addresses) = 0 then
