@@ -2506,7 +2506,7 @@ end function
 -- * The directory that the program is run from.
 -- * The directory in ##$HOME## (##$HOMEDRIVE & $HOMEPATH## in //Windows//)
 -- * The parent directory of the current directory
--- * The directories returned by ##include_paths##
+-- * The directories returned by ##include_paths##: none in a program made with ##neuc##
 -- * $EUDIR/bin
 -- * $EUDIR/docs
 -- * $EUDIST/

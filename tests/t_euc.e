@@ -74,6 +74,27 @@ if file_exists(neuc) and r[1] = 0 then
 	r = run("." & SLASH & "hello" & EXE)
 	test_equal("the program runs", {0, "hello\n"}, r[1..2])
 
+	-- A program does not say where it was made: not in the options of neuc, nor in the
+	-- include folders, which locate_file() uses.
+	create_directory("secret_folder")
+	write_file("private.ex", `
+include std/filesys.e
+? length(option_switches())
+? length(include_paths(0))
+puts(1, locate_file("private.ex") & "\n")
+`)
+	r = translate("-con -i secret_folder -d SECRET_WORD private.ex")
+	test_equal("neuc -i succeeds", 0, r[1])
+	r = run("." & SLASH & "private" & EXE)
+	test_equal("no options and no include folders", {0, "0\n0\n"}, {r[1], head(r[2], 4)})
+	test_true("locate_file() still finds a file", match("private.ex", r[2]))
+	object made = read_file("private" & EXE, BINARY_MODE)
+	test_true("the program can be read", sequence(made))
+	sequence hidden = {"secret_folder", "SECRET_WORD", "euc_test_dir"}
+	for i = 1 to length(hidden) do
+		test_equal("the program does not contain " & hidden[i], 0, match(hidden[i], made))
+	end for
+
 	write_file("fresh.neu", `puts(1, "fresh\n")`)
 	r = translate("-con fresh")
 	test_equal("neuc finds a .neu file", 0, r[1])

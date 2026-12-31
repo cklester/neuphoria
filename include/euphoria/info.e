@@ -406,6 +406,9 @@ end function
 -- # EUINC
 -- # a default based on EUDIR.
 --
+-- In a program made with ##neuc## the list is empty: the folders are those of the computer
+-- that made the program, and it does not tell others about them.
+--
 -- Example 1:
 -- <eucode>
 -- sequence s = include_paths(0)
