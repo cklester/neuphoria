@@ -314,4 +314,4 @@ explanations.
 If you have ideas of helpful pre-processors, please put the idea out on
 the forum for discussion.
 
-[eu.cfg]: ../using/command-line.md#eucfg
+[eu.cfg]: ../configuration.md

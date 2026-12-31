@@ -410,7 +410,7 @@ is 30.
 
 [?]: ../../include/std/io.e
 [batch]: #with-batch
-[command line parameter]: ../using/command-line.md#batch-command-line
+[command line parameter]: ../using/command-line.md#for-neu-and-neuc
 [command_line]: ../../include/std/cmdline.e
 [Debugging and Profiling]: ../guides/debugging.md
 [Example Programs]: ../using/examples.md

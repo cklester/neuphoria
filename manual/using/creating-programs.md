@@ -1,133 +1,122 @@
-# Creating Euphoria Programs
+# Creating programs
 
-Euphoria programs can be written with *any* plain text editor. As a
-convenience, Euphoria comes with `edx`, an editor written in Euphoria, that
-is handy for editing and executing Euphoria programs. Take a look at
-`\euphoria\demo` and `euphoria\tutorial` to see many example programs.
+A program is a text file. Write it with any editor that saves plain text, and run it with `neu`:
 
-## Running a Program
-
-To run a Euphoria program, you type the name of the interpreter (`neu`) followed by the
-filename of the program you want to run. For example:
-
-```euphoria
-neu example.ex
+```
+neu hello.neu
 ```
 
-What you just typed is known as the *command-line*.
+There is nothing to compile first. `neu` reads the file, checks it and runs it at once. When it
+finds a mistake, it shows the file, the line and what is wrong.
 
-Depending on the platform you are using the interpreter could be called:
+## File names
 
-| Executable | Purpose |
+| Ending | Use it for |
 | --- | --- |
-| `neu` | General interpreter on *Windows* and *Unix* variants |
-| `neuw` | Console-less *Windows* interpreter |
+| `.neu` | a program, or a file to include, written for Neuphoria |
+| `.ex` | a program that Euphoria 4 can run too |
+| `.exw` | the same, for a program with windows |
+| `.e` | a file that other files [include][include statement] |
 
-The command-line may contain extra information beside the interpreter and filename.
-You can add what are called `arguments` to the command-line that are then passed to your program
-to customize its behavior. These arguments are read within your program
-by the built-in function [command_line].
+These are habits, not rules: `neu` runs a file with any ending. You can leave out the first three.
+`neu hello` looks for `hello.neu`, then `hello.ex`, then `hello.exw`.
 
-Optionally, you may also use [command line switches] that are typed between
-the interpreter name and the program name. Command line switches customize how the interpreter itself behaves.
+## Arguments
 
-Unlike many other compilers and interpreters, there is no obligation for any
-special command-line options for `neu` or `neuw`. Only the
-name of you Euphoria file is expected, and if you do not supply it, Euphoria
-will display all the command line options available.
+What comes after the program's name goes to the program:
 
-Euphoria doesn't care about your choice of file extensions. By
-convention, however, console-based applications have an extension of `.ex`,
-GUI-based applications have an extension of `.exw` and include files have an
-extension of `.e`. A program or include file that needs Neuphoria can have an
-extension of `.neu` instead. Note that a GUI application is not necessarily a
-*Windows* program. A GUI application can exist on Linux,
-OS X, FreeBSD, and so on.
-
-You can redirect standard input and standard output when you run a Euphoria program, for example:
-
-```euphoria
-neu filesort.ex < raw.txt > sorted.txt
+```
+neu greet.neu Ann "Bo Smith"
 ```
 
-or simply,
+[command_line] returns it as a list. The first two elements are the interpreter and the program, so
+the arguments start at the third:
 
 ```euphoria
-neu filesort < raw.txt > sorted.txt
+sequence words = command_line()
+for name in words[3..$] do
+    puts(1, $"Hello, {name}\n")
+end for
 ```
 
-For frequently-used programs under *Windows*, you might want to make a
-small `.bat` (batch) file, perhaps called `myprog.bat`, containing two
-statements like:
+This prints:
 
-```euphoria
-@echo off
-neu myprog.ex %1 %2 %3 %4 %5 %6 %7 %8 %9
+```
+Hello, Ann
+Hello, Bo Smith
 ```
 
-The first statement turns off echoing of commands to the screen. The second
-runs `neu myprog.ex` with up to 9 command-line arguments. See
-[command_line] for an example of how to read these arguments. Having
-a .bat file will save you the minor inconvenience of typing `neu`
-all the time; for example you can just type:
+It is the same in a program that `neuc` made: there, the first two elements are both the program. For
+options such as `--size 10`, see [cmd_parse].
 
-```euphoria
-myprog
+What comes *before* the program's name is for `neu` itself: see [Command line switches].
+
+## Input, output and the exit code
+
+A program can read from a file and write to one, without knowing it:
+
+```
+neu sort.neu < names.txt > sorted.txt
 ```
 
-instead of:
+In the program, 0 is the input, 1 the output and 2 the output for errors, as in `puts(2, "No such file\n")`.
 
-```euphoria
-neu myprog
+A program that ends normally has the exit code 0, and one that stops with an error has 1. `abort(3)` ends
+it with 3.
+
+After an error, `neu` can wait for *Enter*, so that a window does not close before you have read the
+message. When nobody is there to press it, as in a scheduled job, use `neu -batch`.
+
+## Windows without a terminal
+
+On Windows, `neuw` runs a program without opening a console window. It is for programs with windows of
+their own:
+
+```
+neuw game.neu
 ```
 
-Under modern *Unix* variants, you can use `#!/usr/bin/env neu` as the
-first line of your script file. On older *Unix* variants, you may need to
-use the full path to `neu`, `#!/usr/local/bin/neu`.
+Double-clicking a program can run it too: see [Opening programs with a double click].
 
-If your program is called `foo.ex`:
+## A command of your own
+
+**On Windows**, put a file `greet.bat` next to `greet.neu`:
+
+```
+@neu "%~dp0greet.neu" %*
+```
+
+If their folder is in your `PATH`, `greet Ann` works everywhere.
+
+**On macOS and Linux**, make this the first line of the program:
 
 ```euphoria
 #!/usr/bin/env neu
-
-procedure foo()
-   ? 2+2
-end procedure
-
-foo()
 ```
 
-Then if you make your file executable:
+Neuphoria skips that line. Then allow the file to run, and start it:
 
-```euphoria
-chmod +x foo.ex
+```
+chmod +x greet.neu
+./greet.neu Ann
 ```
 
-You can just type:
+The line has to end the way Unix ends lines, with `\n` alone. If the system says that there is no such file as
+`neu\r`, save the file with Unix line ends.
 
-```euphoria
-foo.ex
+## A program that needs nothing else
+
+`neuc` makes an executable file, which runs faster and works on computers without Neuphoria:
+
+```
+neuc -con greet.neu
 ```
 
-to run your program. You could even shorten the name to simply "foo". Euphoria
-ignores the first line when it starts with **#!**.  Be careful though that
-your first line ends with the *Unix*-style `\n`, and not the
-*Windows*-style `\r\n`, or the unix shell might get confused.
+See [Making programs with neuc].
 
-Using the [Euphoria To C Translator], you can also make a stand-alone
-executable file, which will normally run much faster. With a stand-alone
-executable, you *can* redirect standard input and output. See
-[Distributing a Program].
-
-## Running Under Windows
-
-You can run Euphoria programs directly from the *Windows* environment, or
-from a console shell that you have opened from *Windows*. By "associating"
-`.ex` files with `neu.exe` and `.exw`
-files with `neuw.exe`. You will then be able to double click a Euphoria source
-file to run it. The installer will perform this operation for you, if you wish.
-
-[command line switches]: command-line.md
+[cmd_parse]: ../../include/std/cmdline.e
+[Command line switches]: command-line.md
 [command_line]: ../../include/std/cmdline.e
-[Distributing a Program]: distributing.md
-[Euphoria To C Translator]: ../guides/translator.md
+[include statement]: ../language/top-level.md#include-statement
+[Making programs with neuc]: ../guides/translator.md
+[Opening programs with a double click]: ../installing.md#opening-programs-with-a-double-click

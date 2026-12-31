@@ -39,7 +39,7 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 ## Guides
 
 - [Debugging and profiling](guides/debugging.md)
-- [Making programs with the translator](guides/translator.md)
+- [Making programs with neuc](guides/translator.md)
 - [Programs for the browser](guides/web.md)
 - [Functions as values](guides/functions-as-values.md)
 - [Multitasking](guides/multitasking.md)

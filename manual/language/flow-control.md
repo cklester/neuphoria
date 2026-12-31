@@ -552,7 +552,7 @@ Some things to know:
   translator, a small routine that runs millions of times inside a `try` can be a little slower.
 - `try`, `catch` and `finally` are not reserved. A program that has variables or routines with those names goes on working.
 - A program made with the translator that has a `try` finds the same errors as the interpreter
-  (see [-no-check - Do not find run-time errors]). Some things are different there: "file" is the name without the folder; "line" can be 0 if it is not
+  (see [Programs without checks]). Some things are different there: "file" is the name without the folder; "line" can be 0 if it is not
   known, which is always so on the web, except after `throw`; and values are not
   checked against the types that the program defines. See [Errors in a translated program].
 
@@ -616,7 +616,7 @@ while 1 label "top" with entry do -- WRONG
 while 1 with entry label "top" do -- CORRECT
 ```
 
-[-no-check - Do not find run-time errors]: ../guides/translator.md#-no-check---do-not-find-run-time-errors
+[Programs without checks]: ../guides/translator.md#programs-without-checks
 [abort]: ../../include/std/error.e
 [call_back]: ../../include/std/dll.e
 [crash]: ../../include/std/error.e
