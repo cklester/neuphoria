@@ -167,7 +167,8 @@ system's libcurl, and does not include raylib.
 
 [`release.yml`](.github/workflows/release.yml) makes the files of a release for
 all five platforms, built so that they run on older systems too, and drafts the
-release when a version tag is pushed.
+release when a version tag is pushed. If a trial run of that commit has passed, the
+draft gets its files.
 
 ### Tests and benchmarks
 

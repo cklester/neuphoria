@@ -13,9 +13,13 @@ name: Release
 # This makes a DRAFT, which only the repository's owner sees, and only when all
 # five platforms have passed. Publishing it is a click on GitHub.
 #
-# Everywhere else it is a dry run: it does everything except the draft, and the
-# files are in the run's artifacts. Start one by hand, or push a change to the
-# packaging to a branch: that one leaves out the Macs, as GitHub is short of them,
+# Everywhere else it is a trial run: it does everything except the draft, and the
+# files are in the run's artifacts. Start one by hand, with
+# "gh workflow run release.yml --ref main". If it passes, the tag of that commit
+# puts its files in the draft, which takes a minute; without one, the tag makes
+# and tests them, which takes an hour.
+#
+# A push to a branch that changes the packaging is a trial run too: that one leaves out the Macs, as GitHub is short of them,
 # and so has no checksums either. If a machine was not available, "Re-run failed jobs"
 # goes on from there.
 
@@ -32,6 +36,7 @@ on:
       - packaging/zig.sh
       - packaging/test-build.sh
       - packaging/bootstrap.sh
+      - packaging/trial-run.sh
       - source/neuversion.e
   workflow_dispatch:
 
@@ -56,6 +61,7 @@ jobs:
       actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      trial: ${{ steps.trial.outputs.run }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,8 +87,25 @@ jobs:
           passed=$(bash packaging/full-run.sh "$GITHUB_SHA")
           [ -n "$passed" ] || { echo "this commit has not passed the full test: gh workflow run neuphoria.yml --ref main, then run this again"; exit 1; }
 
+      # If that cannot be found out, the files are made again.
+      - name: Look for a trial run of this commit
+        id: trial
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(bash packaging/trial-run.sh "$GITHUB_SHA") || run=
+          if [ -n "$run" ]; then
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+            echo "The files are those of [run $run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run), which tested them." |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No trial run has the files of this commit: making them."
+          fi
+
   build:
     needs: check
+    if: ${{ !needs.check.outputs.trial }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
@@ -198,7 +221,9 @@ jobs:
   build-mac:
     # Not for a push to a branch: that would wait for a Mac, up to hours.
     needs: check
-    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    if: >-
+      ${{ !needs.check.outputs.trial &&
+      (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
@@ -255,10 +280,15 @@ jobs:
   draft:
     needs: [check, collect]
     name: draft release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # With the files of a trial run, the jobs that make them are skipped.
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.check.result == 'success' &&
+      (needs.check.outputs.trial || needs.collect.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read     # for the files of a trial run
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -269,8 +299,11 @@ jobs:
         with:
           name: release-files
           path: files
+          run-id: ${{ needs.check.outputs.trial || github.run_id }}
+          github-token: ${{ github.token }}
       - run: |
           (cd files && sha256sum -c SHA256SUMS)
+          [ "$(ls files/neuphoria-"$VERSION"-* | wc -l)" -eq 5 ] || { echo "there should be five files of $VERSION"; exit 1; }
           case $VERSION in *-*) kind=--prerelease ;; *) kind= ;; esac
           # It stops if the release exists already: nothing is ever replaced.
           gh release create "v$VERSION" files/* --draft $kind --verify-tag \
