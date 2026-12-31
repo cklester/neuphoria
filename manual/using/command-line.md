@@ -133,7 +133,7 @@ The case of the switches is ignored, so `-I` and `-i` are equivalent.
      they appear
   6. The interpreter's path
 
-[Configuration file format]: ../configuration.md#configuration-file-format
+[Configuration file format]: ../configuration.md#what-can-be-in-it
 [ifdef statement]: ../language/branching.md#ifdef-statement
 [include statement]: ../language/top-level.md#include-statement
 [with / without define]: ../language/top-level.md#with--without-define

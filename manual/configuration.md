@@ -1,83 +1,82 @@
-# Set Up the Euphoria Configuration File (eu.cfg)
+# Configuration
 
-Euphoria supports reading command line switches from configuration files. The
-default name for the configuration file is `eu.cfg`. However you can specify
-different ones by using the `-C` switch.
+The file `eu.cfg` has options for `neu` and `neuc`, so that you do not have to type them each time.
+Neuphoria comes with one, in its `bin` folder, that tells it where its own files are. You need another
+one only for settings of your own, such as a folder with include files.
 
-## Configuration file format
+This `eu.cfg`, in the folder where you run your programs, adds a folder and turns on all warnings:
 
-The configuration file is a text file. Each line in the file is either a command
-line switch, a section header, an include path or a comment.
+```
+-- My own include files
+C:/code/include
+-strict
+```
 
-- Comments are lines that begin with a double dash `"--"`. Everything on the
-  line is ignored.
-- A section header is a *name* enclosed in square brackets. eg.
-  `[interpret]`.
-  - There are a number of predefined sections.
-  - The lines in a section are only added to the command line switches if they
-    apply to the mode that Euphoria is running in.
-    - [windows] Applies to Windows platform only.
-    - [unix] Applies to any Unix platform only.
-    - [interpret] Applies to the interpreter running in any platform.
-    - [translate] Applies to the translator running in any platform.
-    - [interpret:windows] Applies to the interpreter when running under *Windows*
-      only.
-    - [interpret:unix] Applies to the interpreter when running under *Unix*
-      only.
-    - [translate:windows] Applies to the translator when running under *Windows*
-      only.
-    - [translate:unix] Applies to the translator when running under *Unix* only.
-    - [all] Applies to all running modes.
-  - All configuration lines before the first section header are assumed to be the
-    `[all]` section.
-  - You can have any number of section headers, but only the predefined ones are
-    used. All lines in other sections are treated as comments.
-- A command line switch is a line that begins with a single dash. The entire
-  line is added to the actual command line as if it was originally there.
-- An include path is any other line that is not one of the above. The string
-  `-I` is prepended to the line and then it is added to the command line.
-- A path that begins with `$CFGDIR` is relative to the folder the configuration
-  file is in. Other relative paths are relative to the current directory. With these
-  lines in the `eu.cfg` next to the interpreter, Euphoria finds its own files
-  wherever its folder is moved to:
+## What can be in it
 
-  ```
-  [all]
-  -eudir $CFGDIR/..
-  -i $CFGDIR/../include
-  [translate]
-  -lib $CFGDIR/eu.a
-  ```
+Each line is one of these:
 
-## Config File Locations
+- **An option**, as you would type it after `neu` or `neuc`: `-d DEBUG`.
+  [Command line switches](using/command-line.md) has them all.
+- **A folder** to search for include files. `C:/code/include` is short for `-i C:/code/include`.
+- **A section**, in square brackets. The lines after it count only in the case that it names.
+- **A comment**, which starts with `--`.
 
-When Euphoria starts up, it looks for configuration files in the following
-order:
+### Sections
 
-- For *Windows* systems
-  1. %ALLUSERSPROFILE%\\euphoria\\eu.cfg
-  2. %APPDATA%\\euphoria\\eu.cfg
-  3. %EUDIR%\\eu.cfg
-  4. %HOMEDRIVE%\\%HOMEPATH%\\eu.cfg
-  5. From where ever the executable is run from "\<exepath>/eu.cfg"
-  6. Current working directory - "./eu.cfg"
-  7. Command line -C switches
-- For *Unix* systems
-  1. /etc/euphoria/eu.cfg
-  2. ${EUDIR}/eu.cfg
-  3. ${HOME}/.eu.cfg
-  4. From where ever the executable is run from "\<exepath>/eu.cfg"
-  5. Current working directory - "./eu.cfg"
-  6. Command line -C switches
+| Section | When its lines count |
+| --- | --- |
+| `[all]` | always. Lines before the first section are of this kind too |
+| `[windows]` | on Windows |
+| `[unix]` | on Linux, macOS and other Unix systems |
+| `[interpret]` | for `neu` and `neuw` |
+| `[translate]` | for `neuc` |
+| `[interpret:windows]`, `[interpret:unix]` | for `neu`, on that system |
+| `[translate:windows]`, `[translate:unix]` | for `neuc`, on that system |
 
-## Config File Notes
+A section with another name is skipped.
 
-- Euphoria processes every configuration file found, and in the order described
-  above. This means that settings specified in earlier configuration files may be
-  overridden by subsequent configuration files. For example, a configuration file
-  in the current directory will override the same settings in a configuration file
-  in the executable's directory.
-- If a configuration file contains a `-C` switch, the new configuration file
-  specified on that switch is processed before subsequent lines in the old file.
-- A configuration file is only ever processed once. Additional references to the
-  same file are ignored.
+### Paths
+
+A path that starts with `$CFGDIR` begins at the folder of the configuration file itself. Others
+begin at the folder you are in. This is how the `eu.cfg` of a download works from any folder:
+
+```
+[all]
+-eudir $CFGDIR/..
+-i $CFGDIR/../include
+[translate]
+-lib $CFGDIR/eu.a
+```
+
+## Where it looks
+
+Neuphoria reads every configuration file that it finds, in this order. Where the table has a folder,
+it is the `eu.cfg` in that folder:
+
+| | Windows | Linux and macOS |
+| --- | --- | --- |
+| 1 | the files given with `-c` | the files given with `-c` |
+| 2 | the folder you are in | the folder you are in |
+| 3 | the folder of `neu.exe` | the folder of `neu` |
+| 4 | `%ALLUSERSPROFILE%\euphoria` | `/etc/euphoria` |
+| 5 | `%APPDATA%\euphoria` | the file `~/.eu.cfg` |
+| 6 | your own folder, `%HOMEDRIVE%%HOMEPATH%` | the folder in the variable `EUDIR` |
+| 7 | the folder in the variable `EUDIR` | |
+
+**The first one wins**, and what you type yourself comes before all of them:
+
+- If an option can be given only once, such as `-wf`, the first value counts.
+- If it can be given more than once, such as `-i` and `-d`, all of them count. Include files are
+  searched for in the order of the table.
+
+## Using another file
+
+`-c` names a configuration file, or a folder with an `eu.cfg` in it:
+
+```sh
+neu -c testing.cfg my_program.neu
+```
+
+A configuration file can have a `-c` line too, to read another one at that point. Each file is read
+only once.

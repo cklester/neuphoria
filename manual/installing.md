@@ -1,282 +1,162 @@
 # Installation
 
-To install Euphoria, consult the instructions below for your particular
-operating system.
+There are two ways: let a package manager install Neuphoria, or download a folder that runs from
+any place.
 
-## Windows
+## What you need
 
-Windows 10 version 1903 (May 2019) or later is needed.
+| System | Version |
+| --- | --- |
+| Windows | 64-bit Windows 10, version 1903 (May 2019), or later |
+| macOS | 13 or later, with Apple silicon or an Intel processor |
+| Linux | glibc 2.28 or later, as in Debian 10, Ubuntu 20.04 and RHEL 8. On a PC or 64-bit ARM, such as a Raspberry Pi |
 
-To install Euphoria on *Windows*, visit the following URL:
+To make executable files with `neuc`, Linux needs glibc 2.31 or later: Debian 11, Ubuntu 20.04 or
+RHEL 9. Alpine Linux does not have glibc, so Neuphoria does not run there.
 
-http://openeuphoria.org/wiki/view/DownloadEuphoria.wc
+No C compiler is needed. `neuc` uses Zig, which is included.
 
-The "Standard" version is a complete Euphoria installation, with
-Interpreter and Translator. Included are demo programs and
-documentation.
+## With a package manager
 
-The "Open Watcom" version has the contents of the "Standard" version,
-plus a bundled compiler. This is a convenient way of producing compiled executables
-from Euphoria programs.
+On Windows, with [Scoop](https://scoop.sh):
 
-Download the latest *Windows* installer found under the Binary Releases
-heading of the Current version of Euphoria. Run the program and follow the
-prompts to get Euphoria installed.
-
-The installer copies the required files; adds the binary subdirectory to
-your path, if you leave 'update environment' checked; and if you leave
-'Associate file extensions' checked, it associates icons and various actions to
-Euphoria file extensions.  Please do not open 'Euphoria Console Files' from Explorer;
-they are meant to be run from the command line.
-
-The installer does not set the environment variable **EUDIR** to the Euphoria
-directory even though many third-party programs expect that to be set.  This is
-so an older version of EUPHORIA can also still work on the same system.  To set this variable
-please see the section [How to manually edit your environment in Windows] below.
-
-### Possible Problems
-
-- On Windows XP/2000, be careful that your PATH and EUDIR do not conflict with autoexec.nt, which can also be used to set environment variables.
-- On WinME/98/95 if the install program fails to edit your autoexec.bat file, you will have to do it yourself. Follow the manual procedure  described below.
-- Euphoria cannot be run under Windows 3.1 and some unpatched versions of Windows 95 will not be able to run EUPHORIA 4.0.
-- You have two EUPHORIA installs and you want to change the environment to use another EUPHORIA.
-
-### How to manually modify the environment in Windows
-
-Your EUPHORIA installation directory by default will be C:\\Euphoria.  It is possible to install to
-%PROGRAMFILES%\\Euphoria, or anywhere you wish.  Careful when using the %ProgramFiles% special location (C:\\Program Files on most systems in English).  The %ProgramFiles% directory invariably contains spaces by default.  It is a good idea to use the short 8.3 version of the name, or surround with double quotes.  Ofcourse, you'll just have to substitute your real installation
-directory for the C:\\EUPHORIA examples below.
-
-#### How to manually modify the environment in Windows (Windows NT/2000/XP)
-
-On Windows XP select: Start Menu -> Control Panel -> Performance
-&Maintenance -> System -> Advanced then click the "Environment Variables"
-button. Click the top "New..." button then enter EUDIR as the Variable Name
-and c:\\euphoria (or whatever is correct) for the value, then click OK. Find
-PATH in the list of your variables, select it, then click "Edit...". Add
-`;c:\euphoria\bin` at the end and click OK.
-
-On Windows Vista, You'll find the environment variables available at
-Start Menu -> Control Panel -> "System and Maintenance" -> "System"
--> "Advanced system settings" -> "Environment Variables" (button)
-
-Other versions of Windows will have the environment variables somewhere in the control panel.
-
-#### How to manually modify the environment in Windows (ME/98/95/3.1)
-
-1. In the file c:\\autoexec.bat add C:\\EUPHORIA\\BIN to the list of
-   directories in your PATH command. You might use the MS-DOS Edit command,
-   Windows Notepad or any other text editor to do this.
-
-   You can also go to the Start Menu, select Run, type in sysedit and press
-   Enter. autoexec.bat should appear as one of the system files that you
-   can edit and save.
-2. In the same autoexec.bat file add a new line:\
-   SET EUDIR=C:\\EUPHORIA \
-   The EUDIR environment variable indicates the full path to the main
-   Euphoria directory.
-3. Reboot (restart) your machine. This will define your new PATH and EUDIR
-   environment variables.
-
-   Some systems, such as Windows ME, have an autoexec.bat file, but it's a hidden
-   file that might not show up in a directory listing. Nevertheless it's there,
-   and you can view it and edit it if necessary by typing, for example: notepad
-   c:\\autoexec.bat in a DOS window.
-
-#### More on editing environment variables
-
-- set EUDIR to the location of your Euphoria installation directory.
-- In PATH you need to include %EUDIR%\\BIN.
-- There is another, optional, environment variable used by some experienced
-  users of Euphoria. It is called EUINC (see the [include statement] ). It determines a search path for
-  included files and this variable is used by new and older versions of EUPHORIA. However, for 4.0 and above we now have a [configuration file] for adding include paths and other settings.
-
-### Modifying the Registry
-
-Updating the environment is not enough, your old installation will still be called when you open a Euphoria program in explorer or invoke the Euphoria program on the command line without typing in the interpreter (neu neuw).  Do not type in the single quotes.
-
-You can set these in regedit (replace C:\\EUPHORIA with your Euphoria installation directory):
-
-```
-HKEY_CLASSES_ROOT\.exw\(Default)
-    => 'EUWinApp'
-HKEY_CLASSES_ROOT\EuWinApp\(Default)
-    => 'Euphoria Windows App'
-HKEY_CLASSES_ROOT\EUWinApp\shell\open\command\(Default)
-    => 'C:\EUPHORIA\BIN\neuw.exe "%1"'
-HKEY_CLASSES_ROOT\EUWinApp\shell\translate\command\(Default)
-    => 'C:\EUPHORIA\BIN\neuc.exe "%1"'
-
-HKEY_CLASSES_ROOT\.ex\(Default)
-   => 'EUConsoleApp'
-HKEY_CLASSES_ROOT\EUConsoleApp\(Default)
-   => 'Euphoria Console App'
-HKEY_CLASSES_ROOT\EUConsoleApp\shell\open\command\(Default)
-   => 'C:\EUPHORIA\BIN\neu.exe "%1"'
-HKEY_CLASSES_ROOT\EUConsoleApp\shell\translate\command\(Default)
-   => 'C:\EUPHORIA\BIN\neuc.exe -con "%1"'
-
-HKEY_CLASSES_ROOT\.e\(Default) => 'EUInc'
-HKEY_CLASSES_ROOT\EUInc\(Default) => 'Euphoria Include File'
-HKEY_CLASSES_ROOT\.ew\(Default) => 'EUInc'
+```powershell
+scoop bucket add neuphoria https://github.com/cklester/homebrew-neuphoria
+scoop install neuphoria
 ```
 
-You can also set an editor for your EUPHORIA programs this way:
+On macOS and Linux, with [Homebrew](https://brew.sh):
 
-```
-HKEY_CLASSES_ROOT\EUWinApp\shell\edit\command"\(Default)
-   => 'C:\EUPHORIA\BIN\neuw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
-HKEY_CLASSES_ROOT\EUConsoleApp\shell\edit\command"\(Default)
-   => 'C:\EUPHORIA\BIN\neuw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
-HKEY_CLASSES_ROOT\EUInc\shell\edit\command"\(Default)
-   => 'C:\EUPHORIA\BIN\neuw.exe C:\EUPHORIA\BIN\edx.ex "%1"'
+```sh
+brew install cklester/neuphoria/neuphoria
 ```
 
-You can setup to allow the supplied editor program open to the line where the last failure occured in ex.err files:
+A new version may take a day to arrive there. To get it:
 
-```
-HKEY_CLASSES_ROOT\.err\(Default) => 'EUError'
-HKEY_CLASSES_ROOT\EUError\(Default) => 'Error File'
-HKEY_CLASSES_ROOT\EUError\shell\debug
-    => 'Debug what created this error file'
-HKEY_CLASSES_ROOT\EUError\shell\debug\command\(Default)
-    => 'C:\EUPHORIA\BIN\neu.exe C:\EUPHORIA\BIN\edx.ex'
-HKEY_CLASSES_ROOT\EUError\DefaultIcon\(Default)
-    => 'C:\Windows\system32\shell32.dll,78'
-```
+| | Scoop | Homebrew |
+| --- | --- | --- |
+| Update | `scoop update neuphoria` | `brew upgrade neuphoria` |
+| Remove | `scoop uninstall neuphoria` | `brew uninstall neuphoria` |
 
-## UNIX like OSes
+## With a download
 
-The Packaging scripts are maintained in the source code repository for these three Linux distributions: Arch, Debian, and Slackware.  The distribution specific packages installs Euphoria in locations according to the filesystem location conventions of that particular distribution.  If your OS is not Linux or is not a Linux of one of these distributions, read on.
+1. Get the file for your computer from the
+   [releases](https://github.com/cklester/neuphoria/releases):
 
-Euphoria may be installed using either a tarball source and binary archive ( `.tar.gz` or `.tar.bz2` )
+   | Your computer | The file ends in |
+   | --- | --- |
+   | Windows | `windows-x64.zip` |
+   | Mac with Apple silicon (M1 and later) | `macos-arm64.tar.gz` |
+   | Mac with an Intel processor | `macos-x64.tar.gz` |
+   | Linux on a PC | `linux-x64.tar.gz` |
+   | Linux on 64-bit ARM | `linux-arm64.tar.gz` |
 
-http://openeuphoria.org/wiki/view/DownloadEuphoria.wc
-The distribution specific packages installs Euphoria in locations according to the filesystem location conventions of that particular distribution.
-To install this version, you must manually unarchive the tarball.  Then you can move the various files to locations in your filesystem.
-You might need to:
+2. Unpack it anywhere you like.
+3. Open a terminal in the unpacked folder and try it. On Windows:
 
-- create an `eu.cfg` file or
-- set up `EUINC`.  See the [include statement].
+   ```powershell
+   bin\neu demo\sanity.ex
+   ```
 
-## DOS
+   On macOS and Linux:
 
-There is DOS support only up to Euphoria 3.1. DOS developers are
-invited to contribute their skills.
+   ```sh
+   bin/neu demo/sanity.ex
+   ```
 
-## Nightly Builds
+To remove Neuphoria, delete the folder. To update it, unpack the new version and delete the old one.
 
-You have access to the latest Euphoria source-code that the Developers are
-working on via the official OpenEuphoria Mercurial repository:
-http://scm.openeuphoria.org
+### If your computer warns you
 
-Binary files are called *Eubins*, and are automated "Nightly Builds"
-produced from the latest code in the code repository:
-http://openeuphoria.org/eubins/
+The programs are not signed yet.
 
-A complete installation requires merging the original source files,
-and the contents of the eubins download. Then, the path to euphoria/bin
-must be set and a cfg file must be written.
+- **Windows** may say "Windows protected your PC". Choose *More info*, then *Run anyway*.
+- **macOS** may refuse to open them. This allows them, for the folder that you unpacked only:
 
-For the adventurous only.
+  ```sh
+  xattr -dr com.apple.quarantine /path/to/the/folder
+  ```
 
-# Post Install
+The file `SHA256SUMS` of the release lets you check that your download is complete and unchanged.
 
-The directory maps will help you locate the Euphoria executables, documentation,
-and sample programs.
+### Running it from any folder
 
-The Windows package installs Euphoria into these directories:
+Add the `bin` folder to your `PATH`, and `neu` works everywhere. A package manager does this for you.
 
-```
-|
-|__ euphoria
-     |     file_id.diz
-     |     License.txt
-     |
-     |__ bin           (executables: interpreter, translator, utilities, libraries, ...)
-     |
-     |__ include
-     |   |             (original include files)
-     |   |
-     |   |__ std       (standard Euphoria library: io.e, sequence.e, ...)
-     |   |
-     |   |__ euphoria  (Euphoria specific)
-     |
-     |
-     |__ docs          (html and pdf documentation files)
-     |
-     |__ tutorial      (small tutorial programs to help you learn Euphoria)
-     |
-     |__ demo          (generic demo programs that run on all platforms)
-     |   |
-     |   |__ win32     (Windows specific demo programs (optional) )
-     |   |__ unix      (Linux/FreeBSD/OS X specific demo programs (optional))
-     |   |__ langwar   (language war game for Linux/FreeBSD/OS X )
-     |   |__ bench     (benchmark program )
-     |
-     |__ source        (the complete source code for: interpreter, translator)
-     |
-     |__ tests         (unit tests for Euphoria)
-     |
-     |__ packaging     (software for making installation packages)
+- **Windows:** search for *environment variables* in the Start menu and choose *Edit environment
+  variables for your account*. Select *Path*, then *Edit* and *New*, and enter the full path of the
+  `bin` folder. Terminals that you open after that know it.
+- **macOS and Linux:** add this line to `~/.zshrc`, or to `~/.bashrc` if you use bash:
+
+  ```sh
+  export PATH="/path/to/the/folder/bin:$PATH"
+  ```
+
+## Your first program
+
+Save this as `hello.neu`:
+
+```euphoria
+puts(1, "Hello, World\n")
 ```
 
-For non Microsoft OSes there are Debian, ArchLinux, Slackware and OSX packages.
+Then run it, in the folder where it is:
 
-The Debian package installs Euphoria into these directories:
-
-```
-|
-|__ usr
-|    |__ bin                      (executables: neu, neuc, ... )
-|    |__ lib                      (executables: interpreter, translator, utilities, libraries, ...)
-|    |__ share
-|         |__ euphoria
-|         |    |
-|         |    |__ bin            (utility programs)
-|         |    |
-|         |    |__ demo           (general demonstration programs)
-|         |    |     |__ win32    (empty)
-|         |    |     |__ unix     (Linux/FreeBSD/OS X specific demo programs)
-|         |    |     |__ langwar  (language war game for Linux/FreeBSD/OS X )
-|         |    |     |__ bench    (benchmark program )
-|         |    |__ include
-|         |    |    |             (original include files)
-|         |    |    |__ std       (standard Euphoria library: io.e, sequence.e, ...)
-|         |    |    |__ euphoria  (Euphoria specific)
-|         |    |__ source         (source-code for Euphoria)
-|         |    |
-|         |    |__ tutorial       (tutorial programs for learning Euphoria)
-|         |
-|         |
-|         |__ doc/euphoria        (html and pdf documentation (optional))
-|
-|
-|__ etc/euphoria                  ( eu.cfg )
+```sh
+neu hello.neu
 ```
 
-The "include", "demo" and "tutorial" directories are the same in
-*Windows* and *Unix*.  The *unix* demos are included with Windows but the `win32` demos are not included in *Linux* distributions.
+`neu hello` is enough: it looks for `hello.neu`, then for `hello.ex` and `hello.exw`.
 
-```
-```
+To make an executable file of it:
 
-Additionally, the tar-balls available online have a Windows like layout.  But you can use GNU make to install things to same directories that the Debian package does.
-
-By default using `/usr/local/` instead of `/usr/`.
-You can change `/usr/local` to something else by running the following command before building:
-
-```
-$ ./configure --prefix /some/other/location
+```sh
+neuc -con hello.neu
 ```
 
-To install
+That makes `hello.exe` on Windows, and `hello` elsewhere. It runs without Neuphoria. The first time
+takes longer, while Zig prepares its libraries. On Windows, `-con` is for a program that prints in the
+terminal. Leave it out if yours has a window of its own.
 
-```
-$ su
-# make install
+## Opening programs with a double-click
+
+On Windows, run `file-types.cmd` once. It is in Neuphoria's folder. With Scoop, type:
+
+```powershell
+& "$(scoop prefix neuphoria)\file-types.cmd"
 ```
 
-[configuration file]: configuration.md
-[How to manually edit your environment in Windows]: #how-to-manually-modify-the-environment-in-windows
-[include statement]: language/top-level.md#include-statement
+- `.neu` programs then open with Neuphoria. So do `.ex` and `.exw` programs, unless another program,
+  such as Euphoria, already opens them. `file-types /force` takes those too.
+- `file-types /remove` undoes it.
+- If you move the folder, run it again.
+
+It changes settings only for you, and needs no administrator.
+
+## What is in the folder
+
+| Folder | Contents |
+| --- | --- |
+| `bin` | `neu`, `neuc`, `neupkg` and the smaller tools. On Windows also `neuw`, and the libraries for HTTPS, graphics and physics |
+| `include` | the library. Its files explain each routine |
+| `demo` | example programs. `demo/raylib` has games, and `demo/net` has web programs |
+| `tutorial` | short programs that teach the language |
+| `licenses` | the licenses of the libraries that Neuphoria contains |
+| `zig` | Zig, for `neuc` |
+
+On macOS and Linux, the demos in `demo/raylib` need raylib, which is not included:
+[their README](../demo/raylib/README.md) says how to get it. HTTPS uses the system's own libcurl, which macOS
+and nearly every Linux have.
+
+## Next to Euphoria 4
+
+Both can be on one computer, and on the `PATH` together, because their programs have different names:
+`eui`, `euiw` and `euc` are now `neu`, `neuw` and `neuc`. Neuphoria finds its own library, even
+if the variable `EUDIR` names the folder of Euphoria.
+
+A `eu.cfg` that you made for Euphoria can get in the way, because Neuphoria reads files of that name
+too. See [Configuration](configuration.md#where-it-looks).
+
+## Building it yourself
+
+The [README](../README.md#building) tells how to build Neuphoria from its source.

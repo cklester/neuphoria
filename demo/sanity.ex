@@ -999,70 +999,11 @@ procedure win32_tests()
 
 end procedure
 
-object eubin
-
-procedure reboot_msg()
-	ifdef UNIX then
-		puts(msg, "Did you forget to edit your profile and log in again?\n")
-	elsedef
-		puts(msg, "Did you forget to reboot (restart) your machine?\n")
-	end ifdef
-	
-	puts(msg, "See the 'Installing Euphoria' section of the manual\n")
-	abort(1)
-end procedure
-
-procedure check_install(integer doit)
--- see if Euphoria was installed correctly
-	object path
-	object ex_sum
-	integer slash, key
-	
-	if not doit then
-		any_key("skipping checksum - press Enter")
-		return
-	end if
-	
-	path = getenv("PATH")
-	if atom(path) then
-		puts(msg, "Note: Your PATH variable has not been set.\n")
-		path = ""
-	end if
-	
-	eubin = pathname( cmd_line[1] )
-	
-	ifdef WINDOWS then
-		eubin = upper( eubin )
-		path = upper( path )
-	end ifdef
-	
-	slash = length(eubin) + 1 - find(SLASH,reverse(eubin))
-	sequence temp_eudir
-	
-	if slash <= length(eubin) then
-		temp_eudir = eubin[slash+1..$]
-		if match(temp_eudir,path) then
-			return
-		end if
-	end if
-	
-	-- running with a non standard eui, see if there is
-	-- an interpreter in the path.
-	if equal( 
-		locate_file( "eui" & dexe, split( path, PATHSEP ) ), 
-		"eui" & dexe ) then
-	      puts(msg, "Note: the interpreter is not on your PATH.\n")
-	      reboot_msg()
-	end if
-end procedure
-
 without profile
 without warning
 global procedure sanity()
 -- main program
 	sequence s1, s2
-
-	check_install(TRUE)
 
 	ifdef WINDOWS and GUI then
 		if (IDCANCEL = message_box("Run the test?", "Euphoria WIN32 Sanity Test", 

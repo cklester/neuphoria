@@ -6,9 +6,8 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 
 ## Start here
 
-- [Quick overview](overview.md)
-- [Introduction](introduction.md)
-- [Installation](installing.md), and the [configuration file](configuration.md)
+- [Introduction](introduction.md): what Neuphoria is
+- [Installation](installing.md), and a first program
 - [Coming from Python, Lua, C or Rust](newcomers.md)
 
 ## Using Neuphoria
@@ -19,6 +18,7 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 - [Distributing a program](using/distributing.md)
 - [Command line switches](using/command-line.md)
 - [Packages](using/packages.md)
+- [Configuration](configuration.md): the file `eu.cfg`
 
 ## The language
 
