@@ -134,8 +134,8 @@ test_equal("size", 11, store_size(s))
 
 -- Errors ----------------------------------------------------------------------
 
-stops("a map as a key", "store_put: a key cannot have a map in it", message("store_put", {s, person, 1}))
-stops("a map in a key", "store_get: a key cannot have a map in it", message("store_get", {s, {1, person}, 1}))
+stops("a map as a key", "store_put: a key cannot have a map or a routine in it", message("store_put", {s, person, 1}))
+stops("a map in a key", "store_get: a key cannot have a map or a routine in it", message("store_get", {s, {1, person}, 1}))
 stops("no such folder", "store_open: cannot open no/such/file: ", message("store_open", {"no/such/file"}))
 stops("not a store", "store_open: cannot open t_store.e: file is not a database", message("store_open", {"t_store.e"}))
 stops("not open", "store_get: this store is not open", message("store_get", {-1, "x", 0}))

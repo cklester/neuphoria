@@ -117,7 +117,7 @@ procedure default_fatal(sequence msg)
 end procedure
 
 -- exception handler
-global integer db_fatal_id
+global object db_fatal_id
 db_fatal_id = routine_id("default_fatal") -- you can set it to your own handler
 
 procedure fatal(sequence msg)

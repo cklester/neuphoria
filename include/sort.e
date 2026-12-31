@@ -40,7 +40,7 @@ global function sort(sequence x)
     end while
 end function
 
-global function custom_sort(integer custom_compare, sequence x)
+global function custom_sort(object custom_compare, sequence x)
 -- Sort a sequence. A user-supplied comparison function is used 
 -- to compare elements. Note that this sort is not "stable", i.e.
 -- elements that are considered equal might change position relative

@@ -813,7 +813,7 @@ procedure edit(sequence what)
 	if el then
 		sequence before = text_of(el)
 		put(el, "CLIPBOARD", what)
-		if handler_of(el, CHANGED) >= 0 and not equal(before, text_of(el)) then
+		if routine(handler_of(el, CHANGED)) and not equal(before, text_of(el)) then
 			call_proc(handler_of(el, CHANGED), {el})
 		end if
 		return

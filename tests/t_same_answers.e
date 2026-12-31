@@ -61,7 +61,7 @@ test_equal("a number / 0.0", DIVIDED, message(routine_id("divide"), {2, thing(0.
 test_equal("no 0", {"no error", 1.25}, message(routine_id("divide_whole"), {2.5, 2}))
 
 -- a sequence is no condition, on the right of and too
-constant CONDITION = "a condition must be a number, not a list or a map. To ask whether two values are the same, use =="
+constant CONDITION = "a condition must be a number, not a list, a map or a routine. To ask whether two values are the same, use =="
 function if_and(object a, object b)
 	if a and b then
 		return "yes"

@@ -636,12 +636,12 @@ public constant
 	IUP_SECONDARY = -2
 
 -- a Icallback call-back that calls the routine rid
-public function Icallback(integer rid)
+public function Icallback(object rid)
 	return call_back(rid, {C_POINTER}, C_INT)
 end function
 
 -- a Iparamcb call-back that calls the routine rid
-public function Iparamcb(integer rid)
+public function Iparamcb(object rid)
 	return call_back(rid, {C_POINTER, C_INT, C_POINTER}, C_INT)
 end function
 

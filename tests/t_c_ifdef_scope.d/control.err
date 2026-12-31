@@ -1,5 +1,6 @@
 t_c_ifdef_scope.e:12
-<0132>:: Syntax error - expected to see possibly 'end', not '('
+foo is an integer, and only a routine can be called
+(A variable for a function or a procedure is declared with: routine foo)
 		foo = foo()
 		         ^
 

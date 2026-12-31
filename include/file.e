@@ -154,11 +154,11 @@ end if
 
 -- override the dir sorting function with your own routine id
 constant DEFAULT = -2
-global integer my_dir 
+global object my_dir 
 my_dir = DEFAULT  -- it's better not to use routine_id() here,
 		  -- or else users will have to bind with clear routine names
 
-global function walk_dir(sequence path_name, integer your_function, 
+global function walk_dir(sequence path_name, object your_function, 
 			 integer scan_subdirs)
 -- Generalized Directory Walker
 -- Walk through a directory and (optionally) its subdirectories,
@@ -171,7 +171,7 @@ global function walk_dir(sequence path_name, integer your_function,
     object d, abort_now
     
     -- get the full directory information
-    if my_dir = DEFAULT then
+    if equal(my_dir, DEFAULT) then
 	d = default_dir(path_name)
     else
 	d = call_func(my_dir, {path_name})

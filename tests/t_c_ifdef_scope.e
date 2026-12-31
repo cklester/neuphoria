@@ -7,7 +7,7 @@ function foo()
 end function
 
 function bar( object bat )
-	object foo = 0
+	integer foo = 0
 	ifdef FOO then
 		foo = foo()
 	end ifdef

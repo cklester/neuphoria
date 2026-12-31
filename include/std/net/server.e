@@ -2905,8 +2905,8 @@ public function start_server(integer port = 8080, neu:map options = {=>})
 		has_crash_routine = 1
 		crash_routine(on_crash)
 	end if
-	integer own = on_job_error(REPORT_JOB)
-	if own != -1 then
+	object own = on_job_error(REPORT_JOB)
+	if not equal(own, -1) then
 		on_job_error(own) -- the program has one already
 	end if
 	listener_job = async(ACCEPT_CONNECTIONS)
