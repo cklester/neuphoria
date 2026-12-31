@@ -11,6 +11,7 @@ include std/async.e
 include std/convert.e
 include std/io.e
 include iup/gui.e
+include iup/iup.e
 include user.neu
 
 constant HELLO = "Zoë, Łódź, 日本語, 😀"
@@ -181,6 +182,21 @@ procedure use_it()
 	gui:set_elements(numbers, several)
 	wait_for(after(0.2))
 	check("a window becomes larger if it must", not equal(size_before, gui:get_attribute(win, "RASTERSIZE")), size_before)
+	-- the same elements in another order, and without the others
+	gui:set_elements(numbers, {several[3], several[1]})
+	wait_for(after(0.3))
+	values = {}
+	press(several[1])
+	press(several[3])
+	check("elements can stay", equal(values, {1, 3}) and IupGetChildCount(numbers) = 2
+		and IupGetChild(numbers, 0) = several[3], {values, IupGetChildCount(numbers)})
+	integer stopped = 0
+	try
+		gui:set_elements(numbers, {several[2]})
+	catch e
+		stopped = match("gone", e["message"]) != 0
+	end try
+	check("one that is gone cannot come back", stopped)
 
 	gui:choose(choices, 2)
 	check("a list's choice", gui:chosen(choices) = 2, gui:chosen(choices))

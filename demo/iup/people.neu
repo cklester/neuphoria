@@ -5,6 +5,7 @@
 --
 -- Made to be copied, as the start of a program of your own.
 
+include std/map.e
 include std/sqlite.e
 include std/text.e
 include iup/gui.e
@@ -49,17 +50,32 @@ end function
 
 -- Each button gets the id of its person. The number of the row would not do: it
 -- changes when somebody above is deleted.
+function row_for(object p)
+	return gui:row({
+		cell(p.name),
+		cell(p.phone),
+		gui:button("Edit", on_edit, p.id),
+		gui:button("Delete", on_delete, p.id)})
+end function
+
+-- The rows that are in the list: a map from the id to {the row, its person}. To make
+-- a row takes far more time than to keep it, so only new and changed people get one.
+map:map shown = map:new()
+
 procedure show_people()
 	sequence people = sqlite_must(sqlite_query(db,
 		"select id, name, phone from person order by name collate nocase, id", {}, SQL_MAPS))
+	map:map now = map:new()
 	sequence rows = {}
 	for p in people do
-		rows &= gui:row({
-			cell(p.name),
-			cell(p.phone),
-			gui:button("Edit", on_edit, p.id),
-			gui:button("Delete", on_delete, p.id)})
+		sequence one = map:get(shown, p.id, {0, 0})
+		if not equal(one[2], p) then
+			one = {row_for(p), p}
+		end if
+		map:put(now, p.id, one)
+		rows &= one[1]
 	end for
+	shown = now
 	gui:set_elements(list, rows)
 	if length(people) = 0 then
 		gui:set_text(status, "Nobody yet. Type a name and press Add.")

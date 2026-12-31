@@ -62,8 +62,10 @@ procedure use_it()
 
 	delete_row(1, 0)
 	check("No deletes nobody", length(names()) = 3, names())
+	atom bob = IupGetChild(list, 1)
 	delete_row(1, 1)
 	check("Delete takes its own row out", equal(names(), {"Bob", "Zoë Łódź"}), names())
+	check("and the others are not made again", IupGetChild(list, 0) = bob)
 	press(part(1, 3))
 	check("the rows below still know who they are", equal(gui:text_of(name), "Bob"), gui:text_of(name))
 	press(cancel_button)
@@ -75,21 +77,6 @@ procedure use_it()
 	check("22 people", length(names()) = 22 and equal(gui:text_of(status), "22 people"), gui:text_of(status))
 	check("the box scrolls", IupGetInt(IupGetParent(list), "YMAX") > IupGetInt(IupGetParent(list), "DY"),
 		{IupGetInt(IupGetParent(list), "YMAX"), IupGetInt(IupGetParent(list), "DY")})
-
-	-- the same elements in another order, one of them gone
-	atom first = IupGetChild(list, 0), second = IupGetChild(list, 1), third = IupGetChild(list, 2)
-	gui:set_elements(list, {third, first})
-	wait_for(after(0.3))
-	check("elements can stay", IupGetChildCount(list) = 2 and IupGetChild(list, 0) = third
-		and IupGetChild(list, 1) = first and wid(part(2, 3)) != 0, IupGetChildCount(list))
-	integer stopped = 0
-	try
-		gui:set_elements(list, {second})
-	catch e
-		stopped = match("gone", e["message"]) != 0
-	end try
-	check("one that is gone cannot come back", stopped)
-	add("Last", "4") -- all of them again
 
 	puts(1, "window up\n")
 	flush(1)

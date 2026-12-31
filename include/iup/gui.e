@@ -686,6 +686,41 @@ procedure grow(atom win)
 	IupRefresh(win)
 end procedure
 
+-- Windows draws after every element that is made or moved. This has it wait, and
+-- draw once at the end, which takes half the time for a long list.
+ifdef WINDOWS then
+	constant user32 = open_dll("user32.dll"),
+		SendMessage = define_c_func(user32, "SendMessageW", {C_POINTER, C_UINT, C_POINTER, C_POINTER}, C_POINTER),
+		RedrawWindow = define_c_func(user32, "RedrawWindow", {C_POINTER, C_POINTER, C_POINTER, C_UINT}, C_INT),
+		IsWindowVisible = define_c_func(user32, "IsWindowVisible", {C_POINTER}, C_INT),
+		WM_SETREDRAW = #0B,
+		RDW_ALL = #585 -- invalidate, erase, the frame and the elements too, now
+end ifdef
+
+-- returns what draw_again() needs
+function stop_drawing(atom win)
+	ifdef WINDOWS then
+		if win then
+			atom handle = IupGetAttribute(win, "WID")
+			-- to draw again would show a window that is hidden
+			if handle and c_func(IsWindowVisible, {handle}) then
+				c_func(SendMessage, {handle, WM_SETREDRAW, 0, 0})
+				return handle
+			end if
+		end if
+	end ifdef
+	return 0
+end function
+
+procedure draw_again(atom handle)
+	ifdef WINDOWS then
+		if handle then
+			c_func(SendMessage, {handle, WM_SETREDRAW, 1, 0})
+			c_func(RedrawWindow, {handle, 0, 0, RDW_ALL})
+		end if
+	end ifdef
+end procedure
+
 -- An element is about to go, and those in it: no more events. Only what the
 -- system has of it is still there.
 procedure forget(atom el)
@@ -715,9 +750,11 @@ end procedure
 --   The window becomes larger if it must. If there can be many elements, put the
 --   box in a [[:scroll_box]] instead.
 --
---   This is for tens of rows, or a few hundred: a hundred rows with two buttons
---   each take about half a second. For more, show a part of them, or use a
---   [[:table]].
+--   **Keep the rows that did not change**, and give them again: that is many times
+--   as fast as making all of them anew. ##demo/iup/people.neu## shows how.
+--
+--   This is for tens of rows, or a few hundred. For more, show a part of them, or
+--   use a [[:table]].
 --
 -- Example 1:
 -- <eucode>
@@ -745,6 +782,7 @@ public procedure set_elements(atom box, sequence elements)
 			error:crash("gui:set_elements: element %d is not an element, or it is gone", {i})
 		end if
 	end for
+	atom win = IupGetDialog(box), paused = stop_drawing(win)
 	atom child = IupGetChild(box, 0)
 	while child do
 		atom next = IupGetBrother(child)
@@ -770,13 +808,13 @@ public procedure set_elements(atom box, sequence elements)
 	if loop_task = -1 then
 		destroy_old()
 	end if
-	atom win = IupGetDialog(box)
 	if win then
 		IupRefresh(win)
 		if is_up then
 			grow(win)
 		end if
 	end if
+	draw_again(paused)
 end procedure
 
 --****
