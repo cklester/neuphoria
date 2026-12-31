@@ -1,0 +1,47 @@
+-- Checks calculator.neu by using it. See check.neu.
+
+include std/async.e
+include std/convert.e
+include std/io.e
+include iup/gui.e
+include user.neu
+
+atom hold = 0
+sequence cmd = command_line()
+if length(cmd) > 2 then
+	hold = to_number(cmd[3])
+end if
+
+procedure calculate(sequence keys, sequence result)
+	for k in keys do
+		press(buttons[find(k, "789÷456×123−0.=+")])
+	end for
+	check(keys, equal(gui:text_of(display), result), gui:text_of(display))
+end procedure
+
+procedure use_it()
+	wait_for(after(1))
+	calculate("12+30=", "42")
+	calculate("−2×3=", "120")
+	calculate("0.5÷4=", "0.125")
+	calculate("5÷0=", "Cannot divide by 0")
+	calculate("007.5.1", "7.51")
+	puts(1, "window up\n")
+	flush(1)
+	wait_for(after(hold))
+	close_as_user(win)
+	wait_for(after(3))
+	check("the window closes", 0)
+	gui:close_window(win)
+end procedure
+
+if not gui_available() then
+	puts(1, "IUP is not here: README.md says how to get it\n")
+	abort(1)
+end if
+async(use_it)
+
+include calculator.neu -- it runs until its window is closed
+
+puts(1, "closed\n")
+abort(failed)

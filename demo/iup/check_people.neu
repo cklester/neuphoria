@@ -1,0 +1,120 @@
+-- Checks people.neu by using it, and with it the rows of buttons that change while
+-- the window is up. See check.neu.
+
+include std/async.e
+include std/convert.e
+include std/io.e
+include std/filesys.e
+include iup/gui.e
+include iup/iup.e
+include user.neu
+
+atom hold = 0
+sequence cmd = command_line()
+if length(cmd) > 2 then
+	hold = to_number(cmd[3])
+end if
+
+-- the element at a place in a row of the list
+function part(integer row, integer place)
+	return IupGetChild(IupGetChild(list, row - 1), place - 1)
+end function
+
+function names()
+	sequence all = {}
+	for i = 1 to IupGetChildCount(list) do
+		all = append(all, gui:text_of(part(i, 1)))
+	end for
+	return all
+end function
+
+procedure add(sequence who, sequence number)
+	gui:set_text(name, who)
+	gui:set_text(phone, number)
+	press(save_button)
+end procedure
+
+-- presses Delete in a row, and Yes or No
+procedure delete_row(integer row, integer yes)
+	press(part(row, 4))
+	wait_for(after(1))
+	answer_question(yes)
+	wait_for(after(0.7))
+end procedure
+
+procedure use_it()
+	wait_for(after(1))
+	check("the list is empty", length(names()) = 0, names())
+	add("Cy", "333")
+	add("Zoë Łódź", "111")
+	add("Bob", "222")
+	add("  ", "9")
+	check("three people, by name", equal(names(), {"Bob", "Cy", "Zoë Łódź"}), names())
+	check("a name is needed", equal(gui:text_of(status), "Type a name first."), gui:text_of(status))
+	gui:set_text(phone, "")
+
+	press(part(2, 3))
+	check("Edit has the person of its row", equal(gui:text_of(name) & gui:text_of(phone), "Cy333"),
+		{gui:text_of(name), gui:text_of(phone)})
+	gui:set_text(name, "Ann")
+	press(save_button)
+	check("the change is in the list", equal(names(), {"Ann", "Bob", "Zoë Łódź"}), names())
+
+	delete_row(1, 0)
+	check("No deletes nobody", length(names()) = 3, names())
+	delete_row(1, 1)
+	check("Delete takes its own row out", equal(names(), {"Bob", "Zoë Łódź"}), names())
+	press(part(1, 3))
+	check("the rows below still know who they are", equal(gui:text_of(name), "Bob"), gui:text_of(name))
+	press(cancel_button)
+	check("Cancel", equal(gui:text_of(name) & gui:text_of(save_button), "Add"), gui:text_of(name))
+
+	for i = 1 to 20 do
+		add(sprintf("Person %d", i), sprintf("%d", i))
+	end for
+	check("22 people", length(names()) = 22 and equal(gui:text_of(status), "22 people"), gui:text_of(status))
+	check("the box scrolls", IupGetInt(IupGetParent(list), "YMAX") > IupGetInt(IupGetParent(list), "DY"),
+		{IupGetInt(IupGetParent(list), "YMAX"), IupGetInt(IupGetParent(list), "DY")})
+
+	-- the same elements in another order, one of them gone
+	atom first = IupGetChild(list, 0), second = IupGetChild(list, 1), third = IupGetChild(list, 2)
+	gui:set_elements(list, {third, first})
+	wait_for(after(0.3))
+	check("elements can stay", IupGetChildCount(list) = 2 and IupGetChild(list, 0) = third
+		and IupGetChild(list, 1) = first and wid(part(2, 3)) != 0, IupGetChildCount(list))
+	integer stopped = 0
+	try
+		gui:set_elements(list, {second})
+	catch e
+		stopped = match("gone", e["message"]) != 0
+	end try
+	check("one that is gone cannot come back", stopped)
+	add("Last", "4") -- all of them again
+
+	puts(1, "window up\n")
+	flush(1)
+	wait_for(after(hold))
+	close_as_user(win)
+	wait_for(after(3))
+	check("the window closes", 0)
+	gui:close_window(win)
+end procedure
+
+if not gui_available() then
+	puts(1, "IUP is not here: README.md says how to get it\n")
+	abort(1)
+end if
+
+sequence folder = temp_file(, "people-", "")
+create_directory(folder)
+sequence before = current_dir()
+chdir(folder)
+async(use_it)
+
+include people.neu -- it runs until its window is closed
+
+check("the people are in the database", file_exists("people.db"))
+chdir(before)
+remove_directory(folder, 1)
+puts(1, "closed\n")
+abort(failed)

@@ -1,0 +1,132 @@
+-- People and their phone numbers: a list with buttons Edit and Delete in every
+-- row, kept in a database.
+--
+--   neu people.neu        the people are in people.db, in the current folder
+--
+-- Made to be copied, as the start of a program of your own.
+
+include std/sqlite.e
+include std/text.e
+include iup/gui.e
+
+atom db = sqlite_must(sqlite_open("people.db"))
+sqlite_must(sqlite_exec(db, "create table if not exists person (" &
+	"id integer primary key, name text not null, phone text not null)"))
+
+integer editing = 0 -- the id of the person who is being changed; 0 for a new one
+
+-- ***** The window
+
+-- a text that takes no more room than it needs
+function plain(sequence text)
+	atom el = gui:static_text(text)
+	gui:set_attribute(el, "EXPAND", "NO")
+	return el
+end function
+
+export atom
+	name = gui:text_box(),
+	phone = gui:text_box(),
+	save_button = gui:button("Add", on_save),
+	cancel_button = gui:button("Cancel", on_cancel),
+	list = gui:column({}), -- show_people() fills it
+	status = gui:static_text(),
+	win = gui:window("People", gui:column({
+		gui:row({plain("Name"), name, plain("Phone"), phone, save_button, cancel_button}),
+		gui:scroll_box(list, 480, 240),
+		status}))
+
+gui:on(name, gui:ENTERED, on_save)
+gui:on(phone, gui:ENTERED, on_save)
+
+-- a text in a list, as wide in every row
+function cell(sequence text)
+	atom el = gui:static_text(text)
+	gui:set_attribute(el, "SIZE", "100x") -- in quarters of a letter
+	gui:set_attribute(el, "ELLIPSIS", "YES") -- "..." for what does not fit
+	return el
+end function
+
+-- Each button gets the id of its person. The number of the row would not do: it
+-- changes when somebody above is deleted.
+procedure show_people()
+	sequence people = sqlite_must(sqlite_query(db,
+		"select id, name, phone from person order by name collate nocase, id", {}, SQL_MAPS))
+	sequence rows = {}
+	for p in people do
+		rows &= gui:row({
+			cell(p.name),
+			cell(p.phone),
+			gui:button("Edit", on_edit, p.id),
+			gui:button("Delete", on_delete, p.id)})
+	end for
+	gui:set_elements(list, rows)
+	if length(people) = 0 then
+		gui:set_text(status, "Nobody yet. Type a name and press Add.")
+	elsif length(people) = 1 then
+		gui:set_text(status, "1 person")
+	else
+		gui:set_text(status, sprintf("%d people", length(people)))
+	end if
+end procedure
+
+-- what is in the boxes at the top, and what they are for
+procedure fill_in(integer id, sequence name_now, sequence phone_now)
+	editing = id
+	gui:set_text(name, name_now)
+	gui:set_text(phone, phone_now)
+	if id then
+		gui:set_text(save_button, "Save")
+	else
+		gui:set_text(save_button, "Add")
+	end if
+	gui:enable(cancel_button, id != 0)
+	gui:focus(name)
+end procedure
+
+-- ***** What the buttons do
+
+procedure on_save(atom el)
+	sequence new_name = trim(gui:text_of(name)), new_phone = trim(gui:text_of(phone))
+	if length(new_name) = 0 then
+		gui:set_text(status, "Type a name first.")
+		gui:focus(name)
+		return
+	end if
+	if editing then
+		sqlite_must(sqlite_exec(db, "update person set name = ?, phone = ? where id = ?",
+			{new_name, new_phone, editing}))
+	else
+		sqlite_must(sqlite_exec(db, "insert into person (name, phone) values (?, ?)",
+			{new_name, new_phone}))
+	end if
+	fill_in(0, "", "")
+	show_people()
+end procedure
+
+procedure on_cancel(atom el)
+	fill_in(0, "", "")
+end procedure
+
+procedure on_edit(atom button, integer id)
+	sequence found = sqlite_must(sqlite_query(db, "select name, phone from person where id = ?", {id}))
+	fill_in(id, found[1][1], found[1][2])
+end procedure
+
+procedure on_delete(atom button, integer id)
+	sequence who = sqlite_must(sqlite_value(db, "select name from person where id = ?", {id}))
+	if gui:ask("Delete " & who & "?", "People", "YESNO", win) != gui:YES then
+		return
+	end if
+	sqlite_must(sqlite_exec(db, "delete from person where id = ?", {id}))
+	if editing = id then
+		fill_in(0, "", "")
+	end if
+	show_people()
+end procedure
+
+show_people()
+gui:show(win)
+fill_in(0, "", "")
+gui:run()
+sqlite_close(db)

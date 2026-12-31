@@ -1,0 +1,92 @@
+-- A calculator:
+--
+--   neu calculator.neu
+--
+-- All its digits share one procedure, and so do its signs. Each button has a value
+-- that says which one it is.
+
+include std/convert.e
+include iup/gui.e
+
+constant KEYS = {
+	"789÷",
+	"456×",
+	"123−",
+	"0.=+"}
+
+sequence typed = ""  -- the number that is being typed
+atom total = 0       -- what there was before it
+integer sign = '='   -- what to do with the two; '=' for only the new number
+
+export atom display = gui:text_box("0")
+gui:set_attribute(display, "READONLY", "YES")
+gui:set_attribute(display, "ALIGNMENT", "ARIGHT")
+gui:set_font_size(display, 18)
+
+procedure on_digit(atom button, integer digit)
+	if length(typed) = 15 or (digit = '.' and find('.', typed)) then
+		return
+	end if
+	if equal(typed, "0") and digit != '.' then
+		typed = "" -- 7, not 07
+	end if
+	typed &= digit
+	gui:set_text(display, typed)
+end procedure
+
+procedure on_sign(atom button, integer new_sign)
+	if length(typed) then
+		atom number = to_number(typed)
+		if sign = '÷' and number = 0 then
+			on_clear(button)
+			gui:set_text(display, "Cannot divide by 0")
+			return
+		end if
+		switch sign do
+			case '+' then total += number
+			case '−' then total -= number
+			case '×' then total *= number
+			case '÷' then total /= number
+			case '=' then total = number
+		end switch
+		typed = ""
+	end if
+	sign = new_sign
+	gui:set_text(display, sprintf("%.12g", total))
+end procedure
+
+procedure on_clear(atom button)
+	typed = ""
+	total = 0
+	sign = '='
+	gui:set_text(display, "0")
+end procedure
+
+-- a button that grows with the window
+function key(sequence text, routine action, object value)
+	atom el = gui:button(text, action, value)
+	gui:set_attribute(el, "SIZE", "32x20")
+	gui:set_attribute(el, "EXPAND", "YES")
+	return el
+end function
+
+export sequence buttons = {} -- in the order of KEYS
+atom clear = gui:button("C", on_clear)
+gui:set_attribute(clear, "SIZE", "32x20")
+sequence rows = {gui:row({display, clear})}
+for line in KEYS do
+	sequence keys = {}
+	for char in line do
+		if find(char, "0123456789.") then
+			keys &= key({char}, on_digit, char)
+		else
+			keys &= key({char}, on_sign, char)
+		end if
+	end for
+	rows &= gui:row(keys)
+	buttons &= keys
+end for
+
+export atom win = gui:window("Calculator", gui:column(rows))
+gui:show(win)
+gui:run()

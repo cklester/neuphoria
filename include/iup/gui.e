@@ -70,6 +70,7 @@ include std/dll.e
 include std/error.e
 include std/machine.e
 include std/map.e
+include std/sequence.e
 include std/task.e
 include std/text.e
 include iup/iup.e
@@ -115,9 +116,11 @@ integer has_edit_items = 0     -- edit_items() was used
 atom ticker = 0
 atom loop_task = -1            -- the task that waits in IUP's own loop
 map:map kinds = map:new()      -- element -> IUP's name for what it is
-map:map handlers = map:new()   -- element -> map of event -> routine id
+map:map handlers = map:new()   -- element -> map of event -> {routine, {its value} or {}}
 sequence open_windows = {}
 sequence closed_windows = {}   -- to be taken away later
+sequence old_elements = {}     -- the same, for what set_elements() took out
+integer at_work = 0            -- how many routines of the user are running
 
 function c_text(atom p)
 	if p = 0 then
@@ -145,6 +148,21 @@ procedure check_routine(object rid, sequence what)
 	end if
 end procedure
 
+-- What a routine gets if you give it no value of your own: a value that nobody
+-- else can have.
+function no_value()
+	return 0
+end function
+
+-- Elements that set_elements() took out cannot be destroyed at once: one of them
+-- may be the button whose routine did it, and the system is not done with that.
+procedure destroy_old()
+	for i = 1 to length(old_elements) do
+		IupDestroy(old_elements[i])
+	end for
+	old_elements = {}
+end procedure
+
 -- Gives the jobs their turn. The C calls of two tasks may not end in another
 -- order than the opposite of how they began, so only the task that was first
 -- to wait in IUP lets others run from there.
@@ -157,6 +175,9 @@ function on_tick(atom ih)
 			put(open_windows[$], "BRINGFRONT", "YES")
 		end if
 	end ifdef
+	if at_work = 0 and length(old_elements) then
+		destroy_old()
+	end if
 	if task_self() = loop_task then
 		atom until_ = time() + TICK_WORK, before = time(), now
 		while 1 do
@@ -263,38 +284,48 @@ end function
 
 function handler_of(atom el, sequence event)
 	if not map:has(handlers, el) then
-		return -1
+		return {}
 	end if
-	return map:get(map:get(handlers, el), event, -1)
+	return map:get(map:get(handlers, el), event, {})
 end function
 
+-- calls the routine for an event, if there is one
+procedure happened(atom el, sequence event, sequence more = {})
+	sequence handler = handler_of(el, event)
+	if length(handler) then
+		at_work += 1
+		call_proc(handler[1], el & more & handler[2])
+		at_work -= 1
+	end if
+end procedure
+
 function on_clicked(atom el)
-	call_proc(handler_of(el, CLICKED), {el})
+	happened(el, CLICKED)
 	return IUP_DEFAULT
 end function
 
 function on_changed(atom el)
-	call_proc(handler_of(el, CHANGED), {el})
+	happened(el, CHANGED)
 	return IUP_DEFAULT
 end function
 
 function on_entered(atom el, integer key)
-	call_proc(handler_of(el, ENTERED), {el})
+	happened(el, ENTERED)
 	return IUP_IGNORE
 end function
 
 function on_caret(atom el, integer line, integer col, integer pos)
-	call_proc(handler_of(el, CARET_MOVED), {el, line, col})
+	happened(el, CARET_MOVED, {line, col})
 	return IUP_DEFAULT
 end function
 
 function on_cell(atom el, integer line, integer col)
-	call_proc(handler_of(el, CELL_CHOSEN), {el, line, col})
+	happened(el, CELL_CHOSEN, {line, col})
 	return IUP_DEFAULT
 end function
 
 function on_dropped(atom el, atom file, integer left, integer x, integer y)
-	call_proc(handler_of(el, FILE_DROPPED), {el, c_text(file)})
+	happened(el, FILE_DROPPED, {c_text(file)})
 	return IUP_DEFAULT
 end function
 
@@ -307,22 +338,28 @@ procedure note_closed(atom win)
 end procedure
 
 function on_closing(atom win)
-	object rid = handler_of(win, CLOSING)
-	if routine(rid) and not call_func(rid, {win}) then
-		return IUP_IGNORE
+	sequence handler = handler_of(win, CLOSING)
+	if length(handler) then
+		at_work += 1
+		object may_close = call_func(handler[1], win & handler[2])
+		at_work -= 1
+		if not may_close then
+			return IUP_IGNORE
+		end if
 	end if
 	note_closed(win)
 	return IUP_DEFAULT -- IUP hides it, and ends its loop after the last one
 end function
 
+-- each event, and how many parameters your routine has for it
 constant EVENTS = {
-	{CLICKED,      on_clicked, {C_POINTER}},
-	{CHANGED,      on_changed, {C_POINTER}},
-	{ENTERED,      on_entered, {C_POINTER, C_INT}},
-	{CARET_MOVED,  on_caret,   {C_POINTER, C_INT, C_INT, C_INT}},
-	{CELL_CHOSEN,  on_cell,    {C_POINTER, C_INT, C_INT}},
-	{FILE_DROPPED, on_dropped, {C_POINTER, C_POINTER, C_INT, C_INT, C_INT}},
-	{CLOSING,      on_closing, {C_POINTER}}
+	{CLICKED,      on_clicked, {C_POINTER}, 1},
+	{CHANGED,      on_changed, {C_POINTER}, 1},
+	{ENTERED,      on_entered, {C_POINTER, C_INT}, 1},
+	{CARET_MOVED,  on_caret,   {C_POINTER, C_INT, C_INT, C_INT}, 3},
+	{CELL_CHOSEN,  on_cell,    {C_POINTER, C_INT, C_INT}, 3},
+	{FILE_DROPPED, on_dropped, {C_POINTER, C_POINTER, C_INT, C_INT, C_INT}, 2},
+	{CLOSING,      on_closing, {C_POINTER}, 1}
 }
 sequence c_routines = repeat(0, length(EVENTS)) -- made when first needed
 
@@ -339,6 +376,26 @@ procedure listen(atom el, sequence event)
 	error:crash("gui:on: there is no event \"%s\"", {event})
 end procedure
 
+constant M_ROUTINE_INFO = 114
+
+-- finds a routine with the wrong parameters now, and not at the first click
+procedure check_parameters(object rid, sequence event, integer has_value)
+	object info = machine_func(M_ROUTINE_INFO, rid)
+	if atom(info) then
+		return
+	end if
+	for i = 1 to length(EVENTS) do
+		if equal(EVENTS[i][1], event) and info[2] != EVENTS[i][4] + has_value then
+			sequence why = ""
+			if has_value then
+				why = ", the last for the value you gave"
+			end if
+			error:crash("gui: %s() is called here with %d argument(s)%s, but it has %d parameter(s)",
+				{info[3], EVENTS[i][4] + has_value, why, info[2]})
+		end if
+	end for
+end procedure
+
 --**
 -- has a routine of yours called when something happens to an element.
 --
@@ -349,8 +406,16 @@ end procedure
 --   # ##rid## : a procedure. Its first parameter is the
 --     element; some events have more, see above. For ##CLOSING## it is a
 --     function, which returns 1 if the window may close and 0 if not.
+--   # ##value## : anything; your routine gets it as its last parameter. Without
+--     it, the routine has no such parameter.
 --
 -- Comments:
+--   Use ##value## if many elements have the same routine, so that it knows what
+--   each is for. [[:button]], [[:check_box]] and the others that take a routine
+--   take a value too. In a list that can change, give the number that the thing
+--   has in your data, not the number of the row: that is another one as soon as
+--   a row above it is gone.
+--
 --   An element has one routine for each event; a second call replaces the
 --   first. Set ##FILE_DROPPED## before you show the window.
 --
@@ -362,7 +427,7 @@ end procedure
 -- gui:on(win, gui:CLOSING, may_close)
 -- </eucode>
 
-public procedure on(atom el, sequence event, object rid)
+public procedure on(atom el, sequence event, object rid, object value = no_value)
 	check_routine(rid, "on")
 	if not map:has(handlers, el) then
 		error:crash("gui:on: this is not an element")
@@ -370,8 +435,13 @@ public procedure on(atom el, sequence event, object rid)
 	if equal(event, CLICKED) and equal(map:get(kinds, el, ""), "toggle") then
 		event = CHANGED -- IUP's other event for a check box has one parameter more
 	end if
+	sequence values = {}
+	if not equal(value, no_value) then
+		values = {value}
+	end if
+	check_parameters(rid, event, length(values))
 	map:map all = map:get(handlers, el)
-	map:put(all, event, rid)
+	map:put(all, event, {rid, values})
 	map:put(handlers, el, all)
 	listen(el, event)
 end procedure
@@ -391,41 +461,54 @@ end function
 
 --**
 -- makes a button. ##rid## is the routine that is called when it is pressed;
--- its parameter is the button.
+-- its parameter is the button. If you give a ##value##, that is its second
+-- parameter.
+--
+-- Example 1:
+-- <eucode>
+-- procedure on_digit(atom button, integer digit)
+--     gui:set_text(display, gui:text_of(display) & ('0' + digit))
+-- end procedure
+--
+-- sequence digits = {}
+-- for i = 0 to 9 do
+--     digits &= gui:button(sprintf("%d", i), on_digit, i)
+-- end for
+-- </eucode>
 
-public function button(sequence text, object rid)
+public function button(sequence text, object rid, object value = no_value)
 	check_routine(rid, "button")
 	start()
 	atom el = made(IupButton(text))
 	put(el, "PADDING", "8x2")
-	on(el, CLICKED, rid)
+	on(el, CLICKED, rid, value)
 	return el
 end function
 
 --**
 -- makes a box to tick. ##rid##, if you give one, is called when it changes.
--- See [[:is_ticked]].
+-- See [[:is_ticked]]. For ##value##, see [[:on]].
 
-public function check_box(sequence text, object rid = -1)
+public function check_box(sequence text, object rid = -1, object value = no_value)
 	start()
 	atom el = made(IupToggle(text))
 	if not equal(rid, -1) then
-		on(el, CHANGED, rid)
+		on(el, CHANGED, rid, value)
 	end if
 	return el
 end function
 
 --**
 -- makes a box for one line of text. ##rid##, if you give one, is called when
--- the user changes the text.
+-- the user changes the text. For ##value##, see [[:on]].
 
-public function text_box(sequence text = "", object rid = -1)
+public function text_box(sequence text = "", object rid = -1, object value = no_value)
 	start()
 	atom el = made(IupText())
 	put(el, "EXPAND", "HORIZONTAL")
 	put(el, "VALUE", text)
 	if not equal(rid, -1) then
-		on(el, CHANGED, rid)
+		on(el, CHANGED, rid, value)
 	end if
 	return el
 end function
@@ -438,8 +521,9 @@ end function
 --   # ##rid## : the routine that is called when the user changes the text, or -1
 --   # ##wrap## : 1 to break long lines at the edge, 0 to let them go on. This
 --     cannot be changed later.
+--   # ##value## : for the routine; see [[:on]]
 
-public function text_area(sequence text = "", object rid = -1, integer wrap = 0)
+public function text_area(sequence text = "", object rid = -1, integer wrap = 0, object value = no_value)
 	start()
 	atom el = IupText()
 	put(el, "MULTILINE", "YES")
@@ -453,7 +537,7 @@ public function text_area(sequence text = "", object rid = -1, integer wrap = 0)
 	put(el, "VALUE", text)
 	made(el)
 	if not equal(rid, -1) then
-		on(el, CHANGED, rid)
+		on(el, CHANGED, rid, value)
 	end if
 	return el
 end function
@@ -465,8 +549,9 @@ end function
 --   # ##items## : a sequence of texts
 --   # ##rid## : the routine that is called when the user chooses, or -1
 --   # ##drop_down## : 1 for a list that opens when it is clicked
+--   # ##value## : for the routine; see [[:on]]
 
-public function list_box(sequence items = {}, object rid = -1, integer drop_down = 0)
+public function list_box(sequence items = {}, object rid = -1, integer drop_down = 0, object value = no_value)
 	start()
 	atom el = IupList()
 	if drop_down then
@@ -477,7 +562,7 @@ public function list_box(sequence items = {}, object rid = -1, integer drop_down
 	made(el)
 	set_items(el, items)
 	if not equal(rid, -1) then
-		on(el, CHANGED, rid)
+		on(el, CHANGED, rid, value)
 	end if
 	return el
 end function
@@ -536,6 +621,163 @@ public function column(sequence elements)
 	put(el, "NGAP", 8)
 	return el
 end function
+
+-- a size on a screen at 100%, in this screen's own dots; 0 is for no size
+function size_here(integer width, integer height)
+	atom scale = 1
+	ifdef WINDOWS then
+		-- elsewhere the system does this
+		scale = IupGetInt(0, "SCREENDPI") / 96
+	end ifdef
+	sequence size = "x"
+	if width then
+		size = sprintf("%d", floor(width * scale)) & size
+	end if
+	if height then
+		size &= sprintf("%d", floor(height * scale))
+	end if
+	return size
+end function
+
+--**
+-- makes a box that scrolls: it shows a part of an element that has no room.
+--
+-- Parameters:
+--   # ##content## : an element, mostly a [[:column]]
+--   # ##width##, ##height## : the size that it has at least, on a screen at 100%.
+--     It takes the room that is left in the window.
+--
+-- See Also:
+--   [[:set_elements]]
+
+public function scroll_box(atom content, integer width = 200, integer height = 150)
+	start()
+	atom el = made(IupScrollBox(content))
+	put(el, "RASTERSIZE", size_here(width, height))
+	put(el, "EXPAND", "YES")
+	return el
+end function
+
+-- a size such as "480x59" as two numbers
+function two_numbers(sequence size)
+	sequence parts = split(size, 'x')
+	if length(parts) != 2 then
+		return {0, 0}
+	end if
+	return {to_number(parts[1]), to_number(parts[2])}
+end function
+
+-- makes a window as large as its elements need, if it is smaller
+procedure grow(atom win)
+	-- The window's own NATURALSIZE is no less than a size it was given, and says
+	-- nothing about its elements.
+	sequence now = two_numbers(get_attribute(win, "RASTERSIZE")),
+		inside = two_numbers(get_attribute(win, "CLIENTSIZE")),
+		needed = two_numbers(get_attribute(IupGetChild(win, 0), "NATURALSIZE")) - inside
+	if needed[1] <= 0 and needed[2] <= 0 then
+		return
+	end if
+	for i = 1 to 2 do
+		if needed[i] > 0 then
+			now[i] += needed[i]
+		end if
+	end for
+	put(win, "RASTERSIZE", sprintf("%dx%d", now))
+	IupRefresh(win)
+end procedure
+
+-- An element is about to go, and those in it: no more events. Only what the
+-- system has of it is still there.
+procedure forget(atom el)
+	atom child = IupGetChild(el, 0)
+	while child do
+		forget(child)
+		child = IupGetBrother(child)
+	end while
+	map:remove(handlers, el)
+	map:remove(kinds, el)
+end procedure
+
+--**
+-- puts other elements in a row or a column, also while the window is up.
+--
+-- Parameters:
+--   # ##box## : what [[:row]] or [[:column]] gave you
+--   # ##elements## : all that has to be in it now
+--
+-- Comments:
+--   An element that was in the box and is not in ##elements## is gone: do not use
+--   it again. The others stay as they are, but get the places they have in
+--   ##elements##.
+--
+--   The routine of a button can take out the button itself.
+--
+--   The window becomes larger if it must. If there can be many elements, put the
+--   box in a [[:scroll_box]] instead.
+--
+--   This is for tens of rows, or a few hundred: a hundred rows with two buttons
+--   each take about half a second. For more, show a part of them, or use a
+--   [[:table]].
+--
+-- Example 1:
+-- <eucode>
+-- atom list = gui:column({})
+--
+-- procedure show_people()
+--     sequence rows = {}
+--     for p in people do
+--         rows &= gui:row({
+--             gui:static_text(p.name),
+--             gui:button("Delete", on_delete, p.id)})
+--     end for
+--     gui:set_elements(list, rows)
+-- end procedure
+--
+-- atom win = gui:window("People", gui:scroll_box(list), 300, 400)
+-- </eucode>
+
+public procedure set_elements(atom box, sequence elements)
+	if not find(map:get(kinds, box, ""), {"vbox", "hbox"}) then
+		error:crash("gui:set_elements: this is not a row or a column")
+	end if
+	for i = 1 to length(elements) do
+		if not map:has(kinds, elements[i]) then
+			error:crash("gui:set_elements: element %d is not an element, or it is gone", {i})
+		end if
+	end for
+	atom child = IupGetChild(box, 0)
+	while child do
+		atom next = IupGetBrother(child)
+		if map:has(kinds, child) and not find(child, elements) then
+			forget(child)
+			put(child, "FLOATING", "YES")
+			put(child, "VISIBLE", "NO")
+			old_elements &= child
+		end if
+		child = next
+	end while
+	integer is_up = IupGetAttribute(box, "WID") != 0
+	for i = 1 to length(elements) do
+		if IupGetParent(elements[i]) then
+			IupReparent(elements[i], box, 0) -- to the end
+		else
+			IupAppend(box, elements[i])
+			if is_up then
+				IupMap(elements[i])
+			end if
+		end if
+	end for
+	if loop_task = -1 then
+		destroy_old()
+	end if
+	atom win = IupGetDialog(box)
+	if win then
+		IupRefresh(win)
+		if is_up then
+			grow(win)
+		end if
+	end if
+end procedure
 
 --****
 -- === What elements show
@@ -781,12 +1023,13 @@ end procedure
 --     menu too: ##"Save\tCtrl+S"##. On macOS Ctrl is the Command key. A ##&##
 --     stands before the letter that chooses it on Windows and Linux.
 --   # ##rid## : a procedure; its parameter is the menu item
+--   # ##value## : its second parameter, if you give one; see [[:on]]
 
-public function menu_item(sequence text, object rid)
+public function menu_item(sequence text, object rid, object value = no_value)
 	check_routine(rid, "menu_item")
 	start()
 	atom el = made(IupMenuItem(text))
-	on(el, CLICKED, rid)
+	on(el, CLICKED, rid, value)
 	return el
 end function
 
@@ -813,8 +1056,8 @@ procedure edit(sequence what)
 	if el then
 		sequence before = text_of(el)
 		put(el, "CLIPBOARD", what)
-		if routine(handler_of(el, CHANGED)) and not equal(before, text_of(el)) then
-			call_proc(handler_of(el, CHANGED), {el})
+		if not equal(before, text_of(el)) then
+			happened(el, CHANGED)
 		end if
 		return
 	end if
@@ -922,19 +1165,7 @@ public function window(sequence title, atom content, integer width = 0, integer 
 		put(content, "NMARGIN", "10x10")
 	end if
 	if width or height then
-		atom scale = 1
-		ifdef WINDOWS then
-			-- elsewhere the system does this
-			scale = IupGetInt(0, "SCREENDPI") / 96
-		end ifdef
-		sequence size = "x"
-		if width then
-			size = sprintf("%d", floor(width * scale)) & size
-		end if
-		if height then
-			size &= sprintf("%d", floor(height * scale))
-		end if
-		put(win, "RASTERSIZE", size)
+		put(win, "RASTERSIZE", size_here(width, height))
 	end if
 	listen(win, CLOSING)
 	return win
@@ -975,6 +1206,9 @@ public procedure run()
 	integer first = enter_loop()
 	IupMainLoop()
 	leave_loop(first)
+	if first then
+		destroy_old()
+	end if
 	for i = 1 to length(closed_windows) do
 		IupDestroy(closed_windows[i])
 	end for

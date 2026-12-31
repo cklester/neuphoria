@@ -28,7 +28,9 @@ routine.
 | File | What it is |
 | --- | --- |
 | `notepad.neu` | A small text editor: `neu notepad.neu [file]`. It opens and saves texts in any language, finds, undoes, and counts words in the background. The program is in `notepad_app.neu`. |
-| `check.neu`, `check_notepad.neu` | Test the library and the editor by using them; `user.neu` does what a user would. |
+| `people.neu` | People and their phone numbers: a list that scrolls, with buttons Edit and Delete in every row, kept in a database. A good start for a program of your own. |
+| `calculator.neu` | A calculator. All its digits share one procedure. |
+| `check.neu`, `check_notepad.neu`, `check_people.neu`, `check_calculator.neu` | Test the library and the programs by using them; `user.neu` does what a user would. |
 
 ## Getting IUP
 
@@ -52,6 +54,11 @@ Give `libiup` to the users of your program too, with IUP's
 - A routine that a button calls must be quick, as the windows stand still
   meanwhile. Start a job with `async()` for work that takes time. Jobs go on
   while the windows are up, also behind an open menu or dialog.
+- Many buttons can share one procedure: give each a value of its own, as in
+  `gui:button("Delete", on_delete, p.id)`, and the procedure gets it as its second
+  parameter. Give the number that the thing has in your data, not that of its row.
+- `gui:set_elements()` puts other elements in a row or a column while the window is
+  up, and `gui:scroll_box()` makes room for a long column. `people.neu` has both.
 - Put `gui:edit_items()` in the Edit menu, for Cut, Copy, Paste and Select All. On
   macOS their keys work only if a menu has them.
 - `iup/iup.e` has all of IUP as it is in C, for what `gui.e` lacks. Never use

@@ -67,6 +67,35 @@ procedure on_open(atom el)
 	answer = gui:open_file_dialog("Open", {{"Text files", "*.txt"}, {"All files", "*.*"}}, win)
 end procedure
 
+-- buttons that share a routine, in a row that changes
+sequence values = {}
+atom numbers = gui:row({})
+procedure on_number(atom el, object value)
+	values = append(values, value)
+	if equal(value, "last") then
+		gui:set_elements(numbers, {}) -- the button takes itself out
+		values = append(values, gui:text_of(el)) -- and is still there for now
+	end if
+end procedure
+procedure on_typed(atom el, object value)
+	values = append(values, value)
+end procedure
+atom typed = gui:text_box("", on_typed, {"a", {1}})
+
+-- the message if a routine does not fit, or ""
+function refused(object rid, integer with_value)
+	try
+		if with_value then
+			gui:on(typed, gui:ENTERED, rid, 5)
+		else
+			gui:on(typed, gui:ENTERED, rid)
+		end if
+	catch e
+		return e["message"]
+	end try
+	return ""
+end function
+
 atom
 	ask_button = gui:button("Ask", on_ask),
 	open_button = gui:button("Open", on_open)
@@ -74,12 +103,13 @@ atom
 win = gui:window("Neuphoria and IUP", gui:column({
 	gui:row({name, add}),
 	gui:row({tick_box, gui:space(), choices, ask_button, open_button}),
+	gui:row({typed, numbers}),
 	hidden, people, area, bar, status}), 480)
 gui:set_menus(win, {
 	gui:menu("&File", {
 		gui:menu_item("&Save\tCtrl+S", on_save),
 		gui:menu_line(),
-		gui:menu("&More", {gui:menu_item("Other", on_save)})}),
+		gui:menu("&More", {gui:menu_item("Other", on_save), gui:menu_item("Five\tCtrl+F", on_typed, 5)})}),
 	gui:menu("&Edit", gui:edit_items())})
 gui:on(area, gui:CARET_MOVED, on_caret)
 gui:set_visible(hidden, 0)
@@ -126,6 +156,31 @@ procedure use_it()
 	check("a check box is ticked", ticks = 1 and gui:is_ticked(tick_box), {ticks, gui:is_ticked(tick_box)})
 	gui:set_ticked(tick_box, 0)
 	check("and not", not gui:is_ticked(tick_box))
+
+	type_a(typed)
+	check("a routine gets the value of its element", equal(values, {{"a", {1}}}), values)
+	values = {}
+	menu_key(typed, 'F')
+	check("of a menu item too", equal(values, {5}), values)
+	check("a routine with a parameter too few", match("on_add() is called here with 2 argument(s)", refused(on_add, 1)),
+		refused(on_add, 1))
+	check("and too many", match("on_typed() is called here with 1 argument(s)", refused(on_typed, 0)),
+		refused(on_typed, 0))
+	values = {}
+	atom zero = gui:button("Zero", on_number, 0), last = gui:button("Last", on_number, "last")
+	gui:set_elements(numbers, {zero, last})
+	wait_for(after(0.2))
+	press(zero)
+	press(last)
+	check("new buttons work, and one can take itself out", equal(values, {0, "last", "Last"}), values)
+	sequence size_before = gui:get_attribute(win, "RASTERSIZE")
+	sequence several = {}
+	for i = 1 to 10 do
+		several &= gui:button("Number", on_number, i)
+	end for
+	gui:set_elements(numbers, several)
+	wait_for(after(0.2))
+	check("a window becomes larger if it must", not equal(size_before, gui:get_attribute(win, "RASTERSIZE")), size_before)
 
 	gui:choose(choices, 2)
 	check("a list's choice", gui:chosen(choices) = 2, gui:chosen(choices))

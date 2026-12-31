@@ -2,3 +2,5 @@
 libiup.*
 # from CI
 shots/
+# from people.neu
+people.db*

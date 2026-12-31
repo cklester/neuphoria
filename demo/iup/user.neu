@@ -37,7 +37,8 @@ ifdef WINDOWS then
 		SetKeyboardState = define_c_func(user32, "SetKeyboardState", {C_POINTER}, C_INT),
 		EndMenu = define_c_func(user32, "EndMenu", {}, C_INT),
 		WM_CLOSE = #10, WM_KEYDOWN = #100, WM_CHAR = #102, WM_COMMAND = #111, WM_SYSCOMMAND = #112,
-		BM_CLICK = #F5, SC_MOVE = #F010, SC_KEYMENU = #F100, IDCANCEL = 2
+		BM_CLICK = #F5, SC_MOVE = #F010, SC_KEYMENU = #F100, IDCANCEL = 2,
+		TDM_CLICK_BUTTON = #466
 	export procedure post(atom hwnd, integer msg, integer w = 0, integer l = 0)
 		c_func(PostMessage, {hwnd, msg, w, l})
 	end procedure
@@ -132,6 +133,22 @@ export procedure cancel_dialog()
 		tell(app, "abortModal")
 	elsedef
 		key("Escape")
+	end ifdef
+end procedure
+
+-- Yes or No in the question that is open; Yes is its first button
+export procedure answer_question(integer yes)
+	ifdef WINDOWS then
+		post(c_func(GetActiveWindow, {}), TDM_CLICK_BUTTON, 7 - yes) -- IDYES is 6, IDNO 7
+	elsifdef OSX then
+		-- 1000 is the first button's number, 1001 the second's
+		tell(app, "stopModalWithCode:", 1001 - yes)
+	elsedef
+		if yes then
+			key("alt+y")
+		else
+			key("alt+n")
+		end if
 	end ifdef
 end procedure
 
