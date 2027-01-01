@@ -1,271 +1,230 @@
-# Euphoria Trouble-Shooting Guide
+# Troubleshooting
 
-If you get stuck, here are some things you can do:
+Look for the message that you get, or for what goes wrong. To find a mistake in your own program step by step, see [Debugging].
 
-1. Type: `guru` followed by some keywords associated with your problem. For
-   example, `guru declare global include`
-2. Check the list of common problems ([Common Problems and Solutions]).
-3. Read the relevant parts of the documentation, i.e.
-   [Euphoria Programming Language v4.0] or [API Reference].
-4. Try running your program with trace:
+## The program does not start
 
-   ```euphoria
-   with trace
-   trace(1)
-   ```
+### neu is not found
 
-5. The [Euphoria Forum](http://openeuphoria.org/forum/index.wc) has a
-   search facility. You can search the archive of all previous messages. There is a
-   good chance that your question has already been discussed.
-6. Post a message on the forum.
-7. Visit the Euphoria IRC channel, <irc://irc.freenode.net/#euphoria>.
+The terminal says that `neu` is not recognized, or `command not found`. Its folder is not in your `PATH`: see [Running it from any folder]. Open a new terminal after you change it.
 
-## Common Problems and Solutions
+### can't find 'name.e' in any of ...
 
-Here are some commonly reported problems and their solutions.
+An `include` names a file that is not in the folders listed. Check the spelling, and that the ending is there: `include std/math.e`. On Linux, capitals count too. See [Where a file is looked for].
 
-### Console window disappeared
+### 'upper' has not been declared
 
-*I ran my program with `neuw.exe` and the console window disappeared
-before I could read the output.*
+Neuphoria does not know the name at that place. Mostly it is one of these:
 
-The console window will only appear if required, and will disappear immediately
-when your program finishes execution. Perhaps you should code something like:
+- It is spelled differently. Capitals count: `Name` is not `name`.
+- It is from the library, and the `include` is missing. `upper` needs `include std/text.e`.
+- It is in a file of yours, but not marked `public`: see [Names from another file].
+- It is a variable of another routine, or of a loop that has ended: see [Scope].
+
+### attempt to redefine i
+
+The name is there already. This often happens with a loop, because `for i = 1 to 3 do` declares `i` itself:
 
 ```euphoria
-puts(1, "\nPress Enter\n")
-if getc(0) then
+integer i = 5
+for i = 1 to 3 do        -- error: use another name, or leave out the line above
+```
+
+### Syntax error - expected to see possibly 'then', not ...
+
+Something is missing, or is in the wrong place. The word after *possibly* is only one of those that would fit there. Look at the line before as well: a missing `then` is noticed at the next word.
+
+If the message is about `end`, or the end of the file, an `if`, a loop or a routine has no `end`, or the wrong one.
+
+### unknown escape character
+
+In a text, `\` starts a special character, such as `\n`. This matters for the names of files on Windows:
+
+```euphoria
+"C:\music\new"           -- error, because there is no \m
+"C:\new\table"           -- no error, but \n and \t are a new line and a tab
+"C:/new/table"           -- right, and works on every system
+`C:\new\table`           -- right: between backquotes, \ is a normal character
+```
+
+### a type is expected here
+
+Each parameter needs its own type:
+
+```euphoria
+procedure move(integer x, y)             -- error
+procedure move(integer x, integer y)     -- right
+```
+
+## It stops with an error
+
+### = compares element by element
+
+`=` compares two texts or lists character by character. To ask whether they are the same, use `==`:
+
+```euphoria
+if answer == "yes" then
+if not (answer == "yes") then            -- for the opposite, not !=
+```
+
+The messages `sequence lengths are not the same` and `a condition must be a number` often have the same cause.
+
+### variable x has not been assigned a value
+
+It was declared, but got no value yet. Give it one at once: `integer x = 0`.
+
+### type_check failure, x is ...
+
+A variable got a value that its type does not allow, such as 2.5 for an `integer`. Either the value is wrong, or the variable should be an `atom` or an `object`. Common cases are:
+
+- a division: `7 / 2` is 3.5. Use `floor(7 / 2)`.
+- `gets`, which returns -1 at the end of a file. Use an `object` for what it returns.
+
+### subscript value 3 is out of bounds
+
+The list is shorter than you think. The first element is number 1, not 0, and the last is `s[$]`. An empty list has none.
+
+### bad file number (-1)
+
+`open` could not open the file, and returned -1. Check for that:
+
+```euphoria
+integer fn = open("notes.txt", "r")
+if fn = -1 then
+    puts(1, "Cannot open notes.txt\n")
+    abort(1)
 end if
 ```
 
-at the end of your program.
+Mostly the program runs in another folder than you think. `current_dir()` of `std/filesys.e` tells which.
 
-You may also run your console program with `neu.exe`.
+### cannot open the library for raylib.h
 
-### Press Enter
+The C library is not installed, or not where the program looks for it: next to the program, and where the system keeps its libraries. On Windows it is in the `bin` folder of the release. For other systems, see
+[the page on raylib][raylib].
 
-*At the end of execution of my program, I see "Press Enter" and I have to hit
-the Enter key. How do I get rid of that?*
+## It does something else
 
-Call [free_console] just before your program terminates.
+### Nothing happens
 
-```euphoria
-include dll.e
-
-free_console()
-```
-
-### CGI Program Hangs / No Output
-
-*My Euphoria CGI program hangs or has no output*
-
-1. Make sure that you are using the `-batch` parameter to `neu`. This causes
-   Euphoria to not present the normal "Press any key to continue..." prompt when a
-   warning or error occurs. The web server will not respond to this prompt and your
-   application will hang waiting for ENTER to be pressed.
-2. Use the `-wf` parameter to write all warnings to a file instead of the
-   console. The warnings that Euphoria will write to the console may interfere with
-   the actual output of your web content.
-3. Look for an ex.err file in your cgi-bin directory. Turn on
-   `with trace` / `trace(3)` to see  what statements are executed (see
-   `ctrace.out` in your cgi-bin). On *Windows* you should always use `neu.exe`
-   to run CGI programs, or you may have problems with standard output. With
-   Apache Web Server, you can have a first line in your program of:
-   #!.\\neu.exe to run your program using neu.exe in the current (cgi-bin)
-   directory. Be careful that your first line ends with the line breaking characters
-   appropriate for your platform, or the `!` won't be handled correctly. You
-   must also set the execute permissions on your program correctly, and `ex.err`
-   and ctrace.out must be writable by the server process or they won't be updated.
-
-### Read / Write Ports?
-
-*How do I read/write ports?*
-
-There are collections of machine-level routines from the
-[Euphoria Web Page](http://www.rapideuphoria.com).
-
-### Program has no errors, no output
-
-*When I run my program there are no errors but nothing happens.*
-
-You probably forgot to call your main procedure. You need
-a top-level statement that comes after your main procedure to call the
-main procedure and start execution.
-
-### Routine not declared
-
-*I'm trying to call a routine documented in `library.doc`, but it keeps
-saying the routine has not been declared.*
-
-Did you remember to include the necessary `.e` file from the
-`euphoria\include` directory? If the syntax of the routine says for example,
-"`include\std\graphics.e`", then your program must have
-"`include\std\graphics.e`" (without the quotes) before the place where you
-first call the routine.
-
-### Routine not declared, my file
-
-*I have an include file with a routine in it that I want to call, but when I
-try to call the routine it says the routine has not been declared. But it
-**has** been declared.*
-
-Did you remember to define the routine as `public`, `export` or possibly
-`global`? If not, the routine is not visible outside of its own file.
-
-### After user input, left margin problem
-
-*After inputting a string from the user with `gets`, the next line that
-comes out on the screen does not start at the left margin.*
-
-Your program should output a *new-line* character e.g.
+Perhaps nothing calls your routine. The statements outside of routines are where a program starts:
 
 ```euphoria
-input = gets()
-puts(SCREEN, '\n')
+procedure main()
+    puts(1, "Hello\n")
+end procedure
+
+main()                   -- without this line, nothing happens
 ```
 
-### Floating-point calculations not exact
+### The window closes at once
 
-*Why aren't my floating-point calculations coming out exact?*
-
-Intel CPU's, and most other CPU's, use binary numbers to represent
-fractions. Decimal fractions such as 0.1, 0.01 and
-similar numbers can't be represented precisely. For example, 0.1 might
-be stored internally as `0.0999999999999999` . That means that `10 * 0.1`
-might come out as `0.999999999999999`, and `floor(10 * 0.1)` might be `0`,
-not `1` as you would expect. This can be a nuisance when you are dealing
-with money calculations, but it is not a Euphoria problem. It's a
-general problem that you must face in most programming languages.
-Always remember: floating-point numbers are just an approximation
-to the "real" numbers in mathematics. Assume that any floating-point calculation
-might have a tiny bit of error in the result. Sometimes you can
-solve the problem by rounding, e.g. x = round( x, 100 ) would round
-x off to the nearest hundredth.  Storing money values as an integer
-number of pennies, rather than a fractional number of dollars
-(or similar currency) will help, but some calculations could still
-cause problems.
-
-### Number to a string?
-
-*How do I convert a number to a string?*
-
-Use [sprintf]:
+On Windows, a program from `neuc -con` that you start with a double-click gets a window that closes when it ends. Run it in a terminal instead, or let it wait at the end:
 
 ```euphoria
-string = eu:sprintf("%d", 10) -- string is "10"
+include std/console.e
+any_key()
 ```
 
-or use [number]:
+A `.neu` file waits by itself, if you have set up [opening programs with a double-click].
+
+### printf shows only the first letter
+
+The values for `printf` go in a list, also if there is only one. Or put them into the text:
 
 ```euphoria
-include std/locale.e as locale
-string = locale:number(10)
-         -- string is probably "10.00" if called in the U.S.
-         -- It depends on the locale preferences set on your computer.
+printf(1, "Hello, %s\n", name)           -- Hello, A
+printf(1, "Hello, %s\n", {name})         -- Hello, Ann
+puts(1, $"Hello, {name}\n")              -- Hello, Ann
 ```
 
-Number formats according to the locale setting on your computer and
-strangely, this means to give you two decimal places whether or not
-you supply an integer value for the U.S. locale.
+### A number turns into a strange character
 
-Besides `%d`, you can also try other formats, such as
-`%x` (Hex) or `%f` (floating-point).
-
-### String to a number?
-
-*How do I convert a string to a number?*
-
-Use [value].
-
-### Redefine my for-loop variable?
-
-*It says I'm attempting to redefine my for-loop variable.*
-
-For-loop variables are declared automatically. Apparently you already have a
-declaration with the same name earlier in your routine or your program.
-Remove that earlier declaration or change the name of your loop variable.
-
-### Unknown Escape Character
-
-*I get the message "unknown escape character" on a line where I am trying
-to specify a file name.*
-
-**Do not** say `"C:\TMP\MYFILE"`. You need to say `"C:\\TMP\\MYFILE"`
-or use back-quotes `` `C:\TMP\MYFILE` ``.
-
-Backslash is used for escape characters such as `\n` or `\t`. To specify a
-single backslash in a string you need to type `\\`. Therefore, say
-`"C:\\TMP\\MYFILE"` instead of `"C:\TMP\MYFILE"`
-
-### Only first character in printf
-
-*I'm trying to print a string using [printf] but only the first character
-comes out.*
-
-You need to put braces around the parameters sequence to [printf]. You
-probably wrote:
+`puts` and `&` take a number as a character. Put it into a text first:
 
 ```euphoria
-printf(1, "Hello, %s!\n", mystring)
+puts(1, "age " & 65)                     -- age A
+puts(1, $"age {65}")                     -- age 65
 ```
 
-but you need:
+### Text is shown as numbers
+
+A text that was built from `{}` is a list of numbers. Start with `""`:
 
 ```euphoria
-printf(1, "Hello, %s!\n", {mystring})
+sequence s = {}
+s &= 'a'
+? s                                      -- {97}
 ```
 
-### Only 10 significant digits during printing
+### A list of names becomes a list of letters
 
-*When I print numbers using [printf] or [?] only 10 significant
-digits are displayed.*
-
-Euphoria normally only shows about 10 digits. Internally, all
-calculations are performed using at least 15 significant digits. To see
-more digits you have to use [printf]. For example,
+`&` joins two lists, and a name is a list of letters. To add it as one element, use `append`:
 
 ```euphoria
-printf(1, "%.15f", 1/3)
+names &= "Ann"                           -- adds 'A', 'n' and 'n'
+names = append(names, "Ann")             -- adds "Ann"
 ```
 
-This will display 15 digits.
+### A line from the keyboard or a file never matches
 
-### A type is expected here
+`gets` keeps the end of the line, so it returns `"yes\n"`. Take it off with `trim` of `std/text.e`, or use `read_lines` of `std/io.e`, which does that.
 
-*It complains about my routine declaration, saying, "a type is expected
-here."*
+### Numbers are not exact
 
-When declaring subroutine parameters, Euphoria requires you to
-provide an explicit type for each individual parameter. e.g.
+`0.1 + 0.2 == 0.3` is false. Fractions such as 0.1 cannot be stored exactly, in Neuphoria as in most languages. Compare with a margin, and keep money in whole cents:
 
 ```euphoria
-procedure foo(integer x, y)         -- WRONG
-procedure foo(integer x, integer y) -- RIGHT
+if abs(a - b) < 0.000001 then            -- abs is in std/math.e
 ```
 
-In all other contexts it is ok to make a list:
+### A number has too few digits
+
+`?` and `print` show 10 digits. There are about 15 in it:
 
 ```euphoria
-atom a, b, c, d, e
+? 1/3                                    -- 0.3333333333
+printf(1, "%.15f\n", 1/3)                -- 0.333333333333333
 ```
 
-### Expected to see...
+### A program for Euphoria 4 works differently
 
-*It says: `Syntax Error - expected to see possibly 'xxx', not 'yyy'`*
+See [Coming from Euphoria 4].
 
-At this point in your program you have typed a variable, keyword, number or
-punctuation symbol, yyy, that does not fit syntactically with what has come
-before it. The compiler is offering you one example, xxx, of something that
-would be accepted at this point in place of yyy. Note that there may be many
-other legal (and much better) possibilities at this point than xxx, but xxx
-might at least give you a clue as to what the compiler is "thinking."
+## Making a program with neuc
 
-[?]: ../../include/std/io.e
-[API Reference]: ../README.md#the-library
-[Common Problems and Solutions]: #common-problems-and-solutions
-[Euphoria Programming Language v4.0]: ../README.md
-[free_console]: ../../include/std/console.e
-[number]: ../../include/std/locale.e
-[printf]: ../../include/std/io.e
-[sprintf]: ../../include/std/text.e
-[value]: ../../include/std/get.e
+### The first time takes long
+
+Zig, the C compiler, prepares its own libraries then. Later programs take a few seconds.
+
+### No output
+
+On Windows, `neuc` makes a program without a terminal, unless you say `neuc -con`.
+
+### neu finds an error, and the program from neuc does not
+
+It does not check types of your own, and some other things: see [What is different from neu].
+
+## Scripts, scheduled jobs and web servers
+
+If nobody can press a key, use `neu -batch`. Otherwise the program may wait for one after an error. `-wf file` puts the warnings into a file.
+
+Look for `ex.err` in the folder in which the job runs. If there is none, the job may not be allowed to write there.
+
+For a web site, you need no other server: see `std/net/server.e`.
+
+## Still stuck?
+
+- Make the program shorter, until only the problem is left. Often that shows the cause.
+- If you think that Neuphoria is wrong, or a message made no sense to you, [tell us][issues]. Add the short program, what you expected, and what `neu --version` says.
+
+[Coming from Euphoria 4]: from-euphoria.md
+[Debugging]: debugging.md
+[issues]: https://github.com/cklester/neuphoria/issues
+[Names from another file]: ../language/scope.md#names-from-another-file
+[opening programs with a double-click]: ../installing.md#opening-programs-with-a-double-click
+[raylib]: ../../demo/raylib/README.md
+[Running it from any folder]: ../installing.md#running-it-from-any-folder
+[Scope]: ../language/scope.md
+[What is different from neu]: translator.md#what-is-different-from-neu
+[Where a file is looked for]: ../language/include.md#where-a-file-is-looked-for
