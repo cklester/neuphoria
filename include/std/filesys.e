@@ -1,7 +1,7 @@
 --****
 -- # Files and folders
 --
--- Cross platform file operations for Neuphoria
+-- Finding, copying, moving and deleting files and folders, and working with their names.
 
 namespace filesys
 
@@ -97,54 +97,37 @@ end ifdef
 
 --****
 -- Constant: SLASH
---
--- Current platform's path separator character
---
--- Comments:
--- When on Windows, `'\\'`. When on Unix, `'/'`.
+-- What is between the parts of a path: `'\\'` on Windows, and `'/'` on other systems.
 
 --****
 -- Constant: SLASHES
---
--- Current platform's possible path separators. This is slightly different
--- in that on Windows the path separators variable contains
--- `\\` as well as `:` and `/` as newer Windows versions support
--- `/` as a path separator. On Unix systems, it only contains `/`.
+-- What can be between the parts of a path: `"\\/:"` on Windows, and `"/"` on other systems.
 
 --****
 -- Constant: SLASHES
---
--- Current platform's possible path separators. This is slightly different
--- in that on Windows the path separators variable contains
--- `\\` as well as `:` and `/` as newer Windows versions support
--- `/` as a path separator. On Unix systems, it only contains `/`.
+-- What can be between the parts of a path: `"\\/:"` on Windows, and `"/"` on other systems.
 
 --****
 -- Constant: EOLSEP
---
--- Current platform's newline string: `"\n"` on Unix, else `"\r\n"`.
+-- The line end in the text files of this system: `"\r\n"` on Windows, and `"\n"` elsewhere.
 
 --****
 -- Constant: EOL
---
--- All platform's newline character: `'\n'`. When text lines are read the native
--- platform's EOLSEP string is replaced by a single character EOL.
+-- The line end in a program: `'\n'`. A text file that is read or written in text mode has this one
+-- on every system.
 
 --****
 -- Constant: PATHSEP
---
--- Current platform's path separator character: `:` on Unix, else `;`.
+-- What is between the folders in a list such as `PATH`: `';'` on Windows, and `':'` elsewhere.
 
 --****
 -- Constant: NULLDEVICE
---
--- Current platform's null device path: `/dev/null` on Unix, else `NUL:`.
+-- A file that takes everything and keeps nothing: `"NUL:"` on Windows, and `"/dev/null"`
+-- elsewhere.
 
 --****
 -- Constant: SHARED_LIB_EXT
---
--- Current platform's shared library extension. For instance it can be `dll`,
--- `so` or `dylib` depending on the platform.
+-- The extension of a shared library: `"dll"`, `"so"` on Linux, or `"dylib"` on macOS.
 
 ifdef UNIX then
 	public constant SLASH='/'
@@ -171,7 +154,7 @@ end ifdef
 public constant EOL = '\n'
 
 --****
--- ## Directory Handling
+-- ## Folders
 
 public enum 
 	D_NAME,
@@ -189,13 +172,11 @@ public enum
 
 --****
 -- Constant: W_BAD_PATH
---
--- Bad path error code. See [`walk_dir`]
+-- What [`walk_dir`] returns if the folder cannot be read: -1.
 
 --****
 -- Constant: W_SKIP_DIRECTORY
---
--- What the routine given to [`walk_dir`] returns to leave out a folder.
+-- What your function for [`walk_dir`] returns to leave out the folder that it was called for.
 
 
 
@@ -218,101 +199,51 @@ function find_first_wildcard( sequence name, integer from = 1 )
 end function
 
 --**
--- Returns directory information for the specified file or directory.
+-- Gives a list of what is in a folder, or of the files that fit a pattern.
 --
 -- Parameters:
--- - `name`: a sequence, the name to be looked up in the file system.
+-- - `name`: a folder, a file, or a pattern with `*` and `?`, such as `"*.txt"`
 --
 -- Returns:
--- An object,  -1 if no match found, else a sequence of sequence entries
+-- A sequence with an entry for each file, or -1 if there is nothing. In a folder there are also
+-- `"."` and `".."`: the folder itself and the one that it is in.
 --
--- Errors:
--- The length of `name` should not exceed 1_024 characters.
+-- An entry is a sequence:
 --
--- Comments:
--- `name` can also contain `*` and `?` wildcards to select multiple files.
---
--- The returned information is similar to what you would get from the DIR command. A sequence
--- is returned where each element is a sequence that describes one file or subdirectory.
---
--- If `name` refers to a **directory** you may have entries for "." and "..", just as with the
--- DIR command. If it refers to an existing **file**, and has no wildcards, then the returned
--- sequence will have just one entry (that is its length will be `1`). If `name` contains wildcards
--- you may have multiple entries.
---
--- Each entry contains the name, attributes and file size as well as
--- the time of the last modification.
---
--- You can refer to the elements of an entry with the following constants:
---
--- ```
--- public constant
---     -- File Attributes
---     D_NAME       = 1,
---     D_ATTRIBUTES = 2,
---     D_SIZE       = 3,
---     D_YEAR       = 4,
---     D_MONTH      = 5,
---     D_DAY        = 6,
---     D_HOUR       = 7,
---     D_MINUTE     = 8,
---     D_SECOND     = 9,
---     D_MILLISECOND = 10,
---     D_ALTNAME    = 11
--- ```
---
--- The attributes element is a string sequence containing characters chosen from:
---
--- | Attribute | Description |
+-- | Element | What it is |
 -- | --- | --- |
--- | 'd' | directory |
--- | 'r' | read only file |
--- | 'h' | hidden file |
--- | 's' | system file |
--- | 'v' | volume-id entry |
--- | 'a' | archive file |
--- | 'c' | compressed file |
--- | 'e' | encrypted file |
--- | 'N' | not indexed |
--- | 'D' | a device name |
--- | 'O' | offline |
--- | 'R' | reparse point or symbolic link |
--- | 'S' | sparse file |
--- | 'T' | temporary file |
--- | 'V' | virtual file |
+-- | `D_NAME` | The name, without the folder |
+-- | `D_ATTRIBUTES` | A text with a letter for each thing that is special |
+-- | `D_SIZE` | How many bytes |
+-- | `D_YEAR`, `D_MONTH`, `D_DAY` | The day when it was last changed |
+-- | `D_HOUR`, `D_MINUTE`, `D_SECOND`, `D_MILLISECOND` | The time. On Linux and macOS the last one is always 0 |
+-- | `D_ALTNAME` | On Windows, its short name such as `"PROGRA~1"`, or 0 |
 --
--- A normal file without special attributes would just have an empty string, `""`, in this field.
+-- `'d'` among the attributes says that it is a folder. This is the only one on Linux and macOS.
+-- Windows also has `'r'` for read-only, `'h'` for hidden, `'s'` for a file of the system, `'a'`
+-- for changed since the last backup, `'c'` for compressed, `'e'` for encrypted and `'R'` for a
+-- link.
 --
--- The top level directory (therefore `c:\` does not have "." or ".." entries).
---
--- This function is often used just to test if a file or directory exists.
---
--- Under Windows, the argument can have a long file or directory name anywhere in
--- the path.
---
--- Under Unix, the only attribute currently available is `'d'` and the milliseconds
--- are always zero.
---
--- Windows: The file name returned in `[D_NAME]` will be a long file name. If `[D_ALTNAME]`
--- is not zero, it contains the 'short' name of the file.
---
--- Example 1:
+-- Example:
 -- ```
--- d = dir(current_dir())
+-- include std/io.e
 --
--- -- d might have:
--- --  {
--- --    {".",    "d",     0  1994, 1, 18,  9, 30, 02},
--- --    {"..",   "d",     0  1994, 1, 18,  9, 20, 14},
--- --    {"fred", "ra", 2350, 1994, 1, 22, 17, 22, 40},
--- --    {"sub",  "d" ,    0, 1993, 9, 20,  8, 50, 12}
--- --  }
+-- create_directory("notes")
+-- write_file("notes/one.txt", "abc")
 --
--- d[3][D_NAME] would be "fred"
+-- object files = dir("notes")
+-- if sequence(files) then
+-- 	for f in files do
+-- 		if not find('d', f[D_ATTRIBUTES]) then
+-- 			? {f[D_NAME], f[D_SIZE]}      -- {"one.txt", 3}
+-- 		end if
+-- 	end for
+-- end if
+-- ? dir("nothing")                      -- -1
 -- ```
 --
 -- See Also:
--- [`walk_dir`]
+-- [`walk_dir`], [`file_type`], [`file_exists`]
 
 public function dir(sequence name)
 	ifdef WINDOWS then
@@ -401,24 +332,17 @@ public function dir(sequence name)
 end function
 
 --**
--- Return the name of the current working directory.
+-- Gives the folder in which the program works. A file name without a folder is looked for there.
 --
--- Returns:
--- A sequence, the name of the current working directory
+-- There is no slash at its end, except for the top of a drive, such as `"C:\\"`.
 --
--- Comments:
--- There will be no slash or backslash on the end of the current directory, except under
--- Windows, at the top-level of a drive (such as `C:\`).
---
--- Example 1:
+-- Example:
 -- ```
--- sequence s
--- s = current_dir()
--- -- s would have "C:\EUPHORIA\DOC" if you were in that directory
+-- ? current_dir()      -- such as "C:\\Users\\ann\\notes"
 -- ```
 --
 -- See Also:
--- [`dir`], [`chdir`]
+-- [`chdir`], [`curdir`], [`init_curdir`]
 
 public function current_dir()
 -- returns name of current working directory
@@ -426,36 +350,27 @@ public function current_dir()
 end function
 
 --**
--- Sets a new value for the current directory.
+-- Goes to another folder, so that [`current_dir`] changes.
 --
 -- Parameters:
--- `newdir` : a sequence, the name for the new working directory.
+-- - `newdir`: the folder
 --
 -- Returns:
--- An integer, `0` on failure, `1` on success.
+-- 1 if it worked, or 0.
 --
--- Comments:
--- By setting the current directory, you can refer to files in that directory using just
--- the file name.
+-- Only your program goes there, and the programs that it starts. The window from which it was
+-- started stays where it is.
 --
--- The [`current_dir`] function will return the name of the current directory.
---
--- On Windows the current directory is a public property shared
--- by all the processes running under one shell. On Unix a subprocess
--- can change the current directory for itself, but this will not
--- affect the current directory of its parent process.
---
--- Example 1:
+-- Example:
 -- ```
--- if chdir("c:\\euphoria") then
---     f = open("readme.doc", "r")
--- else
---     puts(STDERR, "Error: No euphoria directory?\n")
--- end if
+-- create_directory("notes")
+-- ? chdir("notes")        -- 1
+-- ? chdir("..")           -- 1
+-- ? chdir("nothing")      -- 0
 -- ```
 --
 -- See Also:
--- [`current_dir`], [`dir`]
+-- [`current_dir`], [`init_curdir`]
 
 public function chdir(sequence newdir)
 	return machine_func(M_CHDIR, newdir)
@@ -484,97 +399,49 @@ constant DEFAULT_DIR_SOURCE = -2
 -- or else users will have to bind with clear routine names
 
 --**
--- **Deprecated**, so therefore not documented.
+-- An old way to give [`walk_dir`] another list of files. Use its fourth parameter instead.
 public object my_dir = DEFAULT_DIR_SOURCE  
 
 --**
--- Generalized Directory Walker
+-- Calls a function for each file in a folder, and if you want in all the folders inside it.
 --
 -- Parameters:
--- - `path_name`: a sequence, the name of the directory to walk through
--- - `your_function`: a function that will receive each path
---   returned from the result of `dir_source`, one at a time.
---   Optionally, to include extra data for your function, `your_function`
---   can be a 2 element sequence, with the function as the first element and other data
---   as the second element.
--- - `scan_subdirs`: an optional integer, `1` to also walk though subfolders, `0` (the default) to skip them all.
--- - `dir_source`: a user-defined routine that
---   returns the list of paths to pass to `your_function`. If omitted,
---   the [`dir`] function is used. If your routine requires an extra parameter,
---   `dir_source` may be a 2 element sequence where the first element is the
---   function and the second is the extra data to be passed as the second parameter
---   to your function.
+-- - `path_name`: the folder
+-- - `your_function`: the function. To give it something extra, write `{function, extra}`
+-- - `scan_subdirs`: with 1, it also goes into the folders inside
+-- - `dir_source`: a function that gives the list of files of a folder, instead of [`dir`]. To
+--   give it something extra, write `{function, extra}`
 --
 -- Returns:
--- An object,
+-- 0, or what your function returned to stop. It is `W_BAD_PATH` if the folder cannot be read.
 --
--- - `0` on success
--- - `W_BAD_PATH`  an error occurred
--- - anything else the custom function returned something to stop [`walk_dir`].
+-- Your function gets the folder, and the entry of the file as [`dir`] gives it. It is also called for
+-- each folder. What it returns says how to go on:
 --
--- Comments:
--- This routine will "walk" through a directory named `path_name`. For each entry in the
--- directory, it will call the function `your_function`.
--- If `scan_subdirs` is non-zero (TRUE), then the subdirectories in
--- `path_name` will be walked through recursively in the very same way.
+-- | Result | What happens |
+-- | --- | --- |
+-- | 0 | It goes on |
+-- | `W_SKIP_DIRECTORY` | It goes on, but not into this folder |
+-- | Anything else | It stops, and [`walk_dir`] returns this |
 --
--- The routine that you supply should accept two sequences, the *path name* and *dir* entry for
--- each file and subdirectory. It should return `0` to keep going, `W_SKIP_DIRECTORY` to avoid
--- scan the contents of the supplied path name (if a directory), or non-zero to stop
--- `walk_dir`. Returning `W_BAD_PATH` is taken as denoting some error.
---
--- This mechanism allows you to write a simple function that handles one file at a time,
--- while `walk_dir` handles the process of walking through all the files and subdirectories.
---
--- By default, the files and subdirectories will be visited in alphabetical order. To use
--- a different order, use the `dir_source` to pass your own modified
--- [`dir`] function that sorts the directory entries differently.
---
--- The path that you supply to `walk_dir` must not contain wildcards (`*` or `?`). Only a
--- single directory (and its subdirectories) can be searched at one time.
---
--- For Windows systems, any `'/'` characters in `path_name` are replaced with `'\'`.
---
--- All trailing slash and whitespace characters are removed from `path_name`.
---
--- Example 1:
+-- Example:
 -- ```
--- function look_at(sequence path_name, sequence item)
--- -- this function accepts two sequences as arguments
--- -- it displays all C/C++ source files and their sizes
---     if find('d', item[D_ATTRIBUTES]) then
---         -- Ignore directories
---         if find('s', item[D_ATTRIBUTES]) then
---            return W_SKIP_DIRECTORY -- Don't recurse a system directory
---         else
---            return 0 -- Keep processing as normal
---         end if
---     end if
---     if not find(fileext(item[D_NAME]), {"c","h","cpp","hpp","cp"}) then
---         return 0 -- ignore non-C/C++ files
---     end if
---     printf(STDOUT, "%s%s%s: %d\n",
---            {path_name, {SLASH}, item[D_NAME], item[D_SIZE]})
---     return 0 -- keep going
+-- function show(sequence folder, sequence item)
+-- 	if find('d', item[D_ATTRIBUTES]) then
+-- 		if item[D_NAME] == ".git" then
+-- 			return W_SKIP_DIRECTORY
+-- 		end if
+-- 	elsif fileext(item[D_NAME]) == "txt" then
+-- 		printf(1, "%s%s%s: %d bytes\n", {folder, SLASH, item[D_NAME], item[D_SIZE]})
+-- 	end if
+-- 	return 0
 -- end function
 --
--- function mysort(sequence path)
---     object d
---
---     d = dir(path)
---     if atom(d) then
---         return d
---     end if
---     -- Sort in descending file size.
---  return sort_columns(d, {-D_SIZE})
--- end function
---
--- exit_code = walk_dir("C:\\MYFILES\\", look_at, TRUE,
---                                                         mysort)
+-- walk_dir(".", show, 1)
 -- ```
 --
 -- See Also:
--- [`dir`], [`sort`], [`sort_columns`]
+-- [`dir`], [`dir_size`]
 
 public function walk_dir(sequence path_name, object your_function, integer scan_subdirs = types:FALSE, object dir_source = types:NO_ROUTINE_ID)
 	object d, abort_now
@@ -648,42 +515,26 @@ public function walk_dir(sequence path_name, object your_function, integer scan_
 end function
 
 --**
--- Creates a new directory.
+-- Makes a folder.
 --
 -- Parameters:
--- - `name`: a sequence, the name of the new directory to create
--- - `mode`: on Unix systems, permissions for the new directory. Default is
---   `448` (all rights for owner, none for others).
--- - `mkparent`: If true (default) the parent directories are also created
---   if needed.
+-- - `name`: the folder
+-- - `mode`: on Linux and macOS, who can do what with it. 448 is everything for the user, and
+--   nothing for others
+-- - `mkparent`: with 1, the folders that it is in are made too if they do not exist
 --
 -- Returns:
--- An integer, `0` on failure, `1` on success.
+-- 1 if it was made. It is 0 if not, also if it is there already.
 --
--- Comments:
--- `mode` is ignored on Windows platforms.
---
--- Example 1:
+-- Example:
 -- ```
--- if not create_directory("the_new_folder") then
---         crash("Filesystem problem - could not create the new folder")
--- end if
---
--- -- This example will also create "myapp/" and "myapp/interface/"
--- -- if they don't exist.
--- if not create_directory("myapp/interface/letters") then
---         crash("Filesystem problem - could not create the new folder")
--- end if
---
--- -- This example will NOT create "myapp/" and "myapp/interface/"
--- -- if they don't exist.
--- if not create_directory("myapp/interface/letters",,0) then
---         crash("Filesystem problem - could not create the new folder")
--- end if
+-- ? create_directory("letters/2027/january")           -- 1
+-- ? create_directory("letters/2027/january")           -- 0
+-- ? create_directory("photos/2027/january", , 0)       -- 0
 -- ```
 --
 -- See Also:
--- [`remove_directory`], [`chdir`]
+-- [`remove_directory`], [`file_exists`]
 
 public function create_directory(sequence name, integer mode=448, integer mkparent = 1)
 	atom pname, ret
@@ -722,27 +573,16 @@ public function create_directory(sequence name, integer mode=448, integer mkpare
 end function
 
 --**
--- Create a new file.
+-- Makes an empty file. A file that exists is made empty.
 --
 -- Parameters:
--- - `name`: a sequence, the name of the new file to create
+-- - `name`: the file
 --
 -- Returns:
--- An integer, `0` on failure, `1` on success.
---
--- Comments:
--- - The created file will be empty, that is it has a length of zero.
--- - The created file will not be open when this returns.
---
--- Example 1:
--- ```
--- if not create_file("the_new_file") then
---         crash("Filesystem problem - could not create the new file")
--- end if
--- ```
+-- 1 if it worked, or 0.
 --
 -- See Also:
--- [`create_directory`]
+-- [`write_file`], [`temp_file`]
 
 public function create_file(sequence name)
 	integer fh = open(name, "wb")
@@ -754,13 +594,23 @@ public function create_file(sequence name)
 end function
 
 --**
--- Deletes a file.
+-- Deletes a file. It does not go to the recycle bin.
 --
 -- Parameters:
--- - `name`: a sequence, the name of the file to delete.
+-- - `name`: the file
 --
 -- Returns:
--- An integer, `0` on failure, `1` on success.
+-- 1 if it was deleted. It is 0 if not, also if there was no such file.
+--
+-- Example:
+-- ```
+-- create_file("old.txt")
+-- ? delete_file("old.txt")      -- 1
+-- ? delete_file("old.txt")      -- 0
+-- ```
+--
+-- See Also:
+-- [`remove_directory`], [`clear_directory`]
 
 public function delete_file(sequence name)
 
@@ -777,34 +627,19 @@ public function delete_file(sequence name)
 end function
 
 --**
--- Returns the current directory, with a trailing SLASH
+-- Gives the folder in which the program works, with a slash at its end.
 --
 -- Parameters:
--- - `drive_id`: For Windows systems only. This is the Drive letter to
---   to get the current directory of. If omitted, the current drive is used.
+-- - `drive_id`: on Windows, the letter of a drive, such as `'D'`. Each drive has such a folder. Without it, it
+--   is the drive that you are on
 --
--- Returns:
--- A sequence, the current directory.
---
--- Comments:
--- Windows maintains a current directory for each disk drive. You
--- would use this routine if you wanted the current directory for a drive that
--- may not be the current drive.
---
--- For Unix systems, this is simply ignored because there is only one current
--- directory at any time on Unix.
---
--- Note:
--- This always ensures that the returned value has a trailing *SLASH*
--- character.
---
--- Example 1:
+-- Example:
 -- ```
--- res = curdir('D') -- Find the current directory on the D: drive.
--- -- res might be "D:\backup\music\"
--- res = curdir()    -- Find the current directory on the current drive.
--- -- res might be "C:\myapp\work\"
+-- ? curdir()      -- such as "C:\\Users\\ann\\notes\\"
 -- ```
+--
+-- See Also:
+-- [`current_dir`], [`init_curdir`]
 
 public function curdir(integer drive_id = 0)
 
@@ -842,26 +677,11 @@ end function
 sequence InitCurDir = curdir() -- Capture the original PWD
 
 --**
--- Returns the original current directory.
+-- Gives the folder in which the program worked when it started, with a slash at its end. You can go
+-- back to it after [`chdir`].
 --
--- Parameters:
--- - None.
---
--- Returns:
--- A sequence, the current directory at the time the program started running.
---
--- Comments:
--- You would use this if the program might change the current directory during
--- its processing and you wanted to return to the original directory.
---
--- Note:
--- This always ensures that the returned value has a trailing `SLASH`
--- character.
---
--- Example 1:
--- ```
--- res = init_curdir() -- Find the original current directory.
--- ```
+-- See Also:
+-- [`current_dir`]
 
 public function init_curdir()
 	return InitCurDir
@@ -871,30 +691,25 @@ end function
 --- copy_directory( srcpath, destpath, structonly = 0)
 
 --**
--- Clears (deletes) a directory of all files, but retaining sub-directories.
+-- Deletes the files in a folder. The folders stay.
 --
 -- Parameters:
--- - `name`: a sequence, the name of the directory whose files you want to remove.
--- - `recurse`: an integer, whether or not to remove files in the
---   directory's sub-directories. If `0` then this function is identical
---   to `remove_directory`. If `1`, then we recursively delete the
---   directory and its contents. Defaults to `1` .
+-- - `path`: the folder
+-- - `recurse`: with 1, the files in the folders inside it are deleted too, also if such a folder is
+--   a link to another place
 --
 -- Returns:
--- An integer, `0` on failure, otherwise the number of files plus `1` .
+-- 0 if something could not be deleted, or if there is no such folder. If all went well it is a
+-- number above 0: how many files were deleted, plus how many folders it was in.
 --
--- Comments:
--- This never removes a directory. It only ever removes files. It is used to
--- clear a directory structure of all existing files, leaving the structure
--- intact.
+-- On Linux and macOS, what has a name that starts with a dot stays.
 --
--- Example 1:
+-- Example:
 -- ```
--- integer cnt = clear_directory("the_old_folder")
--- if cnt = 0 then
---         crash("Filesystem problem - could not remove one or more of the files.")
--- end if
--- printf(1, "Number of files removed: %d\n", cnt - 1)
+-- create_directory("old/older")
+-- create_file("old/a.txt")
+-- create_file("old/older/b.txt")
+-- ? clear_directory("old")      -- 4
 -- ```
 --
 -- See Also:
@@ -992,28 +807,40 @@ public function clear_directory(sequence path, integer recurse = 1)
 	return ret
 end function
 
+-- Removes a link to a folder, and not what is in that folder. An empty folder goes too. It is 0
+-- if there is a folder with something in it.
+function remove_link(sequence name)
+	ifdef UNIX then
+		return delete_file(name) -- this cannot delete a folder
+	elsifdef WINDOWS then
+		atom pname = machine:allocate_string(name)
+		integer ret = c_func(xRemoveDirectory, {pname})
+		machine:free(pname)
+		return ret != 0
+	end ifdef
+end function
+
 --**
--- Removes a directory.
+-- Removes a folder.
 --
 -- Parameters:
--- - `name`: a sequence, the name of the directory to remove.
--- - `force`: an integer, if `1` this will also remove files and
---   sub-directories in the directory. The default is
---   `0`, which means that it will only remove the
---   directory if it is already empty.
+-- - `dir_name`: the folder
+-- - `force`: with 1, everything in it is deleted too. With 0, only an empty folder is removed. Of
+--   a link to another folder, only the link is deleted
 --
 -- Returns:
--- An integer, `0` on failure, `1` on success.
+-- 1 if it worked, or 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- if not remove_directory("the_old_folder") then
---         crash("Filesystem problem - could not remove the old folder")
--- end if
+-- create_directory("old")
+-- create_file("old/a.txt")
+-- ? remove_directory("old")         -- 0
+-- ? remove_directory("old", 1)      -- 1
 -- ```
 --
 -- See Also:
--- [`create_directory`], [`chdir`], [`clear_directory`]
+-- [`create_directory`], [`clear_directory`]
 
 public function remove_directory(sequence dir_name, integer force=0)
 	atom pname, ret
@@ -1060,13 +887,24 @@ public function remove_directory(sequence dir_name, integer force=0)
 				return 0 -- Directory is not already emptied.
 			end if
 		end if
+	elsedef
+		if not force then
+			for i = 1 to length(files) do
+				if not find(files[i][D_NAME], {".", ".."}) then
+					return 0 -- Directory is not already emptied.
+				end if
+			end for
+		end if
 	end ifdef
 	
 	dir_name &= SLASH
 	ifdef WINDOWS then
 		for i = 3 to length(files) do
 			if eu:find('d', files[i][D_ATTRIBUTES]) then
-				ret = remove_directory(dir_name & files[i][D_NAME] & SLASH, force)
+				ret = remove_link(dir_name & files[i][D_NAME])
+				if not ret then
+					ret = remove_directory(dir_name & files[i][D_NAME] & SLASH, force)
+				end if
 			else
 				
 				ret = delete_file(dir_name & files[i][D_NAME])
@@ -1082,7 +920,10 @@ public function remove_directory(sequence dir_name, integer force=0)
 				continue
 			end if
 			if eu:find('d', files[i][D_ATTRIBUTES]) then
-				ret = remove_directory(dir_name & files[i][D_NAME] & SLASH, force)
+				ret = remove_link(dir_name & files[i][D_NAME])
+				if not ret then
+					ret = remove_directory(dir_name & files[i][D_NAME] & SLASH, force)
+				end if
 			else
 				ret = delete_file(dir_name & files[i][D_NAME])
 			end if
@@ -1102,7 +943,7 @@ end function
 
 
 --****
--- ## File Name Parsing
+-- ## Names and paths
 
 public enum
 	PATH_DIR,
@@ -1112,48 +953,34 @@ public enum
 	PATH_DRIVEID
 
 --**
--- Parses a fully qualified pathname.
+-- Divides a path into its parts.
 --
 -- Parameters:
--- - `path`: a sequence, the path to parse
+-- - `path`: the path. The file does not have to exist
+-- - `std_slash`: a slash to write in the folder instead of the ones that are there. -1 is the one
+--   of this system
 --
 -- Returns:
--- A sequence, of length five. Each of these elements is a string:
+-- A sequence of five texts:
 --
--- - The path name. For Windows this includes the drive id, if any.
--- - The full unqualified file name
--- - the file name, without extension
--- - the file extension
--- - the drive id
+-- | Element | What it is | For `C:\docs\note.txt` |
+-- | --- | --- | --- |
+-- | `PATH_DIR` | The folder | `C:\docs` |
+-- | `PATH_FILENAME` | The name | `note.txt` |
+-- | `PATH_BASENAME` | The name without its extension | `note` |
+-- | `PATH_FILEEXT` | The extension | `txt` |
+-- | `PATH_DRIVEID` | The letter of the drive, on Windows | `C` |
 --
--- Comments:
--- The host operating system path separator is used in the parsing.
+-- If you need only one of them, there is a function for each.
 --
--- Example 1:
+-- Example:
 -- ```
--- -- WINDOWS
--- info = pathinfo("C:\\euphoria\\docs\\readme.txt")
--- -- info is {"C:\\euphoria\\docs", "readme.txt", "readme", "txt", "C"}
--- ```
---
--- Example 2:
--- ```
--- -- Unix variants
--- info = pathinfo("/opt/euphoria/docs/readme.txt")
--- -- info is {"/opt/euphoria/docs", "readme.txt", "readme", "txt", ""}
--- ```
---
--- Example 3:
--- ```
--- -- no extension
--- info = pathinfo("/opt/euphoria/docs/readme")
--- -- info is {"/opt/euphoria/docs", "readme", "readme", "", ""}
+-- ? pathinfo("/docs/note.txt")      -- {"/docs", "note.txt", "note", "txt", ""}
+-- ? pathinfo("note")                -- {"", "note", "note", "", ""}
 -- ```
 --
 -- See Also:
--- [`driveid`], [`dirname`], [`filename`], [`fileext`],
--- [`PATH_BASENAME`], [`PATH_DIR`], [`PATH_DRIVEID`], [`PATH_FILEEXT`],
--- [`PATH_FILENAME`]
+-- [`dirname`], [`filename`], [`filebase`], [`fileext`], [`driveid`]
 
 public function pathinfo(sequence path, integer std_slash = 0)
 	integer slash, period, ch
@@ -1218,28 +1045,21 @@ public function pathinfo(sequence path, integer std_slash = 0)
 end function
 
 --**
--- Returns the directory name of a fully qualified filename.
+-- Gives the folder in a path, as it is written there.
 --
 -- Parameters:
--- - `path`: the path from which to extract information
--- - `pcd`: If not zero and there is no directory name in `path`
---   then "." is returned. The default (`0`) will just return
---   any directory name in `path`.
+-- - `path`: the path
+-- - `pcd`: with 1, you get `"."` if there is no folder in it
 --
--- Returns:
--- A sequence, the full file name part of `path`.
---
--- Comments:
--- The host operating system path separator is used.
---
--- Example 1:
+-- Example:
 -- ```
--- fname = dirname("/opt/euphoria/docs/readme.txt")
--- -- fname is "/opt/euphoria/docs"
+-- ? dirname("/docs/note.txt")      -- "/docs"
+-- ? dirname("note.txt")            -- ""
+-- ? dirname("note.txt", 1)         -- "."
 -- ```
 --
 -- See Also:
--- [`driveid`], [`filename`], [`pathinfo`]
+-- [`pathname`], [`pathinfo`]
 
 public function dirname(sequence path, integer pcd = 0)
 	sequence data
@@ -1253,28 +1073,20 @@ public function dirname(sequence path, integer pcd = 0)
 end function
 
 --**
--- Returns the directory name of a fully qualified filename.
+-- Gives the folder that a file is in, as a full path. If the path has no folder, that is the one in
+-- which the program works.
 --
 -- Parameters:
--- - `path`: the path from which to extract information
--- - `pcd`: If not zero and there is no directory name in `path`
---   then "." is returned. The default (`0`) will just return
---   any directory name in `path`.
+-- - `path`: the path
 --
--- Returns:
--- A sequence, the full file name part of `path`.
---
--- Comments:
--- The host operating system path separator is used.
---
--- Example 1:
+-- Example:
 -- ```
--- fname = dirname("/opt/euphoria/docs/readme.txt")
--- -- fname is "/opt/euphoria/docs"
+-- ? pathname("note.txt") == current_dir()      -- 1
+-- ? pathname("docs/note.txt")                  -- such as "C:\\Users\\ann\\docs"
 -- ```
 --
 -- See Also:
--- [`driveid`], [`filename`], [`pathinfo`]
+-- [`dirname`], [`canonical_path`]
 
 public function pathname(sequence path)
 	sequence data
@@ -1288,25 +1100,18 @@ public function pathname(sequence path)
 end function
 
 --**
--- Returns the file name portion of a fully qualified filename.
+-- Gives the name of the file in a path.
 --
 -- Parameters:
--- - `path`: the path from which to extract information
+-- - `path`: the path
 --
--- Returns:
--- A sequence, the file name part of `path`.
---
--- Comments:
--- The host operating system path separator is used.
---
--- Example 1:
+-- Example:
 -- ```
--- fname = filename("/opt/euphoria/docs/readme.txt")
--- -- fname is "readme.txt"
+-- ? filename("/docs/note.txt")      -- "note.txt"
 -- ```
 --
 -- See Also:
--- [`pathinfo`], [`filebase`], [`fileext`]
+-- [`filebase`], [`fileext`], [`pathinfo`]
   
 public function filename(sequence path)
 	sequence data
@@ -1317,24 +1122,19 @@ public function filename(sequence path)
 end function
 
 --**
--- Returns the base filename of path.
+-- Gives the name of the file in a path, without its extension.
 --
 -- Parameters:
--- - `path`: the path from which to extract information
+-- - `path`: the path
 --
--- Returns:
--- A sequence, the base file name part of `path`.
---
--- TODO: Test
---
--- Example 1:
+-- Example:
 -- ```
--- base = filebase("/opt/euphoria/readme.txt")
--- -- base is "readme"
+-- ? filebase("/docs/note.txt")      -- "note"
+-- ? filebase("backup.tar.gz")       -- "backup.tar"
 -- ```
 --
 -- See Also:
--- [`pathinfo`], [`filename`], [`fileext`]
+-- [`filename`], [`fileext`], [`pathinfo`]
 
 public function filebase(sequence path)
 	sequence data
@@ -1345,25 +1145,19 @@ public function filebase(sequence path)
 end function
 
 --**
--- Returns the file extension of a fully qualified filename.
+-- Gives the extension in a path: what comes after the last dot of the name.
 --
 -- Parameters:
--- - `path`: the path from which to extract information
+-- - `path`: the path
 --
--- Returns:
--- A sequence, the file extension part of `path`.
---
--- Comments:
--- The host operating system path separator is used.
---
--- Example 1:
+-- Example:
 -- ```
--- fname = fileext("/opt/euphoria/docs/readme.txt")
--- -- fname is "txt"
+-- ? fileext("/docs/note.txt")      -- "txt"
+-- ? fileext("/docs/note")          -- ""
 -- ```
 --
 -- See Also:
--- [`pathinfo`], [`filename`], [`filebase`]
+-- [`filename`], [`filebase`], [`defaultext`], [`pathinfo`]
 
 public function fileext(sequence path)
 	sequence data
@@ -1372,24 +1166,18 @@ public function fileext(sequence path)
 end function
 	
 --**
--- Returns the drive letter of the path on Windows platforms.
+-- Gives the letter of the drive in a path, on Windows. On other systems it is always empty.
 --
 -- Parameters:
--- - `path`: the path from which to extract information
+-- - `path`: the path
 --
--- Returns:
--- A sequence, the file extension part of `path`.
---
--- TODO: Test
---
--- Example 1:
+-- Example:
 -- ```
--- letter = driveid("C:\\EUPHORIA\\Readme.txt")
--- -- letter is "C"
+-- ? driveid("C:\\docs\\note.txt")      -- on Windows: "C"
 -- ```
 --
 -- See Also:
--- [`pathinfo`], [`dirname`], [`filename`]
+-- [`pathinfo`]
 
 public function driveid(sequence path)
 	sequence data
@@ -1398,25 +1186,20 @@ public function driveid(sequence path)
 end function
 
 --**
--- Returns the supplied filepath with the supplied extension, if
--- the filepath does not have an extension already.
+-- Adds an extension to a path, if it has none.
 --
 -- Parameters:
--- - `path`: the path to check for an extension.
--- - `defext`: the extension to add if `path` does not have one.
+-- - `path`: the path
+-- - `defext`: the extension
 --
--- Returns:
--- A sequence, the path with an extension.
---
--- Example 1:
+-- Example:
 -- ```
---  -- ensure that the supplied path has an extension,
---  -- but if it doesn't use "tmp".
--- theFile = defaultext(UserFileName, "tmp")
+-- ? defaultext("docs/note", "txt")         -- "docs/note.txt"
+-- ? defaultext("docs/note.md", "txt")      -- "docs/note.md"
 -- ```
 --
 -- See Also:
--- [`pathinfo`]
+-- [`fileext`]
 
 public function defaultext( sequence path, sequence defext)
 	if length(defext) = 0 then
@@ -1447,35 +1230,24 @@ public function defaultext( sequence path, sequence defext)
 end function
 
 --**
--- Determines if the supplied string is an absolute path or a relative path.
+-- Says whether a path is complete, so that it does not matter in which folder the program works.
 --
 -- Parameters:
--- - `filename`: a sequence, the name of the file path
+-- - `filename`: the path
 --
 -- Returns:
--- An integer, `0` if `filename` is a relative path or `1` otherwise.
+-- 1 or 0.
 --
--- Comments:
--- A *relative* path is one which is relative to the current directory and
--- an *absolute* path is one that doesn't need to know the current directory
--- to find the file.
---
--- Example 1:
+-- Example:
 -- ```
--- ? absolute_path("") -- returns 0
--- ? absolute_path("/usr/bin/abc") -- returns 1
--- ? absolute_path("\\temp\\somefile.doc") -- returns 1
--- ? absolute_path("../abc") -- returns 0
--- ? absolute_path("local/abc.txt") -- returns 0
--- ? absolute_path("abc.txt") -- returns 0
--- ? absolute_path("c:..\\abc") -- returns 0
---
--- -- The next two examples return
--- -- 0 on Unix platforms and
--- -- 1 on Microsoft platforms
--- ? absolute_path("c:\\windows\\system32\\abc")
--- ? absolute_path("c:/windows/system32/abc")
+-- ? absolute_path("/docs/note.txt")       -- 1
+-- ? absolute_path("docs/note.txt")        -- 0
+-- ? absolute_path("../note.txt")          -- 0
+-- ? absolute_path("C:\\docs\\note.txt")   -- on Windows: 1
 -- ```
+--
+-- See Also:
+-- [`canonical_path`]
 
 public function absolute_path(sequence filename)
 	if length(filename) = 0 then
@@ -1521,53 +1293,33 @@ end type
 
 
 --**
--- Returns the full path and file name of the supplied file name.
+-- Makes a path complete, and as simple as it can be.
 --
 -- Parameters:
--- - `path_in`: A sequence. This is the file name whose full path you want.
--- - `directory_given`: An integer. This is zero if `path_in` is
---   to be interpreted as a file specification otherwise it is assumed to be a
---   directory specification. The default is zero.
--- - `case_flags`: An integer. This is a combination of flags.
---   AS_IS      =  Includes no flags
---   TO_LOWER   =  If passed will convert the part of the path not affected by
---   other case flags to lowercase.
---   CORRECT    =  If passed will correct the parts of the filepath that
---   exist in the current filesystem in parts of the filesystem
---   that is case insensitive.  This should  work on Windows
---   or SMB mounted volumes on Unix and all OS X filesystems.
+-- - `path_in`: the path. The file does not have to exist
+-- - `directory_given`: with 1, it is a folder, and the result has a slash at its end
+-- - `case_flags`: what to do with capitals
 --
--- TO_LOWER    =  If passed alone the entire path is converted to lowercase.
--- or_bits(TO_LOWER,CORRECT) = If these flags are passed together the the part that
--- exists has the case of that of the filesystem.  The part that
--- does not is converted to lower case.
--- TO_SHORT    =  If passed the elements of the path that exist are also converted
--- to their Windows short names if avaliable.
+-- | `case_flags` | What happens |
+-- | --- | --- |
+-- | `AS_IS` | They stay as you wrote them |
+-- | `TO_LOWER` | Everything becomes small |
+-- | `CORRECT` | They become as they are on the disk |
+-- | `CORRECT + TO_LOWER` | The same, and what does not exist becomes small |
+-- | `TO_SHORT` | On Windows, each part that has a short name gets that |
 --
--- Returns:
--- A sequence, the full path and file name.
+-- `.` and `..` are worked out, a `~` at the start becomes the home folder of the user, and quotes around
+-- the path are removed. On Windows each `/` becomes `\`.
 --
--- Comments:
--- - The supplied file/directory does not have to actually exist.
--- - `path_in` can be enclosed in quotes, which will be stripped off.
--- - If `path_in` begins with a tilde `'~'` then that is replaced by the
---   contents of `$HOME` in Unix platforms and `%HOMEDRIVE%%HOMEPATH%` in Windows.
--- - In Windows all `'/'` characters are replaced by `'\'` characters.
--- - Does not (yet) handle UNC paths or Unix links.
---
--- Example 1:
+-- Example:
 -- ```
--- -- Assuming the current directory is "/usr/foo/bar"
--- res = canonical_path("../abc.def")
--- -- res is now "/usr/foo/abc.def"
+-- ? canonical_path("a/../note.txt") == curdir() & "note.txt"      -- 1
+-- ? canonical_path("~/note.txt")                                  -- such as "/home/ann/note.txt"
+-- ? canonical_path("c:/program files", , CORRECT)                 -- on Windows: "C:\\Program Files"
 -- ```
 --
--- Example 2:
--- ```
--- -- res is "C:\Program Files" on systems that have that directory.
--- res = canonical_path("c:\pRoGrAm FiLeS", CORRECT)
--- -- on Windows Vista this would be "c:\Program Files" for Vista uses lowercase for its drives.
--- ```
+-- See Also:
+-- [`abbreviate_path`], [`absolute_path`]
 public function canonical_path(sequence path_in, integer directory_given = 0, case_flagset_type case_flags = AS_IS)
 	
     sequence lPath = ""
@@ -1797,47 +1549,23 @@ end function
 
 
 --**
--- Returns a path string to the supplied file which is shorter than the
--- given path string.
+-- Makes a path shorter, for a message on the screen.
 --
 -- Parameters:
--- - `orig_path`: A sequence. This is the path to a file.
--- - `base_paths`: A sequence. This is an optional list of paths that may
---   prefix the original path. The default is an empty list.
+-- - `orig_path`: the path. The file does not have to exist
+-- - `base_paths`: folders that can be left out if the path starts with one of them
 --
--- Returns:
--- A sequence, an equivalent path to `orig_path` which is shorter
--- than the supplied path. If a shorter one cannot be formed, then the
--- original path is returned.
+-- It leaves out the folder in which the program works. If that is not possible it tries `..`, and
+-- if that is not shorter either, you get the path back as it was.
 --
--- Comments:
--- - This function is primarily used to get the shortest form of a file path
---   for output to a file or screen.
--- - It works by first trying to find if the `orig_path` begins with any
---   of the `base_paths`. If so it returns the parameter minus the
---   base path prefix.
--- - Next it checks if the `orig_path` begins with the current directory path.
---   If so it returns the parameter minus the current directory path.
--- - Next it checks if it can form a relative path from the current directory
---   to the supplied file which is shorter than the parameter string.
--- - Failing all of that, it returns the original parameter.
--- - In Windows the shorter result has all `'/'` characters are replaced by `'\'`
---   characters.
--- - The supplied path does not have to actually exist.
--- - `orig_path` can be enclosed in quotes, which will be stripped off.
--- - If `orig_path` begins with a tilde `'~'` then that is replaced by the
---   contents of `$HOME` in Unix platforms and `%HOMEDRIVE%%HOMEPATH%` in Windows.
---
--- Example 1:
+-- Example:
 -- ```
--- -- Assuming the current directory is "/usr/foo/bar"
--- res = abbreviate_path("/usr/foo/abc.def")
--- -- res is now "../abc.def"
--- res = abbreviate_path("/usr/foo/bar/inc/abc.def")
--- -- res is now "inc/abc.def"
--- res = abbreviate_path("abc.def", {"/usr/foo"})
--- -- res is now "bar/abc.def"
+-- ? abbreviate_path(curdir() & "note.txt")              -- "note.txt"
+-- ? abbreviate_path("/docs/note.txt", {"/docs"})        -- "note.txt"
 -- ```
+--
+-- See Also:
+-- [`canonical_path`]
 
 public function abbreviate_path(sequence orig_path, sequence base_paths = {})
 	sequence expanded_path
@@ -1900,50 +1628,38 @@ public function abbreviate_path(sequence orig_path, sequence base_paths = {})
 end function
 
 --**
--- Split a filename into path segments.
+-- Divides a path at each slash.
 --
 -- Parameters:
--- - `fname`: Filename to split
+-- - `fname`: the path. Only the slash of this system counts: see [`SLASH`]
 --
--- Returns:
--- A sequence of strings representing each path element found in `fname`.
---
--- Example 1:
+-- Example:
 -- ```
--- sequence path_elements = split_path("/usr/home/john/hello.txt")
--- -- path_elements would be { "usr", "home", "john", "hello.txt" }
+-- ? split_path("/home/ann/note.txt")            -- on Linux: {"home", "ann", "note.txt"}
+-- ? split_path("C:\\docs\\note.txt")            -- on Windows: {"C:", "docs", "note.txt"}
 -- ```
---
--- Versioning:
---
--- - Added in 4.0.1
 --
 -- See Also:
--- [`join_path`]
+-- [`join_path`], [`pathinfo`]
 
 public function split_path(sequence fname)
 	return stdseq:split(fname, SLASH, 1)
 end function
 
 --**
--- Join multiple path segments into a single path/filename
+-- Makes a path from its parts, with the slash of this system before each of them.
 --
 -- Parameters:
--- - `path_elements`: Sequence of path elements
+-- - `path_elements`: the parts. None of them can be empty
 --
--- Returns:
--- A string representing the path elements on the given platform
+-- The path starts with a slash too, so this is for a complete path. On Windows the first part can be
+-- a drive. For a path that starts from where you are, use [`join`] with [`SLASH`].
 --
--- Example 1:
+-- Example:
 -- ```
--- sequence fname = join_path({ "usr", "home", "john", "hello.txt" })
--- -- fname would be "/usr/home/john/hello.txt" on Unix
--- -- fname would be "\\usr\\home\\john\\hello.txt" on Windows
+-- ? join_path({"home", "ann", "note.txt"})          -- on Linux: "/home/ann/note.txt"
+-- ? join_path({"C:", "docs", "note.txt"})           -- on Windows: "C:\\docs\\note.txt"
 -- ```
---
--- Versioning:
---
--- - Added in 4.0.1
 --
 -- See Also:
 -- [`split_path`]
@@ -1975,7 +1691,7 @@ public function join_path(sequence path_elements)
 end function
 
 --****
--- ## File Types
+-- ## Files
 
 public enum
 	FILETYPE_UNDEFINED = -1,
@@ -1984,22 +1700,29 @@ public enum
 	FILETYPE_DIRECTORY
 
 --**
--- Gets the type of a file.
+-- Says what there is under a name.
 --
 -- Parameters:
--- - `filename`: the name of the file to query. It must not have wildcards.
+-- - `filename`: the name, without `*` or `?`
 --
 -- Returns:
--- An integer,
+-- One of these:
 --
--- - FILETYPE_UNDEFINED (-1) if file could be multiply defined (i.e., contains any wildcards - `*` or `?`)
--- - FILETYPE_NOT_FOUND (0) if filename does not exist
--- - FILETYPE_FILE (1) if filename is a file
--- - FILETYPE_DIRECTORY (2) if filename is a directory
+-- | Result | What it is |
+-- | --- | --- |
+-- | `FILETYPE_FILE` | A file |
+-- | `FILETYPE_DIRECTORY` | A folder |
+-- | `FILETYPE_NOT_FOUND` | Nothing. This is 0 |
+-- | `FILETYPE_UNDEFINED` | There is a `*` or `?` in the name |
+--
+-- Example:
+-- ```
+-- ? file_type(current_dir()) = FILETYPE_DIRECTORY      -- 1
+-- ? file_type("nothing.txt")                           -- 0
+-- ```
 --
 -- See Also:
--- [`dir`], [`FILETYPE_DIRECTORY`], [`FILETYPE_FILE`], [`FILETYPE_NOT_FOUND`],
--- [`FILETYPE_UNDEFINED`]
+-- [`file_exists`], [`dir`]
 
 public function file_type(sequence filename)
 object dirfil
@@ -2024,7 +1747,7 @@ object dirfil
 end function
 
 --****
--- ## File Handling
+-- ## Copying, finding and measuring
 
 public enum
 	SECTORS_PER_CLUSTER,
@@ -2049,20 +1772,23 @@ public enum
 	EXT_SIZE
 
 --**
--- Checks to see if a file exists.
+-- Says whether there is a file or a folder with a name.
 --
 -- Parameters:
--- - `name`: filename to check existence of
+-- - `name`: the name
 --
 -- Returns:
--- An integer, `1` on yes, `0` on no.
+-- 1 or 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- if file_exists("abc.e") then
---     puts(1, "abc.e exists already\n")
--- end if
+-- create_file("note.txt")
+-- ? file_exists("note.txt")         -- 1
+-- ? file_exists("nothing.txt")      -- 0
 -- ```
+--
+-- See Also:
+-- [`file_type`]
 
 public function file_exists(object name)
 	if atom(name) then
@@ -2090,14 +1816,24 @@ public function file_exists(object name)
 end function
 
 --**
--- Gets the timestamp of the file.
+-- Gives the time at which a file was last changed.
 --
 -- Parameters:
--- - `name`: the filename to get the date of
+-- - `fname`: the file
 --
 -- Returns:
--- A valid **datetime type**, representing the files date and time or `-1` if the
--- file's date and time could not be read.
+-- A [`datetime`], or -1 if there is no such file.
+--
+-- Example:
+-- ```
+-- include std/datetime.e
+--
+-- create_file("note.txt")
+-- object t = file_timestamp("note.txt")
+-- if sequence(t) then
+-- 	puts(1, datetime:format(t, "%Y-%m-%d %H:%M") & "\n")
+-- end if
+-- ```
 
 public function file_timestamp(sequence fname)
 	object d = dir(fname)
@@ -2111,18 +1847,20 @@ end function
 -- Copies a file.
 --
 -- Parameters:
--- - `src`: a sequence, the name of the file or directory to copy
--- - `dest`: a sequence, the new name or location of the file
--- - `overwrite`: an integer; `0` (the default) will prevent an existing destination
---   file from being overwritten. Non-zero will overwrite the
---   destination file.
+-- - `src`: the file
+-- - `dest`: the name of the copy, or the folder where it has to come
+-- - `overwrite`: with 1, a file that is there already is replaced
 --
 -- Returns:
--- An integer, `0` on failure, `1` on success.
+-- 1 if it worked, or 0.
 --
--- Comments:
--- If `overwrite` is true, and if `dest` file already exists,
--- the function overwrites the existing file and succeeds.
+-- Example:
+-- ```
+-- create_file("note.txt")
+-- ? copy_file("note.txt", "copy.txt")         -- 1
+-- ? copy_file("note.txt", "copy.txt")         -- 0
+-- ? copy_file("note.txt", "copy.txt", 1)      -- 1
+-- ```
 --
 -- See Also:
 -- [`move_file`], [`rename_file`]
@@ -2178,23 +1916,23 @@ public function copy_file(sequence src, sequence dest, integer overwrite = 0)
 end function
 
 --**
--- Rename a file.
+-- Gives a file or a folder another name. It can be in another folder, on the same drive.
 --
 -- Parameters:
--- - `old_name`: a sequence, the name of the file or directory to rename.
--- - `new_name`: a sequence, the new name for the renamed file
--- - `overwrite`: an integer, `0` (the default) to prevent renaming if destination file exists,
---   `1` to delete existing destination file first
+-- - `old_name`: the file or folder
+-- - `new_name`: its new name
+-- - `overwrite`: with 1, a file that is there already is replaced. If something goes wrong, that
+--   one is put back
 --
 -- Returns:
--- An integer, `0` on failure, `1` on success.
+-- 1 if it worked, or 0.
 --
--- Comments:
--- - If `new_name` contains a path specification, this is equivalent to moving the file, as
---   well as possibly changing its name. However, the path must be on the same drive for
---   this to work.
--- - If `overwrite` was requested but the rename fails, any existing destination
---   file is preserved.
+-- Example:
+-- ```
+-- create_file("first.txt")
+-- ? rename_file("first.txt", "second.txt")      -- 1
+-- ? file_exists("first.txt")                    -- 0
+-- ```
 --
 -- See Also:
 -- [`move_file`], [`copy_file`]
@@ -2328,19 +2066,23 @@ ifdef UNIX then
 end ifdef
 
 --**
--- Moves a file to another location.
+-- Moves a file to another folder. On Linux and macOS it can also go to another disk.
 --
 -- Parameters:
--- - `src`: a sequence, the name of the file or directory to move
--- - `dest`: a sequence, the new location for the file
--- - `overwrite`: an integer, `0` (the default) to prevent overwriting an existing destination file,
---   `1` to overwrite existing destination file
+-- - `src`: the file
+-- - `dest`: its new place, with the name that it gets there
+-- - `overwrite`: with 1, a file that is there already is replaced. If something goes wrong, that
+--   one is put back
 --
 -- Returns:
--- An integer, `0` on failure, `1` on success.
+-- 1 if it worked, or 0.
 --
--- Comments:
--- If `overwrite` was requested but the move fails, any existing destination file is preserved.
+-- Example:
+-- ```
+-- create_file("first.txt")
+-- create_directory("done")
+-- ? move_file("first.txt", "done/first.txt")      -- 1
+-- ```
 --
 -- See Also:
 -- [`rename_file`], [`copy_file`]
@@ -2418,19 +2160,25 @@ end function
 
 
 --**
--- Returns the size of a file.
+-- Gives the size of a file, in bytes.
 --
 -- Parameters:
--- - `filename`: the name of the queried file
+-- - `filename`: the file
 --
 -- Returns:
--- An atom, the file size, or `-1` if file is not found.
+-- The size, or -1 if there is no such file. For a folder it says nothing useful: see [`dir_size`].
 --
--- Comments:
--- This function does not compute the total size for a directory, and returns `0` instead.
+-- Example:
+-- ```
+-- include std/io.e
+--
+-- write_file("note.txt", "hello")
+-- ? file_length("note.txt")         -- 5
+-- ? file_length("nothing.txt")      -- -1
+-- ```
 --
 -- See Also:
--- [`dir`]
+-- [`dir_size`], [`dir`]
 
 public function file_length(sequence filename)
 	object list
@@ -2442,55 +2190,39 @@ public function file_length(sequence filename)
 end function
 
 --**
--- Locates a file by looking in a set of directories for it.
+-- Looks for a file in a number of folders.
 --
 -- Parameters:
--- - `filename`: a sequence, the name of the file to search for.
--- - `search_list`: a sequence, the list of directories to look in. By
---   default this is `""`, meaning that a predefined set of directories
---   is scanned. See comments below.
--- - `subdir`: a sequence, the sub directory within the search directories
---   to check. This is optional.
+-- - `filename`: the file. If it is a complete path, you get it back at once
+-- - `search_list`: the folders, as a sequence, or as one text with [`PATHSEP`] between them
+-- - `subdir`: a folder in each of these. If you give it, the file is looked for there
 --
 -- Returns:
--- A sequence, the located file path if found, else the original file name.
+-- The complete path of the first one that is found. If there is none, you get `filename` back.
 --
--- Comments:
--- If `filename` is an absolute path, it is just returned and no searching
--- takes place.
+-- Without a `search_list`, it looks in these places:
 --
--- If `filename` is located, the full path of the file is returned.
+-- 1. The folder in which the program works.
+-- 2. The folder of the program itself.
+-- 3. The home folder of the user.
+-- 4. The folder above the one in which the program works.
+-- 5. `bin` and `docs` in the folder `EUDIR`.
+-- 6. The folder `EUDIST`, and `etc` and `data` in it.
+-- 7. The folders of the include files. A program made with `neuc` has none.
+-- 8. The folders in `USERPATH`, and those in `PATH`.
 --
--- If `search_list` is supplied, it can be either a sequence of directory names,
--- of a string of directory names delimited by `':'` in Unix and `';'` in Windows.
+-- `EUDIR`, `EUDIST`, `USERPATH` and `PATH` are environment variables.
 --
--- If the `search_list` is omitted or `""`, this will look in the following places:
---
--- - The current directory
--- - The directory that the program is run from.
--- - The directory in `$HOME` (`$HOMEDRIVE & $HOMEPATH` in Windows)
--- - The parent directory of the current directory
--- - The directories returned by `include_paths`: none in a program made with `neuc`
--- - $EUDIR/bin
--- - $EUDIR/docs
--- - $EUDIST/
--- - $EUDIST/etc
--- - $EUDIST/data
--- - The directories listed in $USERPATH
--- - The directories listed in $PATH
---
--- If the `subdir` is supplied, the function looks in this sub directory for each
--- of the directories in the search list.
---
--- Example 1:
+-- Example:
 -- ```
--- res = locate_file("abc.def", {"/usr/bin", "/u2/someapp", "/etc"})
--- res = locate_file("abc.def", "/usr/bin:/u2/someapp:/etc")
--- res = locate_file("abc.def")
---       -- Scan default locations.
--- res = locate_file("abc.def", , "app")
---       -- Scan the 'app' sub directory in the default locations.
+-- create_directory("settings")
+-- create_file("settings/my.cfg")
+-- ? filename(locate_file("my.cfg", {"old", "settings"}))      -- "my.cfg"
+-- ? locate_file("nothing.cfg")                                -- "nothing.cfg"
 -- ```
+--
+-- See Also:
+-- [`file_exists`]
 
 public function locate_file(sequence filename, sequence search_list = {}, sequence subdir = {})
 	object extra_paths
@@ -2590,20 +2322,18 @@ public function locate_file(sequence filename, sequence search_list = {}, sequen
 end function
 
 --**
--- Returns some information about a disk drive.
+-- Tells how a disk is divided. To know how much room there is, use [`disk_size`].
 --
 -- Parameters:
--- - `disk_path`: A sequence. This is the path that identifies the disk to inquire upon.
+-- - `disk_path`: a folder on the disk. On Windows, the top of the drive: `"C:\\"`
 --
 -- Returns:
--- A sequence, containing `SECTORS_PER_CLUSTER`, `BYTES_PER_SECTOR`,
--- `NUMBER_OF_FREE_CLUSTERS`, and `TOTAL_NUMBER_OF_CLUSTERS`
+-- A sequence of four numbers: `SECTORS_PER_CLUSTER`, `BYTES_PER_SECTOR`,
+-- `NUMBER_OF_FREE_CLUSTERS` and `TOTAL_NUMBER_OF_CLUSTERS`. They are all 0 if the disk is not
+-- found.
 --
--- Example 1:
--- ```
--- res = disk_metrics("C:\\")
--- min_file_size = res[SECTORS_PER_CLUSTER] * res[BYTES_PER_SECTOR]
--- ```
+-- See Also:
+-- [`disk_size`]
 
 public function disk_metrics(object disk_path) 
 	sequence result = {0, 0, 0, 0} 
@@ -2663,21 +2393,25 @@ public function disk_metrics(object disk_path)
 end function 
  
 --**
--- Returns the amount of space for a disk drive.
+-- Tells how much room there is on a disk.
 --
 -- Parameters:
--- - `disk_path`: A sequence. This is the path that identifies the disk to inquire upon.
+-- - `disk_path`: a folder on the disk. On Windows, the top of the drive: `"C:\\"`
 --
 -- Returns:
--- A sequence, containing `TOTAL_BYTES`, `USED_BYTES`, `FREE_BYTES`, and a string which represents the filesystem name
+-- A sequence: `TOTAL_BYTES`, `FREE_BYTES`, `USED_BYTES`, and the name of the disk. The numbers are
+-- 0 if the disk is not found.
 --
--- Example 1:
+-- Example:
 -- ```
--- res = disk_size("C:\\")
--- printf(1, "Drive %s has %3.2f%% free space\n", {
---     "C:", res[FREE_BYTES] / res[TOTAL_BYTES]
--- })
+-- sequence size = disk_size(head(current_dir(), 3))
+-- if size[TOTAL_BYTES] > 0 then
+-- 	printf(1, "%.1f%% is free\n", 100 * size[FREE_BYTES] / size[TOTAL_BYTES])
+-- end if
 -- ```
+--
+-- See Also:
+-- [`dir_size`], [`disk_metrics`]
 
 public function disk_size(object disk_path) 
 	sequence disk_size = {0,0,0, disk_path}
@@ -2803,40 +2537,39 @@ end function
 
 
 --**
--- Returns the amount of space used by a directory.
+-- Counts the files in a folder, and adds up their sizes. What is in the folders inside it does not
+-- count.
 --
 -- Parameters:
--- - `dir_path`: A sequence. This is the path that identifies the directory to inquire upon.
--- - `count_all`: An integer. Used by Windows systems. If zero (the default)
---   it will not include *system* or *hidden* files in the
---   count, otherwise they are included.
+-- - `dir_path`: the folder
+-- - `count_all`: with 1, hidden files and those of the system count too, on Windows
 --
 -- Returns:
--- A sequence, containing four elements; the number of sub-directories `[COUNT_DIRS]`,
--- the number of files `[COUNT_FILES]`, the total space used by the directory `[COUNT_SIZE]`,
--- and breakdown of the file contents by file extension `[COUNT_TYPES]`.
+-- A sequence:
 --
--- Comments:
--- - The total space used by the directory does not include space used by any sub-directories.
--- - The file breakdown is a sequence of three-element sub-sequences. Each sub-sequence
---   contains the extension `[EXT_NAME]`, the number of files of this extension `[EXT_COUNT]`,
---   and the space used by these files `[EXT_SIZE]`. The sub-sequences are presented in
---   extension name order. On Windows the extensions are all in lowercase.
+-- | Element | What it is |
+-- | --- | --- |
+-- | `COUNT_DIRS` | How many folders there are in it |
+-- | `COUNT_FILES` | How many files |
+-- | `COUNT_SIZE` | How many bytes they have together |
+-- | `COUNT_TYPES` | The same for each extension: a sequence of `{EXT_NAME, EXT_COUNT, EXT_SIZE}` |
 --
--- Example 1:
+-- Example:
 -- ```
--- res = dir_size("/usr/localbin")
--- printf(1, "Directory %s contains %d files\n", {
---         "/usr/localbin", res[COUNT_FILES]
---     })
--- for i = 1 to length(res[COUNT_TYPES]) do
---     printf(1, "Type: %s (%d files %d bytes)\n", {
---         res[COUNT_TYPES][i][EXT_NAME],
---         res[COUNT_TYPES][i][EXT_COUNT],
---         res[COUNT_TYPES][i][EXT_SIZE]
---     })
--- end for
+-- include std/io.e
+--
+-- create_directory("papers")
+-- write_file("papers/a.txt", "abc")
+-- write_file("papers/b.txt", "abcd")
+-- write_file("papers/c.md", "ab")
+--
+-- sequence size = dir_size("papers")
+-- ? size[COUNT_FILES]      -- 3
+-- ? size[COUNT_TYPES]      -- {{"md", 1, 2}, {"txt", 2, 7}}
 -- ```
+--
+-- See Also:
+-- [`file_length`], [`walk_dir`]
 
 public function dir_size(sequence dir_path, integer count_all = 0)
 	sequence fc
@@ -2855,36 +2588,26 @@ public function dir_size(sequence dir_path, integer count_all = 0)
 end function
 
 --**
--- Returns a file name that can be used as a temporary file.
+-- Makes up a name for a file that you only need for a while. No other file has it.
 --
 -- Parameters:
--- - `temp_location`: A sequence. A directory where the temporary file is expected
---   to be created.
---   - If omitted (the default) the 'temporary' directory
---     will be used. The temporary directory is defined in the "TEMP"
---     environment symbol, or failing that the "TMP" symbol and failing
---     that `C:\TEMP\` is used on Windows systems and `/tmp/` is used
---     on Unix systems.
---   - If `temp_location` was supplied,
---     - If it is an existing file, that file's directory is used.
---     - If it is an existing directory, it is used.
---     - If it doesn't exist, the directory name portion is used.
--- - `temp_prefix`: A sequence: The is prepended to the start of the generated file name.
---   The default is `""` .
--- - `temp_extn`: A sequence: The is a file extention used in the generated file.
---   The default is `"_T_"` .
--- - `reserve_temp`: An integer: If not zero an empty file is created using the
---   generated name. The default is not to reserve (create) the file.
+-- - `temp_location`: the folder. Without it, it is the one that the system has for this. If you
+--   give a file, it is the folder of that
+-- - `temp_prefix`: how the name starts
+-- - `temp_extn`: the extension
+-- - `reserve_temp`: with 1, an empty file is made too
 --
 -- Returns:
--- A sequence, A generated file name.
+-- The path. You have to delete the file yourself.
 --
--- Example 1:
+-- Example:
 -- ```
--- temp_file("/usr/space", "myapp", "tmp") --> /usr/space/myapp736321.tmp
--- temp_file() --> /tmp/277382._T_
--- temp_file("/users/me/abc.exw") --> /users/me/992831._T_
+-- ? temp_file()                     -- such as "/tmp/277382._T_"
+-- ? temp_file("", "my", "txt")      -- such as "/tmp/my736321.txt"
 -- ```
+--
+-- See Also:
+-- [`create_file`], [`delete_file`]
 
 public function temp_file(sequence temp_location = "", sequence temp_prefix = "", sequence temp_extn = "_T_", integer reserve_temp = 0)
 	sequence  randname
@@ -2959,41 +2682,32 @@ end function
 
 
 --**
--- Returns a checksum value for the specified file.
+-- Gives a few numbers that are made from what is in a file. If two files give other numbers, they
+-- are not the same.
 --
 -- Parameters:
--- - `filename`: A sequence. The name of the file whose checksum you want.
--- - `size`: An integer. The number of atoms to return. Default is 4
--- - `usename`: An integer. If not zero then the actual text of `filename` will
---   affect the resulting checksum. The default (`0`) will not use the name of
---   the file.
--- - `return_text`: An integer. If not zero, the check sum is returned as a
---   text string of hexadecimal digits otherwise (the default) the check sum
---   is returned as a sequence of `size` atoms.
+-- - `filename`: the file
+-- - `size`: how many numbers. The more there are, the less chance that two different files have
+--   the same
+-- - `usename`: with 1, the name of the file counts too
+-- - `return_text`: with 1, you get them as a text in hexadecimal
 --
 -- Returns:
--- A sequence containing `size` atoms.
+-- A sequence of `size` numbers of 32 bits, or the text. It is empty if the file cannot be opened.
 --
--- Comments:
--- - The larger the `size` value, the more unique will the checksum be. For
---   most files and uses, a single atom will be sufficient as this gives a 32-bit
---   file signature. However, if you require better proof that the content of two
---   files are different then use higher values for `size`. For example,
---   `size = 8` gives you 256 bits of file signature.
--- - If `size` is zero or negative, an empty sequence is returned.
--- - All files of zero length will return the same checksum value when `usename`
---   is zero.
+-- It is a quick check, and not safe against somebody who changes a file on purpose. For that, use
+-- [`sha256`].
 --
--- Example 1:
+-- Example:
 -- ```
--- -- Example values. The exact values depend on the contents of the file.
--- include std/console.e
--- display( checksum("myfile", 1) ) --> {92837498}
--- display( checksum("myfile", 2) ) --> {1238176, 87192873}
--- display( checksum("myfile", 2,,1)) --> "0012E480 05327529"
--- display( checksum("myfile", 4) ) --> {23448, 239807, 79283749, 427370}
--- display( checksum("myfile") )    --> {23448, 239807, 79283749, 427370} -- default
+-- create_file("one.txt")
+-- create_file("two.txt")
+-- ? checksum("one.txt") == checksum("two.txt")      -- 1
+-- ? checksum("one.txt", 2, , 1)                     -- such as "41D69223 C1E09BA0"
 -- ```
+--
+-- See Also:
+-- [`hash`]
 
 public function checksum(sequence filename, integer size = 4, integer usename = 0, integer return_text = 0)
 	integer fn

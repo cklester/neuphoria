@@ -238,20 +238,9 @@ Example return values
 function euphoria_copyright()
 ```
 
-Get the copyright statement for Neuphoria
+Gives the copyright of Neuphoria itself.
 
-**Returns:** A sequence, containing 2 sequences: product name and copyright message
-
-**Example:**
-
-```euphoria
-sequence info = euphoria_copyright()
--- info = {
---     "Euphoria v4.0.0 alpha 3",
---     "Copyright (c) XYZ, ABC\n" &
---     "Copyright (c) ABC, DEF"
--- }
-```
+**Returns:** `{name and version, copyright}`: two texts.
 
 ### pcre_copyright
 
@@ -259,11 +248,9 @@ sequence info = euphoria_copyright()
 function pcre_copyright()
 ```
 
-Get the copyright statement for PCRE.
+Gives the copyright of PCRE, which does the regular expressions.
 
-**Returns:** A sequence, containing 2 sequences: product name and copyright message.
-
-**See also:** [`euphoria_copyright`]
+**Returns:** `{name and version, copyright}`: two texts.
 
 ### all_copyrights
 
@@ -271,17 +258,10 @@ Get the copyright statement for PCRE.
 function all_copyrights()
 ```
 
-Get all copyrights associated with this version of Neuphoria.
+Gives the copyrights of Neuphoria and of what it has inside. `neu -copyright` shows them. The
+licences themselves are in the folder `licenses` of a download.
 
-**Returns:** A sequence, of product names and copyright messages.
-
-```euphoria
-{
-    { ProductName, CopyrightMessage },
-    { ProductName, CopyrightMessage },
-    ...
-}
-```
+**Returns:** A sequence of pairs: `{name, copyright}`.
 
 ## Timing Information
 
@@ -343,5 +323,4 @@ sequence s = include_paths(0)
 
 **See also:** [eu.cfg](../configuration.md), [include](../language/include.md), [`option_switches`]
 
-[`euphoria_copyright`]: #euphoria_copyright
 [`option_switches`]: cmdline.md#option_switches

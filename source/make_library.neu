@@ -967,6 +967,7 @@ public function sort(sequence x)
 
 - A comment that starts with `--****` stands by itself. One that starts with `--**` is about what comes after it. Both end at the first line that is no comment.
 - They are written in Markdown. Code between two lines with ` ``` ` is Neuphoria, unless another word follows the first one.
+- A test runs the examples of the pages that are written for it. `? 2 + 3      -- 5` is checked: the value can also be on the next line. `-- such as 5` and `-- on Windows: 5` are not.
 - ``[`name`]`` is a link to that name, on whatever page it is. `[Heading]` is a link to a heading.
 - For a built-in routine, which has no source here, the comment starts with `Built-in: function length(object x)`.
 - For one that is in another file, it starts with `Elsewhere: procedure free_code(atom addr)`.

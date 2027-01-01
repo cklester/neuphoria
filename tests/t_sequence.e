@@ -134,6 +134,7 @@ test_equal("patch() overlap target right","John Doabc",patch("John Doe", "abc",8
 test_equal("patch(): large patch","abcdefghij",patch("xyz","abcdefghij",-5))
 test_equal("patch(): like replace()","Johabcoe",patch("John Doe","abc",4))
 test_equal("patch(): beyond target left","abcJohn Doe",patch("John Doe","abc",-2))
+test_equal("patch(): gap at the left","abc..John Doe",patch("John Doe","abc",-4,'.'))
 
 test_equal("replace() integer sequence", {1,2,3}, replace({1,8,9,3}, 2, 2, 3))
 test_equal("replace() integer sequence w/sequence", {1,2,3,4},

@@ -272,70 +272,49 @@ end function
 -- ## Copyright Information
 
 --**
--- Get the copyright statement for Neuphoria
+-- Gives the copyright of Neuphoria itself.
 --
 -- Returns:
--- A sequence, containing 2 sequences: product name and copyright message
---
--- Example 1:
--- ```
--- sequence info = euphoria_copyright()
--- -- info = {
--- --     "Euphoria v4.0.0 alpha 3",
--- --     "Copyright (c) XYZ, ABC\n" &
--- --     "Copyright (c) ABC, DEF"
--- -- }
--- ```
+-- `{name and version, copyright}`: two texts.
 
 public function euphoria_copyright()
 	return {
-		"Euphoria v" & version_string_long(),
-		`
-________
-		Copyright (c) 2007-2011 by OpenEuphoria Group.
-		Copyright (c) 1993-2006 by Rapid Deployment Software.
-		All Rights Reserved.
-		`
+		"Neuphoria, language version " & version_string_short(),
+		"Copyright (c) 2007-2024 by OpenEuphoria Group\n" &
+		"Copyright (c) 1993-2006 Rapid Deployment Software (RDS)"
 	}
 end function
 
 --**
--- Get the copyright statement for PCRE.
+-- Gives the copyright of PCRE, which does the regular expressions.
 --
 -- Returns:
--- A sequence, containing 2 sequences: product name and copyright message.
---
--- See Also:
--- [`euphoria_copyright`]
+-- `{name and version, copyright}`: two texts.
 
 public function pcre_copyright()
-	return {
-		"PCRE v8.10",
-		`
-________Copyright (c) 1997-2010 University of Cambridge
-		All Rights Reserved
-		`
-	}
+	return {"PCRE 8.45", "Copyright (c) 1997-2021 University of Cambridge"}
 end function
 
 --**
--- Get all copyrights associated with this version of Neuphoria.
+-- Gives the copyrights of Neuphoria and of what it has inside. `neu -copyright` shows them. The
+-- licences themselves are in the folder `licenses` of a download.
 --
 -- Returns:
--- A sequence, of product names and copyright messages.
---
--- ```
--- {
---     { ProductName, CopyrightMessage },
---     { ProductName, CopyrightMessage },
---     ...
--- }
--- ```
+-- A sequence of pairs: `{name, copyright}`.
 
 public function all_copyrights()
 	return {
 		euphoria_copyright(),
-		pcre_copyright()
+		{"libffi", "Copyright (c) 1996-2026 Anthony Green, Red Hat, Inc and others"},
+		{"miniz", "Copyright 2013-2014 RAD Game Tools and Valve Software\n" &
+			"Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC"},
+		{"Monocypher", "Copyright (c) 2017-2023, Loup Vaillant\n" &
+			"Copyright (c) 2017-2019, Michael Savage\n" &
+			"Copyright (c) 2017-2023, Fabio Scotoni"},
+		pcre_copyright(),
+		{"SQLite", "In the public domain"},
+		{"Unicode data", "Copyright (c) 1991-2026 Unicode, Inc."},
+		{"yyjson", "Copyright (c) 2020 YaoYuan"}
 	}
 end function
 

@@ -426,5 +426,22 @@ test_equal("create_directory with /", 1, create_directory("filesys_a/b/c/"))
 test_equal("create_directory with / made it", FILETYPE_DIRECTORY, file_type("filesys_a/b/c"))
 test_equal("remove_directory with /", 1, remove_directory("filesys_a", 1))
 
+-- a folder that is not empty stays, and of a link only the link goes
+create_directory("filesys_full/inside")
+create_directory("filesys_else")
+create_file("filesys_else/keep.txt")
+ifdef WINDOWS then
+	system("mklink /J filesys_full\\link filesys_else > NUL", 2)
+elsedef
+	system("ln -s ../filesys_else filesys_full/link", 2)
+end ifdef
+test_true("there is a link", file_exists("filesys_full/link/keep.txt"))
+test_equal("remove_directory of a full folder", 0, remove_directory("filesys_full"))
+test_true("it is still there", file_exists("filesys_full/inside"))
+test_equal("remove_directory by force", 1, remove_directory("filesys_full", 1))
+test_false("it is gone", file_exists("filesys_full"))
+test_true("what the link was to is not", file_exists("filesys_else/keep.txt"))
+remove_directory("filesys_else", 1)
+
 test_report()
 
