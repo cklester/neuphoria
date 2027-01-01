@@ -1,200 +1,158 @@
-# Multitasking in Euphoria
+# Multitasking
 
-## Introduction
+A program can do several things at once: download ten pages while its window still reacts, or move ten ships while you type. Each of these is a **task**.
 
-Euphoria allows you to set up multiple, independent tasks.  Each task has its
-own current statement that it is executing, its own call stack, and its own set
-of private variables.  Tasks run in parallel with each other. That is, before
-any given task completes its work, other tasks can be given a chance to
-execute.  Euphoria's task scheduler decides which task should be active at any
-given time.
+Tasks take turns. Only one runs at any moment, and it goes on until it waits for something, or says that others may have a turn. So a variable never changes while your task is using it, and you need no locks.
 
-## Why Multitask?
+Tasks do not make a long calculation faster, because they all use one processor. They help a program that has to *wait*.
 
-Most programs do not need to use multitasking and would not benefit from it.
-However it is very useful in some cases:
+There are two ways to work with them:
 
-- Action games where numerous characters, projectiles etc. need to be displayed
-  in a realistic way, as if they are all independent of one another. Language War
-  is a good example.
-- Situations where your program must sometimes wait for input from a human or
-  other computer. While one task in your program is waiting, another separate task
-  could be doing some computation, disk search, etc.
-- All operating systems today have special API routines that let
-  you initiate some I/O, and then proceed without waiting for it to finish. A task
-  could check periodically to see if the I/O is finished, while another task is
-  performing some useful computation, or is perhaps starting another I/O operation.
-- Situations where your program might be called upon to serve many users
-  simultaneously. With multiple tasks, it's easy to keep track of the state of
-  your interaction with all these separate users.
-- Perhaps you can divide your program into two logical processes, and have a
-  task for each. One produces data and stores it, while the other reads the data
-  and processes it. Maybe the first process is time-critical, since it interacts
-  with the user, while the second process can be executed during lulls in the
-  action, where the user is thinking or doing something that doesn't require quick
-  response.
+- **Jobs**, for work that takes time and then is done. Take these unless you need the other.
+- **Tasks on a clock**, for things that happen again and again at a steady pace, mostly in games.
 
-## Types of Tasks
+## Jobs
 
-Euphoria supports two types of tasks: real-time tasks, and time-share tasks.
-
-**Real-time tasks** are scheduled at intervals, specified by a number of
-seconds or fractions of a second. You might schedule one real-time task to be
-activated every 3 seconds, while another is activated every 0.1 seconds.  In
-Language War, when the Euphoria ship moves at warp 4, or a torpedo flies across
-the screen, it's important that they move at a steady, timed pace.
-
-**Time-share tasks** need a share of the CPU but they needn't be rigidly
-scheduled according to any clock.
-
-It's possible to reschedule a task at any time, changing its timing or its
-slice of the CPU. You can even convert a task from one type to the other
-dynamically.
-
-## A Small Example
-
-This example shows the main task (which all Euphoria programs start off
-with) creating two additional real-time tasks. We call them real-time because
-they are scheduled to get control every few seconds.
-
-You should try copy/pasting and running this example.  You'll see that task 1
-gets control every 2.5 to 3 seconds, while task 2 gets control every 5 to 5.1
-seconds.  In between, the main task (task 0), has control as it checks for a
-'q' character to abort execution.
+[async] starts a function as a job, and returns at once. [wait_for] waits for the job, and returns what the function returned:
 
 ```euphoria
-constant TRUE = 1, FALSE = 0
+include std/async.e
 
-type boolean(integer x)
-    return x = 0 or x = 1
-end type
+function download(string name, atom seconds)
+    wait_for(after(seconds))           -- here the others go on
+    return $"{name} is done"
+end function
 
-boolean t1_running, t2_running
+atom first = async(download, {"first", 0.5})
+atom second = async(download, {"second", 0.3})
+puts(1, "Both are running\n")
+puts(1, wait_for(first) & "\n")        -- first is done
+puts(1, wait_for(second) & "\n")       -- second is done
+```
 
-procedure task1(sequence message)
-    for i = 1 to 10 do
-        printf(1, "task1 (%d) %s\n", {i, message})
-        task_yield()
+This takes 0.5 seconds, not 0.8. Here `after(0.5)` stands for real work that waits, such as [http_get], which lets the other jobs go on too.
+
+| To | Write |
+| --- | --- |
+| wait for all in a list, and get a list of results | `wait_all(jobs)` |
+| wait for the first one of a list | `wait_any(jobs)` |
+| wait 2 seconds, while the others go on | `wait_for(after(2))` |
+| wait for a job, but at most 10 seconds | `wait_for(job, 10)` |
+| know whether the time was up | `timed_out(result)` |
+| know whether a job is done, without waiting | `is_done(job)` |
+| stop a job | `cancel(job)` |
+
+The program ends when its main part ends, even if jobs are still running. So wait for those that matter.
+
+### If a job fails
+
+Its error comes out where you wait for it. There you can catch it:
+
+```euphoria
+function divide(atom a, atom b)
+    return a / b
+end function
+
+atom job = async(divide, {1, 0})
+try
+    ? wait_for(job)
+catch e
+    puts(1, e.message & "\n")          -- attempt to divide by 0
+end try
+```
+
+### Long calculations
+
+A job that calculates without ever waiting holds up all the others. Call [task_yield] now and then, to let them have a turn:
+
+```euphoria
+function add_up(integer limit)
+    atom sum = 0
+    for i = 1 to limit do
+        sum += i
+        if remainder(i, 10000) = 0 then
+            task_yield()
+        end if
     end for
-    t1_running = FALSE
+    return sum
+end function
+
+? wait_for(async(add_up, {100000}))    -- 5000050000
+```
+
+Some things stop the whole program until they are done: `sleep()`, waiting for a line from the keyboard, and a long request to SQLite. Instead of `sleep(2)`, use `wait_for(after(2))`.
+
+### With a window
+
+The loop that draws a window must not wait. Start the jobs from it, and call `task_yield()` once for each picture, so that they get their turns. The start of `include/std/async.e` has an example.
+
+### Telling a job something
+
+An **event** lets one part of the program wait for another. A value can go with it:
+
+```euphoria
+atom order = new_event()
+
+procedure cook()
+    string dish = wait_for(order)
+    puts(1, $"Cooking {dish}\n")       -- Cooking soup
 end procedure
 
-procedure task2(sequence message)
-    for i = 1 to 10 do
-        printf(1, "task2 (%d) %s\n", {i, message})
-        task_yield()
+atom kitchen = async(cook)
+signal(order, "soup")
+wait_for(kitchen)
+```
+
+## Tasks on a clock
+
+In a game, a ship moves every 0.2 seconds, and a light blinks every half second. Make a task for each, and say how often it gets a turn:
+
+```euphoria
+integer running = 2
+
+procedure tick(string name, integer times)
+    for i = 1 to times do
+        printf(1, "%s %d\n", {name, i})
+        task_yield()                   -- until the next turn
     end for
-    t2_running = FALSE
+    running -= 1
 end procedure
 
-puts(1, "main task: start\n")
+atom ship = task_create(tick, {"ship", 4})
+atom light = task_create(tick, {"light", 2})
+task_schedule(ship, {0.2, 0.25})       -- every 0.2 to 0.25 seconds
+task_schedule(light, {0.5, 0.6})
 
-atom t1, t2
-
-t1 = task_create(task1, {"Hello"})
-t2 = task_create(task2, {"Goodbye"})
-
-task_schedule(t1, {2.5, 3})
-task_schedule(t2, {5, 5.1})
-
-t1_running = TRUE
-t2_running = TRUE
-
-while t1_running or t2_running do
-    if get_key() = 'q' then
-        exit
-    end if
+while running do
     task_yield()
 end while
-
-puts(1, "main task: stop\n")
--- program ends when main task is finished
 ```
 
-## Comparison with earlier multitasking schemes
+It shows ship 1, ship 2, light 1, ship 3, ship 4 and light 2.
 
-In earlier releases of Euphoria, Language War already had a mechanism for
-multitasking, and some people submitted to User Contributions their own
-multitasking schemes. These were all implemented using plain Euphoria code,
-whereas this new multitasking feature is built into the interpreter. Under the
-old Language War tasking scheme a scheduler would \*call\* a task, which would
-eventually have to \*return\* to the scheduler, so it could then dispatch the
-next task.
+- [task_create] makes a task from a procedure. It does not run yet.
+- [task_schedule] starts it. The two numbers are the shortest and the longest time between two turns. With a little room between them, all tasks fit in more easily.
+- [task_yield] ends the turn. The next one goes on right after it, with all variables of the procedure as they were.
 
-In the new system, a task can call the built-in procedure `task_yield` at any
-point, perhaps many levels deep in subroutine calls, and the scheduler, which
-is now part of the interpreter, will be able to transfer control to any other
-task. When control comes back to the original task, it will resume execution at
-the statement after `task_yield`, with its call stack and all private variables
-intact. Each task has its own call stack, program counter (i.e. current
-statement being executed), and private variables.  You might have several tasks
-all executing a routine at the same time, and each task will have its own set
-of private variable values for that routine. Global and local variables are
-shared between tasks.
+If you give `task_schedule` a single number, such as `1`, the task has no clock. It runs whenever the others leave time for it. A higher number gives it more turns in a row.
 
-It's fairly easy to take any piece of code and run it as a task.  Just insert a
-few `task_yield` statements so it will not hog the CPU.
+| To | Use |
+| --- | --- |
+| stop a task, for good or until it is scheduled again | [task_suspend] |
+| stop the clock of all tasks, for a pause in a game | [task_clock_stop], [task_clock_start] |
+| know whether a task still exists | [task_status] |
 
-## Comparison with multithreading
+The main part of the program is a task too. The others only run when it calls `task_yield()` or waits, and all end when it does.
 
-When people talk about threads, they are usually referring to a mechanism
-provided by the operating system. That's why we prefer to use the term
-"multitasking".  Threads are generally "preemptive", whereas Euphoria
-multitasking is "cooperative". With preemptive threads, the operating system
-can force a switch from one thread to another at virtually any time.  With
-cooperative multitasking, each task decides when to give up the CPU and let
-another task get control. If a task were "greedy" it could keep the CPU for
-itself for long intervals. However since a program is written by one person or
-group that wants the program to behave well, it would be silly for them to
-favor one task like that.  They will try to balance things in a way that works
-well for the user.  An operating system might be running many threads, and many
-programs, that were written by different people, and it would be useful to
-enforce a reasonable degree of sharing on these programs.  Preemption makes
-sense across the whole operating system. It makes far less sense within one
-program.
+Many tasks can use the same procedure. Each has its own copy of the variables inside it. Variables outside of procedures belong to all of them.
 
-Furthermore, threading is notorious for causing subtle bugs.  Nasty things can
-happen when a task loses control at just the wrong moment. It may have been
-updating a global variable when it loses control and leaves that variable in an
-inconsistent state.  Something as trivial as incrementing a variable can go
-awry if a thread-switch happens at the wrong moment. e.g. consider two threads.
-One has:
-
-```euphoria
-x = x + 1
-```
-
-and the other also has:
-
-```euphoria
-x = x + 1
-```
-
-At the machine level, the first task loads the value of x into a register, then
-loses control to the second task which increments x and stores the result back
-into x in memory. Eventually control goes back to the first task which also
-increments x \*using the value of x in the register\*, and then stores it into x
-in memory. So x has only been incremented once instead of twice as was
-intended. To avoid this problem, each thread would need something like:
-
-```euphoria
-lock x
-x = x + 1
-unlock x
-```
-
-where lock and unlock would be special primitives that are safe for threading.
-It's often the case that programmers forget to lock data, but their program
-seems to run ok. Then one day, many months after they've written the code, the
-program crashes mysteriously.
-
-Cooperative multitasking is much safer, and requires far fewer expensive
-locking operations. Tasks relinquish control at safe points once they have
-completed a logical operation.
-
-## Summary
-
-For a complete function reference, refer to the Library Documentation
-[Multitasking].
-
-[Multitasking]: multitasking.md
+[async]: ../../include/std/async.e
+[http_get]: ../../include/std/net/webclient.e
+[task_clock_start]: ../../include/std/task.e
+[task_clock_stop]: ../../include/std/task.e
+[task_create]: ../../include/std/task.e
+[task_schedule]: ../../include/std/task.e
+[task_status]: ../../include/std/task.e
+[task_suspend]: ../../include/std/task.e
+[task_yield]: ../../include/std/task.e
+[wait_for]: ../../include/std/async.e
