@@ -246,12 +246,12 @@ of a request or the `"data"` of an uploaded file: use [utf8_decode] first.
 [read_bytes]: ../../include/std/pipeio.e
 [read_file]: ../../include/std/io.e
 [read_lines]: ../../include/std/io.e
-[string]: declarations.md#string
+[string]: types.md#string
 [t_alpha]: ../../include/std/types.e
 [t_digit]: ../../include/std/types.e
 [t_identifier]: ../../include/std/types.e
 [t_upper]: ../../include/std/types.e
-[the string type]: declarations.md#string
+[the string type]: types.md#string
 [upper]: ../../include/std/text.e
 [upper_case]: ../../include/std/unicode.e
 [utf8_decode]: ../../include/std/unicode.e

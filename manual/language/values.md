@@ -223,5 +223,5 @@ The first line of a program can start with `#!`, for macOS and Linux: see [A com
 [map]: ../../include/std/map.e
 [printf]: ../../include/std/io.e
 [sprintf]: ../../include/std/text.e
-[string]: declarations.md#string
+[string]: types.md#string
 [Text in any language]: text.md

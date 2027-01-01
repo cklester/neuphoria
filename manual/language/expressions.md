@@ -225,6 +225,6 @@ Two of these are different in many other languages, so use parentheses there:
 [compare]: ../../include/std/search.e
 [maps]: values.md#maps
 [mod]: ../../include/std/math.e
-[records]: declarations.md#records
+[records]: records.md
 [vslice]: ../../include/std/sequence.e
 [with / without warning]: top-level.md#with--without-warning

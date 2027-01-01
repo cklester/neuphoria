@@ -25,7 +25,11 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 - [Values](language/values.md): numbers, sequences, text, names and comments
 - [Expressions](language/expressions.md): operators, subscripts, slices, joining
 - [Assignment](language/assignment.md): also to parts, and to several variables
-- [Declarations](language/declarations.md): routines, variables, types, records, scope
+- [Variables and constants](language/variables.md)
+- [Types](language/types.md): also text, and types of your own
+- [Records](language/records.md): values with named parts
+- [Procedures and functions](language/routines.md)
+- [Scope](language/scope.md): where a name is known, `public`, namespaces
 - [Branching](language/branching.md): `if`, `switch`, `ifdef`
 - [Loops](language/loops.md): `while`, `loop until`, `for`
 - [Flow control](language/flow-control.md): `exit`, `break`, `continue`, `try`, `throw`

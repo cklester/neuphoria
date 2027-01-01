@@ -153,5 +153,5 @@ puts(1, $"{bob[NAME]} is {bob[AGE]}\n")
 [compare]: ../include/std/search.e
 [define_c_func]: ../include/std/dll.e
 [open_dll]: ../include/std/dll.e
-[sequence of]: language/declarations.md#sequences-of-records
+[sequence of]: language/records.md#lists-of-records
 [sort]: ../include/std/sort.e

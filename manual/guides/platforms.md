@@ -666,5 +666,5 @@ comparison function.
 [poke4]: ../../include/std/machine.e
 [sockets]: ../../include/std/socket.e
 [Translator]: translator.md
-[type_check]: ../language/declarations.md#type-check
+[type_check]: ../language/types.md#turning-the-checks-off
 [which platform you are currently running on]: ../language/branching.md#platform-definitions

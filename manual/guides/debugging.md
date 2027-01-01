@@ -301,5 +301,5 @@ elements of a large swapped-out sequence.
 [get_key]: ../../include/std/console.e
 [gets]: ../../include/std/io.e
 [trace]: #trace-directives-with-without
-[type]: ../language/declarations.md#types
-[user-defined types]: ../language/declarations.md#user-defined-types
+[type]: ../language/types.md#types-of-your-own
+[user-defined types]: ../language/types.md#types-of-your-own

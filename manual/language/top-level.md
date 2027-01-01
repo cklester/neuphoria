@@ -350,7 +350,7 @@ temporarily affected by the "`without warning strict`" directive.
 | `empty_case` | In `switch` that have `without fallthru`, an empty case block will result in no code being executed within the switch statement. |
 | `default_case` | A `switch` that does not have a `case else` clause. |
 | `default_arg_type` | Reserved (not in use yet) |
-| `deprecated` | Reserved (not in use yet) |
+| `deprecated` | A routine that is declared with `deprecate` is used. |
 | `all` | Turns all warnings on. They can still be disabled by with/without warning directives. |
 
 **Example**
@@ -415,19 +415,19 @@ is 30.
 [Debugging and Profiling]: ../guides/debugging.md
 [Example Programs]: ../using/examples.md
 [for statement]: loops.md#for-statement
-[function]: declarations.md#functions
+[function]: routines.md
 [if statement]: branching.md#if-statement
 [ifdef statement]: branching.md#ifdef-statement
 [indirect_includes]: #indirect-includes
 [inline]: #with--without-inline
 [Performance Tips]: ../guides/performance.md
 [print]: ../../include/std/io.e
-[procedure]: declarations.md#procedures
+[procedure]: routines.md
 [profile]: ../guides/debugging.md#profiling
 [profile_time]: ../guides/debugging.md#profiling
-[return]: declarations.md#return-statement
+[return]: routines.md#returning-a-value
 [short circuit]: expressions.md#the-right-side-may-not-be-needed
 [trace]: ../guides/debugging.md#trace-directives-with-without
-[type_check]: declarations.md#type-check
-[Using namespaces]: declarations.md#using-namespaces
+[type_check]: types.md#turning-the-checks-off
+[Using namespaces]: scope.md#the-same-name-in-two-files
 [while statement]: loops.md#while-statement

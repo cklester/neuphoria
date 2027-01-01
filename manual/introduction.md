@@ -109,6 +109,6 @@ You may use Neuphoria for anything, also for programs that you sell. [Licensing]
 the details.
 
 [ifdef statement]: language/branching.md#ifdef-statement
-[records]: language/declarations.md#records
+[records]: language/records.md
 [try statement]: language/flow-control.md#try-statement
-[user-defined types]: language/declarations.md#user-defined-types
+[user-defined types]: language/types.md#types-of-your-own

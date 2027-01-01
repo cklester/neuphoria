@@ -40,7 +40,7 @@ identifier with a new declaration.
 [`and_bits`]: ../../include/std/math.e
 [`append`]: ../../include/std/sequence.e
 [`arctan`]: ../../include/std/math.e
-[`atom`]: declarations.md#atom
+[`atom`]: types.md
 [`c_func`]: ../../include/std/dll.e
 [`c_proc`]: ../../include/std/dll.e
 [`call_func`]: ../../include/std/machine.e
@@ -65,7 +65,7 @@ identifier with a new declaration.
 [`head`]: ../../include/std/sequence.e
 [`include_paths`]: ../../include/euphoria/info.e
 [`insert`]: ../../include/std/sequence.e
-[`integer`]: declarations.md#integer
+[`integer`]: types.md
 [`length`]: ../../include/std/sequence.e
 [`log`]: ../../include/std/math.e
 [`machine_func`]: ../../include/std/machine.e
@@ -74,7 +74,7 @@ identifier with a new declaration.
 [`mem_copy`]: ../../include/std/machine.e
 [`mem_set`]: ../../include/std/machine.e
 [`not_bits`]: ../../include/std/math.e
-[`object`]: declarations.md#object
+[`object`]: types.md
 [`open`]: ../../include/std/io.e
 [`option_switches`]: ../../include/std/cmdline.e
 [`or_bits`]: ../../include/std/math.e
@@ -109,7 +109,7 @@ identifier with a new declaration.
 [`repeat`]: ../../include/std/sequence.e
 [`replace`]: ../../include/std/sequence.e
 [`routine_id`]: ../../include/std/machine.e
-[`sequence`]: declarations.md#sequence
+[`sequence`]: types.md
 [`sin`]: ../../include/std/math.e
 [`splice`]: ../../include/std/sequence.e
 [`sprintf`]: ../../include/std/text.e

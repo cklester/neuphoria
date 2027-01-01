@@ -374,7 +374,7 @@ See Also: [with / without]
 [for statement]: loops.md#for-statement
 [FORSTMT]: #for
 [FUNCDECLARE]: #declare-a-function
-[functions]: declarations.md#functions
+[functions]: routines.md
 [goto statement]: flow-control.md#goto-statement
 [GOTOSTMT]: #goto
 [if statement]: branching.md#if-statement
@@ -385,9 +385,9 @@ See Also: [with / without]
 [INCLUDESTMT]: #include
 [loop until statement]: loops.md#loop-until-statement
 [LOOPSTMT]: #loop
-[NAMESPACE]: declarations.md#using-namespaces
+[NAMESPACE]: scope.md#the-same-name-in-two-files
 [PROCDECLARE]: #declare-a-procedure
-[procedures]: declarations.md#procedures
+[procedures]: routines.md
 [retry statement]: flow-control.md#retry-statement
 [RETRYSTMT]: #retry
 [RETURN]: #return-the-result-of-a-function
@@ -398,8 +398,8 @@ See Also: [with / without]
 [try statement]: flow-control.md#try-statement
 [TRYSTMT]: #try
 [TYPEDECLARE]: #declare-a-user-defined-type
-[types]: declarations.md#types
-[Using namespaces]: declarations.md#using-namespaces
+[types]: types.md#types-of-your-own
+[Using namespaces]: scope.md#the-same-name-in-two-files
 [VARDECLARE]: #declare-a-variable
 [while statement]: loops.md#while-statement
 [WHILESTMT]: #while
