@@ -569,7 +569,8 @@ export procedure finalize_command_line(m:map opts)
 			end if
 		end for
 
-		Argv = Argv[2..3] & extras
+		-- the first is neu's full path, which the program gets; the second, as it was typed
+		Argv = Argv[1..2] & extras
 		Argc = length(Argv)
 
 		src_name = extras[1]

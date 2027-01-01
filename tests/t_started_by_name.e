@@ -1,6 +1,6 @@
 -- neu that is started by its name, and so found through PATH, or through a symbolic link,
--- finds the eu.cfg next to itself. A translated program gets its own full path from
--- command_line() then. On macOS both had only the name.
+-- finds the eu.cfg next to itself. command_line() then gives its full path to the program
+-- that it runs, and a translated program gets its own.
 include std/filesys.e
 include std/io.e
 include std/unittest.e
@@ -31,12 +31,13 @@ ifdef UNIX then
 	ifdef EUI then
 		-- the program's include is found only through that eu.cfg
 		write_file(FOLDER & "/bin/eu.cfg", "[all]\n-i $CFGDIR/../library\n")
-		write_file(FOLDER & "/library/beside_neu.e", "puts(1, \"found\")\n")
+		write_file(FOLDER & "/library/beside_neu.e", "puts(1, command_line()[1])\n")
 		write_file(FOLDER & "/program.ex", "include beside_neu.e\n")
-		constant ARGUMENTS = " -batch " & FOLDER & "/program.ex", WANTED = "found"
+		constant ARGUMENTS = " -batch " & FOLDER & "/program.ex"
 	elsedef
-		constant ARGUMENTS = " --path", WANTED = canonical_path(FOLDER & "/bin/real-name")
+		constant ARGUMENTS = " --path"
 	end ifdef
+	constant WANTED = canonical_path(FOLDER & "/bin/real-name")
 
 	test_equal("found through PATH", WANTED, answer(FOLDER & "/bin", "real-name", ARGUMENTS))
 	test_equal("a symbolic link", WANTED, answer(FOLDER & "/links", "linked-name", ARGUMENTS))
