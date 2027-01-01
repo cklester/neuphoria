@@ -307,6 +307,23 @@ end function
 
 constant LONGEST = 0.05 -- seconds between two looks
 
+-- While others work, the watcher looks often for a short time after it woke
+-- somebody, as a visitor who got an answer may soon ask again. Otherwise it looks
+-- seldom, to leave the time to the others.
+constant OFTEN = 0.0001, SELDOM = 0.002, LIVELY = 0.005
+atom lively_until = 0
+
+function pause_for_others()
+	atom now = time()
+	if woken then
+		lively_until = now + LIVELY
+	end if
+	if now < lively_until then
+		return OFTEN
+	end if
+	return SELDOM
+end function
+
 -- can a task run, other than this one and the watcher?
 function others_active()
 	sequence all = task_list()
@@ -409,9 +426,9 @@ procedure watch()
 				end if
 			end for
 			pollers = working
-			pause = 0.002
-			if idle then
-				pause = 0
+			pause = 0
+			if not idle then
+				pause = pause_for_others()
 			end if
 		end if
 
@@ -426,7 +443,7 @@ procedure watch()
 				wake(1)
 			end if
 			if pause = 0 and others_active() then
-				pause = 0.002 -- or they would never have a turn
+				pause = pause_for_others() -- or they would never have a turn
 			end if
 			task_schedule(task_self(), {pause, pause})
 		end if
