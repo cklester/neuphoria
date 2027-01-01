@@ -54,9 +54,9 @@ procedure short_poll_of_none()
 	sock:poll({}, {}, 0.001)
 end procedure
 
-function five(integer what)
+function five(integer what, integer attempts = 20)
 	atom best = 1000
-	for i = 1 to 20 do
+	for i = 1 to attempts do
 		atom start = time()
 		for j = 1 to 5 do
 			call_proc(what, {})
@@ -74,6 +74,13 @@ test_true("five short delays", five(routine_id("short_delay")) < 0.04)
 test_true("five short waits of a task", five(routine_id("short_after")) < 0.04)
 test_true("five short polls", five(routine_id("short_poll")) < 0.04)
 test_true("five short polls of nothing", five(routine_id("short_poll_of_none")) < 0.04)
+
+-- macOS let longer ones last three times as long
+procedure longer_sleep()
+	sleep(0.02)
+end procedure
+test_true("five longer sleeps", five(routine_id("longer_sleep"), 5) < 0.15)
+
 began = time()
 sock:poll({server}, {sock:POLL_READ}, 0.1)
 test_true("a poll lasts as long as asked", time() - began > 0.08)
