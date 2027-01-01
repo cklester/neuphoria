@@ -18,7 +18,7 @@ You can not used them as identifiers for your own variables or routines.
 | [`type`] | [`until`] | [`while`] | [`with`] |
 | [`without`] | [`xor`] |  |  |
 
-[`and`]: definition.md#logical-operators
+[`and`]: expressions.md#and-or-not
 [`as`]: top-level.md#as
 [`break`]: syntax.md#break
 [`by`]: loops.md#for-statement
@@ -47,8 +47,8 @@ You can not used them as identifiers for your own variables or routines.
 [`label`]: flow-control.md#header-labels
 [`loop`]: syntax.md#loop
 [`namespace`]: declarations.md#using-namespaces
-[`not`]: definition.md#logical-operators
-[`or`]: definition.md#logical-operators
+[`not`]: expressions.md#and-or-not
+[`or`]: expressions.md#and-or-not
 [`override`]: declarations.md#the-override-qualifier
 [`procedure`]: declarations.md#procedures
 [`public`]: declarations.md#defining-the-scope-of-an-identifier
@@ -63,4 +63,4 @@ You can not used them as identifiers for your own variables or routines.
 [`while`]: syntax.md#while
 [`with`]: top-level.md#with--without
 [`without`]: top-level.md#with--without
-[`xor`]: definition.md#logical-operators
+[`xor`]: expressions.md#and-or-not

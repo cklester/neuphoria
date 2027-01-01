@@ -545,4 +545,4 @@ end ifdef
 ```
 
 [Header Labels]: flow-control.md#header-labels
-[short_circuit]: short-circuit.md
+[short_circuit]: expressions.md#the-right-side-may-not-be-needed

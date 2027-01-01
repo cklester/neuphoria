@@ -1,110 +1,83 @@
-# Assignment statement
+# Assignment
 
-An **assignment statement** assigns the value of an expression to
-a simple variable, or to a subscript or slice of a variable. e.g.
-
-```euphoria
-x = a + b
-y[i] = y[i] + 1
-y[i..j] = {1, 2, 3}
-```
-
-The previous value of the variable, or element(s) of the subscripted or sliced
-variable are discarded.  For example, suppose x was a 1000-element sequence
-that we had initialized with:
+`=` gives a variable a new value:
 
 ```euphoria
-object x
-
-x = repeat(0, 1000)  -- a sequence of 1000 zeros
+total = price * amount
 ```
 
-and then later we assigned an atom to x with:
+The old value is gone, and its memory is used again. The new one can be of another kind, if the type of the variable allows it: an `object` can hold 7 now and a list later,
+and an `integer` only whole numbers.
+
+An assignment is a statement, not a value. So `if x = 1 then` can only compare, and `x = y = 1` is not possible.
+
+## Parts of a sequence
 
 ```euphoria
-x = 7
+sequence s = {1, 2, 3, 4}
+s[2] = 9              -- {1, 9, 3, 4}
+s[$] = "end"          -- {1, 9, 3, "end"}
+s[1..2] = {7, 8}      -- {7, 8, 3, "end"}
+s[1..2] = 0           -- {0, 0, 3, "end"}
 ```
 
-This is perfectly legal since x is declared as an **object**. The
-previous value of x, namely the 1000-element sequence, would simply disappear.
-Actually, the space consumed by the 1000-element sequence will be automatically
-recycled due to Euphoria's dynamic storage allocation.
+An atom goes to every place of a slice. A sequence must have the length of the slice.
 
-Note that the equals symbol '=' is used for both assignment and for
-equality testing.  There is never any confusion
-because an assignment in Euphoria is a statement only, it can't be used as an
-expression (as in C).
-
-## Assignment with Operator
-
-Euphoria also provides some additional forms of the assignment statement.
-
-To save typing, and to make your code a bit neater, you can combine assignment
-with one of the operators:
+An assignment cannot make a sequence longer: `s[5] = 1` is an error here. Use `s &= 1`, `append` or `insert` for that. A map does get a new key in this way:
 
 ```euphoria
-+ - / * &
+map ages = {=>}
+ages["Ann"] = 31
 ```
 
-For example, instead of saying:
+## Every variable has its own value
 
 ```euphoria
-mylongvarname = mylongvarname + 1
+sequence a = {1, 2}
+sequence b = a
+b[1] = 9
+? a          -- {1, 2}
+? b          -- {9, 2}
 ```
 
-You can say:
+Changing `b` never changes `a`. The same is true for a value that you pass to a routine: the routine cannot change the variable it came from. This does not
+make it slow, because a sequence is only copied when one of two variables changes it.
+
+## With an operator
+
+| Short | Means |
+| --- | --- |
+| `n += 1` | `n = n + 1` |
+| `n -= 1` | `n = n - 1` |
+| `n *= 2` | `n = n * 2` |
+| `n /= 2` | `n = n / 2` |
+| `s &= 'x'` | `s = s & 'x'` |
+
+They work on parts too, as in `grid[y][x] += 1` and `prices[2..4] *= 1.1`, and are then mostly faster than the long form.
+
+There is no `n++`.
+
+## Several variables
+
+A list of variables takes the elements of a sequence, one each:
 
 ```euphoria
-mylongvarname += 1
+integer a = 1, b = 2
+{a, b} = {b, a}                      -- exchanges them
+
+atom success, number
+{success, number} = value("100")     -- a function that returns two values
+{?, number} = value("100")           -- ? leaves one out
 ```
 
-Instead of saying:
+The sequence can have more elements, which are left out. With fewer, it is an error.
+
+## Changing a variable twice
+
+If a function changes a variable while an assignment to a part of that variable is going on, it is not settled which change you get:
 
 ```euphoria
-galaxy[q_row][q_col][q_size] = galaxy[q_row][q_col][q_size] * 10
+s[1] = change_s()     -- do not do this, if change_s() assigns to s
 ```
 
-You can say:
-
-```euphoria
-galaxy[q_row][q_col][q_size] *= 10
-```
-
-and instead of saying:
-
-```euphoria
-accounts[start..finish] = accounts[start..finish] / 10
-```
-
-You can say:
-
-```euphoria
-accounts[start..finish] /= 10
-```
-
-In general, whenever you have an assignment of the form:
-
-```
-left-hand-side = left-hand-side op expression
-```
-
-You can say:
-
-```
-left-hand-side op= expression
-```
-
-where ***op*** is one of:
-
-```euphoria
-+ - * / &
-```
-
-When the left-hand-side contains multiple subscripts/slices, the `op=`
-form will usually execute faster than the longer form. When you get used to it,
-you may find the `op=` form to be slightly more readable than the long
-form, since you don't have to visually compare the left-hand-side against the
-copy of itself on the right side.
-
-You cannot use assignment with operators while declaring a variable, because
-that variable is not initialized when you perform the assignment.
+Call the function first, on a line of its own.

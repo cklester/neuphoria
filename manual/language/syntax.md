@@ -392,7 +392,7 @@ See Also: [with / without]
 [RETRYSTMT]: #retry
 [RETURN]: #return-the-result-of-a-function
 [SLICING]: #sequence-slice
-[Slicing of Sequences]: definition.md#slicing-of-sequences
+[Slicing of Sequences]: expressions.md#a-part-of-a-sequence
 [switch statement]: branching.md#switch-statement
 [SWITCHSTMT]: #switch
 [try statement]: flow-control.md#try-statement

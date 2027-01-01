@@ -22,13 +22,13 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 
 ## The language
 
-- [Definition](language/definition.md): atoms and sequences, texts, expressions, slices
+- [Values](language/values.md): numbers, sequences, text, names and comments
+- [Expressions](language/expressions.md): operators, subscripts, slices, joining
+- [Assignment](language/assignment.md): also to parts, and to several variables
 - [Declarations](language/declarations.md): routines, variables, types, records, scope
-- [Assignment](language/assignment.md)
 - [Branching](language/branching.md): `if`, `switch`, `ifdef`
 - [Loops](language/loops.md): `while`, `loop until`, `for`
 - [Flow control](language/flow-control.md): `exit`, `break`, `continue`, `try`, `throw`
-- [Short-circuit evaluation](language/short-circuit.md)
 - [Special top-level statements](language/top-level.md): `include`, `with`, `without`
 - [Text in any language](language/text.md)
 - [Keywords](language/keywords.md)

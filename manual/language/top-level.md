@@ -426,7 +426,7 @@ is 30.
 [profile]: ../guides/debugging.md#profiling
 [profile_time]: ../guides/debugging.md#profiling
 [return]: declarations.md#return-statement
-[short circuit]: short-circuit.md
+[short circuit]: expressions.md#the-right-side-may-not-be-needed
 [trace]: ../guides/debugging.md#trace-directives-with-without
 [type_check]: declarations.md#type-check
 [Using namespaces]: declarations.md#using-namespaces

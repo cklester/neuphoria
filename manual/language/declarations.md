@@ -1490,7 +1490,7 @@ scope modifier.
 [length]: ../../include/std/sequence.e
 [named arguments]: #named-arguments
 [poke]: ../../include/std/machine.e
-[predefined types]: definition.md#objects
+[predefined types]: values.md
 [Profiling]: ../guides/debugging.md#profiling
 [routine_id]: ../../include/std/machine.e
 [specialstatements]: top-level.md
