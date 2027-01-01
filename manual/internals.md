@@ -1,522 +1,192 @@
-# Euphoria Internals
+# How Neuphoria works inside
 
-The interpreter has four binary components:
+This page is for those who want to change Neuphoria itself. You need nothing of it to write programs.
 
-- Interpreter
-- Translator
-- Backend
-- Library
+It is a map, not a full description: it says where things are. The details are in the comments of each file. To build Neuphoria, see the [README][building].
 
-The Euphoria interpreter has two parts: the frontend and the backend. The
-**frontend** is a parser that converts source-code into a set of
-**Intermediate Language** (IL) instructions. The **backend** then takes the
-IL instructions and executes the program.
-
-When the *interpreter* executes source-code, the frontend parses and prepares
-the code, and then the backend executes the code.
-
-When the *translator* executes source-code, the `.il` instructions are
-translated into C-code. This C-code is compiled with an installed C compiler
-producing an executable program.
-
-The *library* is called by the backend for the many builtins included in
-Euphoria.
-
-## The Euphoria Data Structures
-
-### The Euphoria representation of a Euphoria Object
-
-Every Euphoria object in the Euphoria backend is stored as-is.  A special unlikely floating point value
-is used for `NOVALUE`.  `NOVALUE` signifies that a variable has not been
-assigned a value or the end of a sequence.
-
-### The C Representation of a Euphoria Object
-
-Every Euphoria object is either stored as is, or as an encoded pointer.  A
-Euphoria `integer` is often stored in a 32-bit or 64-bit signed integer.  If the number is too big for a Euphoria `integer`, has a fraction part, or has a destructor associated with it; it is assigned to a 64-bit double float in a structure and an encoded pointer to that structure is stored in the said 64 bit or 32-bit memory space.  Sequences are stored in a similar way: An encoded pointer is stored, and this pointer points to a sequence structure.
+## From source to a running program
 
 ```
- 32 bit number range:
-  0X8      0XA      0XC      0XE      0X0      0X2      0X4      0X6      0X8
--4*2^29  -3*2^29  -2*2^29-1  -2^29   0*2^29   1*2^29   2*2^29   3*2^29 4*2^29
-   *--------*--------*--------*--------*--------*--------*--------*--------o
-                     o NOVALUE = -2*2^29-1
-             o<-----------ATOM_INT---------[-2*2^29..4*2^29)------>o
-        |<----------------ATOM_DBL-------[-3*2^29..4*2^29)------------>o
--->|        |<-- IS_SEQUENCE [-4*2^29..-3*2^29)
--->|                 o<--- IS_DBL_OR_SEQUENCE [-4*2^29..-2*2^29-1)
--->|sequence|<-------
-            |<------------------  atom   --------------->|
-    ------->| double |<--------
-                     |<--------     integer    --------->|
-   |<--------------------- object ---------------------->|
+your program → scanner → parser → steps (IL) → neu:  runs them
+                                             → neuc: writes C → the C compiler → a program
 ```
 
-The 64-bit system is not documented here.  Refer to euphoria.h for detail on the 64-bit version of the scheme outlined above.
+`neu` and `neuc` share the first half, the **front end**. It reads your source and turns it into simple steps, the **intermediate language** or IL. It is written in Neuphoria.
 
-Euphoria integers are stored in object variables as-is.  An object variable is a four byte signed integer and is even its own value or an encoded pointer.  Legal integer values for Euphoria integers are between -1,073,741,824 ( -2<sup>30</sup> ) and +1,073,741,823 ( 2<sup>30</sup>-1 ).
-Unsigned hexadecimal numbers from C000_0000 to FFFF_FFFF are the negative integers and numbers from 0000_0000 to 3FFF_FFFF are the positive integers.  The hexadecimal values not used as integers are thus 4000_0000 to BFFF_FFFF.  Other
-values are for encoded pointers.  Pointers are always 8 byte aligned.  So a
-pointer is stored in 29-bits instead of 32 and can fit in a hexadecimal range
-0x2000_0000 long. The pointers are encoded in such a way that their encoded values
-will never be in the range of the integers. Pointers to sequence structures
-(struct s1) are encoded into a range between 8000_0000 to 9FFF_FFFF.  Pointers
-to structures for doubles (struct d) are encoded into a range between A000_0000
-to BFFF_FFFF. A special value NOVALUE is at the end of the range of encoded
-pointers is BFFF_FFFF and it signifies that there is no value yet assigned to a
-variable and it also signifies the end of a sequence.  In C, values of this type
-are stored in the 'object' type.  The range 4000_0000 to 7FFF_FFFF is unused.
+Then they part:
 
-A double structure 'struct d' could indeed contain a value that is legally in
-the range of a Euphoria integer and has no fraction part.  So the encoded pointer to this structure is
-recognized by the interpreter as an 'integer' but in this internals document
-when we say Euphoria integer we mean it actually is a C integer in the legal
-Euphoria integer range.
+- In `neu`, the **back end** runs the steps. It is written in C.
+- In `neuc`, the **translator** writes C code from the steps. It is written in Neuphoria. The finished program is linked with the **runtime library** `eu.a`, which has most of the same C code as the back end.
 
-### Variables declared integer
+Since the front end is written in Neuphoria, you need a Neuphoria to build a new one: its `neuc` translates the source of `neu` and `neuc` to C.
 
-A variable declared `integer` can hold a whole number that has a delete routine.  A C integer has no room for the
-routine, so such a value stays an encoded pointer to a 'struct d', even after type checking (ticket 937).  "Declared
-`integer`" and "stored as a C integer" are therefore two different questions, and the front end (emit.e) has a
-function for each:
+There is also `source/eu.ex`, a `neu` whose back end is in Neuphoria too. It is slow, but good for trying out an idea without compiling any C.
 
-- `IsDeclaredInteger` says what a variable accepts: anything assigned to it must pass `INTEGER_CHECK`.
-- `IsInteger` says that a value is stored as a C integer.  It is only ever true of constants and temporaries.  An op
-  such as `FOR_I` or `LESS_IFW_I`, which does not look at the tags of its operands, needs this one.
+## Where things are
 
-Assigning a sum, a difference or an element to a variable declared `integer` takes one op instead of two:
-`PLUS_I`, `MINUS_I`, `PLUS1_I` and `RHS_SUBS_I` do the work of `PLUS`, `MINUS`, `PLUS1` and `RHS_SUBS`
-and then that of `INTEGER_CHECK`.  They look at the tags of their operands, and release the value they replace,
-because either may be a double.  Only the interpreter uses them: the translator combines the op and the check itself.
+All of these are in `source`.
 
-Translated code follows the same rule: a value with a delete routine is shared, never copied, when it is assigned to a
-variable declared `integer`.  For an element that takes extra code, so the translator only makes it when
-`MayHaveCleanup` (c_decl.e) says that the program may have such values: one that never attaches a delete routine,
-opens a file that closes itself or compiles a regular expression pays nothing.
-
-## The C Representations of a Euphoria Sequence and a Euphoria Atom
-
-```
-// Sequence Header
-struct s1
-{
- object_ptr base;     // base is such that base[1] is the first element
- long length;         // this is the sequence length
- long ref;            // ref is the number of as virtual copies of this sequence
- long postfill;       // is how many extra objects could fit at the end of base
- cleanup_ptr cleanup; // this is a pointer to a Euphoria routine that is run
-                      // just before the sequence is freed.
-}
-```
-
-However, we allocate more than this structure.  Inside the allocated data but past the structure,
-there also is
-an area of 'pre free space'; sequence data pointed to by base[1] to base[$], $ being the length;
-a NOVALUE terminator for the sequence,
-and an area of post fill space.  In memory, immediately following the structure there is the following data stored:
-
-```
- object pre_fill_space[]; // could have 0 (not exist) or more elements before used data
- object base[1..$];       // sequence members pointed to by base
- object base[$+1];        // a magic number terminating the sequence members (NOVALUE)
- object post_fill_space[];// could have 0 (not exist) or more elements after used data
-```
-
-Taken together these are what get represented in memory.
-
-|   |   |   |   |   |   |   |   |   |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| base | length | ref | postfill | cleanup | pre fill space | base[1..$] | `NOVALUE` | post fill space |
-
-By their nature, sequences are variable length, dynamic entities and so the C structure needs to
-cater for this. When a sequence is created, we allocate enough RAM for the combined header and the
-initial storage for the elements.
-
-| Field | Description |
+| The front end | |
 | --- | --- |
-| base | This contains the address of the first element less the length of one element. Thus `base[1]` points to the first element and `base[0]` points to a fictitious element just before the first one, which is never used.<br>Initially, `base` contains the address of the last member of the sequence header but as the sequence is resized, it can point to the last member or anywhere after. |
-| length | Contains the current number of elements in the sequence. |
-| ref | Contains the count of references to this sequence. Only when this is zero, can the RAM used by the sequence be returned to the system for reuse. |
-| postfill | The size of 'post fill space' in element spaces. Rather than using bytes, postfill is measured in objects which are each address wide elements. If this is non-zero, we can append to the sequence with at most `postfill` new elements before needing to reallocate RAM. |
-| cleanup | If not null, it points to a routine that is called immediately before the sequence is deleted. |
-| pre fill space | There are 0 or more spaces before base[1]. We can calculate the free space in \*objects\* at the front of a sequence, s1, in C by<br>`(&s1.base[1] - (object_ptr)(1+&s1))`.<br>In EUPHORIA, you will have to divide by the size of a C_POINTER on the difference. When elements are removed from the front of a sequence, we simply adjust the address in `base` to point to the new *first* element and reduce the `length` count. If we want to prepend and this pre fill space has some positive size, then we make room by decrementing `base` and increment the `length`. The new data is then assigned to `base`[1]. |
-| base[1]..base[length] sequence data | This is actual data. |
-| base[$+1] | This is always set to `NOVALUE`. |
-| post fill space | There are 0 or more spaces after `base`[`length`+1]. The number of spaces is stored in `postfill`. If `postfill` is non-zero we can append by incrementing the `length`, decrementing `postfill` and assigning the new data to `base`[$]. When we remove from the end of the sequence, we increment `postfill` and decrement the `length`. |
+| `scanner.e` | Reads the source, and cuts it into words, numbers and signs: the **tokens** |
+| `parser.e` | Understands the statements, and reports errors in them |
+| `keylist.e` | All keywords and built-in routines |
+| `symtab.e` | The **symbol table**: every variable, constant and routine, with its type and where it can be seen |
+| `emit.e` | Writes the steps, and joins some into faster ones |
+| `fwdref.e` | Fills in names that are used before they are declared |
+| `inline.e` | Puts small routines where they are called |
+| `reswords.e` | The numbers of all steps and tokens |
+| `msgtext.e` | The texts of most errors |
+
+| The back end and the library | |
+| --- | --- |
+| `be_execute.c` | Runs the steps |
+| `be_runtime.c` | The built-in routines |
+| `be_machine.c` | What the library in `include/std` asks for with `machine_func` |
+| `be_alloc.c`, `be_pool.h` | Memory |
+| `be_text.c`, `be_map.c`, `be_routine.c` | Text, maps, and functions as values |
+| `be_task.c`, `be_try.c` | Tasks, and errors that can be caught |
+| `be_ffi.c` | Calls to C libraries |
+| `be_rterror.c` | Messages of run-time errors, and the trace screen |
+| `execute.h` | How values are kept. `include/euphoria.h` has the same for programs made by `neuc` |
+
+| The translator | |
+| --- | --- |
+| `compile.e` | Writes the C code for each step |
+| `c_decl.e` | Finds out what each variable can hold, and declares it in C |
+| `unbox.e` | Keeps fractions in plain C variables where it can |
+| `places.e` | Lets a finished program say in which line an error is |
+| `buildsys.e` | Calls the C compiler |
+
+The tests are in `tests`, and the benchmarks in `bench`.
+
+## The steps
+
+This program:
+
+```euphoria
+integer a = 7
+if a > 5 then
+    a += 1
+end if
+```
+
+becomes these steps, as [the disassembler] shows them:
 
 ```
-// Atom Header
-struct d
-{
- double dbl;          // the actual value of a double number.
- long ref;            // ref is the number of virtual copies of this double
- cleanup_ptr cleanup; // this is a pointer to a Euphoria routine that is run
-                      // just before the sequence is freed.
+     1: 018 155 154           # [LIT 7:155] => [a:154]
+     4: 109 154               # GLOBAL_INIT_CHECK: [a:154]
+     6: 107 154 157 18        # GREATER_IFW [a:154] > [LIT 5:157] goto 0010 else goto 0018
+    10: 109 154               # GLOBAL_INIT_CHECK: [a:154]
+    12: 117 154 0 154         # PLUS1: [a:154] + 1 => [a:154]
+    16: 023 20                # ELSE goto 0020
+    18: 208 158               # DEREF_TEMP: [_temp_:158]
+    20: 034                   # RETURNT:
+```
+
+The steps of a routine are one long list of numbers. The first number of each step says what to do. After it come the things to do it with: numbers of symbols, or places in the list to go on at. There is no stack for calculations. A result in between goes into a **temp**, a variable without a name.
+
+`neuc` gets somewhat other steps: with `dis.ex -t` you see them.
+
+### Adding a step
+
+A new step has to be known in all these places. If you forget one, mostly only some programs fail, so search for a step that is like yours, and follow it everywhere:
+
+1. its number, in `reswords.e` and `reswords.h`, and `MAX_OPCODE` with it
+2. its name, in `opnames.e`, `opnames.h` and `redef.h`
+3. its length, in `shift.e`
+4. where it is made, in `parser.e` and `emit.e`
+5. what it does: in C in `be_execute.c`, in Neuphoria in `execute.e`, and as C code in `compile.e`
+6. how it is shown, in `dis.e`
+
+Often you need no new step. A routine for the library can be written in Neuphoria, or call C through `machine_func`. For that, add a number that starts with `M_` to `execute.h`, and the code to `be_machine.c`.
+
+## How values are kept
+
+In C, each value is an `object`: one number of 64 bits. Its highest bits tell what it is.
+
+| The `object` starts with | It is |
+| --- | --- |
+| `000`, `001`, `110`, `111` | an integer, just as it is |
+| `101` | the address of a fraction, or of a number too large for an integer |
+| `10000` | the address of a sequence |
+| `10010` | the address of a map |
+| `10011` | the address of a function or procedure |
+
+So an integer takes no memory of its own. It can be from -2<sup>62</sup> to 2<sup>62</sup>-1, which is `MININT` to `MAXINT`.
+
+Addresses can be divided by 8, so their last three bits are always 0. They are shifted out, to make room for the tag.
+
+One `object` is special: `NOVALUE`. A variable has it before it gets a value, and it marks the end of a sequence. No program ever sees it.
+
+### Asking what a value is
+
+The order matters, because each question takes for granted that the ones before it were answered with no:
+
+```c
+if (IS_ATOM_INT(x)) {
+    /* x itself is the number */
+}
+else if (IS_ATOM_DBL(x)) {
+    /* DBL_PTR(x)->dbl is the number */
+}
+else if (IS_SEQUENCE(x)) {
+    s1_ptr s = SEQ_PTR_U(x);
+    /* s->length elements, from s->base[1] on */
+}
+else {
+    /* IS_MAP(x) or IS_ROUTINE(x) */
 }
 ```
 
-Now offset of the 'ref' in struct d must be the same as the offset of the 'ref'
-in struct s1.  To this end, the 64bit implementation of 4.1 has these members in a different order.
+For `NOVALUE`, `IS_ATOM_DBL` says yes. So make sure first that there is a value.
 
-## The Euphoria Object Macros and Functions
+| To make | Use |
+| --- | --- |
+| a number that may be too large for an integer | `MAKE_UINT(x)` if it is never negative |
+| a fraction | `NewDouble(x)` |
+| a sequence of n elements, to be filled in | `MAKE_SEQ(NewS1(n))` |
+| a text | `NewString(text)` |
 
-### Description
+A sum of two integers may not fit any more. `(uintptr_t)sum + (uintptr_t)HIGH_BITS`, read as a signed number, is negative if it fits.
 
-The macros are imperfect.  For example, `IS_SEQUENCE(NOVALUE)` returns
-`TRUE` and `IS_ATOM_DBL` will return `TRUE` for integer values as well
-as encoded pointers to 'struct d's.   This is why there is an order that these tests are made:
-First, we must either by logic or testing ensure that a value cannot be NOVALUE, and
-then we can rely on `IS_ATOM_INT` to determine that a value is not a pointer to a double structure,
-or a sequence structure.  Then we may use IS_ATOM_DBL to test that it is a pointer to a double structure.
-We must be sure that something is not `NOVALUE` before we use `IS_SEQUENCE` on it.
+### Sequences
 
-// Often we know something (foo) is not NOVALUE before getting into this://
+A sequence has a header, `struct s1`, and its elements after it. Each element is an `object`.
 
-```
-// object foo
-if (IS_ATOM_INT(foo)) {
- // some code for a Euphoria integer
-} else if (IS_ATOM_DBL(foo)) {
- // some code for a double
-} else {
- // code for a sequence foo
-}
-```
+| In the header | |
+| --- | --- |
+| `base` | The address just before the first element, so that `base[1]` is the first |
+| `ref` | How many variables and sequences use it |
+| `cleanup` | What to call when it is freed, or 0. Its lowest bit has another meaning: see below |
+| `length` | How many elements it has |
+| `postfill` | How many more fit after the last one |
 
-A sequence is held in a 'struct s1' type and a double is contained in a
-'struct d'.
+After the last element comes `NOVALUE`. Because of `postfill`, adding at the end is mostly quick. To remove the first element, `base` just moves on.
 
-## Type Value Functions and Macros
+**Two kinds are kept in less room.** A list of numbers with fractions can be kept as plain `double`s, and a text with 1, 2 or 4 bytes for each character. For code that does not know about them, such a sequence has the length 0. `SEQ_PTR_U(x)` makes it an ordinary one, and `SEQ_LEN(x)` gives its real length. To forget this is an easy mistake.
 
-### IS_ATOM_INT
+### Who uses a value
 
-```c
-int IS_ATOM_INT( object o )
-```
+A value is not copied when it is assigned. Instead, its `ref` goes up by 1. When `ref` comes down to 0, the value is freed.
 
-#### Returns
+- `Ref(x)` adds 1, and `DeRef(x)` takes 1 away. Both do nothing for an integer.
+- `RefDS(x)` and `DeRefDS(x)` are for when you know that it is not an integer.
 
-true if object is a Euphoria integer and not an encoded pointer.
+Before C code changes a sequence, it has to look whether `ref` is 1. If not, somebody else uses it too, and it must be copied first.
 
-#### Note
+### An integer that is not one
 
-`IS_ATOM_INT` will return true even though the argument is out of the
-Euphoria integer range when the argument is positive.  These values
-are not possible encoded pointers.
+A variable declared `integer` can hold a number with a delete routine, such as what `allocate(8, 1)` returns. There is no room for the routine in a plain integer, so such a number is kept like a fraction.
 
-### IS_ATOM_DBL
+Therefore `emit.e` has two functions. `IsDeclaredInteger` tells what a variable takes. `IsInteger` tells that a value is surely kept as a plain integer. A step that does not look at the tag needs the second.
 
-```c
-int IS_ATOM_DBL( object o )
-```
+## Before you send a change
 
-#### Returns
+- Run the tests with `neu`, and those for your change with `neuc` too. [eutest] tells how.
+- Add a test that fails without your change.
+- On a computer with 32 bits, values are kept in another way. It is described at the top of `execute.h`.
 
-true if the object is an encoded pointer to a double struct.
-
-#### Assumption
-
-*o* must not be a Euphoria integer.
-
-### IS_ATOM
-
-```c
-int IS_ATOM( object o )
-```
-
-#### Returns
-
-true if the object is a Euphoria integer or an encoded pointer to a
-`'struct d'`.
-
-### IS_SEQUENCE
-
-```c
-int IS_SEQUENCE( object o )
-```
-
-#### Returns
-
-true if the object is an encoded pointer to a `'struct s1'`.
-
-#### Assumption
-
-*o* is not NOVALUE.
-
-### IS_DBL_OR_SEQUENCE
-
-```c
-int IS_DBL_OR_SEQUENCE( object o )
-```
-
-#### Returns
-
-true if the object is an encoded pointer of either kind of structure.
-
-## Type Conversion Functions and Macros
-
-### MAKE_INT
-
-```c
-object MAKE_INT( signed int x )
-```
-
-#### Returns
-
-an object with the same value as x.  x must be with in the integer range of a
-legal Euphoria integer type.
-
-### MAKE_UINT
-
-```c
-object MAKE_UINT( unsigned int x )
-```
-
-#### Returns
-
-an object with the same value as x.
-
-#### Assumption
-
-x must be an **unsigned** integer with in the integer range of a C unsigned
-int type.
-
-#### Example
-
-MAKE_UINT(4\*1000\*1000\*1000) will make a Euphoria value of four billion by
-creating a double.
-
-### MAKE_SEQ
-
-```c
-object MAKE_SEQ( struct s1 * sptr )
-```
-
-#### Returns
-
-an object with an argument of a pointer to a `'struct s1'`
-The pointer is encoded into a range for sequences and returned.
-
-### NewString
-
-```c
-object NewString(char *s)
-```
-
-#### Returns
-
-an object representation of a Euphoria byte string s.  The returned encoded
-pointer is a sequence with all of the bytes from s copied over.
-
-### MAKE_DBL
-
-```c
-object MAKE_DBL( struct d * dptr )
-```
-
-#### Returns
-
-an object with an argument of a pointer to a `'struct d'`
-The pointer is encoded into a range for doubles and returned.
-
-### NewDouble
-
-```c
-object NewDouble( double dbl )
-```
-
-#### Returns
-
-an object with an argument a double `dbl`.  A `struct d` is allocated and
-dbl is assigned to the value part of that structure.  The pointer is encoded
-into the  range for doubles and returned.
-
-### DBL_PTR
-
-```c
-struct d * DBL_PTR( object o )
-```
-
-#### Returns
-
-The pointer to a 'struct d' from the object o.
-
-#### Assumption
-
-IS_ATOM_INT(o) is FALSE and IS_ATOM_DBL(o) is TRUE.
-
-### SEQ_PTR
-
-```c
-struct s1 * SEQ_PTR( object o )
-```
-
-#### Returns
-
-The pointer to a `'struct s1'` from the object o.
-
-#### Assumption
-
-IS_SEQUENCE(o) is TRUE and *o* is not NOVALUE.
-
-#### get_pos_int
-
-```c
-#include be_machine.h
-uintptr_t get_pos_int(char *where, object x)
-```
-
-#### Returns
-
-a long value by accessing the double structure and converting to a long or returning itself.  In the third case, if it is a sequence, the program crashes here.
-
-#### Comment
-
-Any object may be passed.  A sequence results in a runtime failure.
-There may be a cast of a double to a smaller ranged long type.
-
-## Creating Objects
-
-### NewS1
-
-```c
-object NewS1 ( long size )
-```
-
-#### Returns
-
-A sequence object with size members which are not yet set to a value.
-
-## Object Constants
-
-Use MAXINT and MININT to check for overflow and underflow, NOVALUE to check if a
-variable has not
-been assigned, and use NOVALUE to terminate a sequence.
-
-### NOVALUE
-
-```c
-object NOVALUE
-```
-
-Indicates that a variable has not been assigned and also terminates a sequence.
-
-### MININT
-
-```c
-signed int MININT
-```
-
-The minimal Euphoria integer.  This is -(2<sup>30</sup>).
-
-### MAXINT
-
-```c
-signed int MAXINT
-```
-
-The maximal Euphoria integer.  This is 2<sup>30</sup>-1.
-
-### HIGH_BITS
-
-```c
-signed int HIGH_BITS
-```
-
-HIGH_BITS is an integer value such that if another integer value c lies outside of the range
-between MININT and MAXINT, c+HIGH_BITS will be non-negative.
-
-#### Proof that HIGH_BITS is #C000_0000 on 32-bit version of EUPHORIA.
-
-\*In the following expressions powers have higher precedence than unuary minus.\*
-if c is a non-ATOM-INT value, then
-
-c belongs to the set  [-2<sup>31</sup>,-2<sup>30</sup>-1(=NOVALUE)] U [2<sup>30</sup>,2<sup>31</sup>].
-
-c+-2<sup>30</sup> belongs to the set  [-2<sup>31</sup>-2<sup>30</sup>,-2<sup>30</sup>-1-2<sup>30</sup>] U [2<sup>30</sup>-2<sup>30</sup>,2<sup>30</sup>]
-which is [-3\*2<sup>30</sup>,-2<sup>31</sup>-1] U [0,2<sup>30</sup>].  However the lower values wrap around
-to non-negative numbers:
-
--2<sup>31</sup>-1 wraps to 2<sup>31</sup>-1.  -3\*2<sup>30</sup> wraps around to 2<sup>30</sup>.
-
-c+-2<sup>30</sup> belongs to the set  [2<sup>30</sup>,2<sup>31</sup>-1] U [0,2<sup>30</sup>] = [0,2<sup>31</sup>-1]
-
-This is the set of all non-negative numbers that can fit into 32-bit signed
-longs.  -2<sup>30</sup> is the unsigned version of #C000_0000.  QED.
-
-A visual way of looking at it is, adding #C000_0000 to the set of non-ATOM_INTS
-rotates the set to the negative side by -MININT (2^30).  The already negative ones wrap
-around to the positive; the positive numbers stay positive and hug the zero.
-Since adding #C000_0000 on registers is 1-1 and onto, we also know that ATOM_INTs
-will all be mapped to negative signed longs.
-
-#### Testing for Overflow:
-
-There are two ways to test for overflow:
-
-1. (c > MAXINT) || (c < MININT)
-2. (c + HIGH_BITS) >= 0
-
-### Parser
-
-Inserting tokens into the token buffer is the easiest way to add features to the EUPHORIA parser.
-The tokens are two-element sequences one of the class of token and the other the token's value:
-
-{\<class>,\<value>}
-
-Each of the class values are capitalized words for some keyword or VARIABLE.
-The list of constants is in reswords.e.  Often it is enough to only examin the class.
-In the case of variables, it is important to know which variable.
-In this case the second element, comes into play.
-
-You can use `putback` to put tokens into the token buffer.  The tokens will be pulled out
-by the parser in a filo manner, like a stack.
-
-### Backend Instructions
-
-After the Parser processes the instructions.  It creates Backend instructions that
-are easily translated or interpreted.  The system uses opcodes and some parameters which
-are put on a stack.  This backend language is similar to assembler.  You have
-opcodes (instructions) and parameters.  These parameters must be integers themselves but
-some may serve as pointers to arbitrary EUPHORIA objects.  As a developer of EUPHORIA itself,
-rather than a developer that uses EUPHORIA, it is important to know exactly what these
-opcodes do and what they are for.  In this section we will document what they are for,
-and how they manipulate the instruction pointer, and stack.
-
-IF instruction:
-
-The IF instruction is used for making runtime branch statements.  The IF instruction takes
-the top of the stack as the condition value, if the condition is 0, it passes control to
-the address stored just below the top of the stack.  If the condition is non-zero and
-an atom the instruction pointer just past the failure address.
-
-[ IF instruction ] [ test value ] [ failure address ]
-
-INTEGER_CHECK instruction:
-
-The INTEGER_CHECK is used to ensure that something has a value considered to be
-'integer' to the EUPHORIA language definition.  The instruction takes the next argument as
-a pointer to a value and determines whether this value is in the legal integer range,
-regardless of how that number is represented.  If not in legal range, then
-the program ends execution in a type-check failure error message.
-
-[ INTEGER_CHECK instruction ] [ test pointer ]
-
-ATOM_CHECK instruction:
-
-The ATOM_CHECK is used to determine whether something has a numeric value rather than
-a sequence.  The instruction takes an argument as a pointer to a value and
-determines whether the value is an atom.  If it is not an atom, then the program
-ends execution in a type-check failure error message.
-
-[ ATOM_CHECK instruction ] [ test pointer ]
-
-IS_AN_INTEGER instruction:
-
-The IS_AN_INTEGER instruction is used to determine whether something has a value considered to
-be 'integer' to the EUPHORIA language definition.  The instruction takes the argument as
-a pointer to a value and determines whether this value is in the legal integer range,
-regardless of how that number is represented.  If it is in the 'integer' range then
-the value pointed by the second argument will be 1 otherwise it will be 0.
-
-[ IS_AN_INTEGER instruction ] [ test pointer ][ return value pointer ]
+[building]: ../README.md#building
+[eutest]: tools/eutest.md
+[the disassembler]: tools/disassembler.md

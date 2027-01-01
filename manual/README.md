@@ -173,6 +173,6 @@ routines in its comments, and the links lead there.
 
 ## About
 
-- [Euphoria internals](internals.md)
+- [How Neuphoria works inside](internals.md)
 - [Licensing](licensing.md)
 - [Credits](credits.md)
