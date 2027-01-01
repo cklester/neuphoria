@@ -1051,7 +1051,8 @@ public function add(datetime dt, object qty, integer interval)
 		-- the time of day, which goes around at midnight
 		atom seconds = datetimeToSeconds(dt) + qty
 		seconds -= floor(seconds / DayLengthInSeconds) * DayLengthInSeconds
-		return {0, 0, 0} & secondsToDateTime(seconds)[HOUR .. SECOND]
+		dt = secondsToDateTime(seconds)
+		return {0, 0, 0} & dt[HOUR .. SECOND]
 	end if
 	return secondsToDateTime(datetimeToSeconds(dt) + qty)
 end function
