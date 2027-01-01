@@ -2,6 +2,7 @@
 include std/console.e
 include std/filesys.e
 include std/io.e
+include std/os.e
 include std/search.e
 include std/terminal.e
 include std/unicode.e
@@ -253,6 +254,33 @@ fresh("long.txt", repeat('a', 200) & "bcd")
 key(KC_END)
 now()
 test_true("a long line moves", match("aaabcd", screen_text()[2]))
+
+-- Ctrl+T goes through the themes, and the last one is kept for next time
+setenv("APPDATA", current_dir() & "/" & FOLDER)
+setenv("XDG_CONFIG_HOME", current_dir() & "/" & FOLDER)
+constant SETTINGS = FOLDER & "/ned/settings.txt"
+fresh()
+write("if")
+now()
+sequence looks = {screen_styles()}
+for name in {"light", "green", "amber", "c64", "dark"} do
+	ctrl('T')
+	test_equal("theme " & name, "Theme: " & name, now()["message"])
+	test_equal("kept " & name, "theme = " & name & "\n", read_file(SETTINGS))
+	looks = append(looks, screen_styles())
+end for
+test_equal("back at the first theme", looks[1], looks[$])
+for i = 1 to 5 do
+	test_equal("a theme of its own", i, find(looks[i], looks))
+end for
+write_file(SETTINGS, "theme = amber\n")
+read_settings()
+ctrl('T')
+test_equal("the kept theme is read", "Theme: c64", now()["message"])
+write_file(SETTINGS, "theme = nothing\n")
+read_settings()
+ctrl('T')
+test_equal("an unknown theme changes nothing", "Theme: dark", now()["message"])
 
 -- after an error
 write_file(FOLDER & "/wrong.neu", "\n\tx = 5\n")

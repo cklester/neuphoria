@@ -28,6 +28,20 @@ Programs in Neuphoria have colours. Other files have none.
 
 `Tab` goes as far to the right as the rest of the file does: with tabs if the file has those, and otherwise with spaces. In a new file it is four spaces.
 
+## Themes
+
+`Ctrl+T` goes to the next theme, and ned keeps your choice for next time.
+
+| Theme | |
+| --- | --- |
+| `dark` | light text on dark gray. This is the first one |
+| `light` | dark text on white |
+| `green` | an old monitor with green letters |
+| `amber` | an old monitor with amber letters |
+| `c64` | a Commodore 64 |
+
+The letters themselves come from your terminal, and so do effects such as a glow. In Windows Terminal, *Retro terminal effects* in the settings of a profile adds a glow and lines to the `green` and `amber` themes.
+
 ## Keys
 
 ### Files
@@ -43,7 +57,7 @@ Programs in Neuphoria have colours. Other files have none.
 | `Ctrl+Q` | leave. It asks about each file that is not saved |
 | `F5` | save and run |
 | `F4` | go to the last error |
-| `Ctrl+T` | dark or light. It is kept for next time |
+| `Ctrl+T` | the next [theme](#themes) |
 
 ### Moving and selecting
 

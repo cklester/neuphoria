@@ -62,7 +62,7 @@ integer group = 0               -- changes with the same number are undone toget
 string last_action = ""         -- "typing" while a word is typed
 string killed = ""              -- lines taken out with Ctrl+K, one after the other
 string looked_for = "", replacement = ""
-integer dark = 1
+integer theme_number = 1        -- in THEMES
 string interpreter = "neu"
 
 -- Styles --------------------------------------------------------------------------------
@@ -73,33 +73,72 @@ enum PLAIN, HERE, SELECTED, WRONG
 integer BAR, BAR_TAB, GUTTER, GUTTER_HERE, STATUS, HELP_BOX, HELP_KEY
 sequence STYLES = {}            -- STYLES[where][what]
 
+-- The colours of a theme:
+--   text:  NORMAL, COMMENT, KEYWORD, BUILTIN, STRING, NUMBER
+--   backs: PLAIN, HERE, SELECTED, WRONG
+--   the rest: whole styles, for the parts around the text
+record theme
+	sequence name
+	sequence text
+	sequence backs
+	sequence bar, bar_tab, gutter, gutter_here, status, help_box, help_key
+end record
+
+-- Ctrl+T goes through them in this order
+constant THEMES = {
+	theme(name => "dark",
+		text => {"#d8dee9", "#7f8c98", "#82aaff", "#c792ea", "#c3e88d", "#f78c6c"},
+		backs => {"#1b1f27", "#232936", "#3b4a66", "#5a2a32"},
+		bar => "#9aa5b5 on #11141a", bar_tab => "bold #ffffff on #2f3a4d",
+		gutter => "#4d5869 on #1b1f27", gutter_here => "#aab4c3 on #232936",
+		status => "#d8dee9 on #2f3a4d",
+		help_box => "#d8dee9 on #2f3a4d", help_key => "bold #c3e88d on #2f3a4d"),
+	theme(name => "light",
+		text => {"#24292f", "#6a737d", "#0550ae", "#8250df", "#116329", "#b35900"},
+		backs => {"#ffffff", "#f1f4f8", "#b6d4fb", "#ffd7d5"},
+		bar => "#57606a on #d8dee4", bar_tab => "bold #24292f on #ffffff",
+		gutter => "#9aa3ad on #ffffff", gutter_here => "#24292f on #f1f4f8",
+		status => "#24292f on #d8dee4",
+		help_box => "#24292f on #e4eaf1", help_key => "bold #0550ae on #e4eaf1"),
+	-- a monitor with one colour: only how bright it is differs
+	theme(name => "green",
+		text => {"#33e05a", "#1f8f3c", "#b6ffc4", "#7dfc98", "#58c474", "#9be8ac"},
+		backs => {"#04120a", "#08200f", "#0f5526", "#4a4a08"},
+		bar => "#1f9c42 on #020a05", bar_tab => "bold #04120a on #33e05a",
+		gutter => "#17692d on #04120a", gutter_here => "#33e05a on #08200f",
+		status => "#04120a on #2bc24e",
+		help_box => "#33e05a on #0a2c15", help_key => "bold #b6ffc4 on #0a2c15"),
+	theme(name => "amber",
+		text => {"#ffb000", "#a87000", "#ffe3a3", "#ffcc55", "#d99a2b", "#f5cf85"},
+		backs => {"#150c02", "#241604", "#5f3d08", "#661c08"},
+		bar => "#b87c08 on #0c0701", bar_tab => "bold #150c02 on #ffb000",
+		gutter => "#7a5206 on #150c02", gutter_here => "#ffb000 on #241604",
+		status => "#150c02 on #e09a00",
+		help_box => "#ffb000 on #332006", help_key => "bold #ffe3a3 on #332006"),
+	-- the Commodore 64: light blue on blue in a light blue border, and its other colours.
+	-- The light blue of the text is lighter than it was, to be easier to read.
+	theme(name => "c64",
+		text => {"#b0a8f5", "#9389de", "#edf171", "#84dbe0", "#a9ff9f", "#ffaa9c"},
+		backs => {"#352879", "#40338a", "#1a1147", "#7a2436"},
+		bar => "#1d1450 on #8a7fd8", bar_tab => "bold #ffffff on #352879",
+		gutter => "#6c5eb5 on #352879", gutter_here => "#b0a8f5 on #40338a",
+		status => "#1d1450 on #8a7fd8",
+		help_box => "#d0cbff on #4a3c9a", help_key => "bold #edf171 on #4a3c9a")
+}
+
 procedure make_styles()
-	sequence colours, backs
-	if dark then
-		colours = {"#d8dee9", "#7f8c98", "#82aaff", "#c792ea", "#c3e88d", "#f78c6c"}
-		backs = {"#1b1f27", "#232936", "#3b4a66", "#5a2a32"}
-		BAR = screen_style("#9aa5b5 on #11141a")
-		BAR_TAB = screen_style("bold #ffffff on #2f3a4d")
-		GUTTER = screen_style("#4d5869 on #1b1f27")
-		GUTTER_HERE = screen_style("#aab4c3 on #232936")
-		STATUS = screen_style("#d8dee9 on #2f3a4d")
-		HELP_BOX = screen_style("#d8dee9 on #2f3a4d")
-		HELP_KEY = screen_style("bold #c3e88d on #2f3a4d")
-	else
-		colours = {"#24292f", "#6a737d", "#0550ae", "#8250df", "#116329", "#b35900"}
-		backs = {"#ffffff", "#f1f4f8", "#b6d4fb", "#ffd7d5"}
-		BAR = screen_style("#57606a on #d8dee4")
-		BAR_TAB = screen_style("bold #24292f on #ffffff")
-		GUTTER = screen_style("#9aa3ad on #ffffff")
-		GUTTER_HERE = screen_style("#24292f on #f1f4f8")
-		STATUS = screen_style("#24292f on #d8dee4")
-		HELP_BOX = screen_style("#24292f on #e4eaf1")
-		HELP_KEY = screen_style("bold #0550ae on #e4eaf1")
-	end if
+	theme t = THEMES[theme_number]
+	BAR = screen_style(t.bar)
+	BAR_TAB = screen_style(t.bar_tab)
+	GUTTER = screen_style(t.gutter)
+	GUTTER_HERE = screen_style(t.gutter_here)
+	STATUS = screen_style(t.status)
+	HELP_BOX = screen_style(t.help_box)
+	HELP_KEY = screen_style(t.help_key)
 	STYLES = {}
-	for back in backs do
+	for back in t.backs do
 		sequence row = {}
-		for colour in colours do
+		for colour in t.text do
 			row &= screen_style(colour & " on " & back)
 		end for
 		STYLES = append(STYLES, row)
@@ -1800,20 +1839,24 @@ end function
 export procedure read_settings()
 	object lines = read_lines(settings_file())
 	if sequence(lines) then
-		dark = not find("theme = light", lines)
+		for i = 1 to length(THEMES) do
+			theme t = THEMES[i]
+			if find("theme = " & t.name, lines) then
+				theme_number = i
+			end if
+		end for
 	end if
 end procedure
 
-procedure switch_theme()
-	dark = not dark
+procedure next_theme()
+	theme_number = remainder(theme_number, length(THEMES)) + 1
 	make_styles()
-	sequence name = settings_file(), theme = "dark"
-	if not dark then
-		theme = "light"
-	end if
+	theme t = THEMES[theme_number]
+	message = "Theme: " & t.name
+	sequence name = settings_file()
 	if length(name) then
 		create_directory(dirname(name))
-		if write_file(name, "theme = " & theme & "\n") = -1 then
+		if write_file(name, "theme = " & t.name & "\n") = -1 then
 			message = "The theme could not be kept for next time"
 		end if
 	end if
@@ -1833,7 +1876,7 @@ constant HELP = {
 	{"F5", "save and run the program"},
 	{"F4", "go to the last error"},
 	{"", ""},
-	{"Ctrl+T", "dark or light"},
+	{"Ctrl+T", "next theme"},
 	{"Mouse", "click, drag, double click, wheel"},
 	{"Ctrl+Z  Ctrl+Y", "undo, redo"},
 	{"Ctrl+C  Ctrl+X", "copy, cut (the line, if none marked)"},
@@ -2107,7 +2150,7 @@ procedure use_key(event e)
 		case 19 then -- Ctrl+S
 			save()
 		case 20 then -- Ctrl+T
-			switch_theme()
+			next_theme()
 		case 22 then -- Ctrl+V
 			insert_text(get_clipboard())
 		case 23 then -- Ctrl+W
