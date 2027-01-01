@@ -29,24 +29,6 @@
             }
         },
         {
-            "label": "Build (docs)",
-            "type": "shell",
-            "group": {
-                "kind": "build",
-                "isDefault": false
-            },
-            "command": "make",
-            "args": [
-                "htmldoc"
-            ],
-            "dependsOn": [
-                "Configure"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder}/source"
-            }
-        },
-        {
             "label": "Test",
             "type": "shell",
             "group": {

@@ -4,7 +4,7 @@
 #
 #   packaging/licences.sh STAGE     (STAGE: the folder that becomes the release)
 #
-# Something new built into them needs a line here, and one in docs/licensing.txt.
+# Something new built into them needs a line here, and one in manual/licensing.md.
 set -euo pipefail
 source=$(cd "$(dirname "$0")/../source" && pwd)
 stage=${1:?the release folder is missing}

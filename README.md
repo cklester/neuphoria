@@ -67,7 +67,7 @@ printf(STDOUT, "%d primes:\n", length(primes))
 ? primes
 ```
 
-[The manual](manual/README.md) has the language, the tools and
+[The manual](https://cklester.github.io/neuphoria/) has the language, the tools and
 [the library](manual/library/README.md), with [every name of it](manual/library/names.md).
 
 ## Packages
@@ -335,6 +335,6 @@ No test is expected to fail, on any platform.
 
 Neuphoria is built on the work of Robert Craig and Rapid Deployment Software,
 who created Euphoria in 1993, and of the OpenEuphoria Group, who have developed it
-since 2007. Like Euphoria, it is released under the MIT licence: see
+since 2007. Like Euphoria, it has a short licence, much like MIT's: see
 [LICENSE](LICENSE). The databases of `std/sqlite.e` are the work of the
 [SQLite](https://sqlite.org/copyright.html) project, which is in the public domain.

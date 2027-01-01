@@ -203,8 +203,14 @@ end procedure
 -- pass. At the end of the pass, UpdateCleanupRoutines() turns it into the
 -- list of possible cleanup routines that the next pass uses, and reports
 -- whether that list changed, so that the passes go on until it is stable.
+--
+-- It is called before the first pass too, when nothing is known yet: this and
+-- the two like it below start as TRUE, because a pass may only know more than
+-- the one before it, never less. A pass leaves out a branch that it knows is never
+-- taken, and the routines that are only used there are deleted for good. If a later
+-- pass no longer knew that, it would write calls to routines that are not there.
 
-export integer delete_routine_seen = FALSE
+export integer delete_routine_seen = TRUE
 
 -- A value that has a delete routine must not be copied when it is stored in a
 -- variable declared integer: the delete routine would run too early, or never.
@@ -215,8 +221,14 @@ export integer delete_routine_seen = FALSE
 -- first pass has ended the answer is not known, and must be yes: a variable
 -- once promoted to TYPE_INTEGER stays that (see PromoteTypeInfo), so the
 -- answer may become no after a pass, but never yes.
-export integer cleanup_seen = FALSE
+export integer cleanup_seen = TRUE
 integer may_have_cleanup = TRUE
+
+-- has_delete_seen is set by each op translated in a pass whose result may have a
+-- delete routine, whatever its operands are. In a program without such an op, nothing
+-- has one, not even what a C routine returns: see GDelete().
+export integer has_delete_seen = TRUE
+integer g_has_delete = TRUE
 
 export function MayHaveCleanup()
 	-- a program may pass such a value to a library that has none itself
@@ -233,6 +245,11 @@ export function UpdateCleanupRoutines()
 		may_have_cleanup = FALSE
 	end if
 	cleanup_seen = FALSE
+	if g_has_delete and not has_delete_seen then
+		g_has_delete = FALSE
+		changed = TRUE
+	end if
+	has_delete_seen = FALSE
 	if delete_routine_seen then
 		symtab_index s = SymTab[TopLevelSub][S_NEXT]
 		while s do
@@ -358,10 +375,6 @@ export function GType(symtab_index s)
 	end if
 	return local_t
 end function
-
-integer
-	g_has_delete = 0,
-	p_has_delete = 0
 
 export function GDelete()
 	return g_has_delete
@@ -511,11 +524,6 @@ export procedure SetBBType(symtab_index s, integer t, sequence val, integer etyp
 	integer found, i, tn, int
 	sequence sym
 	
-	if has_delete then
-		p_has_delete = 1
-		g_has_delete = 1
-	end if
-
 	-- a var that a cleanup routine may change is not known locally
 	integer local_info = sym_mode(s) != M_NORMAL or not CleanupMayChange(s)
 
@@ -985,21 +993,23 @@ integer deleted_routines = 0
 
 --**
 -- at the end of each pass, certain info becomes valid
+--
+-- What ends in _NEW was found in this pass. Where it still has its starting value the
+-- pass has seen nothing, such as no assignment to a variable because the routines that
+-- have one are now deleted. What was known before is then still true, and is kept:
+-- a pass may not know less than the one before it (see delete_routine_seen).
 export function PromoteTypeInfo()
 	integer updsym
 	symtab_index s
 	sequence sym, symo
 
 	updsym = 0
-	g_has_delete = p_has_delete
 	s = SymTab[TopLevelSub][S_NEXT]
 	while s do
 		sym = SymTab[s]
 		symo = sym
 		if sym[S_TOKEN] = FUNC or sym[S_TOKEN] = TYPE then
-			if sym[S_GTYPE_NEW] = TYPE_NULL then
-				sym[S_GTYPE] = TYPE_OBJECT
-			else
+			if sym[S_GTYPE_NEW] != TYPE_NULL then
 				sym[S_GTYPE] = sym[S_GTYPE_NEW]
 			end if
 		else
@@ -1015,33 +1025,26 @@ export function PromoteTypeInfo()
 						sym[S_GTYPE] = sym[S_GTYPE_NEW]
 				end if
 			end if
-			if sym[S_ARG_TYPE_NEW] = TYPE_NULL then
-				sym[S_ARG_TYPE] = TYPE_OBJECT
-			else
+			if sym[S_ARG_TYPE_NEW] != TYPE_NULL then
 				sym[S_ARG_TYPE] = sym[S_ARG_TYPE_NEW]
 			end if
 			sym[S_ARG_TYPE_NEW] = TYPE_NULL
 
-			if sym[S_ARG_SEQ_ELEM_NEW] = TYPE_NULL then
-				sym[S_ARG_SEQ_ELEM] = TYPE_OBJECT
-			else
+			if sym[S_ARG_SEQ_ELEM_NEW] != TYPE_NULL then
 				sym[S_ARG_SEQ_ELEM] = sym[S_ARG_SEQ_ELEM_NEW]
 			end if
 			sym[S_ARG_SEQ_ELEM_NEW] = TYPE_NULL
 
-			if sym[S_ARG_MIN_NEW] = -NOVALUE or
-			   sym[S_ARG_MIN_NEW] = NOVALUE then
+			if sym[S_ARG_MIN_NEW] = NOVALUE then
 				sym[S_ARG_MIN] = MININT
 				sym[S_ARG_MAX] = MAXINT
-			else
+			elsif sym[S_ARG_MIN_NEW] != -NOVALUE then
 				sym[S_ARG_MIN] = sym[S_ARG_MIN_NEW]
 				sym[S_ARG_MAX] = sym[S_ARG_MAX_NEW]
 			end if
 			sym[S_ARG_MIN_NEW] = -NOVALUE
 
-			if sym[S_ARG_SEQ_LEN_NEW] = -NOVALUE then
-				sym[S_ARG_SEQ_LEN] = NOVALUE
-			else
+			if sym[S_ARG_SEQ_LEN_NEW] != -NOVALUE then
 				sym[S_ARG_SEQ_LEN] = sym[S_ARG_SEQ_LEN_NEW]
 			end if
 			sym[S_ARG_SEQ_LEN_NEW] = -NOVALUE
@@ -1049,16 +1052,12 @@ export function PromoteTypeInfo()
 
 		sym[S_GTYPE_NEW] = TYPE_NULL
 
-		if sym[S_SEQ_ELEM_NEW] = TYPE_NULL then
-		   sym[S_SEQ_ELEM] = TYPE_OBJECT
-		else
+		if sym[S_SEQ_ELEM_NEW] != TYPE_NULL then
 			sym[S_SEQ_ELEM] = sym[S_SEQ_ELEM_NEW]
 		end if
 		sym[S_SEQ_ELEM_NEW] = TYPE_NULL
 
-		if sym[S_SEQ_LEN_NEW] = -NOVALUE then
-			sym[S_SEQ_LEN] = NOVALUE
-		else
+		if sym[S_SEQ_LEN_NEW] != -NOVALUE then
 			sym[S_SEQ_LEN] = sym[S_SEQ_LEN_NEW]
 		end if
 		sym[S_SEQ_LEN_NEW] = -NOVALUE
@@ -1066,11 +1065,10 @@ export function PromoteTypeInfo()
 		if sym[S_TOKEN] != NAMESPACE
 		and sym[S_MODE] != M_CONSTANT then
 
-			if sym[S_OBJ_MIN_NEW] = -NOVALUE or
-			   sym[S_OBJ_MIN_NEW] = NOVALUE then
+			if sym[S_OBJ_MIN_NEW] = NOVALUE then
 				sym[S_OBJ_MIN] = MININT
 				sym[S_OBJ_MAX] = MAXINT
-			else
+			elsif sym[S_OBJ_MIN_NEW] != -NOVALUE then
 				sym[S_OBJ_MIN] = sym[S_OBJ_MIN_NEW]
 				sym[S_OBJ_MAX] = sym[S_OBJ_MAX_NEW]
 			end if
@@ -1622,6 +1620,30 @@ procedure hold(symtab_index sym, sequence name)
 	end if
 end procedure
 
+function is_dll_routine( symtab_index s )
+-- can whoever uses this DLL call the routine?
+	integer s_scope = sym_scope( s )
+	integer s_file  = SymTab[s][S_FILE_NO]
+	return dll_option and
+		(s_scope = SC_GLOBAL
+		or (s_file = 1 and (s_scope = SC_PUBLIC or s_scope = SC_EXPORT)
+		or (s_scope = SC_PUBLIC and and_bits( include_matrix[1][s_file], PUBLIC_INCLUDE ) ) ) )
+end function
+
+--**
+-- Marks what a DLL exports as routine_id targets, so that it won't be deleted. Call this
+-- before the first pass: UpdateCleanupRoutines() has to know all targets from the start.
+export procedure MarkExported()
+	symtab_index s = SymTab[TopLevelSub][S_NEXT]
+	while s do
+		if find( SymTab[s][S_TOKEN], RTN_TOKS ) and SymTab[s][S_USAGE] != U_DELETED
+		and is_dll_routine( s ) then
+			SymTab[s][S_RI_TARGET] = TRUE
+		end if
+		s = SymTab[s][S_NEXT]
+	end while
+end procedure
+
 export procedure GenerateUserRoutines()
 	symtab_index s, sp
 	integer next_c_char, q, temps
@@ -1744,15 +1766,7 @@ export procedure GenerateUserRoutines()
 					if emit_c_output then
 						start_places(s)
 					end if
-					integer s_scope = sym_scope( s )
-					integer s_file  = SymTab[s][S_FILE_NO]
-					if dll_option and
-					(s_scope = SC_GLOBAL
-					or (s_file = 1 and (s_scope = SC_PUBLIC or s_scope = SC_EXPORT)
-					or (s_scope = SC_PUBLIC and and_bits( include_matrix[1][s_file], PUBLIC_INCLUDE ) ) ) )
-					then
-						-- mark it as a routine_id target, so it won't be deleted
-						SymTab[s][S_RI_TARGET] = TRUE
+					if is_dll_routine( s ) then
 						LeftSym = TRUE
 
 						-- declare the global routine as an exported DLL function

@@ -54,7 +54,7 @@ mkdir -p "$stage/bin"
 (cd "$root" && git ls-files -z bin demo include manual tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
 cp "$build"/{neu.exe,neuw.exe,neuc.exe,neupkg.exe,eu.a} "$stage/bin/"
 # eutest runs tests
-cp "$root"/source/{eutest.ex,lcssp.e} "$stage/bin/"
+cp "$root"/source/eutest.ex "$stage/bin/"
 cp "$here/README.txt" "$here/file-types.cmd" "$stage/"
 cp "$here/file-types.ps1" "$stage/bin/"
 cat > "$stage/bin/eu.cfg" <<'CFG'

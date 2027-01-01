@@ -1,0 +1,1059 @@
+-- Makes the website of the manual, https://cklester.github.io/neuphoria/, from manual/.
+--
+--     neu source/make_site.neu               makes it in build/site
+--     neu source/make_site.neu FOLDER        makes it in that folder
+--
+-- It knows the Markdown that the manual uses, not all there is, and stops with a list if a
+-- link leads nowhere. source/site has the style and the script of the pages, and
+-- .github/workflows/site.yml puts the site online.
+
+include euphoria/keywords.e
+include std/data.e as data
+include std/filesys.e
+include std/io.e
+include std/search.e
+include std/sequence.e
+include std/text.e
+
+constant REPOSITORY = "https://github.com/cklester/neuphoria"
+
+-- Words that the program colors. They are not in euphoria/keywords.e.
+constant MORE_KEYWORDS = {"catch", "finally", "in", "of", "record", "try"}
+constant TYPES = {"atom", "integer", "map", "object", "sequence", "string"}
+
+record heading
+	integer level
+	string text                     -- without marks
+	string slug
+end record
+
+record page
+	string path                     -- such as "guides/web.md"
+	string title = ""
+	string body = ""                -- HTML
+	sequence of heading heads = {}
+	sequence links = {}             -- {page, anchor}: those to other places of the manual
+end record
+
+-- A part of the menu
+record part
+	string title
+	sequence links = {}             -- {text, path}
+end record
+
+string root = dirname(dirname(canonical_path(command_line()[2])))
+sequence problems = {}
+
+-- The page that is being made
+page here = page(path => "")
+map refs = {=>}                     -- label => address
+map slugs = {=>}
+
+procedure problem(string what)
+	problems = append(problems, here.path & ": " & what)
+end procedure
+
+-- Text ----------------------------------------------------------------------------------
+
+function escaped(string text)
+	text = match_replace("&", text, "&amp;")
+	text = match_replace("<", text, "&lt;")
+	text = match_replace(">", text, "&gt;")
+	return match_replace("\"", text, "&quot;")
+end function
+
+function is_word(integer c)
+	return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c = '_'
+end function
+
+function is_digit(integer c)
+	return c >= '0' and c <= '9'
+end function
+
+-- The position of what in text from a place, or 0
+function look(string what, string text, integer from)
+	if from > length(text) then
+		return 0
+	end if
+	return match(what, text, from)
+end function
+
+-- How many blanks a line starts with
+function indent_of(string line)
+	for i = 1 to length(line) do
+		if line[i] != ' ' then
+			return i - 1
+		end if
+	end for
+	return length(line)
+end function
+
+-- How many times c is there, from a place
+function run_of(string text, integer from)
+	integer i = from
+	while i <= length(text) and text[i] = text[from] do
+		i += 1
+	end while
+	return i - from
+end function
+
+-- The anchor that GitHub gives a heading
+function slug_of(string title)
+	string slug = ""
+	for c in lower(title) do
+		if is_word(c) or c = '-' or (c > 191 and not (c >= #2000 and c < #2C00)) then
+			slug &= c
+		elsif c = ' ' then
+			slug &= '-'
+		end if
+	end for
+	integer count = data:get(slugs, slug, -1) + 1
+	slugs[slug] = count
+	if count then
+		slug &= sprintf("-%d", count)
+	end if
+	return slug
+end function
+
+-- The address of a page on the site: the first page of a folder is index.html
+function page_address(string path)
+	if ends("README.md", path) then
+		return path[1 .. $ - 9] & "index.html"
+	end if
+	return path[1 .. $ - 2] & "html"
+end function
+
+-- "a/b/../c" is "a/c"
+function without_dots(string path)
+	sequence parts = {}
+	for p in split(path, "/") do
+		if p == ".." and length(parts) and not (parts[$] == "..") then
+			parts = parts[1 .. $ - 1]
+		elsif not (p == "." or p == "") then
+			parts = append(parts, p)
+		end if
+	end for
+	return join(parts, "/")
+end function
+
+-- From one place of the site to another
+function way(string from, string to_)
+	string up = ""
+	for c in from do
+		if c = '/' then
+			up &= "../"
+		end if
+	end for
+	return up & to_
+end function
+
+-- Where a link of a page leads on the site
+function address(string link)
+	if match("://", link) or begins("mailto:", link) then
+		return link
+	end if
+	string anchor = ""
+	integer at = find('#', link)
+	if at then
+		anchor = link[at + 1 .. $]
+		link = link[1 .. at - 1]
+	end if
+	string path = here.path
+	if length(link) then
+		string folder = dirname(here.path)
+		if length(folder) then
+			folder &= "/"
+		end if
+		path = without_dots("manual/" & folder & link)
+		if not file_exists(root & "/" & path) then
+			problem("there is no " & path)
+		end if
+		if not begins("manual/", path) or not ends(".md", path) then
+			-- the rest of the repository is only on GitHub
+			string kind = "/blob/main/"
+			if file_type(root & "/" & path) = FILETYPE_DIRECTORY then
+				kind = "/tree/main/"
+			end if
+			string place = REPOSITORY & kind & path
+			if length(anchor) then
+				place &= "#" & anchor
+			end if
+			return place
+		end if
+		path = path[8 .. $]
+	end if
+	here.links = append(here.links, {path, anchor})
+	string result = ""
+	if length(link) then
+		result = way(here.path, page_address(path))
+	end if
+	if length(anchor) then
+		result &= "#" & anchor
+	end if
+	return result
+end function
+
+-- The colors of code ------------------------------------------------------------------------
+
+function span(string class, string text)
+	return `<span class="` & class & `">` & escaped(text) & "</span>"
+end function
+
+-- Where a text that starts at i ends
+function end_of_text(string code, integer i)
+	integer c = code[i], at
+	if c = '`' then
+		at = look("`", code, i + 1)
+	elsif look(`"""`, code, i) = i then
+		at = look(`"""`, code, i + 3)
+		if at then
+			at += 2
+		end if
+	else
+		at = i + 1
+		while at <= length(code) and code[at] != c do
+			if code[at] = '\n' then
+				return at - 1
+			elsif code[at] = '\\' then
+				at += 1
+			end if
+			at += 1
+		end while
+	end if
+	if at = 0 or at > length(code) then
+		return length(code)
+	end if
+	return at
+end function
+
+function colored(string code)
+	string result = ""
+	integer i = 1, last
+	while i <= length(code) do
+		integer c = code[i]
+		if look("--", code, i) = i then
+			last = look("\n", code, i) - 1
+			if last < 0 then
+				last = length(code)
+			end if
+			result &= span("c", code[i .. last])
+		elsif look("/*", code, i) = i then
+			last = look("*/", code, i) + 1
+			if last = 1 then
+				last = length(code)
+			end if
+			result &= span("c", code[i .. last])
+		elsif c = '"' or c = '\'' or c = '`' then
+			last = end_of_text(code, i)
+			result &= span("s", code[i .. last])
+		elsif is_word(c) then
+			last = i
+			while last < length(code) and is_word(code[last + 1]) do
+				last += 1
+			end while
+			string word = code[i .. last]
+			if find(word, TYPES) then
+				result &= span("t", word)
+			elsif find(word, keywords) or find(word, MORE_KEYWORDS) then
+				result &= span("k", word)
+			elsif is_digit(c) then
+				result &= span("n", word)
+			else
+				result &= word
+			end if
+		else
+			last = i
+			result &= escaped({c})
+		end if
+		i = last + 1
+	end while
+	return result
+end function
+
+-- Text with marks ------------------------------------------------------------------------------
+
+-- The position of the ] that closes the [ at i, or 0
+function closing(string text, integer i)
+	integer depth = 0
+	while i <= length(text) do
+		integer c = text[i]
+		if c = '\\' then
+			i += 1
+		elsif c = '`' then
+			integer count = run_of(text, i)
+			integer at = end_of_code(text, i, count)
+			if at then
+				i = at + count - 1
+			else
+				i += count - 1
+			end if
+		elsif c = '[' then
+			depth += 1
+		elsif c = ']' then
+			depth -= 1
+			if depth = 0 then
+				return i
+			end if
+		end if
+		i += 1
+	end while
+	return 0
+end function
+
+-- Where the marks are that end code which count marks at i begin, or 0
+function end_of_code(string text, integer i, integer count)
+	i += count
+	while i <= length(text) do
+		if text[i] = '`' then
+			integer n = run_of(text, i)
+			if n = count then
+				return i
+			end if
+			i += n
+		else
+			i += 1
+		end if
+	end while
+	return 0
+end function
+
+-- Where the emphasis ends that mark (* or ** or _) at i begins, or 0
+function end_of_emphasis(string text, integer i, string mark)
+	integer from = i + length(mark)
+	if from > length(text) or find(text[from], " \n") then
+		return 0
+	end if
+	if mark[1] = '_' and i > 1 and is_word(text[i - 1]) then
+		return 0
+	end if
+	integer at = from
+	while at <= length(text) do
+		integer c = text[at]
+		if c = '\\' then
+			at += 2
+		elsif c = '`' then
+			integer count = run_of(text, at)
+			integer last = end_of_code(text, at, count)
+			if last then
+				at = last
+			end if
+			at += count
+		elsif c = mark[1] then
+			integer n = run_of(text, at)
+			if n = length(mark) and not find(text[at - 1], " \n")
+					and not (c = '_' and at + n <= length(text) and is_word(text[at + n])) then
+				return at
+			end if
+			at += n
+		else
+			at += 1
+		end if
+	end while
+	return 0
+end function
+
+-- Where the ) is that goes with the ( at i. An address can have such a pair in it.
+function end_of_address(string text, integer i)
+	integer depth = 0
+	for at = i to length(text) do
+		if text[at] = '(' then
+			depth += 1
+		elsif text[at] = ')' then
+			depth -= 1
+			if depth = 0 then
+				return at
+			end if
+		end if
+	end for
+	return look(")", text, i)
+end function
+
+-- Text in Markdown as HTML
+function inline(string text)
+	string result = ""
+	integer i = 1, at
+	while i <= length(text) do
+		integer c = text[i]
+		switch c do
+			case '\\' then
+				if i < length(text) and not is_word(text[i + 1]) and not find(text[i + 1], " \n") then
+					i += 1
+				end if
+				result &= escaped({text[i]})
+
+			case '`' then
+				integer count = run_of(text, i)
+				at = end_of_code(text, i, count)
+				if at then
+					string code = match_replace("\n", text[i + count .. at - 1], " ")
+					if length(code) > 2 and code[1] = ' ' and code[$] = ' ' then
+						code = code[2 .. $ - 1]
+					end if
+					result &= "<code>" & escaped(code) & "</code>"
+					i = at + count - 1
+				else
+					result &= repeat('`', count)
+					i += count - 1
+				end if
+
+			case '<' then
+				at = look(">", text, i)
+				if at and i < length(text) and (is_word(text[i + 1]) or text[i + 1] = '/') then
+					string tag = text[i + 1 .. at - 1]
+					if match("://", tag) then
+						result &= sprintf(`<a href="%s">%s</a>`, {escaped(tag), escaped(tag)})
+					else
+						if not find(tag, {"sup", "/sup", "sub", "/sub", "br"}) then
+							problem("the tag <" & tag & ">")
+						end if
+						result &= "<" & tag & ">"
+					end if
+					i = at
+				else
+					result &= "&lt;"
+				end if
+
+			case '*', '_' then
+				string mark = text[i .. i + run_of(text, i) - 1]
+				at = 0
+				if length(mark) < 3 then
+					at = end_of_emphasis(text, i, mark)
+				end if
+				if at then
+					string tag = "em"
+					if length(mark) = 2 then
+						tag = "strong"
+					end if
+					result &= "<" & tag & ">" & inline(text[i + length(mark) .. at - 1]) & "</" & tag & ">"
+					i = at
+				else
+					result &= mark
+				end if
+				i += length(mark) - 1
+
+			case '[' then
+				at = closing(text, i)
+				string link = ""
+				integer last = at
+				if at then
+					string shown = text[i + 1 .. at - 1]
+					string key = lower(match_replace("\n", shown, " "))
+					if at < length(text) and text[at + 1] = '(' and look(")", text, at) then
+						last = end_of_address(text, at + 1)
+						link = address(text[at + 2 .. last - 1])
+					else
+						if at < length(text) and text[at + 1] = '[' and closing(text, at + 1) then
+							integer second = closing(text, at + 1)
+							string other = lower(match_replace("\n", text[at + 2 .. second - 1], " "))
+							if length(other) = 0 then
+								other = key
+							end if
+							if data:has(refs, other) then
+								key = other
+								last = second
+							end if
+						end if
+						if data:has(refs, key) then
+							link = address(refs[key])
+						end if
+					end if
+					if length(link) then
+						result &= sprintf(`<a href="%s">%s</a>`, {escaped(link), inline(shown)})
+						i = last
+					end if
+				end if
+				if length(link) = 0 then
+					result &= "["
+				end if
+
+			case '!' then
+				if i < length(text) and text[i + 1] = '[' then
+					problem("a picture, which make_site.neu does not know")
+				end if
+				result &= "!"
+
+			case else
+				result &= escaped({c})
+		end switch
+		i += 1
+	end while
+	return result
+end function
+
+-- HTML without its tags
+function plain(string html)
+	string result = ""
+	integer inside = 0
+	for c in html do
+		if c = '<' then
+			inside = 1
+		elsif c = '>' then
+			inside = 0
+		elsif not inside then
+			result &= c
+		end if
+	end for
+	return result
+end function
+
+-- HTML for a text as it is meant, such as in the script for the search
+function unescaped(string html)
+	html = match_replace("&lt;", html, "<")
+	html = match_replace("&gt;", html, ">")
+	html = match_replace("&quot;", html, "\"")
+	return match_replace("&amp;", html, "&")
+end function
+
+-- Blocks -------------------------------------------------------------------------------------------
+
+-- {where the text of a list item starts, its number or -1}, or {0, 0}
+function item_start(string line)
+	integer i = indent_of(line) + 1
+	integer number = -1
+	integer from = i
+	if i > length(line) then
+		return {0, 0}
+	end if
+	if is_digit(line[i]) then
+		number = 0
+		while i <= length(line) and is_digit(line[i]) do
+			number = number * 10 + line[i] - '0'
+			i += 1
+		end while
+		if i > length(line) or not (line[i] = '.' or line[i] = ')') or i - from > 9 then
+			return {0, 0}
+		end if
+	elsif not find(line[i], "-*+") then
+		return {0, 0}
+	end if
+	if i >= length(line) or line[i + 1] != ' ' then
+		return {0, 0}
+	end if
+	i += 1
+	while i <= length(line) and line[i] = ' ' do
+		i += 1
+	end while
+	return {i, number}
+end function
+
+function is_blank(string line)
+	return indent_of(line) = length(line)
+end function
+
+-- The marks that open a part with code, or ""
+function fence_of(string line)
+	integer i = indent_of(line) + 1
+	if i <= length(line) and line[i] = '`' and run_of(line, i) >= 3
+			and not find('`', line[i + run_of(line, i) .. $]) then
+		return line[i .. i + run_of(line, i) - 1]
+	end if
+	return ""
+end function
+
+function heading_level(string line)
+	if length(line) and line[1] = '#' then
+		integer count = run_of(line, 1)
+		if count <= 6 and count < length(line) and line[count + 1] = ' ' then
+			return count
+		end if
+	end if
+	return 0
+end function
+
+function is_rule(string line)
+	return length(line) >= 3 and run_of(line, 1) = length(line) and find(line[1], "-*_")
+end function
+
+-- The line under the titles of a table
+function is_table_line(string line)
+	line = trim(line)
+	if length(line) < 3 or line[1] != '|' then
+		return 0
+	end if
+	for c in line do
+		if not find(c, "|-: ") then
+			return 0
+		end if
+	end for
+	return 1
+end function
+
+-- Whether another kind of block starts here, so that a paragraph ends
+function starts_block(sequence lines, integer i)
+	string line = lines[i]
+	sequence start = item_start(line)
+	return length(fence_of(line)) or heading_level(line) or is_rule(line)
+		or (start[1] > 0 and start[2] <= 1)
+		or (i < length(lines) and begins("|", trim(line)) and is_table_line(lines[i + 1]))
+end function
+
+function cells(string line)
+	line = trim(line)
+	if line[1] = '|' then
+		line = line[2 .. $]
+	end if
+	sequence result = {""}
+	integer i = 1
+	while i <= length(line) do
+		if line[i] = '\\' and i < length(line) and line[i + 1] = '|' then
+			result[$] &= '|'
+			i += 1
+		elsif line[i] = '|' then
+			result = append(result, "")
+		else
+			result[$] &= line[i]
+		end if
+		i += 1
+	end while
+	if length(result) > 1 and is_blank(result[$]) then
+		result = result[1 .. $ - 1]
+	end if
+	for at, cell in result do
+		result[at] = trim(cell)
+	end for
+	return result
+end function
+
+function table_html(sequence lines)
+	sequence titles = cells(lines[1])
+	string result = "<div class=\"table\"><table>\n"
+	if length(join(titles)) >= length(titles) then
+		result &= "<tr>"
+		for t in titles do
+			result &= "<th>" & inline(t) & "</th>"
+		end for
+		result &= "</tr>\n"
+	end if
+	for line in lines[3 .. $] do
+		sequence row = cells(line)
+		if length(row) != length(titles) then
+			problem("a row of a table has another number of cells: " & line)
+		end if
+		result &= "<tr>"
+		for cell in row do
+			result &= "<td>" & inline(cell) & "</td>"
+		end for
+		result &= "</tr>\n"
+	end for
+	return result & "</table></div>\n"
+end function
+
+function code_html(sequence lines, string kind)
+	string code = join(lines, "\n")
+	if kind == "euphoria" then
+		code = colored(code)
+	else
+		code = escaped(code)
+	end if
+	if length(lines) = 1 then
+		-- most often the first line of a routine, which should be seen whole
+		return `<pre class="one"><code>` & code & "</code></pre>\n"
+	end if
+	return "<pre><code>" & code & "</code></pre>\n"
+end function
+
+function heading_html(string line, integer level)
+	string text = inline(trim(line[level + 1 .. $]))
+	heading h = heading(level, text => unescaped(plain(text)), slug => "")
+	h.slug = slug_of(h.text)
+	here.heads = append(here.heads, h)
+	if level = 1 then
+		if length(here.title) then
+			problem("a second title")
+		end if
+		here.title = h.text
+		return "<h1>" & text & "</h1>\n"
+	end if
+	return sprintf(`<h%d id="%s"><a href="#%s">%s</a></h%d>`, {level, h.slug, h.slug, text, level}) & "\n"
+end function
+
+-- A list that starts at line i: {its HTML, the line after it}
+function list_html(sequence lines, integer i)
+	sequence start = item_start(lines[i])
+	integer ordered = start[2] >= 0
+	integer left = indent_of(lines[i])
+	sequence items = {}
+	integer loose = 0
+	while i <= length(lines) do
+		sequence s = item_start(lines[i])
+		if s[1] = 0 or (s[2] >= 0) != ordered or indent_of(lines[i]) > left + 1 or indent_of(lines[i]) < left
+				or is_rule(lines[i]) then
+			exit
+		end if
+		integer text_at = s[1] - 1
+		sequence inner = {lines[i][s[1] .. $]}
+		integer code = length(fence_of(inner[1]))
+		integer blank = 0
+		i += 1
+		while i <= length(lines) do
+			string line = lines[i]
+			if is_blank(line) then
+				blank = 1
+				inner = append(inner, "")
+			elsif indent_of(line) >= text_at then
+				line = line[text_at + 1 .. $]
+				if blank and not code then
+					loose = loose or indent_of(line) = 0
+				end if
+				if length(fence_of(line)) then
+					code = not code
+				end if
+				blank = 0
+				inner = append(inner, line)
+			elsif not blank and not code and item_start(line)[1] = 0 and not starts_block(lines, i) then
+				inner = append(inner, trim(line))
+			else
+				exit
+			end if
+			i += 1
+		end while
+		if blank and i <= length(lines) then
+			sequence next = item_start(lines[i])
+			if next[1] and indent_of(lines[i]) >= left and (next[2] >= 0) = ordered then
+				loose = 1
+			end if
+		end if
+		items = append(items, inner)
+	end while
+	string tag = "ul"
+	if ordered then
+		tag = "ol"
+	end if
+	string result = "<" & tag
+	if ordered and start[2] != 1 then
+		result &= sprintf(` start="%d"`, start[2])
+	end if
+	result &= ">\n"
+	for inner in items do
+		result &= "<li>" & blocks(inner, not loose) & "</li>\n"
+	end for
+	return {result & "</" & tag & ">\n", i}
+end function
+
+-- Lines of Markdown as HTML. In a tight list, text is not in paragraphs.
+function blocks(sequence lines, integer tight = 0)
+	string result = ""
+	integer i = 1
+	while i <= length(lines) do
+		string line = lines[i]
+		string fence = fence_of(line)
+		integer level = heading_level(line)
+		if is_blank(line) then
+			i += 1
+		elsif length(fence) then
+			integer left = indent_of(line)
+			sequence code = {}
+			i += 1
+			while i <= length(lines) and not begins(fence, trim(lines[i])) do
+				integer cut = indent_of(lines[i])
+				if cut > left then
+					cut = left
+				end if
+				code = append(code, lines[i][cut + 1 .. $])
+				i += 1
+			end while
+			if i > length(lines) then
+				problem("code that does not end")
+			end if
+			result &= code_html(code, trim(line[left + length(fence) + 1 .. $]))
+			i += 1
+		elsif level then
+			result &= heading_html(line, level)
+			i += 1
+		elsif is_rule(line) then
+			result &= "<hr>\n"
+			i += 1
+		elsif begins("<!--", line) then
+			while i <= length(lines) and not match("-->", lines[i]) do
+				i += 1
+			end while
+			i += 1
+		elsif item_start(line)[1] then
+			sequence list = list_html(lines, i)
+			result &= list[1]
+			i = list[2]
+		elsif begins("|", trim(line)) and i < length(lines) and is_table_line(lines[i + 1]) then
+			integer from = i
+			while i <= length(lines) and begins("|", trim(lines[i])) do
+				i += 1
+			end while
+			result &= table_html(lines[from .. i - 1])
+		else
+			if line[1] = '>' or (indent_of(line) >= 4) then
+				problem("a kind of block that make_site.neu does not know: " & line)
+			end if
+			sequence text = {trim(line)}
+			i += 1
+			while i <= length(lines) and not is_blank(lines[i]) and not starts_block(lines, i) do
+				text = append(text, trim(lines[i]))
+				i += 1
+			end while
+			if tight then
+				result &= inline(join(text, "\n")) & "\n"
+			else
+				result &= "<p>" & inline(join(text, "\n")) & "</p>\n"
+			end if
+		end if
+	end while
+	return result
+end function
+
+-- Takes the lines that say where links lead out of a page, and fills refs
+function take_refs(sequence lines)
+	sequence result = {}
+	integer code = 0
+	refs = {=>}
+	for line in lines do
+		if length(fence_of(line)) then
+			code = not code
+		end if
+		integer at = 0
+		if not code and begins("[", line) then
+			at = closing(line, 1)
+		end if
+		if at and at < length(line) and line[at + 1] = ':' then
+			refs[lower(line[2 .. at - 1])] = trim(line[at + 2 .. $])
+		else
+			result = append(result, line)
+		end if
+	end for
+	return result
+end function
+
+function read_page(string path)
+	string text = match_replace("\r", read_file(root & "/manual/" & path), "")
+	here = page(path => path)
+	slugs = {=>}
+	sequence lines = take_refs(split(text, "\n"))
+	string body = blocks(lines)
+	here.body = body
+	if length(here.title) = 0 then
+		problem("it has no title")
+	end if
+	return here
+end function
+
+-- The pages around the text --------------------------------------------------------------------------
+
+-- The menu is what the first page lists: {text, path} under each heading
+function read_menu(string path)
+	sequence of part parts = {}
+	string folder = dirname(path)
+	if length(folder) then
+		folder &= "/"
+	end if
+	for line in split(match_replace("\r", read_file(root & "/manual/" & path), ""), "\n") do
+		if begins("## ", line) then
+			parts = append(parts, part(title => line[4 .. $]))
+		elsif length(parts) and (begins("- [", line) or begins("| [", line)) then
+			integer last = closing(line, 3)
+			string link = line[last + 2 .. look(")", line, last) - 1]
+			parts[$].links = append(parts[$].links,
+				{match_replace("`", line[4 .. last - 1], ""), folder & link})
+		end if
+	end for
+	return parts
+end function
+
+function menu_html(page p, sequence of part parts, sequence of part library)
+	string result = ""
+	integer in_library = begins("library/", p.path)
+	for s in parts do
+		integer is_library = s.title == "The library"
+		integer open = is_library and in_library
+		for link in s.links do
+			open = open or link[2] == p.path
+		end for
+		result &= "<details"
+		if open then
+			result &= " open"
+		end if
+		result &= "><summary>" & escaped(s.title) & "</summary>\n" & menu_links(p, s.links)
+		if is_library and in_library then
+			for g in library do
+				if length(g.links) then
+					result &= "<h3>" & escaped(g.title) & "</h3>\n" & menu_links(p, g.links)
+				end if
+			end for
+		end if
+		result &= "</details>\n"
+	end for
+	return result
+end function
+
+function menu_links(page p, sequence links)
+	string result = "<ul>\n"
+	for link in links do
+		string now = ""
+		if link[2] == p.path then
+			now = ` aria-current="page"`
+		end if
+		result &= sprintf(`<li><a href="%s"%s>%s</a></li>`,
+			{way(p.path, page_address(link[2])), now, escaped(link[1])}) & "\n"
+	end for
+	return result & "</ul>\n"
+end function
+
+-- What is on a page, beside its text
+function outline_html(page p)
+	string result = ""
+	for h in p.heads do
+		if h.level = 2 or h.level = 3 then
+			result &= sprintf(`<li class="l%d"><a href="#%s">%s</a></li>`, {h.level, h.slug, escaped(h.text)}) & "\n"
+		end if
+	end for
+	return result
+end function
+
+-- The template with the parts that it names, such as {{title}}
+function filled(string template, map parts)
+	string result = ""
+	integer i = 1
+	while 1 do
+		integer at = look("{{", template, i)
+		if at = 0 then
+			return result & template[i .. $]
+		end if
+		integer last = look("}}", template, at)
+		result &= template[i .. at - 1] & parts[template[at + 2 .. last - 1]]
+		i = last + 2
+	end while
+end function
+
+-- A text for the script
+function quoted(string text)
+	text = match_replace("\\", text, "\\\\")
+	text = match_replace("\"", text, "\\\"")
+	return "\"" & match_replace("<", text, "\\u003c") & "\""
+end function
+
+-- What the search finds: each heading, and the names of the library that have none.
+-- A line is [name, page, anchor], and a page is a number.
+function search_script(sequence of page pages)
+	sequence titles = {}, lines = {}
+	map known = {=>}
+	for number, p in pages do
+		titles = append(titles, sprintf("[%s,%s]", {quoted(p.title), quoted(page_address(p.path))}))
+		if p.path == "library/names.md" then
+			continue
+		end if
+		for h in p.heads do
+			string anchor = h.slug
+			if h.level = 1 then
+				anchor = ""
+			end if
+			lines = append(lines, sprintf("[%s,%d,%s]", {quoted(h.text), number - 1, quoted(anchor)}))
+			known[{h.text, p.path}] = 1
+		end for
+	end for
+	integer code = 0
+	string names = match_replace("\r", read_file(root & "/manual/library/names.md"), "")
+	integer i = look("[`", names, 1)
+	while i do
+		integer last = closing(names, i)
+		string name = names[i + 2 .. last - 2]
+		string link = names[last + 2 .. look(")", names, last) - 1]
+		string anchor = ""
+		integer at = find('#', link)
+		if at then
+			anchor = link[at + 1 .. $]
+			link = link[1 .. at - 1]
+		end if
+		string path = "library/" & link
+		if not data:has(known, {name, path}) then
+			for number, p in pages do
+				if p.path == path then
+					lines = append(lines, sprintf("[%s,%d,%s]", {quoted(name), number - 1, quoted(anchor)}))
+				end if
+			end for
+		end if
+		i = look("[`", names, last)
+	end while
+	return "window.manual={pages:[" & join(titles, ",\n") & "],\nfound:[" & join(lines, ",\n") & "]}\n"
+end function
+
+-- All pages, in the order of their paths
+function all_paths(string folder = "")
+	sequence result = {}
+	for d in dir(root & "/manual/" & folder) do
+		string name = d[D_NAME]
+		if name[1] = '.' then
+			continue
+		elsif find('d', d[D_ATTRIBUTES]) then
+			result &= all_paths(folder & name & "/")
+		elsif ends(".md", name) then
+			result = append(result, folder & name)
+		end if
+	end for
+	return result
+end function
+
+procedure check_links(sequence of page pages)
+	map anchors = {=>}
+	for p in pages do
+		anchors[{p.path, ""}] = 1
+		for h in p.heads do
+			anchors[{p.path, h.slug}] = 1
+		end for
+	end for
+	for p in pages do
+		here = p
+		for link in p.links do
+			if not data:has(anchors, link) then
+				problem("a link to " & link[1] & "#" & link[2] & ", which is not there")
+			end if
+		end for
+	end for
+end procedure
+
+procedure main()
+	sequence words = command_line()
+	string folder = root & "/build/site"
+	if length(words) > 2 then
+		folder = canonical_path(words[3])
+	end if
+	sequence of page pages = {}
+	for path in all_paths() do
+		pages = append(pages, read_page(path))
+	end for
+	check_links(pages)
+	sequence of part parts = read_menu("README.md")
+	sequence of part library = read_menu("library/README.md")
+
+	string source = root & "/source/site/"
+	string template = read_file(source & "page.html")
+	for p in pages do
+		string file = folder & "/manual/" & page_address(p.path)
+		string outline = outline_html(p)
+		string title = p.title
+		if not (p.path == "README.md") then
+			title &= " - Neuphoria"
+		end if
+		create_directory(dirname(file))
+		write_file(file, filled(template, {
+			"title" => escaped(title),
+			"root" => way(p.path, ""),
+			"menu" => menu_html(p, parts, library),
+			"body" => p.body,
+			"outline" => outline,
+			"source" => REPOSITORY & "/blob/main/manual/" & p.path}))
+	end for
+	write_file(folder & "/manual/search.js", search_script(pages))
+	for name in {"style.css", "site.js"} do
+		write_file(folder & "/manual/" & name, read_file(source & name))
+	end for
+	write_file(folder & "/manual/icon.svg", read_file(root & "/source/neuphoria-small.svg"))
+	for name in {"index.html", "404.html"} do
+		write_file(folder & "/" & name, read_file(source & name))
+	end for
+
+	for text in problems do
+		puts(1, text & "\n")
+	end for
+	printf(1, "%d pages in %s\n", {length(pages), canonical_path(folder)})
+	if length(problems) then
+		abort(1)
+	end if
+end procedure
+
+main()

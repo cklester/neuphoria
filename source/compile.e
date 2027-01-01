@@ -4002,6 +4002,7 @@ procedure opTRY_CATCH()
 
 	c_stmt( "DeRef(@);\n", error, error )
 	c_stmt( "@ = TryError(&" & try_name( try_pc ) & ");\n", error, error )
+	has_delete_seen = TRUE
 	SetBBType( error, TYPE_OBJECT, novalue, TYPE_OBJECT, 1 )
 	pc += 2
 end procedure
@@ -4354,6 +4355,7 @@ procedure opMAP_GET()
 	c_stmt("@ = MapFind(@, @, @);\n", {Code[pc+4], Code[pc+1], Code[pc+2], Code[pc+3]})
 	SymTab[Code[pc+4]][S_ONE_REF] = FALSE
 	CDeRefStr("_0")
+	has_delete_seen = TRUE
 	SetBBType(Code[pc+4], TYPE_OBJECT, novalue, TYPE_OBJECT, 1)
 	dispose_temps( pc+1, 3, DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+4], NEW_REFERENCE )
@@ -4388,6 +4390,7 @@ procedure opMAP_NEXT()
 	SymTab[Code[pc+3]][S_ONE_REF] = FALSE
 	SymTab[Code[pc+4]][S_ONE_REF] = FALSE
 	SetBBType(Code[pc+2], TYPE_INTEGER, novalue, TYPE_OBJECT, 0)
+	has_delete_seen = TRUE
 	SetBBType(Code[pc+3], TYPE_OBJECT, novalue, TYPE_OBJECT, 1)
 	SetBBType(Code[pc+4], TYPE_OBJECT, novalue, TYPE_OBJECT, 1)
 	Goto(Code[pc+5])
@@ -5100,6 +5103,10 @@ procedure opFOR()
 
 	loop_stack &= {{Code[pc+5], FOR, pc+7}} -- loop var, type, Label
 	integer is_loop_var = find( SymTab[Code[pc+5]][S_SCOPE] , {SC_LOOP_VAR, SC_GLOOP_VAR})
+	-- its range is found again below, in each pass: with the one of the pass before, a
+	-- loop that runs once at most would be written with a number in place of the variable
+	SymTab[Code[pc+5]][S_OBJ_MIN] = MININT
+	SymTab[Code[pc+5]][S_OBJ_MAX] = MAXINT
 	c_stmt0("{\n")
 		if is_loop_var and not uses_try then
 			-- inlined loop vars are regular vars
@@ -6826,6 +6833,7 @@ procedure opOPEN()
 		SetBBType(Code[pc+4], TYPE_INTEGER, target, TYPE_OBJECT, 0)
 	else
 		SetBBType(Code[pc+4], TYPE_ATOM, target, TYPE_OBJECT, 1)
+		has_delete_seen = TRUE
 		cleanup_seen = TRUE
 	end if
 	dispose_temps( pc+1, 3, DISCARD_TEMP, REMOVE_FROM_MAP )
@@ -7022,6 +7030,7 @@ procedure opDELETE_ROUTINE()
 
 	-- the next pass treats routines whose id is taken as cleanups
 	delete_routine_seen = TRUE
+	has_delete_seen = TRUE
 	cleanup_seen = TRUE
 
 	sequence from = "CLEANUP_OF_VARIABLE"
@@ -8716,6 +8725,8 @@ procedure BackEnd(atom ignore)
 	integer updsym = 0
 	integer prev_unused_labels
 	integer unused_labels = 0
+	MarkExported()
+	UpdateCleanupRoutines() -- assumes the worst, as no pass has seen anything yet
 	while not LAST_PASS do
 
 		Pass += 1

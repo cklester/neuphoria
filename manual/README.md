@@ -1,8 +1,9 @@
 # The Neuphoria manual
 
-This manual comes from that of Euphoria 4, and is being rewritten for Neuphoria. Some pages
-still describe Euphoria 4. What is different in Neuphoria is in the
-[README](../README.md) and in the [notes of each release](../docs/release).
+The chapters are written for Neuphoria. So are the most used pages of the library: sequences,
+text, reading and writing, files, and math. The other pages of the library still have the words
+of Euphoria 4, and some of them are out of date. What is new in each version is in the
+[notes of the releases](../docs/release).
 
 ## Start here
 

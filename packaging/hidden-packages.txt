@@ -13,7 +13,7 @@
 #
 # github.com/someone is for everything of that owner.
 #
-# The rules, which docs/packages.txt has too: junk is advertising, a repository that is
+# The rules, which manual/using/packages.md has too: junk is advertising, a repository that is
 # not a package, or one that cannot work at all. harmful is a package that does something
 # bad to those who use it. That somebody does not like a package is no reason. A package
 # that was put right comes off the list.

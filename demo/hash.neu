@@ -12,7 +12,7 @@
 --
 -- ==== Example
 -- {{{
--- neu hash.neu ..\docs\refman_2.txt
+-- neu hash.neu words_enable.txt
 -- }}}
 --
 

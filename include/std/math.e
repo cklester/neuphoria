@@ -22,28 +22,18 @@ end type
 
 
 --****
--- ## Sign and Comparisons
+-- ## Sign and size
 
 --**
--- Returns the absolute value of numbers.
+-- Gives a number without its sign.
 --
 -- Parameters:
--- - `value`: an object, each atom is processed, no matter how deeply nested.
+-- - `a`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the same shape as `value`. When `value` is an atom,
--- the result is the same if not less than zero, and the opposite value otherwise.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence.
---
--- Example 1:
+-- Example:
 -- ```
--- x = abs({10.5, -12, 3})
--- -- x is {10.5, 12, 3}
---
--- i = abs(-4)
--- -- i is 4
+-- ? abs(-12.5)              -- 12.5
+-- ? abs({10, -12, {-3}})    -- {10, 12, {3}}
 -- ```
 --
 -- See Also:
@@ -72,33 +62,22 @@ public function abs(object a)
 end function
 
 --**
--- Returns -1, 0 or 1 for each element according to it being negative, zero or positive.
+-- Says whether a number is above or below 0.
 --
 -- Parameters:
--- - `value`: an object, each atom of which will be acted upon, no matter how deeply nested.
+-- - `a`: a number, or a sequence of numbers
 --
 -- Returns:
--- An object, the same shape as `value`. When `value` is an atom, the result is -1 if `value` is less than zero, 1 if greater and 0 if equal.
+-- 1, 0 or -1, for each number.
 --
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence.
---
--- For an atom, `sign(x)` is the same as `compare(x, 0)`.
---
--- Example 1:
+-- Example:
 -- ```
--- i = sign(5)
--- i is 1
---
--- i = sign(0)
--- -- i is 0
---
--- i = sign(-2)
--- -- i is -1
+-- ? sign(5)               -- 1
+-- ? sign({-3, 0, 2.5})    -- {-1, 0, 1}
 -- ```
 --
 -- See Also:
--- [`compare`]
+-- [`abs`], [`compare`]
 
 public function sign(object a)
 	-- small so normally it will be inlined 
@@ -106,28 +85,19 @@ public function sign(object a)
 end function
 
 --**
--- Returns the larger of two objects.
+-- Gives the larger of two values. It compares them as [`compare`] does, so they can also be texts.
 --
 -- Parameters:
--- - `objA`: an object.
--- - `objB`: an object.
+-- - `objA`, `objB`: the two values
 --
--- Returns:
--- Whichever of `objA` and `objB` is the larger one.
---
--- Comments:
--- Introduced in v4.0.3
---
--- Example 1:
+-- Example:
 -- ```
--- ? larger_of(10, 15.4) -- returns 15.4
--- ? larger_of("cat", "dog") -- returns "dog"
--- ? larger_of("apple", "apes") -- returns "apple"
--- ? larger_of(10, 10) -- returns 10
+-- ? larger_of(10, 15.4)          -- 15.4
+-- ? larger_of("cat", "dog")      -- "dog"
 -- ```
 --
 -- See Also:
--- [`max`], [`compare`], [`smaller_of`]
+-- [`smaller_of`], [`max`]
 
 public function larger_of(object objA, object objB)
 
@@ -139,28 +109,19 @@ public function larger_of(object objA, object objB)
 end function
 
 --**
--- Returns the smaller of two objects.
+-- Gives the smaller of two values. It compares them as [`compare`] does, so they can also be texts.
 --
 -- Parameters:
--- - `objA`: an object.
--- - `objB`: an object.
+-- - `objA`, `objB`: the two values
 --
--- Returns:
--- Whichever of `objA` and `objB` is the smaller one.
---
--- Comments:
--- Introduced in v4.0.3
---
--- Example 1:
+-- Example:
 -- ```
--- ? smaller_of(10, 15.4) -- returns 10
--- ? smaller_of("cat", "dog") -- returns "cat"
--- ? smaller_of("apple", "apes") -- returns "apes"
--- ? smaller_of(10, 10) -- returns 10
+-- ? smaller_of(10, 15.4)          -- 10
+-- ? smaller_of("cat", "dog")      -- "cat"
 -- ```
 --
 -- See Also:
--- [`min`], [`compare`], [`larger_of`]
+-- [`larger_of`], [`min`]
 
 public function smaller_of(object objA, object objB)
 	if compare(objA, objB) < 0 then
@@ -171,25 +132,18 @@ public function smaller_of(object objA, object objB)
 end function
 
 --**
--- Computes the maximum value among all the argument's elements.
+-- Gives the largest number in a sequence, at any depth.
 --
 -- Parameters:
--- - `values`: an object, all atoms of which will be inspected, no matter how deeply nested.
+-- - `a`: the sequence. If it is empty, the result is [`MINF`]
 --
--- Returns:
--- An atom, the maximum of all atoms in `flatten(values)`.
---
--- Comments:
--- This function may be applied to an atom or to a sequence of any shape.
---
--- Example 1:
+-- Example:
 -- ```
--- a = max({10,15.4,3})
--- -- a is 15.4
+-- ? max({10, {15.4, 2}, 3})      -- 15.4
 -- ```
 --
 -- See Also:
--- [`min`], [`compare`], [`flatten`]
+-- [`min`], [`larger_of`]
 
 public function max(object a)
 	atom b, c
@@ -207,22 +161,18 @@ public function max(object a)
 end function
 
 --**
--- Computes the minimum value among all the argument's elements.
+-- Gives the smallest number in a sequence, at any depth.
 --
 -- Parameters:
--- - `values`: an object, all atoms of which will be inspected, no matter how deeply nested.
+-- - `a`: the sequence. If it is empty, the result is [`PINF`]
 --
--- Returns:
--- An atom, the minimum of all atoms in `flatten(values)`.
---
--- Comments:
--- This function may be applied to an atom or to a sequence of any shape.
---
--- Example 1:
+-- Example:
 -- ```
--- a = min({10,15.4,3})
--- -- a is 3
+-- ? min({10, {15.4, 2}, 3})      -- 2
 -- ```
+--
+-- See Also:
+-- [`max`], [`smaller_of`]
 
 public function min(object a)
 	atom b, c
@@ -240,28 +190,24 @@ public function min(object a)
 end function
 
 --**
--- Ensures that the `item` is in a range of values supplied by inclusive `range_limits`.
+-- Keeps a value between two limits.
 --
 -- Parameters:
--- - `item`: The object to test for.
--- - `range_limits`: A sequence of two or more elements. The first is assumed
---   to be the smallest value and the last is assumed to be the highest value.
+-- - `item`: the value
+-- - `range_limits`: `{lowest, highest}`
 --
 -- Returns:
--- A object, If `item` is lower than the first item in the `range_limits`
--- it returns the first item.
--- If  `item` is higher than the last element in the `range_limits`
--- it returns the last item.
--- Otherwise it returns `item`.
+-- The value, or the limit that it is past.
 --
--- Example 1:
+-- Example:
 -- ```
--- object valid_data = ensure_in_range(user_data, {2, 75})
--- if not equal(valid_data, user_data) then
---     errmsg("Invalid input supplied. Using %d instead.", valid_data)
--- end if
--- procA(valid_data)
+-- ? ensure_in_range(50, {1, 100})       -- 50
+-- ? ensure_in_range(250, {1, 100})      -- 100
+-- ? ensure_in_range(-3, {1, 100})       -- 1
 -- ```
+--
+-- See Also:
+-- [`ensure_in_list`]
 
 public function ensure_in_range(object item, sequence range_limits)
 	if length(range_limits) < 2 then
@@ -278,29 +224,22 @@ public function ensure_in_range(object item, sequence range_limits)
 end function
 
 --**
--- Ensures that the `item` is in a list of values supplied by `list`.
+-- Keeps a value to those in a list.
 --
 -- Parameters:
--- - `item`: The object to test for.
--- - `list`: A sequence of elements that `item` should be a member of.
--- - `default`: an integer, the index of the list item to return if `item` is not found. Defaults to 1.
+-- - `item`: the value
+-- - `list`: what it can be
+-- - `default`: the position in the list of what you get if it is not there
 --
--- Returns:
--- An object, if `item` is not in the list, it returns the list item of index `default`,
--- otherwise it returns `item`.
---
--- Comments:
--- If `default` is set to an invalid index, the first item on the list is returned instead
--- when `item` is not on the list.
---
--- Example 1:
+-- Example:
 -- ```
--- object valid_data = ensure_in_list(user_data, {100, 45, 2, 75, 121})
--- if not equal(valid_data, user_data) then
---     errmsg("Invalid input supplied. Using %d instead.", valid_data)
--- end if
--- procA(valid_data)
+-- ? ensure_in_list("red", {"blue", "red"})            -- "red"
+-- ? ensure_in_list("pink", {"blue", "red"})           -- "blue"
+-- ? ensure_in_list("pink", {"blue", "red"}, 2)        -- "red"
 -- ```
+--
+-- See Also:
+-- [`ensure_in_range`]
 
 public function ensure_in_list(object item, sequence list, integer default=1)
 	if length(list) = 0 then
@@ -317,119 +256,61 @@ public function ensure_in_list(object item, sequence list, integer default=1)
 end function
 
 --****
--- ## Roundings and Remainders
+-- ## Rounding and dividing
 
 --****
 -- Built-in: function remainder(object dividend, object divisor)
---
--- Computes the remainder of the division of two objects using truncated division.
--- `a % b` is a shorter way to write it.
+-- Gives what is left after a division. `a % b` is a shorter way to write it.
 --
 -- Parameters:
--- - `dividend`: any Neuphoria object.
--- - `divisor`: any Neuphoria object.
+-- - `dividend`: the number that is divided, or a sequence of numbers
+-- - `divisor`: what it is divided by, or a sequence of numbers
 --
 -- Returns:
--- An object, the shape of which depends on `dividend`'s and
--- `divisor`'s. For two atoms, this is the remainder of dividing
--- `dividend` by  `divisor`, with `dividend`'s sign.
+-- What is left. It has the sign of `dividend`. With [`mod`] it has the sign of `divisor`. They are
+-- the same if both numbers have the same sign.
 --
 -- Errors:
--- - If any atom in `divisor` is 0, this is an error condition as it
---   amounts to an attempt to divide by zero.
--- - If both `dividend` and `divisor` are sequences, they must be the
---   same length as each other.
+-- The program stops if `divisor` is 0.
 --
--- Comments:
--- - There is a integer `N` such that `dividend` = `N` * `divisor` + result.
--- - The result has the sign of `dividend` and lesser magnitude than `divisor`.
--- - The result has the same sign as the dividend.
--- - This differs from [`mod`] in that when the operands' signs are different
---   this function rounds `dividend/divisior` towards zero whereas `mod` rounds
---   away from zero.
---
--- The arguments to this function may be atoms or sequences. The rules for
--- [operations on sequences](../language/expressions.md#operators-on-sequences) apply, and determine the shape of the returned object.
---
--- Example 1:
+-- Example:
 -- ```
--- a = remainder(9, 4)
--- -- a is 1
--- ```
---
--- Example 2:
--- ```
--- s = remainder({81, -3.5, -9, 5.5}, {8, -1.7, 2, -4})
--- -- s is {1, -0.1, -1, 1.5}
--- ```
---
--- Example 3:
--- ```
--- s = remainder({17, 12, 34}, 16)
--- -- s is {1, 12, 2}
--- ```
---
--- Example 4:
--- ```
--- s = remainder(16, {2, 3, 5})
--- -- s is {0, 1, 1}
+-- ? remainder(9, 4)               -- 1
+-- ? 9 % 4                         -- 1
+-- ? remainder(-7, 3)              -- -1
+-- ? mod(-7, 3)                    -- 2
+-- ? remainder(5.5, 2)             -- 1.5
+-- ? remainder({17, 12}, 16)       -- {1, 12}
 -- ```
 --
 -- See Also:
--- [`mod`], [Relational operators](../language/expressions.md), [Operations on sequences](../language/expressions.md#operators-on-sequences)
+-- [`mod`], [`floor`]
 
 
 --**
--- Computes the remainder of the division of two objects using floored division.
+-- Gives what is left after a division, so that it is never below 0 if `y` is above 0. You can use it
+-- to go around: after the last hour of the day comes the first.
 --
 -- Parameters:
--- - `dividend`: any Neuphoria object.
--- - `divisor`: any Neuphoria object.
+-- - `x`: the number that is divided, or a sequence of numbers
+-- - `y`: what it is divided by, or a sequence of numbers
 --
 -- Returns:
--- An object, the shape of which depends on `dividend`'s and
--- `divisor`'s. For two atoms, this is the remainder of dividing `dividend`
--- by `divisor`, with `divisor`'s sign.
+-- What is left. It has the sign of `y`.
 --
--- Comments:
--- - There is a integer `N` such that `dividend` = N * `divisor` + result.
--- - The result is non-negative and has lesser magnitude than `divisor`.
---   n needs not fit in a Neuphoria integer.
--- - The result has the same sign as the dividend.
--- - The arguments to this function may be atoms or sequences. The rules for
---   [operations on sequences](../language/expressions.md#operators-on-sequences) apply, and determine the shape of the returned object.
--- - When both arguments have the same sign, mod() and [`remainder`]
---   return the same result.
--- - This differs from [`remainder`] in that when the operands' signs are different
---   this function rounds `dividend/divisior` away from zero whereas `remainder` rounds
---   towards zero.
+-- Errors:
+-- The program stops if `y` is 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- a = mod(9, 4)
--- -- a is 1
--- ```
---
--- Example 2:
--- ```
--- s = mod({81, -3.5, -9, 5.5}, {8, -1.7, 2, -4})
--- -- s is {1,-0.1,1,-2.5}
--- ```
---
--- Example 3:
--- ```
--- s = mod({17, 12, 34}, 16)
--- -- s is {1, 12, 2}
--- ```
---
--- Example 4:
--- ```
--- s = mod(16, {2, 3, 5})
--- -- s is {0, 1, 1}
+-- ? mod(9, 4)            -- 1
+-- ? mod(-7, 3)           -- 2
+-- ? mod(22 + 5, 24)      -- 3
+-- ? mod(2 - 5, 24)       -- 21
 -- ```
 --
 -- See Also:
--- [`remainder`], [Relational operators](../language/expressions.md), [Operations on sequences](../language/expressions.md#operators-on-sequences)
+-- [`remainder`]
 
 public function mod(object x, object y)
 	if equal(sign(x), sign(y)) then
@@ -439,65 +320,34 @@ public function mod(object x, object y)
 end function
 
 --**
--- Returns the integer portion of a number.
+-- Leaves out what is after the decimal point.
 --
 -- Parameters:
--- - `value`: any Neuphoria object.
+-- - `x`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the shape of which depends on `values`'s. Each item in the
--- returned object will be an integer. These are the same corresponding items
--- in `value` except with any fractional portion removed.
---
--- Comments:
--- - This is essentially done by always rounding towards zero. The [`floor`] function
---   rounds towards negative infinity, which means it rounds towards zero for positive
---   values and away from zero for negative values.
--- - Note that `trunc(x) + frac(x) = x`
---
--- Example 1:
+-- Example:
 -- ```
--- a = trunc(9.4)
--- -- a is 9
--- ```
---
--- Example 2:
--- ```
--- s = trunc({81, -3.5, -9.999, 5.5})
--- -- s is {81,-3, -9, 5}
+-- ? trunc(9.4)              -- 9
+-- ? trunc({-3.5, 5.5})      -- {-3, 5}
 -- ```
 --
 -- See Also:
--- [`floor`] [`frac`]
+-- [`floor`], [`round`], [`frac`]
 public function trunc(object x)
 	return sign(x) * floor(abs(x))
 end function
 
 
 --**
--- Returns the fractional portion of a number.
+-- Gives only what is after the decimal point.
 --
 -- Parameters:
--- - `value`: any Neuphoria object.
+-- - `x`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the shape of which depends on `values`'s. Each item in the
--- returned object will be the same corresponding items
--- in `value` except with the integer portion removed.
---
--- Comments:
--- Note that `trunc(x) + frac(x) = x`
---
--- Example 1:
+-- Example:
 -- ```
--- a = frac(9.4)
--- -- a is 0.4
--- ```
---
--- Example 2:
--- ```
--- s = frac({81, -3.5, -9.999, 5.5})
--- -- s is {0, -0.5, -0.999, 0.5}
+-- ? frac(9.4)              -- 0.4
+-- ? frac({-3.5, 7})        -- {-0.5, 0}
 -- ```
 --
 -- See Also:
@@ -510,26 +360,27 @@ end function
 
 
 --**
--- Returns an integral division of two objects.
+-- Says how many times you need `b` to hold `a`: a division, rounded up. For one that is rounded
+-- down, use `floor(a / b)`.
 --
 -- Parameters:
--- - `divided`: any Neuphoria object.
--- - `divisor`: any Neuphoria object.
+-- - `a`: a number, or a sequence of numbers
+-- - `b`: a number, or a sequence of numbers. Its sign does not count
 --
 -- Returns:
--- An object, which will be a sequence if either `dividend` or `divisor`
--- is a sequence.
+-- The number, with the sign of `a`.
 --
--- Comments:
--- - This calculates how many non-empty sets when `dividend` is divided by `divisor`.
--- - The result's sign is the same as the `dividend`'s sign.
+-- Errors:
+-- The program stops if `b` is 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- object Tokens = 101
--- object MaxPerEnvelope = 5
--- integer Envelopes = intdiv( Tokens, MaxPerEnvelope) --> 21
+-- -- how many envelopes for 101 cards, if 5 go in one?
+-- ? intdiv(101, 5)      -- 21
 -- ```
+--
+-- See Also:
+-- [`ceil`], [`floor`]
 
 public function intdiv(object a, object b)	
 	return sign(a)*ceil(abs(a)/abs(b))
@@ -537,50 +388,30 @@ end function
 
 --****
 -- Built-in: function floor(object value)
---
--- Rounds `value` down to the next integer less than or equal to `value`.
+-- Rounds down to a whole number.
 --
 -- Parameters:
--- - `value`: any Neuphoria object; each atom in `value` will be acted upon.
+-- - `value`: a number, or a sequence of numbers
 --
--- Comments:
--- It does not simply truncate the fractional part, but actually rounds towards
--- negative infinity.
---
--- Returns:
--- An object, the same shape as `value` but with each item guarenteed to be
--- an integer less than or equal to the corresponding item in `value`.
---
--- Example 1:
+-- Example:
 -- ```
--- y = floor({0.5, -1.6, 9.99, 100})
--- -- y is {0, -2, 9, 100}
+-- ? floor({0.5, 9.99, 100})      -- {0, 9, 100}
+-- ? floor(-1.6)                  -- -2
 -- ```
 --
 -- See Also:
--- [`ceil`], [`round`]
+-- [`ceil`], [`round`], [`trunc`]
 
 --**
--- Computes the next integer equal or greater than the argument.
+-- Rounds up to a whole number.
 --
 -- Parameters:
--- - `value`: an object, each atom of which processed, no matter how deeply nested.
+-- - `a`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the same shape as `value`. Each atom in `value`
--- is returned as an integer that is the smallest integer equal to or greater
--- than the corresponding atom in `value`.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence.
---
--- `ceil(X)` is 1 more than `floor(X)` for non-integers. For integers, `X = floor(X) = ceil(X)`.
---
--- Example 1:
+-- Example:
 -- ```
--- sequence nums
--- nums = {8, -5, 3.14, 4.89, -7.62, -4.3}
--- nums = ceil(nums) -- {8, -5, 4, 5, -7, -4}
+-- ? ceil({0.5, 9.01, 100})      -- {1, 10, 100}
+-- ? ceil(-1.6)                  -- -1
 -- ```
 --
 -- See Also:
@@ -591,27 +422,23 @@ public function ceil(object a)
 end function
 
 --**
--- Returns the argument's elements rounded to some precision.
+-- Rounds to the nearest whole number, or to the nearest tenth, hundredth and so on.
 --
 -- Parameters:
--- - `value`: an object, each atom of which will be acted upon, no matter how deeply nested.
--- - `precision`: an object, the rounding precision(s). If not passed, this defaults to 1.
+-- - `a`: a number, or a sequence of numbers
+-- - `precision`: 10 for one digit after the decimal point, 100 for two, and so on. With 1/10 it
+--   rounds to tens
 --
--- Returns:
--- An object, the same shape as `value`. When `value` is an atom, the result is that atom rounded to the nearest integer multiple of 1/`precision`.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence.
---
--- Example 1:
+-- Example:
 -- ```
--- round(5.2) -- 5
--- round({4.12, 4.67, -5.8, -5.21}, 10) -- {4.1, 4.7, -5.8, -5.2}
--- round(12.2512, 100) -- 12.25
+-- ? round(5.5)                     -- 6
+-- ? round(12.2512, 100)            -- 12.25
+-- ? round({4.12, -5.87}, 10)       -- {4.1, -5.9}
+-- ? round(1234, 1 / 100)           -- 1200
 -- ```
 --
 -- See Also:
--- [`floor`], [`ceil`]
+-- [`floor`], [`ceil`], [`trunc`]
 
 public function round(object a, object precision=1)
 	integer len
@@ -669,146 +496,91 @@ public function round(object a, object precision=1)
 end function
 
 --****
--- ## Trigonometry
+-- ## Angles
+--
+-- All of these use radians: half a circle is [`PI`]. To write an angle in degrees, use
+-- [`deg2rad`].
 
 --****
 -- Built-in: function arctan(object tangent)
---
--- Returns an angle with given tangent.
+-- Gives the angle that has this tangent, between `-PI / 2` and `PI / 2`.
 --
 -- Parameters:
--- - `tangent`: an object, each atom of which will be converted, no matter how deeply nested.
+-- - `tangent`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, of the same shape as `tangent`. For each atom in `flatten(tangent)`,
--- the angle with smallest magnitude that has this atom as tangent is computed.
---
--- Comments:
--- All atoms in the returned value lie between `-PI/2` and `PI/2`, exclusive.
---
--- This function may be applied to an atom or to all elements of a sequence (of sequence (...)).
---
--- `arctan` is faster than [`arcsin`] or [`arccos`].
---
--- Example 1:
+-- Example:
 -- ```
--- s = arctan({1,2,3})
--- -- s is {0.785398, 1.10715, 1.24905}
+-- ? arctan(1)               -- 0.785398
+-- ? rad2deg(arctan(1))      -- 45
 -- ```
 --
 -- See Also:
--- [`arcsin`], [`arccos`], [`tan`], [`flatten`]
+-- [`atan2`], [`tan`], [`arcsin`], [`arccos`]
 
 --****
 -- Built-in: function tan(object angle)
---
--- Returns the tangent of an angle, or a sequence of angles.
+-- Gives the tangent of an angle.
 --
 -- Parameters:
--- - `angle`: an object, each atom of which will be converted, no matter how deeply nested.
+-- - `angle`: an angle in radians, or a sequence of them
 --
--- Returns:
--- An object, of the same shape as `angle`. Each atom in the flattened `angle` is
--- replaced by its tangent.
---
--- Errors:
--- If any atom in `angle` is an odd multiple of PI/2, an error occurs, as its tangent
--- would be infinite.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence of arbitrary
--- shape, recursively.
---
--- Example 1:
+-- Example:
 -- ```
--- t = tan(1.0)
--- -- t is 1.55741
+-- ? tan(1)                 -- 1.557408
+-- ? tan(deg2rad(45))       -- 1
 -- ```
 --
 -- See Also:
--- [`sin`], [`cos`], [`arctan`]
+-- [`arctan`], [`sin`], [`cos`]
 
 --****
 -- Built-in: function cos(object angle)
---
--- Returns the cosine of an angle expressed in radians.
+-- Gives the cosine of an angle.
 --
 -- Parameters:
--- - `angle`: an object, each atom of which will be converted, no matter how deeply nested.
+-- - `angle`: an angle in radians, or a sequence of them
 --
--- Returns:
--- An object, the same shape as `angle`. Each atom in `angle` is turned into its cosine.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence.
---
--- The cosine of an angle is an atom between -1 and 1 inclusive. 0.0 is hit by odd multiples of `PI/2` only.
---
--- Example 1:
+-- Example:
 -- ```
--- x = cos({.5, .6, .7})
--- -- x is {0.8775826, 0.8253356, 0.7648422}
+-- ? cos({0, PI})           -- {1, -1}
+-- ? cos(deg2rad(60))       -- 0.5
 -- ```
 --
 -- See Also:
--- [`sin`], [`tan`], [`arccos`], [`PI`], [`deg2rad`]
+-- [`arccos`], [`sin`], [`tan`]
 
 --****
 -- Built-in: function sin(object angle)
---
--- Returns the sine of an angle expressed in radians.
+-- Gives the sine of an angle.
 --
 -- Parameters:
--- - `angle`: an object, each atom in which will be acted upon.
+-- - `angle`: an angle in radians, or a sequence of them
 --
--- Returns:
--- An object, the same shape as `angle`. When `angle` is an atom, the
--- result is the sine of `angle`.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence.
---
--- The sine of an angle is an atom between -1 and 1 inclusive. 0.0 is hit by integer
--- multiples of `PI` only.
---
--- Example 1:
+-- Example:
 -- ```
--- sin_x = sin({.5, .9, .11})
--- -- sin_x is {.479, .783, .110}
+-- ? sin({0, PI / 2})       -- {0, 1}
+-- ? sin(deg2rad(30))       -- 0.5
 -- ```
 --
 -- See Also:
--- [`cos`], [`arcsin`], [`PI`], [`deg2rad`]
+-- [`arcsin`], [`cos`], [`tan`]
 
 --**
--- Returns an angle given its cosine.
+-- Gives the angle that has this cosine, between 0 and `PI`.
 --
 -- Parameters:
--- - `value`: an object, each atom in which will be acted upon.
---
--- Returns:
--- An object, the same shape as `value`. When `value` is an atom, the result is
--- an atom, an angle whose cosine is `value`.
+-- - `x`: a number from -1 to 1, or a sequence of them
 --
 -- Errors:
--- If any atom in `value` is not in the -1..1 range, it cannot be the cosine of a real
--- number, and an error occurs.
+-- The program stops for another number.
 --
--- Comments:
--- A value between 0 and [`PI`] radians will be returned.
---
--- This function may be applied to an atom or to all elements of a sequence.
---
--- `arccos` is not as fast as [`arctan`].
---
--- Example 1:
+-- Example:
 -- ```
--- s = arccos({-1,0,1})
--- -- s is {3.141592654, 1.570796327, 0}
+-- ? arccos({-1, 0, 1})      -- {3.141593, 1.570796, 0}
 -- ```
 --
 -- See Also:
--- [`cos`], [`PI`], [`arctan`]
+-- [`cos`], [`arcsin`], [`arctan`]
 
 public function arccos(trig_range x)
 --  returns angle in radians
@@ -816,32 +588,21 @@ public function arccos(trig_range x)
 end function
 
 --**
--- Returns an angle given its sine.
+-- Gives the angle that has this sine, between `-PI / 2` and `PI / 2`.
 --
 -- Parameters:
--- - `value`: an object, each atom in which will be acted upon.
---
--- Returns:
--- An object, the same shape as `value`. When `value` is an atom, the result is an atom, an angle whose sine is `value`.
+-- - `x`: a number from -1 to 1, or a sequence of them
 --
 -- Errors:
--- If any atom in `value` is not in the -1..1 range, it cannot be the sine of a real number, and an error occurs.
+-- The program stops for another number.
 --
--- Comments:
--- A value between `-PI/2` and `+PI/2` (radians) inclusive will be returned.
---
--- This function may be applied to an atom or to all elements of a sequence.
---
--- `arcsin` is not as fast as [`arctan`].
---
--- Example 1:
+-- Example:
 -- ```
--- s = arcsin({-1,0,1})
--- s is {-1.570796327, 0, 1.570796327}
+-- ? arcsin({-1, 0, 1})      -- {-1.570796, 0, 1.570796}
 -- ```
 --
 -- See Also:
--- [`arccos`], [`arccos`], [`sin`]
+-- [`sin`], [`arccos`], [`arctan`]
 
 public function arcsin(trig_range x)
 --  returns angle in radians
@@ -849,19 +610,17 @@ public function arcsin(trig_range x)
 end function
 
 --**
--- Calculate the arctangent of a ratio.
+-- Gives the direction from the point `{0, 0}` to another point, as an angle from `-PI` to `PI`.
 --
 -- Parameters:
--- - `y`: an atom, the numerator of the ratio
--- - `x`: an atom, the denominator of the ratio
+-- - `y`, `x`: the point. Note that `y` comes first
 --
--- Returns:
--- An atom, which is equal to `arctan(y / x)`, except that it can handle zero denominator and is more accurate.
---
--- Example 1:
+-- Example:
 -- ```
--- a = atan2(10.5, 3.1)
--- -- a is 1.283713958
+-- ? rad2deg(atan2(1, 1))        -- 45
+-- ? rad2deg(atan2(1, 0))        -- 90
+-- ? rad2deg(atan2(0, -1))       -- 180
+-- ? rad2deg(atan2(-1, -1))      -- -135
 -- ```
 --
 -- See Also:
@@ -886,23 +645,14 @@ public function atan2(atom y, atom x)
 end function
 
 --**
--- Converts an angle measured in radians to an angle measured in degrees.
+-- Changes radians into degrees.
 --
 -- Parameters:
--- - `angle`: an object, all atoms of which will be converted, no matter how deeply nested.
+-- - `x`: an angle, or a sequence of them
 --
--- Returns:
--- An object, the same shape as `angle`, all atoms of which were multiplied by `180/PI`.
---
--- Comments:
--- This function may be applied to an atom or sequence. A flat angle is `PI` radians and 180 degrees.
---
--- [`arcsin`], [`arccos`] and [`arctan`] return angles in radians.
---
--- Example 1:
+-- Example:
 -- ```
--- x = rad2deg(3.385938749)
--- -- x is 194
+-- ? rad2deg(PI)      -- 180
 -- ```
 --
 -- See Also:
@@ -913,22 +663,14 @@ public function rad2deg (object x)
 end function
 
 --**
--- Converts an angle measured in degrees to an angle measured in radians.
+-- Changes degrees into radians.
 --
 -- Parameters:
--- - `angle`: an object, all atoms of which will be converted, no matter how deeply nested.
+-- - `x`: an angle, or a sequence of them
 --
--- Returns:
--- An object, the same shape as `angle`, all atoms of which were multiplied by `PI/180`.
---
--- Comments:
--- This function may be applied to an atom or sequence. A flat angle is `PI` radians and 180 degrees.
--- [`sin`], [`cos`] and [`tan`] expect angles in radians.
---
--- Example 1:
+-- Example:
 -- ```
--- x = deg2rad(194)
--- -- x is 3.385938749
+-- ? deg2rad(180)      -- 3.141593
 -- ```
 --
 -- See Also:
@@ -939,61 +681,40 @@ public function deg2rad (object x)
 end function
 
 --****
--- ## Logarithms and Powers
+-- ## Powers and logarithms
 
 --****
 -- Built-in: function log(object value)
---
--- Returns the natural logarithm of a positive number.
+-- Gives the natural logarithm: the power to which [`E`] must be raised to get this number.
 --
 -- Parameters:
--- - `value`: an object, any atom of which `log` acts upon.
---
--- Returns:
--- An object, the same shape as `value`. For an atom, the returned atom is its logarithm of base E.
+-- - `value`: a number above 0, or a sequence of them
 --
 -- Errors:
--- If any atom in `value` is not greater than zero, an error occurs as its logarithm is not defined.
+-- The program stops for a number that is not above 0.
 --
--- Comments:
--- This function may be applied to an atom or to all elements
--- of a sequence.
---
--- To compute the inverse, you can use `power(E, x)`
--- where E is 2.7182818284590452, or equivalently `exp(x)`. Beware that the logarithm grows very slowly with x, so that [`exp`] grows very fast.
---
--- Example 1:
+-- Example:
 -- ```
--- a = log(100)
--- -- a is 4.60517
+-- ? log(100)               -- 4.60517
+-- ? log(8) / log(2)        -- 3
 -- ```
 --
 -- See Also:
--- [`E`], [`exp`], [`log10`]
+-- [`log10`], [`exp`]
 
 --**
--- Returns the base 10 logarithm of a number.
+-- Gives the logarithm with base 10: the power to which 10 must be raised to get this number.
 --
 -- Parameters:
--- - `value`: an object, each atom of which will be converted, no matter how deeply nested.
---
--- Returns:
--- An object, the same shape as `value`. When `value` is an atom, raising 10 to the returned atom yields `value` back.
+-- - `x1`: a number above 0, or a sequence of them
 --
 -- Errors:
--- If any atom in `value` is not greater than zero, its logarithm is not a real number and an error occurs.
+-- The program stops for a number that is not above 0.
 --
--- Comments:
--- This function may be applied to an atom or to all elements
--- of a sequence.
---
--- `log10` is proportional to `log` by a factor of `1/log(10)`,
--- which is about `0.435` .
---
--- Example 1:
+-- Example:
 -- ```
--- a = log10(12)
--- -- a is 2.48490665
+-- ? log10(1000)      -- 3
+-- ? log10(12)        -- 1.0791812
 -- ```
 --
 -- See Also:
@@ -1004,138 +725,80 @@ public function log10(object x1)
 end function
 
 --**
--- Computes some power of E.
+-- Raises [`E`] to a power.
 --
 -- Parameters:
--- - `value`: an object, all atoms of which will be acted upon, no matter how deeply nested.
+-- - `x`: the power, or a sequence of them. From 710 on, the result is too large for a number
 --
--- Returns:
--- An object, the same shape as `value`. When `value` is an atom, its exponential is being returned.
---
--- Comments:
--- This function can be applied to a single atom or to a sequence of any shape.
---
--- Due to its rapid growth, the returned values start losing accuracy as soon as values are greater than 10.  Values above 710 will cause an overflow in hardware.
---
--- Example 1:
+-- Example:
 -- ```
--- x = exp(5.4)
--- -- x is 221.4064162
+-- ? exp(1)           -- 2.718282
+-- ? exp({0, 2})      -- {1, 7.389056}
 -- ```
 --
 -- See Also:
--- [`log`]
+-- [`log`], [`power`]
 
-public function exp(atom x)
+public function exp(object x)
 	return power( mathcons:E, x)
 end function
 
 --****
 -- Built-in: function power(object base, object exponent)
---
--- Raises a base value to some power.
+-- Raises a number to a power.
 --
 -- Parameters:
--- - `base`: an object, the value or values to raise to some power.
--- - `exponent`: an object, the exponent or exponents to apply to `base`.
---
--- Returns:
--- An object, the shape of which depends on `base`'s and `exponent`'s. For two atoms, this will be `base` raised to the power `exponent`.
+-- - `base`: a number, or a sequence of numbers
+-- - `exponent`: the power, or a sequence of powers
 --
 -- Errors:
--- If some atom in `base` is negative and is raised to a non integer exponent, an error will occur, as the result is undefined.
+-- The program stops if `base` is 0 and `exponent` is 0 or less, or if `base` is below 0 and
+-- `exponent` is not a whole number.
 --
--- If 0 is raised to any negative power, this is the same as a zero divide and causes an error.
---
--- `power(0,0)` is illegal, because there is not an unique value that can be assigned to that quantity.
---
--- Comments:
--- The arguments to this function may be atoms or sequences. The rules for
--- [operations on sequences](../language/expressions.md#operators-on-sequences) apply.
---
--- Powers of 2 are calculated very efficiently.
---
--- Other languages have a `**` or `^` operator to perform the same action. But they do not have  sequences.
---
--- Example 1:
+-- Example:
 -- ```
--- ? power(5, 2)
--- -- 25 is printed
--- ```
---
--- Example 2:
--- ```
--- ? power({5, 4, 3.5}, {2, 1, -0.5})
--- -- {25, 4, 0.534522} is printed
--- ```
---
--- Example 3:
--- ```
--- ? power(2, {1, 2, 3, 4})
--- -- {2, 4, 8, 16}
--- ```
---
--- Example 4:
--- ```
--- ? power({1, 2, 3, 4}, 2)
--- -- {1, 4, 9, 16}
+-- ? power(5, 2)                -- 25
+-- ? power(9, 0.5)              -- 3
+-- ? power(2, {1, 2, 3, 4})     -- {2, 4, 8, 16}
+-- ? power({1, 2, 3}, 2)        -- {1, 4, 9}
 -- ```
 --
 -- See Also:
--- [`log`], [Operations on sequences](../language/expressions.md#operators-on-sequences)
+-- [`sqrt`], [`exp`], [`log`]
 
 --****
 -- Built-in: function sqrt(object value)
---
--- Calculates the square root of a number.
+-- Gives the square root of a number.
 --
 -- Parameters:
--- - `value`: an object, each atom in which will be acted upon.
---
--- Returns:
--- An object, the same shape as `value`. When `value` is an atom, the result is the positive atom whose square is `value`.
+-- - `value`: a number, or a sequence of numbers
 --
 -- Errors:
--- If any atom in `value` is less than zero, an error will occur, as no squared real can be less than zero.
+-- The program stops for a number below 0.
 --
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence.
---
--- Example 1:
+-- Example:
 -- ```
--- r = sqrt(16)
--- -- r is 4
+-- ? sqrt(16)           -- 4
+-- ? sqrt({2, 9})       -- {1.414214, 3}
 -- ```
 --
 -- See Also:
--- [`power`], [Operations on sequences](../language/expressions.md#operators-on-sequences)
+-- [`power`]
 
 -- the number of steps after which a Fibonacci number is infinite, with room to spare for
 -- the largest atoms (80 bits)
 constant ALL_INFINITE = 30_000
 
 --**
--- Computes the nth Fibonacci Number.
+-- Gives a number from the row of Fibonacci: 1, 1, 2, 3, 5, 8, in which each is the sum of the two
+-- before it.
 --
 -- Parameters:
--- - `value`: an integer. The starting value to compute a Fibonacci Number from.
+-- - `i`: which one. Up to 78 the result is exact
 --
--- Returns:
--- An atom,
---
--- - The Fibonacci Number specified by value.
---
--- Comments:
--- - Note that due to the limitations of the floating point implementation,
---   only 'i' values less than 76 are accurate on Windows platforms, and
---   69 on other platforms (due to rounding differences in the native C
---   runtime libraries).
---
--- Example 1:
+-- Example:
 -- ```
---   ? fib(6)
--- -- output ...
--- -- 8
+-- ? fib(6)      -- 8
 -- ```
 public function fib(integer i)
 	atom number = 0, following = 1, sum
@@ -1151,107 +814,75 @@ public function fib(integer i)
 end function
 
 --****
--- ## Hyperbolic Trigonometry
+-- ## Hyperbolic functions
 
 --**
--- Computes the hyperbolic cosine of an object.
+-- Gives the hyperbolic cosine.
 --
 -- Parameters:
--- - `x`: the object to process.
+-- - `a`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the same shape as `x`, each atom of which was acted upon.
---
--- Comments:
--- The hyperbolic cosine grows like the exponential function.
---
--- For all reals, `power(cosh(x), 2) - power(sinh(x), 2) = 1`. Compare
--- with ordinary trigonometry.
---
--- Example 1:
+-- Example:
 -- ```
--- ? cosh(LN2) -- prints out 1.25
+-- ? cosh(LN2)      -- 1.25
 -- ```
 --
 -- See Also:
--- [`cos`], [`sinh`], [`arccosh`]
+-- [`arccosh`], [`sinh`], [`tanh`]
 
 public function cosh(object a)
     return (exp(a)+exp(-a))/2
 end function
 
 --**
--- Computes the hyperbolic sine of an object.
+-- Gives the hyperbolic sine.
 --
 -- Parameters:
--- - `x`: the object to process.
+-- - `a`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the same shape as `x`, each atom of which was acted upon.
---
--- Comments:
--- The hyperbolic sine grows like the exponential function.
---
--- For all reals, `power(cosh(x), 2) - power(sinh(x), 2) = 1`. Compare
--- with ordinary trigonometry.
---
--- Example 1:
+-- Example:
 -- ```
--- ? sinh(LN2) -- prints out 0.75
+-- ? sinh(LN2)      -- 0.75
 -- ```
 --
 -- See Also:
--- [`cosh`], [`sin`], [`arcsinh`]
+-- [`arcsinh`], [`cosh`], [`tanh`]
 
 public function sinh(object a)
     return (exp(a)-exp(-a))/2
 end function
 
 --**
--- Computes the hyperbolic tangent of an object.
+-- Gives the hyperbolic tangent, a number between -1 and 1.
 --
 -- Parameters:
--- - `x`: the object to process.
+-- - `a`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the same shape as `x`, each atom of which was acted upon.
---
--- Comments:
--- The hyperbolic tangent takes values from -1 to +1.
---
--- `tanh` is the ratio `sinh / cosh`. Compare with ordinary trigonometry.
---
--- Example 1:
+-- Example:
 -- ```
--- ? tanh(LN2) -- prints out 0.6
+-- ? tanh(LN2)      -- 0.6
 -- ```
 --
 -- See Also:
--- [`cosh`], [`sinh`], [`tan`], [`arctanh`]
+-- [`arctanh`], [`sinh`], [`cosh`]
 
 public function tanh(object a)
     return sinh(a)/cosh(a)
 end function
 
 --**
--- Computes the reverse hyperbolic sine of an object.
+-- Gives the number that has this hyperbolic sine.
 --
 -- Parameters:
--- - `x`: the object to process.
+-- - `a`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the same shape as `x`, each atom of which was acted upon.
---
--- Comments:
--- The hyperbolic sine grows like the logarithm function.
---
--- Example 1:
+-- Example:
 -- ```
--- ? arcsinh(1) -- prints out 0,4812118250596034
+-- ? arcsinh(0.75)      -- 0.693147
 -- ```
 --
 -- See Also:
--- [`arccosh`], [`arcsin`], [`sinh`]
+-- [`sinh`]
 
 public function arcsinh(object a)
     return log(a+sqrt(1+a*a))
@@ -1270,27 +901,21 @@ type not_below_1(object x)
 end type
 
 --**
--- Computes the reverse hyperbolic cosine of an object.
+-- Gives the number that has this hyperbolic cosine.
 --
 -- Parameters:
--- - `x`: the object to process.
---
--- Returns:
--- An object, the same shape as `x`, each atom of which was acted upon.
+-- - `a`: a number, or a sequence of numbers
 --
 -- Errors:
--- Since [`cosh`] only takes values not below 1, an argument below 1 causes an error.
+-- The program stops for a number below 1.
 --
--- Comments:
--- The hyperbolic cosine grows like the logarithm function.
---
--- Example 1:
+-- Example:
 -- ```
--- ? arccosh(1) -- prints out 0
+-- ? arccosh(1.25)      -- 0.693147
 -- ```
 --
 -- See Also:
--- [`arccos`], [`arcsinh`], [`cosh`]
+-- [`cosh`]
 
 public function arccosh(not_below_1 a)
     return log(a+sqrt(a*a-1))
@@ -1309,58 +934,43 @@ type abs_below_1(object x)
 end type
 
 --**
--- Computes the reverse hyperbolic tangent of an object.
+-- Gives the number that has this hyperbolic tangent.
 --
 -- Parameters:
--- - `x`: the object to process.
---
--- Returns:
--- An object, the same shape as `x`, each atom of which was acted upon.
+-- - `a`: a number, or a sequence of numbers
 --
 -- Errors:
--- Since [`tanh`] only takes values between -1 and +1 excluded, an out of range argument causes an error.
+-- The program stops for a number that is not between -1 and 1.
 --
--- Comments:
--- The hyperbolic cosine grows like the logarithm function.
---
--- Example 1:
+-- Example:
 -- ```
--- ? arctanh(1/2) -- prints out 0,5493061443340548456976
+-- ? arctanh(0.6)      -- 0.693147
 -- ```
 --
 -- See Also:
--- [`arccos`], [`arcsinh`], [`cosh`]
+-- [`tanh`]
 
 public function arctanh(abs_below_1 a)
     return log((1+a)/(1-a))/2
 end function
 
 --****
--- ## Accumulation
+-- ## Adding up
 
 --**
--- Computes the sum of all atoms in the argument, no matter how deeply nested.
+-- Adds up all numbers in a sequence, at any depth.
 --
 -- Parameters:
--- - `values`: an object, all atoms of which will be added up, no matter how nested.
+-- - `a`: the sequence. If it is empty, the result is 0
 --
--- Returns:
--- An atom, the sum of all atoms in `flatten(values)`.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence.
---
--- Example 1:
+-- Example:
 -- ```
--- a = sum({10, 20, 30})
--- -- a is 60
---
--- a = sum({10.5, {11.2} , 8.1})
--- -- a is 29.8
+-- ? sum({10, 20, 30})             -- 60
+-- ? sum({10.5, {11.2}, 8.1})      -- 29.8
 -- ```
 --
 -- See Also:
--- [`product`], [`or_all`]
+-- [`product`]
 
 public function sum(object a)
 	atom b
@@ -1379,28 +989,18 @@ public function sum(object a)
 end function
 
 --**
--- Computes the product of all the atom in the argument, no matter how deeply nested.
+-- Multiplies all numbers in a sequence, at any depth.
 --
 -- Parameters:
--- - `values`: an object, all atoms of which will be multiplied up, no matter how nested.
+-- - `a`: the sequence. If it is empty, the result is 1
 --
--- Returns:
--- An atom, the product of all atoms in `flatten(values)`.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence
---
--- Example 1:
+-- Example:
 -- ```
--- a = product({10, 20, 30})
--- -- a is 6000
---
--- a = product({10.5, {11.2} , 8.1})
--- -- a is 952.56
+-- ? product({10, 20, 30})      -- 6000
 -- ```
 --
 -- See Also:
--- [`sum`], [`or_all`]
+-- [`sum`]
 
 public function product(object a)
 	atom b
@@ -1420,33 +1020,18 @@ end function
 
 
 --**
--- or's together all atoms in the argument, no matter how deeply nested.
+-- Takes all numbers in a sequence together with [`or_bits`], at any depth.
 --
 -- Parameters:
--- - `values`: an object, all atoms of which will be added up, no matter how nested.
+-- - `a`: the sequence
 --
--- Returns:
--- An atom, the result of bitwise or of all atoms in `flatten(values)`.
---
--- Comments:
--- This function may be applied to an atom or to all elements of a sequence. It performs [`or_bits`] operations repeatedly.
---
--- Example 1:
+-- Example:
 -- ```
--- a = or_all({10, 7, 35})
--- -- a is 47
--- -- To see why notice:
--- -- 10=0b1010, 7=0b111 and 35=0b100011.
--- -- combining these gives:
--- --               0b001010
--- --      (or_bits)0b000111
--- --               0b100011
--- --               --------
--- --               0b101111 = 47
+-- ? or_all({0b0001, 0b0100, 0b0101})      -- 0b0101
 -- ```
 --
 -- See Also:
--- [`sum`], [`product`], [`or_bits`]
+-- [`or_bits`]
 
 public function or_all	(object a)
 	atom b
@@ -1465,200 +1050,89 @@ public function or_all	(object a)
 end function
 
 --****
--- ## Bitwise Operations
+-- ## Bits
 --
--- Arguments passed to bitwise operations are interpreted as sequences of bits and these sequences are operated on and the result is returned, which is another sequence of bits, is returned as a number.  The numbers passed when using ix86 and ARM archetecture must use no more than 32-bits and have no fraction part.  Numbers that use no more than 32-bits are numbers between -2_147_483_648 to 4_294_967_295.  Numbers that have a fraction part or are outside this range will not yield the results that a calculator that uses more bits would get.
+-- These look at a number as a row of 64 bits. The number must be a whole one that fits in them. In
+-- -1 all bits are 1. To see the bits of a number, use [`int_to_bits`], or `%x` in [`printf`].
 
 --****
 -- Built-in: function and_bits(object a, object b)
---
--- Performs the bitwise AND operation on corresponding bits in two objects. A bit in the
--- result will be 1 only if the corresponding bits in both arguments are 1.
+-- Keeps the bits that are 1 in both numbers.
 --
 -- Parameters:
--- - `a`: one of the objects involved
--- - `b`: the second object
+-- - `a`, `b`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, whose shape depends on the shape of both arguments. Each atom in this object
--- is obtained by bitwise AND between atoms on both objects.
---
--- Comments:
--- The arguments to this function may be atoms or sequences. The rules for operations on sequences apply.
--- The atoms in the arguments must be representable as 32-bit numbers, either signed or unsigned.
---
--- If you intend to manipulate full 32-bit values, you should declare your variables as atom, rather than integer. Neuphoria's integer type is limited to 31-bits.
---
--- Results are treated as unsigned numbers. They will never be negative.
---
--- To understand the binary representation of a number you should display it in hexadecimal notation.
--- Use the %x format of [`printf`]. Using [`int_to_bits`] is an even more direct approach.
---
--- Example 1:
+-- Example:
 -- ```
---  a = and_bits(#0F0F0000, #12345678)
--- -- a is #02040000
--- ```
---
--- Example 2:
--- ```
---  a = and_bits(#FF, {#123456, #876543, #2211})
--- -- a is {#56, #43, #11}
--- ```
---
--- Example 3:
--- ```
--- a = and_bits(#FFFFFFFF, #FFFFFFFF)
--- -- a is #FFFFFFFF
+-- ? and_bits(0b1100, 0b1010)            -- 0b1000
+-- ? and_bits(#FF, {#1234, #5678})       -- {#34, #78}
 -- ```
 --
 -- See Also:
--- [`or_bits`], [`xor_bits`], [`not_bits`], [`int_to_bits`]
+-- [`or_bits`], [`xor_bits`], [`not_bits`]
 
 --****
 -- Built-in: function xor_bits(object a, object b)
---
--- Performs the bitwise XOR operation on corresponding bits in two objects. A bit in the
--- result will be 1 only if the corresponding bits in both arguments are different.
+-- Keeps the bits that are 1 in one of the numbers, and not in the other.
 --
 -- Parameters:
--- - `a`: one of the objects involved
--- - `b`: the second object
+-- - `a`, `b`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, whose shape depends on the shape of both arguments. Each atom in this object
--- is obtained by bitwisel XOR between atoms on both objects.
---
--- Comments:
--- The arguments must be representable as 32-bit numbers, either signed or unsigned.
---
--- If you intend to manipulate full 32-bit values, you should declare your variables as atom, rather than integer. Neuphoria's integer type is limited to 31-bits.
---
--- Results are treated as unsigned numbers. They will never be negative.
---
--- Example 1:
+-- Example:
 -- ```
---  a = xor_bits(#0110, #1010)
--- -- a is #1100
+-- ? xor_bits(0b1100, 0b1010)      -- 0b0110
 -- ```
 --
 -- See Also:
--- [`and_bits`], [`or_bits`], [`not_bits`], [`int_to_bits`]
+-- [`and_bits`], [`or_bits`], [`not_bits`]
 
 --****
 -- Built-in: function or_bits(object a, object b)
---
--- Performs the bitwise OR operation on corresponding bits in two objects. A bit in the
--- result will be 1 only if the corresponding bits in both arguments are both 0.
+-- Keeps the bits that are 1 in at least one of the numbers.
 --
 -- Parameters:
--- - `a`: one of the objects involved
--- - `b`: the second object
+-- - `a`, `b`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, whose shape depends on the shape of both arguments. Each atom in this object
--- is obtained by bitwise OR between atoms on both objects.
---
--- Comments:
--- The arguments must be representable as 32-bit numbers, either signed or unsigned.
---
--- If you intend to manipulate full 32-bit values, you should declare your variables as atom, rather than integer. Neuphoria's integer type is limited to 31-bits.
---
--- Results are treated as unsigned numbers. They will never be negative.
---
--- Example 1:
+-- Example:
 -- ```
---  a = or_bits(#0F0F0000, #12345678)
--- -- a is #1F3F5678
--- ```
---
--- Example 2:
--- ```
---  a = or_bits(#FF, {#123456, #876543, #2211})
--- -- a is {#1234FF, #8765FF, #22FF}
+-- ? or_bits(0b1100, 0b1010)      -- 0b1110
 -- ```
 --
 -- See Also:
--- [`and_bits`], [`xor_bits`], [`not_bits`], [`int_to_bits`]
+-- [`and_bits`], [`xor_bits`], [`not_bits`], [`or_all`]
 
 --****
 -- Built-in: function not_bits(object a)
---
--- Performs the bitwise NOT operation on each bit in an object. A bit in the result will be 1
--- when the corresponding bit in x1 is 0, and will be 0 when the corresponding bit in x1 is 1.
+-- Turns each bit around: 1 becomes 0, and 0 becomes 1. The result is the same as `-a - 1`.
 --
 -- Parameters:
--- - `a`: the object to invert the bits of.
+-- - `a`: a number, or a sequence of numbers
 --
--- Returns:
--- An object, the same shape as `a`. Each bit in an atom of the result is the reverse of the corresponding bit inside `a`.
---
--- Comments:
--- The argument to this function may be an atom or a sequence.
---
--- The argument must be representable as a 32-bit number, either signed or unsigned.
---
--- If you intend to manipulate full 32-bit values, you should declare your variables as atom, rather than integer. Neuphoria's integer type is limited to 31-bits.
---
--- On 32-bit Neuphoria, results are treated as unsigned numbers. They will never be negative,
--- and a simple equality holds for an atom `a`: `a + not_bits(a) + 1 = power(2,32)`.
---
--- On 64-bit Neuphoria, the 64 result bits are treated as a signed number, so that every result
--- is exact (atoms are doubles, which cannot hold every 64-bit unsigned value). The same
--- applies to [`and_bits`], [`or_bits`] and [`xor_bits`]. Here `not_bits(a) = -a - 1`.
---
--- Example 1:
+-- Example:
 -- ```
---  a = not_bits(#000000F7)
--- -- a is #FFFFFF08 (interpreted as a positive number)
+-- ? not_bits(7)                          -- -8
+-- ? and_bits(0b1111, not_bits(0b0100))   -- 0b1011
 -- ```
 --
 -- See Also:
--- [`and_bits`], [`or_bits`], [`xor_bits`], [`int_to_bits`]
+-- [`and_bits`], [`or_bits`], [`xor_bits`]
 
 --**
--- Moves the bits in the input value by the specified distance.
+-- Moves the bits of a number to the left or to the right. What falls off is lost, and zeros come in.
+-- It works with the lowest 32 bits only.
 --
 -- Parameters:
--- - `source_number`: object: The value or values whose bits will be be moved.
--- - `shift_distance`: integer: number of bits to be moved by.
---
--- Comments:
--- - If `source_number` is a sequence, each element is shifted.
--- - The value or values in `source_number` are first truncated to a 32-bit integer.
--- - The output is truncated to a 32-bit integer.
--- - Vacated bits are replaced with zero.
--- - If `shift_distance` is negative, the bits in `source_number` are moved left.
--- - If `shift_distance` is positive, the bits in `source_number` are moved right.
--- - If `shift_distance` is zero, the bits in `source_number` are not moved.
+-- - `source_number`: a number, or a sequence of numbers
+-- - `shift_distance`: how many places. Below 0 it goes to the left, and above 0 to the right
 --
 -- Returns:
--- Atom or atoms containing a 32-bit integer. A single atom in `source_number` is an atom, or
--- a sequence in the same form as `source_number` containing 32-bit integers.
+-- A number from 0 to #FFFFFFFF, or a sequence of them.
 --
--- Example 1:
+-- Example:
 -- ```
--- ? shift_bits(7, -3) --> shift_bits(0b111, -3) -> 0b111000 (which is 56)
--- ? shift_bits(0, -9) --> shift_bits(0b0, -9) -> 0b0000000000 -> 0
--- ? shift_bits(4, -7) --> shift_bits(0b100, -7) -> 0b1000000000 (which is 512)
--- ? shift_bits(8, -4) --> shift_bits(0b1000, -4) -> 0b1000_0000 (which is 128)
--- ? shift_bits(0xFE427AAC, -7) --> shift_bits(0b11111110010000100111101010101100, -7)
---                              -->            0b00100001001111010101011000000000
---                              --             (which is 557_667_840)
--- ? shift_bits(-7, -3) -->
---  -->  shift_bits(0b11111111111111111111111111111001, -3)
---             -->  0b11111111111111111111111111001000 ( which is 4_294_967_240)
--- ? shift_bits(131, 0) --> 131
--- ? shift_bits(184.464, 0) --> 184
--- ? shift_bits(999_999_999_999_999, 0) --> 0xA4C67FFF
--- ? shift_bits(184, 3) -- 23
--- ? shift_bits(48, 2) --> 12
--- ? shift_bits(121, 3) --> 15
--- ? shift_bits(0xFE427AAC, 7) -->  0x01FC84F5
--- ? shift_bits(-7, 3) --> 0x1FFFFFFF (which is 536_870_911)
--- -->  shift_bits(0b11111111111111111111111111111001, 3)
---            -->  0b00011111111111111111111111111111 ( which is 536_870_911)
--- ? shift_bits({48, 121}, 2) --> {12, 30}
+-- ? shift_bits(0b0111, -2)        -- 0b11100
+-- ? shift_bits(0b11100, 2)        -- 0b0111
+-- ? shift_bits({48, 121}, 2)      -- {12, 30}
 -- ```
 --
 -- See Also:
@@ -1697,41 +1171,20 @@ public function shift_bits(object source_number, integer shift_distance)
 end function
 
 --**
--- Rotates the bits in the input value by the specified distance.
+-- Moves the bits of a number to the left or to the right. What falls off at one end comes back at
+-- the other. It works with the lowest 32 bits only.
 --
 -- Parameters:
--- - `source_number`: object: value or values whose bits will be be rotated.
--- - `shift_distance`: integer: number of bits to be moved by.
---
--- Comments:
--- - If `source_number` is a sequence, each element is rotated.
--- - The value(s) in `source_number` are first truncated to a 32-bit integer.
--- - The output is truncated to a 32-bit integer.
--- - If `shift_distance` is negative, the bits in `source_number` are rotated left.
--- - If `shift_distance` is positive, the bits in `source_number` are rotated right.
--- - If `shift_distance` is zero, the bits in `source_number` are not rotated.
+-- - `source_number`: a number, or a sequence of numbers
+-- - `shift_distance`: how many places. Below 0 it goes to the left, and above 0 to the right
 --
 -- Returns:
--- Atom or atoms containing a 32-bit integer. A single atom in `source_number` is an atom, or
--- a sequence in the same form as `source_number` containing 32-bit integers.
+-- A number from 0 to #FFFFFFFF, or a sequence of them.
 --
--- Example 1:
+-- Example:
 -- ```
--- ? rotate_bits(7, -3) --> 56
--- ? rotate_bits(0, -9) --> 0
--- ? rotate_bits(4, -7) --> 512
--- ? rotate_bits(8, -4) --> 128
--- ? rotate_bits(0xFE427AAC, -7) --> 0x213D567F
--- ? rotate_bits(-7, -3) --> 4_294_967_247  which is 0xFFFFFFCF
--- ? rotate_bits(131, 0) --> 131
--- ? rotate_bits(184.464, 0) --> 184
--- ? rotate_bits(999_999_999_999_999, 0) --> 2_764_472_319 which is 0xA4C67FFF
--- ? rotate_bits(184, 3) -- 23
--- ? rotate_bits(48, 2) --> 12
--- ? rotate_bits(121, 3) --> 536_870_927
--- ? rotate_bits(0xFE427AAC, 7) -->  0x59FC84F5
--- ? rotate_bits(-7, 3) --> 0x3FFFFFFF
--- ? rotate_bits({48, 121}, 2) --> {12, 1073741854}
+-- ? rotate_bits(#12345678, -4)      -- #23456781
+-- ? rotate_bits(#12345678, 4)       -- #81234567
 -- ```
 --
 -- See Also:
@@ -1768,31 +1221,21 @@ public function rotate_bits(object source_number, integer shift_distance)
 end function
 
 --****
--- Arithmetic
+-- ## More functions
 
 --**
--- Returns the greater common divisor of two atoms
+-- Gives the largest whole number by which two numbers can both be divided.
 --
 -- Parameters:
--- - `p`: one of the atoms to consider
--- - `q`: the other atom.
+-- - `p`, `q`: the two numbers. Their signs and what is after the decimal point do not count
 --
 -- Returns:
--- A positive integer, which is the largest value that evenly divides
--- into both parameters.
+-- The number. If one of the two is 0, it is the other one.
 --
--- Comments:
--- - Signs are ignored. Atoms are rounded down to integers.
--- - If both parameters are zero, 0 is returned.
--- - If one parameter is zero, the other parameter is returned.
---
--- Parameters and return value are atoms so as to take mathematical integers up to `power(2,53)`.
---
--- Example 1:
+-- Example:
 -- ```
--- ? gcd(76.3, -114) --> 38
--- ? gcd(0, -114) --> 114
--- ? gcd(0, 0) --> 0 (This is often regarded as an error condition)
+-- ? gcd(12, 18)      -- 6
+-- ? gcd(-114, 0)     -- 114
 -- ```
 
 public function gcd(atom p, atom q)
@@ -1840,53 +1283,32 @@ public function gcd(atom p, atom q)
 end function
 
 
---****
--- Floating Point
 
 --**
--- Compares two (sets of) numbers based on approximate equality.
+-- Compares two numbers, and takes them as equal if they are close enough. After a calculation, two
+-- numbers that should be the same can differ a little.
 --
 -- Parameters:
--- - `p`: an object, one of the sets to consider
--- - `q`: an object, the other set.
--- - `epsilon`: an atom used to define the amount of inequality allowed.
---   This must be a positive value. Default is 0.005
+-- - `p`, `q`: a number, or a sequence of numbers. Two sequences must have the same length
+-- - `epsilon`: how much they can differ
 --
 -- Returns:
--- An integer,
+-- 0 if they are close enough, 1 if `p` is larger, or -1 if it is smaller. For sequences it is a
+-- sequence of these.
 --
--- - 1 when p > (q + epsilon) : P is definitely greater than q.
--- - -1 when p < (q - epsilon) : P is definitely less than q.
--- - 0 when p >= (q - epsilon) and p <= (q + epsilon) : p and q are approximately equal.
+-- Errors:
+-- The program stops if two sequences have different lengths.
 --
--- Comments:
--- This can be used to see if two numbers are near enough to each other.
---
--- Also, because of the way floating point numbers are stored, it not always possible
--- express every real number exactly, especially after a series of arithmetic
--- operations. You can use `approx` to see if two floating point numbers
--- are almost the same value.
---
--- If `p` and `q` are both sequences, they must be the same length as each other.
---
--- If `p` or `q` is a sequence, but the other is not, then the result is a
--- sequence of results whose length is the same as the sequence argument.
---
--- Example 1:
+-- Example:
 -- ```
--- ? approx(10, 33.33 * 30.01 / 100)
---           --> 0 because 10 and 10.002333 are within 0.005 of each other
--- ? approx(10, 10.001)
---           --> 0 because 10 and 10.001 are within 0.005 of each other
--- ? approx(10, {10.001,9.999, 9.98, 10.04})
---           --> {0,0,1,-1}
--- ? approx({10.001,9.999, 9.98, 10.04}, 10)
---           --> {0,0,-1,1}
--- ? approx({10.001,{9.999, 10.01}, 9.98, 10.04}, {10.01,9.99, 9.8, 10.4})
---           --> {-1,{1,1},1,-1}
--- ? approx(23,32, 10)
---           --> 0 because 23 and 32 are within 10 of each other.
+-- ? 0.1 + 0.2 = 0.3                    -- 0
+-- ? approx(0.1 + 0.2, 0.3)             -- 0
+-- ? approx(10, {10.001, 9.9, 10.1})    -- {0, 1, -1}
+-- ? approx(23, 32, 10)                 -- 0
 -- ```
+--
+-- See Also:
+-- [`compare`]
 public function approx(object p, object q, atom epsilon = 0.005)
 
 	if sequence(p) then
@@ -1926,33 +1348,17 @@ end function
 constant MANY_BITS = #40000000
 
 --**
--- Tests for power of 2.
+-- Says whether a number is a power of two: 1, 2, 4, 8, 16 and so on.
 --
 -- Parameters:
--- - `p`: an object. The item to test. This can be an integer, atom or sequence.
+-- - `p`: a number, or a sequence of numbers
 --
 -- Returns:
--- An integer,
+-- 1 or 0, for each number.
 --
--- - 1 for each item in `p` that is a power of two (like  `2,4,8,16,32, ...`)
--- - 0 for each item in `p` that is **not** a power of two (like `0, 3, 54.322, -2`)
---
--- Example 1:
+-- Example:
 -- ```
--- for i = 1 to 10 do
---   ? {i, powof2(i)}
--- end for
--- -- output ...
--- -- {1,1}
--- -- {2,1}
--- -- {3,0}
--- -- {4,1}
--- -- {5,0}
--- -- {6,0}
--- -- {7,0}
--- -- {8,1}
--- -- {9,0}
--- -- {10,0}
+-- ? powof2({1, 2, 3, 4, 5})      -- {1, 1, 0, 1, 0}
 -- ```
 
 public function powof2(object p)
@@ -1978,77 +1384,42 @@ end function
 
 
 --**
--- Tests if the supplied integer is a even or odd number.
+-- Says whether a whole number is even.
 --
 -- Parameters:
--- - `test_integer`: an integer. The item to test.
+-- - `test_integer`: the number
 --
 -- Returns:
--- An integer,
+-- 1 or 0.
 --
--- - 1 if its even.
--- - 0 if its odd.
+-- Example:
+-- ```
+-- ? is_even(12)      -- 1
+-- ? is_even(7)       -- 0
+-- ```
 --
--- Example 1:
--- ```
--- for i = 1 to 10 do
---   ? {i, is_even(i)}
--- end for
--- -- output ...
--- -- {1,0}
--- -- {2,1}
--- -- {3,0}
--- -- {4,1}
--- -- {5,0}
--- -- {6,1}
--- -- {7,0}
--- -- {8,1}
--- -- {9,0}
--- -- {10,1}
--- ```
+-- See Also:
+-- [`is_even_obj`]
 public function is_even(integer test_integer)
 	return (and_bits(test_integer, 1) = 0)
 end function
 
 --**
--- Tests if the supplied Neuphoria object is even or odd.
+-- Says whether a number is even, also for a sequence of numbers.
 --
 -- Parameters:
--- - `test_object`: any Neuphoria object. The item to test.
+-- - `test_object`: a number, or a sequence of numbers
 --
 -- Returns:
--- An object,
+-- 1 or 0, for each number. It is 0 for one that is not whole.
 --
--- - If `test_object` is an integer...
---   - 1 if its even.
---   - 0 if its odd.
--- - Otherwise if `test_object` is an atom this always returns 0
--- - otherwise if `test_object` is an sequence it tests each element recursively, returning a
---   sequence of the same structure containing ones and zeros for each element. A
---   1 means that the element at this position was even otherwise it was odd.
---
--- Example 1:
+-- Example:
 -- ```
--- for i = 1 to 5 do
---   ? {i, is_even_obj(i)}
--- end for
--- -- output ...
--- -- {1,0}
--- -- {2,1}
--- -- {3,0}
--- -- {4,1}
--- -- {5,0}
+-- ? is_even_obj({1, 2, {3, 4.5, 6}})      -- {0, 1, {0, 0, 1}}
 -- ```
 --
--- Example 2:
--- ```
--- ? is_even_obj(3.4) --> 0
--- ```
---
--- Example 3:
--- ```
--- ? is_even_obj({{1,2,3}, {{4,5},6,{7,8}},9}) --> {{0,1,0},{{1,0},1,{0,1}},0}
--- ```
+-- See Also:
+-- [`is_even`]
 public function is_even_obj(object test_object)
 	if atom(test_object) then
 		if integer(test_object) then

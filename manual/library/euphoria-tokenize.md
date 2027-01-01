@@ -306,8 +306,8 @@ they take the first element of their return value, the token stream only.
 
 **See also:** [`tokenize_string`], [`tokenize_file`]
 
-[`io:PLAIN_TEXT`]: io.md#file-reading-and-writing
-[`io:TEXT_MODE`]: io.md#file-reading-and-writing
+[`io:PLAIN_TEXT`]: io.md#whole-files
+[`io:TEXT_MODE`]: io.md#whole-files
 [`io:read_file`]: io.md#read_file
 [`last_multiline_depth`]: #last_multiline_depth
 [`last_multiline_token`]: #last_multiline_token

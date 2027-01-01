@@ -15,34 +15,24 @@ Its namespace is `text`.
 function sprintf(sequence format, object values)
 ```
 
-Returns the representation of any Neuphoria object as a string of characters with formatting.
+Puts values into a text, and gives the text. [`printf`] does the same and writes it, and its
+page has the list of what can be in `format`.
 
 **Parameters:**
 
-- `format`: a sequence, the text to print. This text may contain format specifiers.
-- `values`: usually, a sequence of values. It should have as many elements as format specifiers in `format`, as these values will be substituted to the specifiers.
-
-**Returns:** A sequence, of printable characters, representing `format` with the values in `values` spliced in.
-
-This is exactly the same as [`printf`] except that the output is returned as a sequence
-of characters, rather than being sent to a file or device.
-
-`printf(fn, st, x)` is equivalent to `puts(fn, sprintf(st, x))`.
-
-Some typical uses of `sprintf` are:
-
-1. Converting numbers to strings.
-2. Creating strings to pass to `system`.
-3. Creating formatted error messages that can be passed to a common error message handler.
+- `format`: the text, with a code such as `%d` or `%s` for each value
+- `values`: a sequence of the values. If there is only one and it is an atom, the braces can be
+  left out
 
 **Example:**
 
 ```euphoria
-s = sprintf("%08d", 12345)
--- s is "00012345"
+? sprintf("%s has %d points", {"Ann", 12})      -- "Ann has 12 points"
+? sprintf("%08d", 12345)                        -- "00012345"
+? sprintf("%.2f", 2 / 3)                        -- "0.67"
 ```
 
-**See also:** [`printf`], [`sprint`], [`format`]
+**See also:** [`printf`], [`format`], [`sprint`]
 
 ### sprint
 
@@ -50,35 +40,22 @@ s = sprintf("%08d", 12345)
 function sprint(object x)
 ```
 
-Returns the representation of any Neuphoria object as a string of characters.
+Gives a value as text, in the way that [`print`] writes it.
 
 **Parameters:**
 
-- `x`: Any Neuphoria object.
+- `x`: a value of any kind
 
-**Returns:** A sequence, a string representation of `x`.
+Numbers have ten digits at most.
 
-This is exactly the same as `print(fn, x)`, except that the output is returned as a sequence of characters, rather
-than being sent to a file or device. `x` can be any Neuphoria object.
-
-The atoms contained within `x` will be displayed to a maximum of ten significant digits,
-just as with [`print`].
-
-**Example 1:**
+**Example:**
 
 ```euphoria
-s = sprint(12345)
--- s is "12345"
+? sprint(12345)                         -- "12345"
+? sprint({1, {2.5, "ab"}, 1 / 3})       -- `{1,{2.5,"ab"},0.3333333333}`
 ```
 
-**Example 2:**
-
-```euphoria
-s = sprint({10,20,30}+5)
--- s is "{15,25,35}"
-```
-
-**See also:** [`sprintf`], [`printf`]
+**See also:** [`sprintf`], [`pretty_sprint`]
 
 ### trim_head
 
@@ -86,30 +63,23 @@ s = sprint({10,20,30}+5)
 function trim_head(sequence source, object what=" \t\r\n", integer ret_index = 0)
 ```
 
-Trims all items in the supplied set from the leftmost (start or head) of a sequence.
+Removes spaces, tabs and line ends from the start of a text. It can remove other things too.
 
 **Parameters:**
 
-- `source`: the sequence to trim.
-- `what`: the set of item to trim from `source` (defaults to `" \t\r\n"`).
-- `ret_index`: If zero (the default) returns the trimmed sequence, otherwise
-  it returns the index of the leftmost item **not** in `what`.
-
-**Returns:** A sequence, if `ret_index` is zero, which is the trimmed version of `source`.
-A integer, if `ret_index` is not zero, which is index of the leftmost
-element in `source` that is not in `what`.
+- `source`: the text
+- `what`: the characters to remove
+- `ret_index`: with 1, you get the position of the first character that stays
 
 **Example:**
 
 ```euphoria
-object s
-s = trim_head("\r\nSentence read from a file\r\n", "\r\n")
--- s is "Sentence read from a file\r\n"
-s = trim_head("\r\nSentence read from a file\r\n", "\r\n", TRUE)
--- s is 3
+? trim_head("  a line\n")            -- "a line\n"
+? trim_head("007", "0")              -- "7"
+? trim_head("  a line\n", , 1)       -- 3
 ```
 
-**See also:** [`trim_tail`], [`trim`], [`pad_head`]
+**See also:** [`trim_tail`], [`trim`]
 
 ### trim_tail
 
@@ -117,30 +87,23 @@ s = trim_head("\r\nSentence read from a file\r\n", "\r\n", TRUE)
 function trim_tail(sequence source, object what=" \t\r\n", integer ret_index = 0)
 ```
 
-Trims all items in the supplied set from the rightmost (end or tail) of a sequence.
+Removes spaces, tabs and line ends from the end of a text. It can remove other things too.
 
 **Parameters:**
 
-- `source`: the sequence to trim.
-- `what`: the set of item to trim from `source` (defaults to `" \t\r\n"`).
-- `ret_index`: If zero (the default) returns the trimmed sequence, otherwise
-  it returns the index of the rightmost item **not** in `what`.
-
-**Returns:** A sequence, if `ret_index` is zero, which is the trimmed version of `source`.
-A integer, if `ret_index` is not zero, which is index of the rightmost
-element in `source` that is not in `what`.
+- `source`: the text
+- `what`: the characters to remove
+- `ret_index`: with 1, you get the position of the last character that stays
 
 **Example:**
 
 ```euphoria
-object s
-s = trim_tail("\r\nSentence read from a file\r\n", "\r\n")
--- s is "\r\nSentence read from a file"
-s = trim_tail("\r\nSentence read from a file\r\n", "\r\n", TRUE)
--- s is 27
+? trim_tail("  a line\n")            -- "  a line"
+? trim_tail("1.500", "0")            -- "1.5"
+? trim_tail("  a line\n", , 1)       -- 8
 ```
 
-**See also:** [`trim_head`], [`trim`], [`pad_tail`]
+**See also:** [`trim_head`], [`trim`]
 
 ### trim
 
@@ -148,30 +111,21 @@ s = trim_tail("\r\nSentence read from a file\r\n", "\r\n", TRUE)
 function trim(sequence source, object what=" \t\r\n", integer ret_index = 0)
 ```
 
-Trims all items in the supplied set from both the left end (head/start) and right end (tail/end)
-of a sequence.
+Removes spaces, tabs and line ends from both ends of a text. It can remove other things too.
 
 **Parameters:**
 
-- `source`: the sequence to trim.
-- `what`: the set of item to trim from `source` (defaults to `" \t\r\n"`).
-- `ret_index`: If zero (the default) returns the trimmed sequence, otherwise
-  it returns a 2-element sequence containing the index of the
-  leftmost item and rightmost item **not** in `what`.
-
-**Returns:** A sequence, if `ret_index` is zero, which is the trimmed version of `source`.
-A **2-element sequence**, if `ret_index` is not zero, in the form `{left_index, right_index}` .
+- `source`: the text
+- `what`: the characters to remove
+- `ret_index`: with 1, you get `{first, last}`: the positions of what stays. If nothing stays,
+  `last` is less than `first`
 
 **Example:**
 
 ```euphoria
-object s
-s = trim("\r\nSentence read from a file\r\n", "\r\n")
--- s is "Sentence read from a file"
-s = trim("\r\nSentence read from a file\r\n", "\r\n", TRUE)
--- s is {3,27}
-s = trim(" This is a sentence.\n")  -- Default is to trim off all " \t\r\n"
--- s is "This is a sentence."
+? trim("  a line\n")            -- "a line"
+? trim("--help--", "-")         -- "help"
+? trim("  a line\n", , 1)       -- {3, 8}
 ```
 
 **See also:** [`trim_head`], [`trim_tail`]
@@ -182,31 +136,27 @@ s = trim(" This is a sentence.\n")  -- Default is to trim off all " \t\r\n"
 procedure set_encoding_properties(sequence en = "", sequence lc = "", sequence uc = "")
 ```
 
-Sets the table of lowercase and uppercase characters that is used by
-[`lower`] and [`upper`]
+Says which letters [`lower`] and [`upper`] change. You only need it for texts in an old code
+page, in which a letter is one byte. Without it, they know the letters of every alphabet.
 
 **Parameters:**
 
-- `en`: The name of the encoding represented by these character sets
-- `lc`: The set of lowercase characters
-- `uc`: The set of upper case characters
+- `en`: the name of the code page, such as `"1251"`. With only this, its table is read from the
+  file `ecp.dat`, which [`locate_file`] has to find
+- `lc`, `uc`: the small letters and the capitals, in the same order, for a table of your own
 
-- `lc` and `uc` must be the same length.
-- If no parameters are given, the default ASCII table is set.
+Without any parameter, everything is as it was at the start.
 
-**Example 1:**
-
-```euphoria
-set_encoding_properties( "Elvish", "aeiouy", "AEIOUY")
-```
-
-**Example 1:**
+**Example:**
 
 ```euphoria
-set_encoding_properties( "1251") -- Loads a predefined code page.
+set_encoding_properties("mine", "aeiou", "AEIOU")
+? upper("neuphoria")                                    -- "nEUphOrIA"
+set_encoding_properties()
+? upper("neuphoria")                                    -- "NEUPHORIA"
 ```
 
-**See also:** [`lower`], [`upper`], [`get_encoding_properties`]
+**See also:** [`get_encoding_properties`]
 
 ### get_encoding_properties
 
@@ -214,21 +164,9 @@ set_encoding_properties( "1251") -- Loads a predefined code page.
 function get_encoding_properties()
 ```
 
-Gets the table of lowercase and uppercase characters that is used by
-[`lower`] and [`upper`].
+Gives what was set with [`set_encoding_properties`].
 
-**Parameters:** none
-
-**Returns:** A sequence, containing three items:
-`{Encoding_Name, LowerCase_Set, UpperCase_Set}`
-
-**Example:**
-
-```euphoria
-encode_sets = get_encoding_properties()
-```
-
-**See also:** [`lower`], [`upper`], [`set_encoding_properties`]
+**Returns:** `{name, small letters, capitals}`. If nothing was set it is `{"ASCII", "", ""}`.
 
 ### lower
 
@@ -236,37 +174,23 @@ encode_sets = get_encoding_properties()
 function lower(object x)
 ```
 
-Converts an atom or sequence to lower case.
+Changes capitals to small letters, in every alphabet that has them.
 
 **Parameters:**
 
-- `x`: Any Neuphoria object.
+- `x`: a text, a character, or a sequence of texts
 
-**Returns:** A sequence, the lowercase version of `x`
-
-- This changes the letters of every alphabet that has two cases.
-- One element stays one element. A letter whose other form has more than one
-  character stays as it is: `upper("Straße")` is `"STRAßE"`, where
-  [`upper_case`] of `std/unicode.e` gives `"STRASSE"`.
-- `x` may be a sequence of any shape, all atoms of which will be acted upon.
-
-**WARNING**: a number in `x` that is not meant as a character changes too, if it
-is that of a letter, such as `65`.
+A number that is not meant as a character changes too if it is that of a capital, such as 65.
 
 **Example:**
 
 ```euphoria
-s = lower("Euphoria")
--- s is "euphoria"
-
-a = lower('B')
--- a is 'b'
-
-s = lower({"Euphoria", "Programming"})
--- s is {"euphoria", "programming"}
+? lower("Neuphoria")             -- "neuphoria"
+? lower('B')                     -- 'b'
+? lower({"ÉTÉ", "ОКНО"})         -- {"été", "окно"}
 ```
 
-**See also:** [`upper`], [`proper`], [`set_encoding_properties`], [`get_encoding_properties`]
+**See also:** [`upper`], [`proper`], [`lower_case`]
 
 ### upper
 
@@ -274,37 +198,27 @@ s = lower({"Euphoria", "Programming"})
 function upper(object x)
 ```
 
-Converts an atom or sequence to upper case.
+Changes small letters to capitals, in every alphabet that has them.
 
 **Parameters:**
 
-- `x`: Any Neuphoria object.
+- `x`: a text, a character, or a sequence of texts
 
-**Returns:** A sequence, the uppercase version of `x`
+The length stays the same, so a letter whose capital is two letters does not change.
+[`upper_case`] does change it.
 
-- This changes the letters of every alphabet that has two cases.
-- One element stays one element. A letter whose other form has more than one
-  character stays as it is: `upper("Straße")` is `"STRAßE"`, where
-  [`upper_case`] of `std/unicode.e` gives `"STRASSE"`.
-- `x` may be a sequence of any shape, all atoms of which will be acted upon.
-
-**WARNING**: a number in `x` that is not meant as a character changes too, if it
-is that of a letter, such as `97`.
+A number that is not meant as a character changes too if it is that of a small letter, such as
+97.
 
 **Example:**
 
 ```euphoria
-s = upper("Euphoria")
--- s is "EUPHORIA"
-
-a = upper('b')
--- a is 'B'
-
-s = upper({"Euphoria", "Programming"})
--- s is {"EUPHORIA", "PROGRAMMING"}
+? upper("Neuphoria")             -- "NEUPHORIA"
+? upper('b')                     -- 'B'
+? upper({"été", "Straße"})       -- {"ÉTÉ", "STRAßE"}
 ```
 
-**See also:** [`lower`], [`proper`], [`set_encoding_properties`], [`get_encoding_properties`]
+**See also:** [`lower`], [`proper`], [`upper_case`]
 
 ### proper
 
@@ -312,38 +226,23 @@ s = upper({"Euphoria", "Programming"})
 function proper(sequence x)
 ```
 
-Converts a text sequence to capitalized words.
+Gives each word a capital, and makes the rest of it small.
 
 **Parameters:**
 
-- `x`: A text sequence.
+- `x`: a text, or a sequence of texts
 
-**Returns:** A sequence, the Capitalized Version of `x`
-
-A text sequence is one in which all elements are either characters or
-text sequences. This means that if a non-character is found in the input,
-it is not converted. However this rule only applies to elements on the
-same level, meaning that sub-sequences could be converted if they are
-actually text sequences.
+A sequence that also has other things than characters is no text, and its characters stay as
+they are. The texts inside it do change.
 
 **Example:**
 
 ```euphoria
-s = proper("euphoria programming language")
--- s is "Euphoria Programming Language"
-s = proper("EUPHORIA PROGRAMMING LANGUAGE")
--- s is "Euphoria Programming Language"
-s = proper({"EUPHORIA PROGRAMMING", "language", "rapid dEPLOYMENT", "sOfTwArE"})
--- s is {"Euphoria Programming", "Language", "Rapid Deployment", "Software"}
-s = proper({'a', 'b', 'c'})
--- s is {'A', 'b', c'} -- "Abc"
-s = proper({'a', 'b', 'c', 3.1472})
--- s is {'a', 'b', c', 3.1472} -- Unchanged because it contains a non-character.
-s = proper({"abc", 3.1472})
--- s is {"Abc", 3.1472} -- The embedded text sequence is converted.
+? proper("the old man")                     -- "The Old Man"
+? proper({"THE OLD MAN", "and", 3.5})       -- {"The Old Man", "And", 3.5}
 ```
 
-**See also:** [`lower`] [`upper`]
+**See also:** [`lower`], [`upper`]
 
 ### keyvalues
 
@@ -351,108 +250,53 @@ s = proper({"abc", 3.1472})
 function keyvalues(sequence source, object pair_delim = ";,", object kv_delim = ":=", object quotes =  "\"'`", object whitespace = " \t\n\r", integer haskeys = 1)
 ```
 
-Converts a string containing Key/Value pairs into a set of
-sequences, one per K/V pair.
+Reads a text with names and values, such as `size=10, color=red`.
 
 **Parameters:**
 
-- `source`: a text sequence, containing the representation of the key/values.
-- `pair_delim`: an object containing a list of elements that delimit one
-  key/value pair from the next. The defaults are semi-colon (;)
-  and comma (,).
-- `kv_delim`: an object containing a list of elements that delimit the
-  key from its value. The defaults are colon (:) and equal (=).
-- `quotes`: an object containing a list of elements that can be used to
-  enclose either keys or values that contain delimiters or
-  whitespace. The defaults are double-quote ("), single-quote (')
-  and back-quote
-- `whitespace`: an object containing a list of elements that are regarded
-  as whitespace characters. The defaults are space, tab, new-line,
-  and carriage-return.
-- `haskeys`: an integer containing true or false. The default is true. When
-  `true`, the `kv_delim` values are used to separate keys from values, but
-  when `false` it is assumed that each 'pair' is actually just a value.
+- `source`: the text
+- `pair_delim`: the characters that can end a pair
+- `kv_delim`: the characters that can come between a name and its value
+- `quotes`: the characters that can be around a name or a value
+- `whitespace`: the characters that count as space
+- `haskeys`: with 0, there are only values
 
-**Returns:** A sequence, of pairs. Each pair is in the form `{key, value}`.
+**Returns:** A sequence of pairs, `{name, value}`. Both are texts, also if the value is a number. With
+`haskeys` 0 it is a sequence of the values.
 
-String representations of atoms are not converted, either in the key or value part, but returned as any regular string instead.
-
-If `haskeys` is `true`, but a substring only holds what appears to be a value, the key
-is synthesized as `p[n]`, where `n` is the number of the pair. See Example 2.
-
-By default, pairs can be delimited by either a comma or semi-colon ",;" and
-a key is delimited from its value by either an equal or a colon "=:".
-Whitespace between pairs, and between delimiters is ignored.
-
-If you need to have one of the delimiters in the value data, enclose it in
-quotation marks. You can use any of single, double and back quotes, which
-also means you can quote quotation marks themselves. See Example 3.
-
-It is possible that the value data itself is a nested set of pairs. To do
-this enclose the value in parentheses. Nested sets can nested to any level.
-See Example 4.
-
-If a sub-list has only data values and not keys, enclose it in either braces
-or square brackets. See Example 5.
-If you need to have a bracket as the first character in a data value, prefix
-it with a tilde. Actually a leading tilde will always just be stripped off
-regardless of what it prefixes. See Example 6.
+- Something without a name gets one: `p[1]` if it comes first, `p[2]` if it is the second, and
+  so on.
+- A value that has one of the special characters in it needs quotes around it.
+- A value in `( )` is a list of pairs again. A value in `[ ]` or `{ }` is a list of values.
+- A `~` at the start of a value says that the bracket after it is an ordinary character. The `~` itself goes.
 
 **Example 1:**
 
 ```euphoria
-s= keyvalues("foo=bar, qwe=1234, asdf='contains space, comma, and equal(=)'")
--- s is
--- {
---   {"foo", "bar"},
---   {"qwe", "1234"},
---   {"asdf", "contains space, comma, and equal(=)"}
---  }
+? keyvalues("size=10, color=red")
+-- {{"size", "10"}, {"color", "red"}}
+
+? keyvalues("say='hello, you'; to:Ann")
+-- {{"say", "hello, you"}, {"to", "Ann"}}
+
+? keyvalues("copy, from=here")
+-- {{"p[1]", "copy"}, {"from", "here"}}
 ```
 
 **Example 2:**
 
 ```euphoria
-s = keyvalues("abc fgh=ijk def")
--- s is { {"p[1]", "abc"}, {"fgh", "ijk"}, {"p[3]", "def"} }
+? keyvalues("box=(w=3, h=4)")
+-- {{"box", {{"w", "3"}, {"h", "4"}}}}
+
+? keyvalues("colors=[red, blue]")
+-- {{"colors", {"red", "blue"}}}
+
+? keyvalues("colors=~[red, blue]")
+-- {{"colors", "[red, blue]"}}
 ```
 
-**Example 3:**
-
-```euphoria
-s = keyvalues("abc=`'quoted'`")
--- s is { {"abc", "'quoted'"} }
-```
-
-**Example 4:**
-
-```euphoria
-s = keyvalues("colors=(a=black, b=blue, c=red)")
--- s is { {"colors", {{"a", "black"}, {"b", "blue"},{"c", "red"}}  } }
-s = keyvalues("colors=(black=[0,0,0], blue=[0,0,FF], red=[FF,0,0])")
--- s is
--- { {"colors",
---   {{"black",{"0", "0", "0"}},
---   {"blue",{"0", "0", "FF"}},
---   {"red", {"FF","0","0"}}}} }
-```
-
-**Example 5:**
-
-```euphoria
-s = keyvalues("colors=[black, blue, red]")
--- s is { {"colors", { "black", "blue", "red"}  } }
-```
-
-**Example 6:**
-
-```euphoria
-s = keyvalues("colors=~[black, blue, red]")
--- s is { {"colors", "[black, blue, red]"}  } }
--- The following is another way to do the same.
-s = keyvalues("colors=`[black, blue, red]`")
--- s is { {"colors", "[black, blue, red]"}  } }
-```
+**See also:** [`split`], [`split_any`]
 
 ### escape
 
@@ -460,22 +304,18 @@ s = keyvalues("colors=`[black, blue, red]`")
 function escape(sequence s, sequence what="\"")
 ```
 
-Escapes special characters in a string.
+Puts a `\` before some of the characters in a text.
 
 **Parameters:**
 
-- `s`: string to escape
-- `what`: sequence of characters to escape
-  defaults to escaping a double quote.
-
-**Returns:** An escaped `sequence` representing `s`.
+- `s`: the text
+- `what`: the characters that get one. Without it, that is only `"`
 
 **Example:**
 
 ```euphoria
-sequence s = escape("John \"Mc\" Doe")
-puts(1, s)
--- output is: John \"Mc\" Doe
+? escape(`say "hi"`)            -- `say \"hi\"`
+? escape("50%, a_b", "%_")      -- `50\%, a\_b`
 ```
 
 **See also:** [`quote`]
@@ -486,71 +326,28 @@ puts(1, s)
 function quote(sequence text_in, object quote_pair = {"\"", "\""}, integer esc = -1, t_text sp = "")
 ```
 
-Returns a quoted version of the first argument.
+Puts quotes around a text.
 
 **Parameters:**
 
-- `text_in`: The string or set of strings to quote.
-- `quote_pair`: A sequence of two strings. The first string is the opening
-  quote to use, and the second string is the closing quote to use.
-  The default is `{"\"", "\""}` which means that the output will be
-  enclosed by double-quotation marks.
-- `esc`: A single escape character. If this is not negative (the default),
-  then this is used to 'escape' any embedded quote characters and
-  'esc' characters already in the `text_in` string.
-- `sp`: A list of zero or more special characters. The `text_in` is only
-  quoted if it contains any of the special characters. The default
-  is "" which means that the `text_in` is always quoted.
+- `text_in`: the text, or a sequence of texts
+- `quote_pair`: the two quotes: `{"(", ")"}`. If they are the same, one is enough: `"'"`
+- `esc`: a character to put before each quote that is in the text. Without it they stay as they
+  are
+- `sp`: characters. If you give some, only a text that has one of them gets quotes
 
-**Returns:** A sequence, the quoted version of `text_in`.
+An empty text stays empty.
 
-**Example 1:**
+**Example:**
 
 ```euphoria
--- Using the defaults. Output enclosed in double-quotes, no escapes and no specials.
-s = quote("The small man")
--- 's' now contains '"the small man"' including the double-quote characters.
+? quote("a b")                                    -- `"a b"`
+? quote("a b", {"<", ">"})                        -- "<a b>"
+? quote("it's", "'", '\\')                        -- `'it\'s'`
+? quote({"a b", "cd"}, "'", , " ")                -- {"'a b'", "cd"}
 ```
 
-**Example 2:**
-
-```euphoria
-s = quote("The small man", {"(", ")"} )
--- 's' now contains '(the small man)'
-```
-
-**Example 3:**
-
-```euphoria
-s = quote("The (small) man", {"(", ")"}, '~' )
--- 's' now contains '(The ~(small~) man)'
-```
-
-**Example 4:**
-
-```euphoria
-s = quote("The (small) man", {"(", ")"}, '~', "#" )
--- 's' now contains "the (small) man"
--- because the input did not contain a '#' character.
-```
-
-**Example 5:**
-
-```euphoria
-s = quote("The #1 (small) man", {"(", ")"}, '~', "#" )
--- 's' now contains '(the #1 ~(small~) man)'
--- because the input did contain a '#' character.
-```
-
-**Example 6:**
-
-```euphoria
--- input is a set of strings...
-s = quote({"a b c", "def", "g hi"},)
--- 's' now contains three quoted strings: '"a b c"', '"def"', and '"g hi"'
-```
-
-**See also:** [`escape`]
+**See also:** [`dequote`], [`escape`]
 
 ### dequote
 
@@ -558,40 +355,24 @@ s = quote({"a b c", "def", "g hi"},)
 function dequote(sequence text_in, object quote_pairs = {{"\"", "\""}}, integer esc = -1)
 ```
 
-Removes 'quotation' text from the argument.
+Removes the quotes around a text. If there are none, it stays as it is.
 
 **Parameters:**
 
-- `text_in`: The string or set of strings to de-quote.
-- `quote_pairs`: A set of one or more sub-sequences of two strings,
-  or an atom representing a single character to be used as
-  both the open and close quotes.
-  The first string in each sub-sequence is the opening
-  quote to look for, and the second string is the closing quote.
-  The default is `"\"", "\""` which means that the output is
-  'quoted' if it is enclosed by double-quotation marks.
-- `esc`: A single escape character. If this is not negative (the default),
-  then this is used to 'escape' any embedded occurrences of the
-  quote characters. In which case the 'escape' character is also
-  removed.
+- `text_in`: the text, or a sequence of texts
+- `quote_pairs`: a list of pairs, such as `{{"(", ")"}, {"<", ">"}}`, or one character. Without
+  it, that is `"`
+- `esc`: the character that is before each quote that belongs to the text. It is removed too
 
-**Returns:** A sequence, the original text but with 'quote' strings stripped of quotes.
-
-**Example 1:**
+**Example:**
 
 ```euphoria
--- Using the defaults.
-s = dequote("\"The small man\"")
--- 's' now contains "The small man"
+? dequote(`"a b"`)                                -- "a b"
+? dequote("<a b>", {{"(", ")"}, {"<", ">"}})      -- "a b"
+? dequote(`'it\'s'`, '\'', '\\')                  -- "it's"
 ```
 
-**Example 2:**
-
-```euphoria
--- Using the defaults.
-s = dequote("(The small ?(?) man)", {{"(",")"}}, '?')
--- 's' now contains "The small () man"
-```
+**See also:** [`quote`]
 
 ### format
 
@@ -599,117 +380,61 @@ s = dequote("(The small ?(?) man)", {{"(",")"}}, '?')
 function format(sequence format_pattern, object arg_list = {})
 ```
 
-Formats a set of arguments in to a string based on a supplied pattern.
+Puts values into a text, and gives the text. Where a value has to go, `[]` is written.
+[`sprintf`] does the same with other codes.
 
 **Parameters:**
 
-- `format_pattern`: A sequence: the pattern string that contains zero or more tokens.
-- `arg_list`: An object: Zero or more arguments used in token replacement.
+- `format_pattern`: the text
+- `arg_list`: a sequence of the values, or one number
 
-**Returns:** A string sequence, the original `format_pattern` but with tokens replaced by
-corresponding arguments.
+Without anything between the brackets, a value is written in its shortest way, and the first
+`[]` gets the first value, and so on. These go between them, in any order:
 
-The `format_pattern` string contains text and argument tokens. The resulting string
-is the same as the format string except that each token is replaced by an
-item from the argument list.
-
-A token has the form **`[<Q>]`**, where `<Q>` is are optional qualifier codes.
-
-The qualifier. `<Q>` is a set of zero or more codes that modify the default
-way that the argument is used to replace the token. The default replacement
-way is to convert the argument to its shortest string representation and
-use that to replace the token. This may be modified by the following codes,
-which can occur in any order.
-
-| Qualifier | Usage |
+| Code | What it does |
 | --- | --- |
-| N | ('N' is an integer) The index of the argument to use |
-| {id} | Uses the argument that begins with "id=" where "id"  is an identifier name. |
-| %envvar% | Uses the Environment Symbol 'envar' as an argument |
-| w | For string arguments, if capitalizes the first letter in each word |
-| u | For string arguments, it converts it to upper case. |
-| l | For string arguments, it converts it to lower case. |
-| < | For numeric arguments, it left justifies it. |
-| > | For string arguments, it right justifies it. |
-| c | Centers the argument. |
-| z | For numbers, it zero fills the left side. |
-| :S | ('S' is an integer) The maximum size of the resulting field. Also, if 'S' begins with '0' the field will be zero-filled if the argument is an integer |
-| .N | ('N' is an integer) The number of digits after the decimal point |
-| + | For positive numbers, show a leading plus sign |
-| ( | For negative numbers, enclose them in parentheses |
-| b | For numbers, causes zero to be all blanks |
-| s | If the resulting field would otherwise be zero length, this ensures that at least one space occurs between this token's field |
-| t | After token replacement, the resulting string up to this point is trimmed. |
-| X | Outputs integer arguments using hexadecimal digits. |
-| B | Outputs integer arguments using binary digits. |
-| ? | The corresponding argument is a set of two strings. This uses the first string if the previous token's argument is not the value 1 or a zero-length string, otherwise it uses the second string. |
-| [ | Does not use any argument. Outputs a left-square-bracket symbol |
-| ,X | Insert thousands separators. The X is the character to use. If this is a dot "." then the decimal point is rendered using a comma. Does not apply to zero-filled fields.  N.B. if hex or binary output was specified, the  separators are every 4 digits otherwise they are  every three digits. |
-| T | If the argument is a number it is output as a text character,  otherwise it is output as text string |
+| `2` | Takes the second value |
+| `{id}` | Takes the value that starts with `id=` |
+| `%NAME%` | Takes an environment variable |
+| `[` | Writes a `[`, and takes no value |
+| `:8` | Makes it 8 characters long, by adding spaces or cutting off |
+| `:08` or `z:8` | Adds zeros instead of spaces, for a number |
+| `<`, `>`, `c` | With a length: to the left, to the right, or in the middle |
+| `.2` | Two digits after the decimal point |
+| `,,` | A comma for each three digits. The second character is what is written. With `,.` the decimal point becomes a comma |
+| `+` | A `+` before a number above 0 |
+| `(` | A number below 0 in parentheses |
+| `b` | With a length: 0 is written as spaces |
+| `X`, `B` | A whole number in hexadecimal or binary |
+| `T` | A number as the character that it stands for |
+| `u`, `l`, `w` | In capitals, in small letters, or with a capital for each word |
+| `s` | A space if the value is empty |
+| `t` | Trims what is written so far |
+| `?` | The value is a pair of texts. The second is used if the value before it was 1, or a text that is not empty, and the first one if not |
 
-Clearly, certain combinations of these qualifier codes do not make sense and in
-those situations, the rightmost clashing code is used and the others are ignored.
+If there is no value, nothing is written. A sequence that is no text is written in braces.
 
-Any tokens in the format that have no corresponding argument are simply removed
-from the result. Any arguments that are not used in the result are ignored.
-
-Any sequence argument that is not a string will be converted to its
-*pretty* format before being used in token replacement.
-
-If a token is going to be replaced by a zero-length argument, all white space
-following the token until the next non-whitespace character is not copied to
-the result string.
-
-**Example:**
+**Example 1:**
 
 ```euphoria
-format("Cannot open file '[]' - code []", {"/usr/temp/work.dat", 32})
--- "Cannot open file '/usr/temp/work.dat' - code 32"
+? format("Cannot open '[]', code [].", {"work.dat", 32})       -- "Cannot open 'work.dat', code 32."
+? format("Code [2]: '[1]'", {"work.dat", 32})                  -- "Code 32: 'work.dat'"
+? format("[{day}] at [{time}]", {"time=12:30", "day=Monday"})  -- "Monday at 12:30"
+? format("[] file[?]", {1, {"s", ""}})                         -- "1 file"
+? format("[] file[?]", {5, {"s", ""}})                         -- "5 files"
+? format("seq is []", {{1.2, "ab", {3}}})                      -- `seq is {1.2,"ab",{3}}`
+? format("'A' is [T]", 65)                                     -- "'A' is A"
+```
 
-format("Err-[2], Cannot open file '[1]'", {"/usr/temp/work.dat", 32})
--- "Err-32, Cannot open file '/usr/temp/work.dat'"
+**Example 2:**
 
-format("[4w] [3z:2] [6] [5l] [2z:2], [1:4]", {2009,4,21,"DAY","MONTH","of"})
--- "Day 21 of month 04, 2009"
-
-format("The answer is [:6.2]%", {35.22341})
--- "The answer is  35.22%"
-
-format("The answer is [.6]", {1.2345})
--- "The answer is 1.234500"
-
-format("The answer is [,,.2]", {1234.56})
--- "The answer is 1,234.56"
-
-format("The answer is [,..2]", {1234.56})
--- "The answer is 1.234,56"
-
-format("The answer is [,:.2]", {1234.56})
--- "The answer is 1:234.56"
-
-format("[] [?]", {5, {"cats", "cat"}})
--- "5 cats"
-
-format("[] [?]", {1, {"cats", "cat"}})
--- "1 cat"
-
-format("[<:4]", {"abcdef"})
--- "abcd"
-
-format("[>:4]", {"abcdef"})
--- "cdef"
-
-format("[>:8]", {"abcdef"})
--- "  abcdef"
-
-format("seq is []", {{1.2, 5, "abcdef", {3}}})
--- `seq is {1.2,5,"abcdef",{3}}`
-
-format("Today is [{day}], the [{date}]", {"date=10/Oct/2012", "day=Wednesday"})
--- "Today is Wednesday, the 10/Oct/2012"
-
-format("'A' is [T]", 65)
--- `'A' is A`
+```euphoria
+? format("[:8]|[<:8]|[c:8]", {12, 12, 12})       -- "      12|12      |   12   "
+? format("[:5]|[>:5]", {"abcdefg", "abcdefg"})   -- "abcde|cdefg"
+? format("[:08] [.2]", {12, 2 / 3})              -- "00000012 0.67"
+? format("[,,.2] [,..2]", {1234.5, 1234.5})      -- "1,234.50 1.234,50"
+? format("[X] [B]", {255, 5})                    -- "FF 101"
+? format("[u] [w]", {"abc", "john doe"})         -- "ABC John Doe"
 ```
 
 **See also:** [`sprintf`]
@@ -720,65 +445,41 @@ format("'A' is [T]", 65)
 function wrap(sequence content, integer width = 78, sequence wrap_with = "\n", sequence wrap_at = " \t")
 ```
 
-Wraps text to a column width.
+Divides a long text into lines.
 
 **Parameters:**
 
-- `content`: sequence content to wrap
-- `width`: width to wrap at, defaults to 78
-- `wrap_with`: sequence to wrap with, defaults to `"\n"`
-- `wrap_at`: sequence of characters to wrap at, defaults to space and tab
+- `content`: the text
+- `width`: each line is shorter than this. Only a word that is too long itself makes a longer line
+- `wrap_with`: what to put between the lines. With `"\n  "` all lines but the first start
+  with two spaces
+- `wrap_at`: the characters after which a line can end
 
-**Returns:** Sequence containing wrapped text
+Line ends that are already in the text are not seen as such, so give it one paragraph at a time.
 
-**Example 1:**
-
-```euphoria
-sequence result = wrap("Hello, World")
--- result = "Hello, World"
-```
-
-**Example 2:**
+**Example:**
 
 ```euphoria
-sequence msg = "Hello, World. Today we are going to learn about apples."
-sequence result = wrap(msg, 40)
--- result =
---   "Hello, World. today we are going to\n"
---   "learn about apples."
+sequence s = "Today we are going to learn about apples."
+? wrap(s, 20)            -- "Today we are going\nto learn about\napples."
+? wrap(s, 25, "\n  ")    -- "Today we are going to\n  learn about apples."
 ```
 
-**Example 3:**
-
-```euphoria
-sequence msg = "Hello, World. Today we are going to learn about apples."
-sequence result = wrap(msg, 40, "\n    ")
--- result =
---   "Hello, World. today we are going to\n"
---   "    learn about apples."
-```
-
-**Example 4:**
-
-```euphoria
-sequence msg = "Hello, World. This, Is, A, Dummy, Sentence, Ok, World?"
-sequence result = wrap(msg, 30, "\n", ",")
--- result =
---   "Hello, World. This, Is, A,"
---   "Dummy, Sentence, Ok, World?"
-```
-
+[`dequote`]: #dequote
 [`escape`]: #escape
 [`format`]: #format
 [`get_encoding_properties`]: #get_encoding_properties
+[`locate_file`]: filesys.md#locate_file
+[`lower_case`]: unicode.md#lower_case
 [`lower`]: #lower
-[`pad_head`]: sequence.md#pad_head
-[`pad_tail`]: sequence.md#pad_tail
+[`pretty_sprint`]: pretty.md#pretty_sprint
 [`print`]: io.md#print
 [`printf`]: io.md#printf
 [`proper`]: #proper
 [`quote`]: #quote
 [`set_encoding_properties`]: #set_encoding_properties
+[`split_any`]: sequence.md#split_any
+[`split`]: sequence.md#split
 [`sprint`]: #sprint
 [`sprintf`]: #sprintf
 [`trim_head`]: #trim_head

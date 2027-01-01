@@ -1,0 +1,65 @@
+name: site
+
+# Makes the website of the manual, https://cklester.github.io/neuphoria/, with
+# source/make_site.neu, which fails if a link leads nowhere. Only main is put online.
+
+on:
+  push:
+    branches: [main, 'neuphoria-*']
+    paths: &paths
+      - manual/**
+      - source/site/**
+      - source/make_site.neu
+      - .github/workflows/site.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The release that runs the program, and its line of SHA256SUMS
+  VERSION: 1.0.0-alpha.8
+  SUM: 89b43e2f7b59eba7848d1b656abaa4fab8eb1c99237df5c86ff4de7c60ea1dd3  neuphoria-1.0.0-alpha.8-linux-x64.tar.gz
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get Neuphoria
+        run: |
+          cd "$RUNNER_TEMP"
+          name=neuphoria-$VERSION-linux-x64
+          curl -sSfLO --retry 3 --retry-delay 5 --retry-all-errors \
+            "https://github.com/cklester/neuphoria/releases/download/v$VERSION/$name.tar.gz"
+          echo "$SUM" | sha256sum --check
+          tar -xzf "$name.tar.gz"
+          echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
+
+      - name: Make the site
+        run: neu -batch source/make_site.neu "$RUNNER_TEMP/site"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  publish:
+    needs: make
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
