@@ -148,7 +148,7 @@ puts(1, $"{bob[NAME]} is {bob[AGE]}\n")
   `neu`: `neuc` leaves that out, as its programs should be free of such mistakes.
 - To use a C library, see [Using C libraries]. `neubind` makes what you need from a C header.
 
-[compare]: ../include/std/search.e
+[compare]: library/search.md#compare
 [Using C libraries]: guides/c-libraries.md
 [sequence of]: language/records.md#lists-of-records
-[sort]: ../include/std/sort.e
+[sort]: library/sort.md#sort

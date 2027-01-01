@@ -337,10 +337,10 @@ neuc -plat LINUX -makefile hello.neu
 [comparison]: ../../bench/COMPARISON.md
 [Licensing]: ../licensing.md
 [Multitasking]: multitasking.md
-[open_dll]: ../../include/std/dll.e
+[open_dll]: ../library/dll.md#open_dll
 [Performance]: performance.md
 [Programs in a browser]: web.md
-[routine_id]: ../../include/std/machine.e
+[routine_id]: ../library/machine.md#routine_id
 [Trace File]: debugging.md#trace-file
 [try statement]: ../language/errors.md
 [Windows on a scaled screen]: #windows-on-a-scaled-screen

@@ -1,14 +1,12 @@
 --****
--- == Passwords
---
--- <<LEVELTOC level=2 depth=4>>
+-- # Passwords
 --
 -- A program that lets people log in has to know whether a password is right, but
 -- should not keep the password itself: files get copied and stolen, and people use
 -- one password in many places. These routines make a text from which nobody can
 -- read the password, and with which it can still be checked.
 --
--- <eucode>
+-- ```
 -- include std/password.e
 --
 -- sequence saved = hash_password("correct horse battery staple")
@@ -16,18 +14,17 @@
 --
 -- ? check_password("correct horse battery staple", saved)  -- 1
 -- ? check_password("correct horse", saved)                 -- 0
--- </eucode>
+-- ```
 --
 -- The method is Argon2id, which is slow on purpose and needs much memory: a visitor
 -- does not notice a few hundredths of a second, but someone who tries billions of
 -- passwords on a stolen file does. The text is in the usual form, which starts with
--- ##$argon2id$##, so programs in other languages can check it too.
+-- `$argon2id$`, so programs in other languages can check it too.
 --
 -- For the secret that a browser keeps after someone has logged in, see
--- [[:random_token]]. ##demo/net/login.neu## is a small web site with accounts.
+-- [`random_token`]. `demo/net/login.neu` is a small web site with accounts.
 --
--- === Routines
---
+-- ## Routines
 
 namespace password
 
@@ -127,32 +124,32 @@ function parts_of(sequence saved)
 end function
 
 --**
--- makes the text to keep in place of a password.
+-- Makes the text to keep in place of a password.
 --
 -- Parameters:
---   # ##password## : a sequence of characters. Any will do, and any number of them.
+-- - `password`: a sequence of characters. Any will do, and any number of them.
 --
 -- Returns:
---   A **sequence**, about 100 letters, digits and signs. It holds all that
---   [[:check_password]] needs.
+-- A sequence, about 100 letters, digits and signs. It holds all that
+-- [`check_password`] needs.
 --
 -- Comments:
---   * The same password gives another text every time, so nobody can see which people
---     have the same one.
---   * Every character counts, spaces and capitals too.
---   * It takes a few hundredths of a second, and 19 MiB of memory meanwhile. A web
---     server does nothing else in that time.
---   * Whether a password is good enough is for your program to say: ask for at least
---     eight characters, or better, more. Rules about digits and signs help little.
+-- - The same password gives another text every time, so nobody can see which people
+--   have the same one.
+-- - Every character counts, spaces and capitals too.
+-- - It takes a few hundredths of a second, and 19 MiB of memory meanwhile. A web
+--   server does nothing else in that time.
+-- - Whether a password is good enough is for your program to say: ask for at least
+--   eight characters, or better, more. Rules about digits and signs help little.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- sqlite_exec(db, "insert into users (name, password) values (?, ?)",
 --     {name, hash_password(password)})
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:check_password]], [[:needs_rehash]], [[:random_token]]
+-- [`check_password`], [`needs_rehash`], [`random_token`]
 
 public function hash_password(sequence password)
 	sequence salt = random_bytes(SALT_SIZE)
@@ -161,36 +158,36 @@ public function hash_password(sequence password)
 end function
 
 --**
--- tells whether a password is the right one.
+-- Tells whether a password is the right one.
 --
 -- Parameters:
---   # ##password## : a sequence of characters, what someone typed
---   # ##saved## : an object, the text that [[:hash_password]] made, or any atom if
---     there is no such user
+-- - `password`: a sequence of characters, what someone typed
+-- - `saved`: an object, the text that [`hash_password`] made, or any atom if
+--   there is no such user
 --
 -- Returns:
---   An **integer**, 1 if the password is right, or 0
+-- An integer, 1 if the password is right, or 0
 --
 -- Comments:
---   * With an atom for ##saved## the answer is 0, but it takes as long as for a user
---     who exists. Otherwise anyone could find out who has an account, from how quickly
---     your program says no. This is why ##sqlite_value()## fits here so well: it gives
---     an atom of your choice when nothing is found.
---   * A text that did not come from Argon2id is an error, as it means that something
---     else, perhaps the password itself, was saved.
---   * It limits nothing. A public web site should also slow down someone who keeps
---     trying.
+-- - With an atom for `saved` the answer is 0, but it takes as long as for a user
+--   who exists. Otherwise anyone could find out who has an account, from how quickly
+--   your program says no. This is why `sqlite_value()` fits here so well: it gives
+--   an atom of your choice when nothing is found.
+-- - A text that did not come from Argon2id is an error, as it means that something
+--   else, perhaps the password itself, was saved.
+-- - It limits nothing. A public web site should also slow down someone who keeps
+--   trying.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- object saved = sqlite_value(db, "select password from users where name = ?", {name}, 0)
 -- if check_password(password, saved) then
 --     -- log in
 -- end if
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:hash_password]], [[:needs_rehash]]
+-- [`hash_password`], [`needs_rehash`]
 
 public function check_password(sequence password, object saved)
 	if atom(saved) then
@@ -212,33 +209,33 @@ public function check_password(sequence password, object saved)
 end function
 
 --**
--- tells whether a saved text should be made again, since Neuphoria now makes stronger
+-- Tells whether a saved text should be made again, since Neuphoria now makes stronger
 -- ones.
 --
 -- Parameters:
---   # ##saved## : a sequence, the text that [[:hash_password]] made earlier
+-- - `saved`: a sequence, the text that [`hash_password`] made earlier
 --
 -- Returns:
---   An **integer**, 1 if it was made with other settings than today's, or with something
---   else than [[:hash_password]], or 0
+-- An integer, 1 if it was made with other settings than today's, or with something
+-- else than [`hash_password`], or 0
 --
 -- Comments:
---   Computers get faster, so a later Neuphoria will ask for more work. Only someone
---   who logs in gives you the password to make a new text from, so that is the time
---   to do it.
+-- Computers get faster, so a later Neuphoria will ask for more work. Only someone
+-- who logs in gives you the password to make a new text from, so that is the time
+-- to do it.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- if check_password(password, saved) then
 --     if needs_rehash(saved) then
 --         sqlite_exec(db, "update users set password = ? where name = ?",
 --             {hash_password(password), name})
 --     end if
 -- end if
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:hash_password]], [[:check_password]]
+-- [`hash_password`], [`check_password`]
 
 public function needs_rehash(sequence saved)
 	object parts = parts_of(saved)

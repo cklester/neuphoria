@@ -1,8 +1,5 @@
 --****
--- == I/O
---
--- <<LEVELTOC level=2 depth=4>>
-
+-- # Reading and writing
 namespace io
 
 include std/error.e
@@ -20,7 +17,7 @@ constant M_SEEK  = 19,
 		 M_UNLOCK_FILE = 62
 
 --****
--- === Constants
+-- ## Constants
 
 --**
 -- Standard Input
@@ -48,52 +45,47 @@ public constant SCREEN = 1
 public constant EOF = (-1)
 
 --****
--- === Read and Write Routines
+-- ## Read and Write Routines
 
 --****
--- @[q_print|]
--- Signature:
--- <built-in> procedure ##?## 
+-- Built-in: procedure ?
 --
--- Description:
--- displays an object as it would be written in a program.
+-- Displays an object as it would be written in a program.
 --
 -- Note:
--- There are no parenthesis delimiting the single argument to this procedure.
--- This is a unique shortcut in Euphoria syntax.
+-- There are no parentheses around the single argument to this procedure.
+-- This is a unique shortcut in Neuphoria syntax.
 --
 -- Comments:
--- This is a shorthand way of writing ##pretty_print(STDOUT, x, {})##. An object or an expression is printed 
+-- This is a shorthand way of writing `pretty_print(STDOUT, x, {})`. An object or an expression is printed
 -- to the standard output with braces and indentation to show the structure.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- ? {1, 2} + {3, 4}  -- will display {4, 6}
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:print]]
+-- [`print`]
 
 --****
--- Signature:
--- <built-in> procedure print(integer fn, object x)
+-- Built-in: procedure print(integer fn, object x)
 --
--- Description:
--- displays an object as it would be written in a program.
+-- Displays an object as it would be written in a program.
 --
 -- Comments:
--- All data objects are in //binary// format within computer hardware; something that is easy to forget. An output
+-- All data objects are in *binary* format within computer hardware; something that is easy to forget. An output
 -- routine must convert these binary values into "text" to be human readable.
--- The procedures ##print## and ##?## produce a "text" representation of an object that is output to a file or device.
--- A string is shown in quotes, as it would be written in a program. In it, ##\n##, ##\t##, ##\r##, ##\"## and
--- ##\\## stand for those characters, and ##\xHH##, ##\uHHHH## or ##\UHHHHHHHH## for others that cannot be shown.
+-- The procedures `print` and `?` produce a "text" representation of an object that is output to a file or device.
+-- A string is shown in quotes, as it would be written in a program. In it, `\n`, `\t`, `\r`, `\"` and
+-- `\\` stand for those characters, and `\xHH`, `\uHHHH` or `\UHHHHHHHH` for others that cannot be shown.
 -- Any other object is shown as numbers.
--- If the object ##x## is a sequence it uses braces **##{ , , , }##** to
+-- If the object `x` is a sequence it uses braces **`{ , , , }`** to
 -- show the structure.
 --
 -- Parameters:
---		# ##fn## : an integer, the handle to a file or device to output to
--- 		# ##x## : the object to print
+-- - `fn`: an integer, the handle to a file or device to output to
+-- - `x`: the object to print
 --
 -- Errors:
 -- The target file or device must be open and able to be written to.
@@ -102,7 +94,7 @@ public constant EOF = (-1)
 -- This is not used to write to "binary" files as it only outputs text.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- include std/io.e
 -- print(STDOUT, "ABC")   -- output is:  "ABC", with the quotes
 -- puts (STDOUT, "ABC")    -- output is:  ABC
@@ -110,177 +102,175 @@ public constant EOF = (-1)
 -- puts (STDOUT, 65)       -- output is:  "A"  (ASCII-65 ==> 'A')
 -- print(STDOUT, 65.1234) -- output is:  "65.1234"
 -- puts (STDOUT, 65.1234)  -- output is:  "A" (Converts to integer first)
--- </eucode>
+-- ```
 --
 -- Example 2:
--- <eucode>
+-- ```
 -- include std/io.e
 -- print(STDOUT, repeat({10,20}, 3)) -- output is: {{10,20},{10,20},{10,20}}
--- </eucode>
+-- ```
 --
 -- See Also:
--- 		[[:q_print|?]], [[:puts]]
+-- [`?`], [`puts`]
 
 --****
--- Signature:
--- <built-in> procedure printf(integer fn, sequence format, object values)
+-- Built-in: procedure printf(integer fn, sequence format, object values)
 --
--- Description:
--- prints one or more values to a file or device, using a format string to embed them in and define how they should be represented.
+-- Prints one or more values to a file or device, using a format string to embed them in and define how they should be represented.
 --
 -- Parameters:
---		# ##fn## : an integer, the handle to a file or device to output to
---		# ##format## : a sequence, the text to print. This text may contain format specifiers.
---		# ##values## : usually, a sequence of values. It should have as many elements as format specifiers in ##format##, as these values will be substituted to the specifiers.
+-- - `fn`: an integer, the handle to a file or device to output to
+-- - `format`: a sequence, the text to print. This text may contain format specifiers.
+-- - `values`: usually, a sequence of values. It should have as many elements as format specifiers in `format`, as these values will be substituted to the specifiers.
 --
 -- Errors:
--- 		If there are less values to show than format specifiers, a run time error will occur.
+-- If there are less values to show than format specifiers, a run time error will occur.
 --
 -- The target file or device must be open.
 --
 -- Comments:
--- A **format specifier** is a string of characters starting with a percent sign ( ~%~ ) and ending
+-- A **format specifier** is a string of characters starting with a percent sign (`%`) and ending
 -- in a letter. Some extra information may come in between those.
 --
--- This procedure writes out the ##format## text to the output file ##fn##, 
--- replacing format specifiers with the corresponding data from the ##values##
--- parameter. Whenever a format specifiers is found in ##format##, the n-th item
--- in ##values## will be turned into a string according to the format specifier. The resulting
+-- This procedure writes out the `format` text to the output file `fn`,
+-- replacing format specifiers with the corresponding data from the `values`
+-- parameter. Whenever a format specifiers is found in `format`, the n-th item
+-- in `values` will be turned into a string according to the format specifier. The resulting
 -- string will the format specifier. This means that the first format specifier uses the
--- first item in ##values##, the second format specifier the second item, and so on.
+-- first item in `values`, the second format specifier the second item, and so on.
 --
--- You must have at least as many items in ##values## as there are format specifiers
--- in ##format##. This means that if there is only one format specifier then ##values##
+-- You must have at least as many items in `values` as there are format specifiers
+-- in `format`. This means that if there is only one format specifier then `values`
 -- can be either an atom, integer or a non-empty sequence. And when there are more
--- than one format specifier in ##format## then ##values## must be a sequence with 
+-- than one format specifier in `format` then `values` must be a sequence with
 -- a length that is greater than or equal to the number of format specifiers present.
 --
--- This way, ##printf## always takes exactly three arguments no matter how many
+-- This way, `printf` always takes exactly three arguments no matter how many
 -- values are to be printed.
 --
--- The basic format specifiers are~:
+-- The basic format specifiers are:
 --
--- * ##%d## ~-- print an atom as a decimal integer
--- * ##%x## ~-- print an atom as a hexadecimal integer. Negative numbers are printed
---            in two's complement, so -1 will print as ##FFFFFFFF##
--- * ##%o## ~-- print an atom as an octal integer
--- * ##%s## ~-- print a sequence as a string of characters, or print an atom as a single
---            character
--- * ##%e## ~-- print an atom as a floating-point number with exponential notation
--- * ##%f## ~-- print an atom as a floating-point number with a decimal point but no exponent
--- * ##%g## ~-- print an atom as a floating-point number using whichever format seems
---            appropriate, given the magnitude of the number
--- * ##%v## ~-- print a value of any kind: a text as it is, and anything else as [[:print]]
---            would. It takes no field width.
--- * ##~%~%## ~-- print the ##'%'## character itself. This is not an actual format specifier.
+-- - `%d`: print an atom as a decimal integer
+-- - `%x`: print an atom as a hexadecimal integer. Negative numbers are printed
+--   in two's complement, so -1 will print as `FFFFFFFF`
+-- - `%o`: print an atom as an octal integer
+-- - `%s`: print a sequence as a string of characters, or print an atom as a single
+--   character
+-- - `%e`: print an atom as a floating-point number with exponential notation
+-- - `%f`: print an atom as a floating-point number with a decimal point but no exponent
+-- - `%g`: print an atom as a floating-point number using whichever format seems
+--   appropriate, given the magnitude of the number
+-- - `%v`: print a value of any kind: a text as it is, and anything else as [`print`]
+--   would. It takes no field width.
+-- - `%%`: print the `'%'` character itself. This is not an actual format specifier.
 --
--- Field widths can be added to the basic formats (for example: ## %5d, %8.2f, %10.4s##). The number
+-- Field widths can be added to the basic formats (for example:  `%5d, %8.2f, %10.4s`). The number
 -- before the decimal point is the minimum field width to be used. The number after
 -- the decimal point is the precision to be used for numeric values.
 --
--- If the field width is negative (for example ##%-5d##) then the value will be left-justified
+-- If the field width is negative (for example `%-5d`) then the value will be left-justified
 -- within the field. Normally it will be right-justified, even strings. If the field width
--- starts with a leading 0 (for example ##%08d##) then leading zeros will be supplied to fill up
--- the field. If the field width starts with a ##'+'## (for example ##%+7d## ) then a plus sign will
+-- starts with a leading 0 (for example `%08d`) then leading zeros will be supplied to fill up
+-- the field. If the field width starts with a `'+'` (for example `%+7d` ) then a plus sign will
 -- be printed for positive values.
 --
 -- Comments:
 -- Watch out for the following common mistake. The intention is to
--- output all the characters in the third argument but actually only 
--- outputs the first character~:
+-- output all the characters in the third argument but actually only
+-- outputs the first character:
 --
--- <eucode>
+-- ```
 -- include std/io.e
 -- sequence name="John Smith"
 -- printf(STDOUT, "My name is %s", name)
 --    --> My name is J
--- </eucode>
+-- ```
 --
--- The output of this will be //##My name is J##// because each format specifier
--- uses exactly //one// item from the ##values## parameter. In this case we have
--- only one specifier so it uses the first item in the ##values## parameter, which
--- is the character ##'J'##. To fix this situation, you must ensure that the first
--- item in the ##values## parameter is the entire text string and not just a
---  character, so you need code this instead~:
+-- The output of this will be *`My name is J`* because each format specifier
+-- uses exactly *one* item from the `values` parameter. In this case we have
+-- only one specifier so it uses the first item in the `values` parameter, which
+-- is the character `'J'`. To fix this situation, you must ensure that the first
+-- item in the `values` parameter is the entire text string and not just a
+-- character, so you need code this instead:
 --
--- <eucode>
+-- ```
 -- include std/io.e
 -- name="John Smith"
 -- printf(STDOUT, "My name is %s", {name})
 --    --> My name is John Smith
--- </eucode>
+-- ```
 --
--- Now, the third argument of ##printf## is a one-element sequence containing all
+-- Now, the third argument of `printf` is a one-element sequence containing all
 -- the text to be formatted.
 --
--- Also note that if there is only one format specifier then ##values## can 
+-- Also note that if there is only one format specifier then `values` can
 -- simply be an atom or integer.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- include std/io.e
 -- atom rate = 7.875
 -- printf(STDOUT, "The interest rate is: %8.2f\n", rate)
 --
 -- --      The interest rate is:     7.88
--- </eucode>
+-- ```
 --
 -- Example 2:
--- <eucode>
+-- ```
 -- include std/io.e
 -- sequence name="John Smith"
 -- integer score=97
 -- printf(STDOUT, "%15s, %5d\n", {name, score})
 --
 -- -- "     John Smith,    97"
--- </eucode>
+-- ```
 --
 -- Example 3:
--- <eucode>
+-- ```
 -- include std/io.e
 -- printf(STDOUT, "%-10.4s $ %s", {"ABCDEFGHIJKLMNOP", "XXX"})
 -- --      ABCD       $ XXX
--- </eucode>
+-- ```
 --
 -- Example 4:
--- <eucode>
+-- ```
 -- include std/io.e
--- printf(STDOUT, "%d  %e  %f  %g", repeat(7.75, 4)) 
+-- printf(STDOUT, "%d  %e  %f  %g", repeat(7.75, 4))
 --                   -- same value in different formats
 --
 -- --      7  7.750000e+000  7.750000  7.75
--- </eucode>
+-- ```
 --
--- **//NOTE//** that ##printf## cannot use an item in ##values## that contains
+-- **NOTE** that `printf` cannot use an item in `values` that contains
 -- nested sequences. Thus this is an error ...
--- <eucode>
+--
+-- ```
 -- include std/io.e
 -- sequence name = {"John", "Smith"}
 -- printf(STDOUT, "%s", {name} )
--- </eucode>
--- because the item that is used from the ##values## parameter contains two
+-- ```
+--
+-- because the item that is used from the `values` parameter contains two
 -- subsequences (strings in this case). To get the correct output you would
 -- need to do this instead ...
 --
--- <eucode>
+-- ```
 -- include std/io.e
 -- sequence name = {"John", "Smith"}
 -- printf(STDOUT, "%s %s", {name[1], name[2]} )
--- </eucode>
+-- ```
 --
 -- See Also:
---     [[:sprintf]], [[:sprint]], [[:print]]
+-- [`sprintf`], [`sprint`], [`print`]
 
 --****
--- Signature:
--- <built-in> procedure puts(integer fn, object text)
+-- Built-in: procedure puts(integer fn, object text)
 --
--- Description:
--- outputs text characters to a screen or file.
+-- Outputs text characters to a screen or file.
 --
 -- Parameters:
--- 		# ##fn## : an integer, the handle to an opened file or device
---		# ##text## : an object, either a single character or a sequence of characters.
+-- - `fn`: an integer, the handle to an opened file or device
+-- - `text`: an object, either a single character or a sequence of characters.
 --
 -- Errors:
 -- The target file or device must be open.
@@ -290,7 +280,7 @@ public constant EOF = (-1)
 -- The screen and files that are open in text mode get them as UTF-8.
 --
 -- A file that is open in binary mode gets bytes: each element is one, and a program that writes a
--- value above 255 stops with an error. Encode text first, with [[:utf8_encode]] of ##std/unicode.e##,
+-- value above 255 stops with an error. Encode text first, with [`utf8_encode`] of `std/unicode.e`,
 -- or open the file in text mode.
 --
 -- When you output a sequence it must not have any sub-sequences within it. It
@@ -300,89 +290,85 @@ public constant EOF = (-1)
 --
 -- If a file cannot be written, because the disk is full for example, that is an error: "could not
 -- write to the file". As most data waits in memory at first, the error can come from a later
--- ##puts##, or from [[:flush]] or [[:close]]. The same goes for [[:print]] and [[:printf]]. Use ##try##
--- to go on after it. [[:write_file]] and [[:write_lines]] return -1 instead, for a file that they open.
+-- `puts`, or from [`flush`] or [`close`]. The same goes for [`print`] and [`printf`]. Use `try`
+-- to go on after it. [`write_file`] and [`write_lines`] return -1 instead, for a file that they open.
 --
--- Remember that if the output file was opened in text mode, //Windows// will change ##\n## (10) 
--- to ##\r\n## ##(13 10)##. Open the file in binary mode if this is not what you want.
+-- Remember that if the output file was opened in text mode, Windows will change `\n` (10)
+-- to `\r\n` `(13 10)`. Open the file in binary mode if this is not what you want.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- include std/io.e
 -- puts(SCREEN, "Enter your first name: ")
--- </eucode>
+-- ```
 --
 -- Example 2:
--- <eucode>
+-- ```
 -- puts(output, "é")  -- in text mode the two bytes #C3 and #A9 will be sent to output
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:print]]
+-- [`print`]
 
 --****
--- Signature:
--- <built-in> function getc(integer fn)
+-- Built-in: function getc(integer fn)
 --
--- Description:
---     gets the next character from a file or device ##fn##, or the next byte if the file is
---     open in binary mode.
+-- Gets the next character from a file or device `fn`, or the next byte if the file is
+-- open in binary mode.
 --
 -- Parameters:
---		# ##fn## : an integer, the handle of the file or device to read from.
+-- - `fn`: an integer, the handle of the file or device to read from.
 --
 -- Returns:
---		An **integer**, the character read from the file: a byte, from 0 to 255, in binary mode.
--- If no character is left to read, [[:EOF]] is returned instead.
+-- An integer, the character read from the file: a byte, from 0 to 255, in binary mode.
+-- If no character is left to read, [`EOF`] is returned instead.
 --
 -- Errors:
 -- The target file or device must be open.
 --
 -- Comments:
---     File input using ##getc## is buffered, that means ##getc## does not actually go out to the disk
---     for each character. Instead, a large block of characters will be read in at one time
---     and returned to you one by one from a memory buffer.
+-- File input using `getc` is buffered, that means `getc` does not actually go out to the disk
+-- for each character. Instead, a large block of characters will be read in at one time
+-- and returned to you one by one from a memory buffer.
 --
---     When ##getc## reads from the keyboard, it will not see any characters until the user
---     presses Enter. Note that the user can type Control+Z, which the operating system treats
---     as "end of file" returning [[:EOF]].
+-- When `getc` reads from the keyboard, it will not see any characters until the user
+-- presses Enter. Note that the user can type Control+Z, which the operating system treats
+-- as "end of file" returning [`EOF`].
 --
 -- See Also:
--- 		[[:gets]], [[:get_key]]
+-- [`gets`], [`get_key`]
 
 --****
--- Signature:
--- <built-in> function gets(integer fn)
+-- Built-in: function gets(integer fn)
 --
--- Description:
--- gets a sequence of characters.
+-- Gets a sequence of characters.
 --
 -- Parameters:
---		# ##fn## : an integer, the handle of the file or device to read from.
+-- - `fn`: an integer, the handle of the file or device to read from.
 --
 -- Returns:
---		An **object**, either [[:EOF]] on end of file, or the next line of text from the file.
+-- An object, either [`EOF`] on end of file, or the next line of text from the file.
 --
 -- Errors:
 -- The file or device must be open.
 --
 -- Comments:
---    This function gets the next sequence (one line, including ##'\n'##) of characters from a file or device.
---    In text mode the file is read as UTF-8, and the characters can be of any language. A
---    byte that is not part of valid UTF-8 is the character with that number. In binary mode
---    each element is a byte, from 0 to 255.
+-- This function gets the next sequence (one line, including `'\n'`) of characters from a file or device.
+-- In text mode the file is read as UTF-8, and the characters can be of any language. A
+-- byte that is not part of valid UTF-8 is the character with that number. In binary mode
+-- each element is a byte, from 0 to 255.
 --
---	If the line had an end of line marker, a ##~'\n'~## terminates the line. The last line of a file needs not have an end of line marker.
+-- If the line had an end of line marker, a `'\n'` terminates the line. The last line of a file needs not have an end of line marker.
 --
---     After reading a line of text from the keyboard, you should normally output a ##\n## character,
---     (for example  ##puts(1, '\n')## ), before printing something. Only on the last line of the screen does the
---     operating system automatically scroll the screen and advance to the next line.
+-- After reading a line of text from the keyboard, you should normally output a `\n` character,
+-- (for example  `puts(1, '\n')` ), before printing something. Only on the last line of the screen does the
+-- operating system automatically scroll the screen and advance to the next line.
 --
---     When your program reads from the keyboard, the user can type Control+Z, which the operating
---     system treats as "end of file". [[:EOF]] will be returned.
+-- When your program reads from the keyboard, the user can type Control+Z, which the operating
+-- system treats as "end of file". [`EOF`] will be returned.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- sequence buffer
 -- object line
 -- integer fn
@@ -402,10 +388,10 @@ public constant EOF = (-1)
 --     end if
 --     buffer = append(buffer, line)
 -- end while
--- </eucode>
+-- ```
 --
 -- Example 2:
--- <eucode>
+-- ```
 -- object line
 --
 -- puts(1, "What is your name?\n")
@@ -413,57 +399,56 @@ public constant EOF = (-1)
 -- line = line[1..$-1] -- get rid of \n character at end
 -- puts(1, '\n')   -- necessary
 -- puts(1, line & " is a nice name.\n")
--- </eucode>
+-- ```
 --
 -- See Also:
---		[[:getc]], [[:read_lines]]
+-- [`getc`], [`read_lines`]
 
 constant CHUNK = 100
 
 --**
--- reads the next bytes from a file.
+-- Reads the next bytes from a file.
 --
 -- Parameters:
---		# ##fn## : an integer, the handle to an open file to read from.
---		# ##n## : a positive integer, the number of bytes to read.
+-- - `fn`: an integer, the handle to an open file to read from.
+-- - `n`: a positive integer, the number of bytes to read.
 --
 -- Returns:
---		A **sequence**, of length at most ##n##, made of the bytes that could be read from the file.
+-- A sequence, of length at most `n`, made of the bytes that could be read from the file.
 --
 -- Comments:
---   When ##n## ##> 0## and the function returns a sequence of length less than ##n## you know
---  you have reached the end of file. Eventually, an
---  empty sequence will be returned.
+-- When `n` `> 0` and the function returns a sequence of length less than `n` you know
+-- you have reached the end of file. Eventually, an
+-- empty sequence will be returned.
 --
---  This function is normally used with files opened in binary mode, ##"rb"##.
---  This avoids the confusing situation in text mode where //Windows// will convert CR LF 
---  pairs to LF.
+-- This function is normally used with files opened in binary mode, `"rb"`.
+-- This avoids the confusing situation in text mode where Windows will convert CR LF
+-- pairs to LF.
 --
 -- Example 1:
---     <eucode>
+-- ```
+-- integer fn
+-- fn = open("temp", "rb")  -- an existing file
 --
---     integer fn
---     fn = open("temp", "rb")  -- an existing file
+-- sequence whole_file
+-- whole_file = {}
 --
---     sequence whole_file
---     whole_file = {}
+-- sequence chunk
 --
---     sequence chunk
+-- while 1 do
+--     chunk = get_bytes(fn, 100) -- read 100 bytes at a time
+--     whole_file &= chunk        -- chunk might be empty, that's ok
+--     if length(chunk) < 100 then
+--         exit
+--     end if
+-- end while
 --
---     while 1 do
---         chunk = get_bytes(fn, 100) -- read 100 bytes at a time
---         whole_file &= chunk        -- chunk might be empty, that's ok
---         if length(chunk) < 100 then
---             exit
---         end if
---     end while
---
---     close(fn)
---     ? length(whole_file)  -- should match DIR size of "temp"
---     </eucode>
+-- close(fn)
+-- ? length(whole_file)  -- should match DIR size of "temp"
+-- ```
 --
 -- See Also:
--- 		[[:getc]], [[:gets]], [[:get_integer32]], [[:get_dstring]]
+-- [`getc`], [`gets`], [`get_integer32`], [`get_dstring`]
 
 public function get_bytes(integer fn, integer n)
 	sequence s
@@ -517,30 +502,29 @@ mem2 = mem0 + 2
 mem3 = mem0 + 3
 
 --**
--- reads the next four bytes from a file and returns them as a single integer.
+-- Reads the next four bytes from a file and returns them as a single integer.
 --
 -- Parameters:
---		# ##fh## : an integer, the handle to an open file to read from.
+-- - `fh`: an integer, the handle to an open file to read from.
 --
 -- Returns:
---		An **atom**, between ##-1## and ##power(2,32)-1##, made of the bytes that could be read from the file.
---      When an end of file is encountered, it returns ##-1##.
+-- An atom, between `-1` and `power(2,32)-1`, made of the bytes that could be read from the file.
+-- When an end of file is encountered, it returns `-1`.
 --
 -- Comments:
---     * This function is normally used with files opened in binary mode, ##"rb"##.
+-- - This function is normally used with files opened in binary mode, `"rb"`.
 --
 -- Example 1:
---     <eucode>
+-- ```
+-- integer fn
+-- fn = open("temp", "rb")  -- an existing file
 --
---     integer fn
---     fn = open("temp", "rb")  -- an existing file
---
---     atom file_type_code
---     file_type_code = get_integer32(fn)
---     </eucode>
+-- atom file_type_code
+-- file_type_code = get_integer32(fn)
+-- ```
 --
 -- See Also:
--- 		[[:getc]], [[:gets]], [[:get_bytes]], [[:get_dstring]]
+-- [`getc`], [`gets`], [`get_bytes`], [`get_dstring`]
 
 public function get_integer32(integer fh)
 -- read the 4 bytes as a single integer value at current position in file
@@ -560,30 +544,29 @@ public function get_integer32(integer fh)
 end function
 
 --**
--- reads the next two bytes from a file and returns them as a single integer.
+-- Reads the next two bytes from a file and returns them as a single integer.
 --
 -- Parameters:
---		# ##fh## : an integer, the handle to an open file to read from.
+-- - `fh`: an integer, the handle to an open file to read from.
 --
 -- Returns:
---		An **integer**, made of the bytes that could be read from the file.
---      When an end of file is encountered, it returns ##-1##.
+-- An integer, made of the bytes that could be read from the file.
+-- When an end of file is encountered, it returns `-1`.
 --
 -- Comments:
---     * This function is normally used with files opened in binary mode, ##"rb"##.
+-- - This function is normally used with files opened in binary mode, `"rb"`.
 --
 -- Example 1:
---     <eucode>
+-- ```
+-- integer fn
+-- fn = open("temp", "rb")  -- an existing file
 --
---     integer fn
---     fn = open("temp", "rb")  -- an existing file
---
---     atom file_type_code
---     file_type_code = get_integer16(fn)
---     </eucode>
+-- atom file_type_code
+-- file_type_code = get_integer16(fn)
+-- ```
 --
 -- See Also:
--- 		[[:getc]], [[:gets]], [[:get_bytes]], [[:get_dstring]]
+-- [`getc`], [`gets`], [`get_bytes`], [`get_dstring`]
 
 public function get_integer16(integer fh)
 -- read the 2 bytes as a single integer value at current position in file
@@ -599,26 +582,25 @@ public function get_integer16(integer fh)
 end function
 
 --**
--- writes the supplied integer as four bytes to a file.
+-- Writes the supplied integer as four bytes to a file.
 --
 -- Parameters:
---		# ##fh## : an integer, the handle to an open file to write to.
---      # ##val## : an integer
+-- - `fh`: an integer, the handle to an open file to write to.
+-- - `val`: an integer
 --
 -- Comments:
---     * This function is normally used with files opened in binary mode, ##"wb"##.
+-- - This function is normally used with files opened in binary mode, `"wb"`.
 --
 -- Example 1:
---     <eucode>
+-- ```
+-- integer fn
+-- fn = open("temp", "wb")
 --
---     integer fn
---     fn = open("temp", "wb")
---
---     put_integer32(fn, 1234)
---     </eucode>
+-- put_integer32(fn, 1234)
+-- ```
 --
 -- See Also:
--- 		[[:getc]], [[:gets]], [[:get_bytes]], [[:get_dstring]]
+-- [`getc`], [`gets`], [`get_bytes`], [`get_dstring`]
 
 public procedure put_integer32(integer fh, atom val)
 	poke4(mem0, val)
@@ -626,26 +608,25 @@ public procedure put_integer32(integer fh, atom val)
 end procedure
 
 --**
--- writes the supplied integer as two bytes to a file.
+-- Writes the supplied integer as two bytes to a file.
 --
 -- Parameters:
---		# ##fh## : an integer, the handle to an open file to write to.
---      # ##val## : an integer
+-- - `fh`: an integer, the handle to an open file to write to.
+-- - `val`: an integer
 --
 -- Comments:
---     * This function is normally used with files opened in binary mode, ##"wb"##.
+-- - This function is normally used with files opened in binary mode, `"wb"`.
 --
 -- Example 1:
---     <eucode>
+-- ```
+-- integer fn
+-- fn = open("temp", "wb")
 --
---     integer fn
---     fn = open("temp", "wb")
---
---     put_integer16(fn, 1234)
---     </eucode>
+-- put_integer16(fn, 1234)
+-- ```
 --
 -- See Also:
--- 		[[:getc]], [[:gets]], [[:get_bytes]], [[:get_dstring]]
+-- [`getc`], [`gets`], [`get_bytes`], [`get_dstring`]
 
 public procedure put_integer16(integer fh, atom val)
 	poke2(mem0, val)
@@ -653,33 +634,32 @@ public procedure put_integer16(integer fh, atom val)
 end procedure
 
 --**
--- read a delimited byte string from an opened file.
+-- Read a delimited byte string from an opened file.
 --
 -- Parameters:
---		# ##fh## : an integer, the handle to an open file to read from.
---      # ##delim## : an integer, the delimiter that marks the end of a byte string.
---                   If omitted, a zero is assumed.
+-- - `fh`: an integer, the handle to an open file to read from.
+-- - `delim`: an integer, the delimiter that marks the end of a byte string.
+--   If omitted, a zero is assumed.
 --
 -- Returns:
---		An **sequence**, made of the bytes that could be read from the file.
+-- An sequence, made of the bytes that could be read from the file.
 --
 -- Comments:
---     * If the end-of-file is found before the delimiter, the delimiter is appended
---       to the returned string.
+-- - If the end-of-file is found before the delimiter, the delimiter is appended
+--   to the returned string.
 --
 -- Example 1:
---     <eucode>
+-- ```
+-- integer fn
+-- fn = open("temp", "rb")  -- an existing file
 --
---     integer fn
---     fn = open("temp", "rb")  -- an existing file
---
---     sequence text
---     text = get_dstring(fn)	-- Get a zero-delimited string
---     text = get_dstring(fn, '$')	-- Get a '$'-delimited string
---     </eucode>
+-- sequence text
+-- text = get_dstring(fn)  -- Get a zero-delimited string
+-- text = get_dstring(fn, '$') -- Get a '$'-delimited string
+-- ```
 --
 -- See Also:
--- 		[[:getc]], [[:gets]], [[:get_bytes]], [[:get_integer32]]
+-- [`getc`], [`gets`], [`get_bytes`], [`get_integer32`]
 
 public function get_dstring(integer fh, integer delim = 0)
 	sequence s
@@ -706,7 +686,7 @@ public function get_dstring(integer fh, integer delim = 0)
 end function
 
 --****
--- === Low Level File and Device Handling
+-- ## Low Level File and Device Handling
 
 --
 -- Described under lock_file()
@@ -775,74 +755,72 @@ public type byte_range(object r)
 end type
 
 --****
--- Signature:
--- <built-in> function open(sequence path, sequence mode, integer cleanup = 0)
+-- Built-in: function open(sequence path, sequence mode, integer cleanup = 0)
 --
--- Description:
--- opens a file or device, to get the file number.
+-- Opens a file or device, to get the file number.
 --
 -- Parameters:
---		# ##path## : a string, the path to the file or device to open.
--- 		# ##mode## : a string, the mode being used o open the file.
---		# ##cleanup## : an integer, if 0, then the file must be manually closed by the
--- coder.  If 1, then the file will be closed when either the file handle's references
--- goes to 0, or if called as a parameter to ##delete##.
+-- - `path`: a string, the path to the file or device to open.
+-- - `mode`: a string, the mode being used o open the file.
+-- - `cleanup`: an integer, if 0, then the file must be manually closed by the
+--   coder.  If 1, then the file will be closed when either the file handle's references
+--   goes to 0, or if called as a parameter to `delete`.
 --
 -- Returns:
--- 		A small **integer**, -1 on failure, else 0 or more.
+-- A small integer, -1 on failure, else 0 or more.
 --
 -- Errors:
---	There is a limit on the number of files that can be simultaneously opened, currently 40.
--- After this limit is reached the next call to ##open## will produce an error.
+-- There is a limit on the number of files that can be simultaneously opened, currently 40.
+-- After this limit is reached the next call to `open` will produce an error.
 --
--- The length of ##path## should not exceed 1_024 characters.
+-- The length of `path` should not exceed 1_024 characters.
 --
 -- Comments:
--- Possible modes are~:
+-- Possible modes are:
 --
--- * ##"r"## ~-- open text file for reading
--- * ##"rb"## ~-- open binary file for reading
--- * ##"w"## ~-- create text file for writing
--- * ##"wb"## ~-- create binary file for writing
--- * ##"u"## ~-- open text file for update (reading and writing)
--- * ##"ub"## ~-- open binary file for update
--- * ##"a"## ~-- open text file for appending
--- * ##"ab"## ~-- open binary file for appending
+-- - `"r"`: open text file for reading
+-- - `"rb"`: open binary file for reading
+-- - `"w"`: create text file for writing
+-- - `"wb"`: create binary file for writing
+-- - `"u"`: open text file for update (reading and writing)
+-- - `"ub"`: open binary file for update
+-- - `"a"`: open text file for appending
+-- - `"ab"`: open binary file for appending
 --
 -- Files opened for read or update must already exist. Files opened for write or append will
 -- be created if necessary. A file opened for write will be set to 0 bytes. Output to a
 -- file opened for append will start at the end of file.
 --
--- On //Windows//, output to text files will have carriage-return characters automatically
+-- On Windows, output to text files will have carriage-return characters automatically
 -- added before linefeed characters. On input, these carriage-return characters are removed.
 -- A Control+Z character (ASCII 26) will signal an immediate end of file.
 --
 -- Text files are read and written as UTF-8, and a byte order mark at the start is skipped.
--- See [[:Text in Any Language]].
+-- See [Text in Any Language](../language/text.md).
 --
 -- I/O to binary files is not modified in any way. Any byte values from 0 to 255 can be
 -- read or written. A value above 255 stops the program with an error.
 --
--- Some typical devices that you can open on //Windows// are~:
+-- Some typical devices that you can open on Windows are:
 --
--- * ##"CON"## ~-- the console (screen)
--- * ##"AUX"## ~-- the serial auxiliary port
--- * ##"COM1"## ~-- serial port 1
--- * ##"COM2"## ~-- serial port 2
--- * ##"PRN"## ~-- the printer on the parallel port
--- * ##"NUL"## ~-- a non-existent device that accepts and discards output
+-- - `"CON"`: the console (screen)
+-- - `"AUX"`: the serial auxiliary port
+-- - `"COM1"`: serial port 1
+-- - `"COM2"`: serial port 2
+-- - `"PRN"`: the printer on the parallel port
+-- - `"NUL"`: a non-existent device that accepts and discards output
 --
 -- Close a file or device when done with it, flushing out any still-buffered characters prior.
 --
--- //Windows// and //Unix//: Long filenames are fully supported for reading and writing and
+-- Windows and Unix: Long filenames are fully supported for reading and writing and
 -- creating.
 --
--- //Windows//: Be careful not to use the special device names in a file name, even if you add an
--- extension. For example: ##CON.TXT##, ##CON.DAT##, ##CON.JPG## all refer to the ##CON## device and
--- //not// to a file.
+-- Windows: Be careful not to use the special device names in a file name, even if you add an
+-- extension. For example: `CON.TXT`, `CON.DAT`, `CON.JPG` all refer to the `CON` device and
+-- *not* to a file.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- integer file_num, file_num95
 -- sequence first_line
 -- constant ERROR = 2
@@ -862,35 +840,33 @@ end type
 -- if file_num95 != -1 then
 --     puts(STDOUT, "it worked!\n")
 -- end if
--- </eucode>
+-- ```
 
 --****
--- Signature:
--- <built-in> procedure close(atom fn)
+-- Built-in: procedure close(atom fn)
 --
--- Description:
--- closes a file or device and flushes out any still-buffered characters.
+-- Closes a file or device and flushes out any still-buffered characters.
 --
 -- Parameters:
--- 		# ##fn## : an integer, the handle to the file or device to query.
+-- - `fn`: an integer, the handle to the file or device to query.
 --
 -- Errors:
 -- The target file or device must be open.
 --
 -- Comments:
 -- Any still-open files will be closed automatically when your program terminates. But only
--- ##close## and [[:flush]] tell, with an error, if the last of the data could not be written, because
+-- `close` and [`flush`] tell, with an error, if the last of the data could not be written, because
 -- the disk is full for example. The file is closed all the same.
 
 --**
 -- Seek (move) to any byte position in a file.
 --
 -- Parameters:
---		# ##fn## : an integer, the handle to the file or device to ##seek##
---		# ##pos## : an atom, either an absolute 0-based position or -1 to seek to end of file.
+-- - `fn`: an integer, the handle to the file or device to `seek`
+-- - `pos`: an atom, either an absolute 0-based position or -1 to seek to end of file.
 --
 -- Returns:
---		An **integer**, 0 on success, 1 on failure.
+-- An integer, 0 on success, 1 on failure.
 --
 -- Errors:
 -- The target file or device must be open.
@@ -903,17 +879,17 @@ end type
 -- write some data, undefined bytes will be inserted into the gap between the original end
 -- of file and your new data.
 --
--- After seeking and reading (writing) a series of bytes, you may need to call ##seek##
+-- After seeking and reading (writing) a series of bytes, you may need to call `seek`
 -- explicitly before you switch to writing (reading) bytes, even though the file position
 -- should already be what you want.
 --
--- This function is normally used with files opened in binary mode. In text mode, //Windows//
+-- This function is normally used with files opened in binary mode. In text mode, Windows
 -- converts CR LF to LF on input, and LF to CR LF on output, which can cause great confusion
--- when you are trying to count bytes because ##seek## counts the //Windows// end of line sequences
+-- when you are trying to count bytes because `seek` counts the Windows end of line sequences
 -- as two bytes, even if the file has been opened in text mode.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- include std/io.e
 --
 -- integer fn
@@ -925,65 +901,62 @@ end type
 --         puts(STDOUT, "rewind failed!\n")
 --     end if
 -- end for
--- </eucode>
+-- ```
 --
 -- See Also:
---		[[:get_bytes]], [[:puts]], [[:where]]
+-- [`get_bytes`], [`puts`], [`where`]
 
 public function seek(file_number fn, file_position pos)
 	return machine_func(M_SEEK, {fn, pos})
 end function
 
 --**
--- retrieves the current file position for an opened file or device.
+-- Retrieves the current file position for an opened file or device.
 --
 -- Parameters:
--- 		# ##fn## : an integer, the handle to the file or device to query.
---
+-- - `fn`: an integer, the handle to the file or device to query.
 --
 -- Returns:
---		An **atom**, the current byte position in the file.
+-- An atom, the current byte position in the file.
 --
 -- Errors:
 -- The target file or device must be open.
 --
---
 -- Comments:
--- The file position is is the place in the file where the next byte will be read from, or 
--- written to. It is updated by reads, writes and seeks on the file. This procedure always 
--- counts //Windows// end of line sequences (CR LF) as two bytes even when the file number has 
+-- The file position is is the place in the file where the next byte will be read from, or
+-- written to. It is updated by reads, writes and seeks on the file. This procedure always
+-- counts Windows end of line sequences (CR LF) as two bytes even when the file number has
 -- been opened in text mode.
---
 
 public function where(file_number fn)
 	return machine_func(M_WHERE, fn)
 end function
 
 --**
--- forces writing any buffered data to an open file or device.
+-- Forces writing any buffered data to an open file or device.
 --
 -- Parameters:
--- 		# ##fn## : an integer, the handle to the file or device to close.
+-- - `fn`: an integer, the handle to the file or device to close.
 --
 -- Errors:
 -- The target file or device must be open.
 --
 -- Comments:
--- When you write data to a file, Euphoria normally stores the data
+-- When you write data to a file, Neuphoria normally stores the data
 -- in a memory buffer until a large enough chunk of data has accumulated.
 -- This large chunk can then be written to disk very efficiently.
 -- Sometimes you may want to force, or flush, all data out immediately,
--- even if the memory buffer is not full. To do this you must call ##flush(fn)##,
+-- even if the memory buffer is not full. To do this you must call `flush(fn)`,
 -- where fn is the file number of a file open for writing or appending.
 --
--- When a file is closed, (see ##[[:close]]##), all buffered data is flushed out.
---  When a program terminates, all open files are flushed and closed
---  automatically. Use ##flush## when another process may need to
---  see all of the data written so far, but you are not ready
---   to close the file yet. ##flush## is also used in crash routines, where files may not be closed in the cleanest possible way.
+-- When a file is closed, (see [`close`]), all buffered data is flushed out.
+-- When a program terminates, all open files are flushed and closed
+-- automatically. Use `flush` when another process may need to
+-- see all of the data written so far, but you are not ready
+-- to close the file yet. `flush` is also used in crash routines, where files may not be closed in the cleanest possible way.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- f = open("file.log", "w")
 -- puts(f, "Record#1\n")
 -- puts(STDOUT, "Press Enter when ready\n")
@@ -993,25 +966,25 @@ end function
 --           -- 0 characters when we stop for keyboard input.
 --
 -- s = gets(0) -- wait for keyboard input
--- </eucode>
+-- ```
 --
 -- See Also:
---		[[:close]], [[:crash_routine]]
+-- [`close`], [`crash_routine`]
 
 public procedure flush(file_number fn)
 	machine_proc(M_FLUSH, fn)
 end procedure
 
 --**
--- locks a file so access is restricted.
+-- Locks a file so access is restricted.
 --
 -- Parameters:
---		# ##fn## : an integer, the handle to the file or device to (partially) lock.
---		# ##t## : an integer which defines the kind of lock to apply.
---		# ##r## : a sequence, defining a section of the file to be locked, or ##{}## for the whole file (the default).
+-- - `fn`: an integer, the handle to the file or device to (partially) lock.
+-- - `t`: an integer which defines the kind of lock to apply.
+-- - `r`: a sequence, defining a section of the file to be locked, or `{}` for the whole file (the default).
 --
 -- Returns:
---		An **integer**, 0 on failure, 1 on success.
+-- An integer, 0 on failure, 1 on success.
 --
 -- Errors:
 -- The target file or device must be open.
@@ -1021,43 +994,43 @@ end procedure
 -- file, some kind of locking mechanism may be needed to avoid mangling
 -- the contents of the file, or causing erroneous data to be read from the file.
 --
--- ##lock_file## attempts to place a lock on an open file, ##fn##, to stop
+-- `lock_file` attempts to place a lock on an open file, `fn`, to stop
 -- other processes from using the file while your program is reading it
 -- or writing it.
 --
 -- There are two types of locks that
--- you can request using the ##t## parameter.
+-- you can request using the `t` parameter.
 -- Ask for a **shared** lock when you intend to read a file, and you want to
 -- temporarily block other processes from writing it. Ask for an
 -- **exclusive** lock when you intend to write to a file and you want to temporarily
 -- block other processes from reading or writing it. It is ok for many processes to
 -- simultaneously have shared locks on the same file, but only one process
 -- can have an exclusive lock, and that can happen only when no other
--- process has any kind of lock on the file. ##io.e## contains the following declarations:
+-- process has any kind of lock on the file. `io.e` contains the following declarations:
 --
--- <eucode>
+-- ```
 -- public enum
 --     LOCK_SHARED,
 --     LOCK_EXCLUSIVE
--- </eucode>
+-- ```
 --
--- On ///Windows// you can lock a specified portion of a file using the ##r##  parameter.
--- ##r## is a sequence of the form: ##{first_byte, last_byte}##. It indicates the first byte and
--- last byte in the file,  that the lock applies to. Specify the empty sequence ##{}##,
--- if you want to lock the whole file, or don't specify it at all, as this is the default. In the current release for //Unix//, locks
+-- On */Windows* you can lock a specified portion of a file using the `r`  parameter.
+-- `r` is a sequence of the form: `{first_byte, last_byte}`. It indicates the first byte and
+-- last byte in the file,  that the lock applies to. Specify the empty sequence `{}`,
+-- if you want to lock the whole file, or don't specify it at all, as this is the default. In the current release for Unix, locks
 -- always apply to the whole file, and you should use this default value.
 --
--- ##lock_file## does not wait
+-- `lock_file` does not wait
 -- for other processes to relinquish their locks. You may have to call it repeatedly,
 -- before the lock request is granted.
 --
--- On //Unix//, these locks are called advisory locks, which means they are not enforced
+-- On Unix, these locks are called advisory locks, which means they are not enforced
 -- by the operating system. It is up to the processes that use a particular file to cooperate
 -- with each other. A process can access a file without first obtaining a lock on it. On
--- //Windows// locks are enforced by the operating system.
+-- Windows locks are enforced by the operating system.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- include std/io.e
 -- integer v
 -- atom t
@@ -1073,40 +1046,40 @@ end procedure
 -- puts(v, "Yet another visitor\n")
 -- unlock_file(v, {})
 -- close(v)
--- </eucode>
+-- ```
 --
 -- See Also:
---		[[:unlock_file]]
+-- [`unlock_file`]
 
 public function lock_file(file_number fn, lock_type t, byte_range r={})
 	return machine_func(M_LOCK_FILE, {fn, t, r})
 end function
 
 --**
--- unlock (a portion of) an open file.
+-- Unlock (a portion of) an open file.
 --
 -- Parameters:
---		# ##fn## : an integer, the handle to the file or device to (partially) lock.
---		# ##r## : a sequence, defining a section of the file to be locked, or ##{}## for the whole file (the default).
+-- - `fn`: an integer, the handle to the file or device to (partially) lock.
+-- - `r`: a sequence, defining a section of the file to be locked, or `{}` for the whole file (the default).
 --
 -- Errors:
 -- The target file or device must be open.
 --
 -- Comments:
 -- You must have previously locked the
--- file using ##lock_file##. On //Windows// you can unlock a range of bytes within a
--- file by specifying the ##r## as ##{first_byte, last_byte}##. The same range of bytes
--- must have been locked by a previous call to [[:lock_file]]. On //Unix// you can
--- currently only lock or unlock an entire file. ##r## should be ##{}## when you
--- want to unlock an entire file. On //Unix//, ##r## must always be ##{}##, which is the default.
+-- file using `lock_file`. On Windows you can unlock a range of bytes within a
+-- file by specifying the `r` as `{first_byte, last_byte}`. The same range of bytes
+-- must have been locked by a previous call to [`lock_file`]. On Unix you can
+-- currently only lock or unlock an entire file. `r` should be `{}` when you
+-- want to unlock an entire file. On Unix, `r` must always be `{}`, which is the default.
 --
---  You should unlock a file as soon as possible so other processes can use it.
+-- You should unlock a file as soon as possible so other processes can use it.
 --
--- 	Any files that you have locked, will automatically be unlocked when your program
---  terminates.
+-- Any files that you have locked, will automatically be unlocked when your program
+-- terminates.
 --
 -- See Also:
--- 		[[:lock_file]]
+-- [`lock_file`]
 
 public procedure unlock_file(file_number fn, byte_range r={})
 -- The byte range can be {} if you want to unlock the whole file.
@@ -1114,40 +1087,40 @@ public procedure unlock_file(file_number fn, byte_range r={})
 end procedure
 
 --****
--- === File Reading and Writing
+-- ## File Reading and Writing
 
 --**
--- reads the contents of a file as a sequence of lines.
+-- Reads the contents of a file as a sequence of lines.
 --
 -- Parameters:
---		##file## : an object, either a file path or the handle to an open file.
---                 If this is an empty string, STDIN (the console) is used.
+-- `file` : an object, either a file path or the handle to an open file.
+-- If this is an empty string, STDIN (the console) is used.
 --
 -- Returns:
---		-1 on error or a **sequence**, made of lines from the file, as [[:gets]] could read them.
+-- -1 on error or a sequence, made of lines from the file, as [`gets`] could read them.
 --
 -- Comments:
---	If ##file## was a sequence, the file will be closed on completion. Otherwise, it will remain open, but at end of file.
+-- If `file` was a sequence, the file will be closed on completion. Otherwise, it will remain open, but at end of file.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- data = read_lines("my_file.txt")
--- -- data contains the entire contents of ##my_file.txt##, 1 sequence per line:
+-- -- data contains the entire contents of my_file.txt, 1 sequence per line:
 -- -- {"Line 1", "Line 2", "Line 3"}
--- </eucode>
+-- ```
 --
 -- Example 2:
--- <eucode>
+-- ```
 -- fh = open("my_file.txt", "r")
 -- data = read_lines(fh)
 -- close(fh)
 --
--- -- data contains the entire contents of ##my_file.txt##, 1 sequence per line:
+-- -- data contains the entire contents of my_file.txt, 1 sequence per line:
 -- -- {"Line 1", "Line 2", "Line 3"}
--- </eucode>
+-- ```
 --
 -- See Also:
---		[[:gets]], [[:write_lines]], [[:read_file]]
+-- [`gets`], [`write_lines`], [`read_file`]
 
 public function read_lines(object file)
 	object fn, ret, y
@@ -1190,43 +1163,43 @@ public function read_lines(object file)
 end function
 
 --**
--- processes the contents of a file, one line at a time.
+-- Processes the contents of a file, one line at a time.
 --
 -- Parameters:
--- # ##file## : an object. Either a file path or the handle to an open file. An 
--- empty string signifies ##STDIN## ~-- the console keyboard.
--- # ##proc## : a function that will process the line.
--- # ##user_data## : on object. This is passed untouched to ##proc## for each line.
+-- - `file`: an object. Either a file path or the handle to an open file. An
+--   empty string signifies `STDIN` -- the console keyboard.
+-- - `proc`: a function that will process the line.
+-- - `user_data`: on object. This is passed untouched to `proc` for each line.
 --
 -- Returns:
---	An object. If 0 then all the file was processed successfully. Anything else
---  means that something went wrong and this is whatever value was returned by ##proc##.
+-- An object. If 0 then all the file was processed successfully. Anything else
+-- means that something went wrong and this is whatever value was returned by `proc`.
 --
 -- Comments:
---  * The function ##proc## must accept three parameters~:
---    ** A sequence: The line to process. It will **not** contain an end-of-line character.
---    ** An integer: The line number.
---    ** An object : This is the ##user_data## that was passed to ##process_lines##.
---	* If ##file## was a sequence, the file will be closed on completion. 
---  Otherwise, it will remain open, and be positioned where ever reading stopped.
+-- - The function `proc` must accept three parameters:
+--   - A sequence: The line to process. It will **not** contain an end-of-line character.
+--   - An integer: The line number.
+--   - An object : This is the `user_data` that was passed to `process_lines`.
+-- - If `file` was a sequence, the file will be closed on completion.
+--   Otherwise, it will remain open, and be positioned where ever reading stopped.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- -- Format each supplied line according to the format pattern supplied as well.
 -- function show(sequence aLine, integer line_no, object data)
 --   writefln( data[1], {line_no, aLine})
 --   if data[2] > 0 and line_no = data[2] then
---   	return 1
+--     return 1
 --   else
---   	return 0
+--     return 0
 --   end if
 -- end function
 -- -- Show the first 20 lines.
 -- process_lines("sample.txt", show, {"[1z:4] : [2]", 20})
--- </eucode>
+-- ```
 --
 -- See Also:
---		[[:gets]], [[:read_lines]], [[:read_file]]
+-- [`gets`], [`read_lines`], [`read_file`]
 
 public function process_lines(object file, object proc, object user_data = 0)
 	integer fh
@@ -1279,34 +1252,34 @@ public function process_lines(object file, object proc, object user_data = 0)
 end function
 
 --**
--- write a sequence of lines to a file.
+-- Write a sequence of lines to a file.
 --
 -- Parameters:
---		# ##file## : an object, either a file path or the handle to an open file.
---		# ##lines## : the sequence of lines to write
+-- - `file`: an object, either a file path or the handle to an open file.
+-- - `lines`: the sequence of lines to write
 --
 -- Returns:
---     An **integer**, 1 on success, -1 on failure.
+-- An integer, 1 on success, -1 on failure.
 --
 -- Errors:
---		If a line has something in it that [[:puts]] cannot write, such as a sequence, a runtime error
---		will occur. So it will if ##file## is a handle and the disk is full.
+-- If a line has something in it that [`puts`] cannot write, such as a sequence, a runtime error
+-- will occur. So it will if `file` is a handle and the disk is full.
 --
 -- Comments:
---	If ##file## was a sequence, the file will be closed on completion. Otherwise, it will remain open, but at end of file.
+-- If `file` was a sequence, the file will be closed on completion. Otherwise, it will remain open, but at end of file.
 --
--- The file is written as UTF-8. If ##file## is the handle of a file that is open in binary mode, the lines can only
+-- The file is written as UTF-8. If `file` is the handle of a file that is open in binary mode, the lines can only
 -- have bytes in them, from 0 to 255.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- if write_lines("data.txt", {"This is important data", "Goodbye"}) != -1 then
 --     puts(STDERR, "Failed to write data\n")
 -- end if
--- </eucode>
+-- ```
 --
 -- See Also:
---     [[:read_lines]], [[:write_file]], [[:puts]]
+-- [`read_lines`], [`write_file`], [`puts`]
 
 public function write_lines(object file, sequence lines)
 	object fn
@@ -1345,31 +1318,31 @@ function write_all(object file, integer fn, sequence parts, integer lines)
 end function
 
 --**
--- appends a sequence of lines to a file.
+-- Appends a sequence of lines to a file.
 --
 -- Parameters:
---		# ##file## : an object, either a file path or the handle to an open file.
---		# ##lines## : the sequence of lines to write
+-- - `file`: an object, either a file path or the handle to an open file.
+-- - `lines`: the sequence of lines to write
 --
 -- Returns:
---     An **integer**, 1 on success, -1 on failure.
+-- An integer, 1 on success, -1 on failure.
 --
 -- Errors:
---		If a line has something in it that [[:puts]] cannot write, such as a sequence, a runtime error
---		will occur.
+-- If a line has something in it that [`puts`] cannot write, such as a sequence, a runtime error
+-- will occur.
 --
 -- Comments:
--- ##file## is opened, written to and then closed.
+-- `file` is opened, written to and then closed.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- if append_lines("data.txt", {"This is important data", "Goodbye"}) != -1 then
 --     puts(STDERR, "Failed to append data\n")
 -- end if
--- </eucode>
+-- ```
 --
 -- See Also:
---     [[:write_lines]], [[:puts]]
+-- [`write_lines`], [`puts`]
 
 public function append_lines(sequence file, sequence lines)
 	object fn
@@ -1388,45 +1361,45 @@ public enum
 	PLAIN_TEXT
 
 --**
--- reads the contents of a file as a single sequence.
+-- Reads the contents of a file as a single sequence.
 --
 -- Parameters:
---		# ##file## : an object, either a file path or the handle to an open file.
---      # ##as_text## : an integer, one of
---         ** ##PLAIN_TEXT## (the default): the characters of the file, which is read as UTF-8.
---                     Line endings stay as they are.
---         ** ##TEXT_MODE##, ##UNIX_TEXT## or ##DOS_TEXT##: the characters of the file. All line
---                     endings become a single ##0x0A##, there is one at the end, and
---                     the first ##0x1A## (Control+Z) is the end of the file.
---         ** ##BINARY_MODE##: the bytes of the file, whatever they are.
+-- - `file`: an object, either a file path or the handle to an open file.
+-- - `as_text`: an integer, one of
+--   - `PLAIN_TEXT` (the default): the characters of the file, which is read as UTF-8.
+--     Line endings stay as they are.
+--   - `TEXT_MODE`, `UNIX_TEXT` or `DOS_TEXT`: the characters of the file. All line
+--     endings become a single `0x0A`, there is one at the end, and
+--     the first `0x1A` (Control+Z) is the end of the file.
+--   - `BINARY_MODE`: the bytes of the file, whatever they are.
 --
 -- Returns:
---		A **sequence**, holding the entire file, or -1 if it cannot be opened.
+-- A sequence, holding the entire file, or -1 if it cannot be opened.
 --
 -- Comments:
--- * Use ##BINARY_MODE## for a picture, a compressed file or anything else that is not text.
--- * A byte that is not part of valid UTF-8 is the character with that number, and a byte
+-- - Use `BINARY_MODE` for a picture, a compressed file or anything else that is not text.
+-- - A byte that is not part of valid UTF-8 is the character with that number, and a byte
 --   order mark at the start of the file is left out.
--- * If ##file## is a handle, it was opened in text mode or in binary mode. That decides
+-- - If `file` is a handle, it was opened in text mode or in binary mode. That decides
 --   whether the result has characters or bytes.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- data = read_file("my_file.txt")
--- -- data contains the entire contents of ##my_file.txt##
--- </eucode>
+-- -- data contains the entire contents of my_file.txt
+-- ```
 --
 -- Example 2:
--- <eucode>
+-- ```
 -- fh = open("my_file.txt", "r")
 -- data = read_file(fh)
 -- close(fh)
 --
--- -- data contains the entire contents of ##my_file.txt##
--- </eucode>
+-- -- data contains the entire contents of my_file.txt
+-- ```
 --
 -- See Also:
---     [[:write_file]], [[:read_lines]]
+-- [`write_file`], [`read_lines`]
 
 public function read_file(object file, integer as_text = PLAIN_TEXT)
 	integer fn
@@ -1477,48 +1450,49 @@ public function read_file(object file, integer as_text = PLAIN_TEXT)
 end function
 
 --**
--- writes text, or a sequence of bytes, to a file.
+-- Writes text, or a sequence of bytes, to a file.
 --
 -- Parameters:
---		# ##file## : an object, either a file path or the handle to an open file.
---		# ##data## : the text or the bytes to write
---      # ##as_text## : integer
---         ** ##PLAIN_TEXT## (the default): text, which is written as UTF-8. Line
---                     endings are written as they are.
---         ** ##BINARY_MODE##: bytes, from 0 to 255. A larger value stops the program
---                     with an error.
---         ** ##TEXT_MODE## assumes //text mode// that causes a NewLine
---                     to be written out according to the operating system's
---                     end of line convention. On //Unix// this is Control+J and on
---                     //Windows// this is the pair ##{Ctrl-L, Ctrl-J}##.
---         ** ##UNIX_TEXT## ensures that lines are written out with //Unix// style
---                     line endings (Control+J).
---         ** ##DOS_TEXT## ensures that lines are written out with //Windows// style
---                     line endings ##{Ctrl-L, Ctrl-J}##.
+-- - `file`: an object, either a file path or the handle to an open file.
+-- - `data`: the text or the bytes to write
+-- - `as_text`: integer
+--   - `PLAIN_TEXT` (the default): text, which is written as UTF-8. Line
+--     endings are written as they are.
+--   - `BINARY_MODE`: bytes, from 0 to 255. A larger value stops the program
+--     with an error.
+--   - `TEXT_MODE` assumes *text mode* that causes a NewLine
+--     to be written out according to the operating system's
+--     end of line convention. On Unix this is Control+J and on
+--     Windows this is the pair `{Ctrl-L, Ctrl-J}`.
+--   - `UNIX_TEXT` ensures that lines are written out with Unix style
+--     line endings (Control+J).
+--   - `DOS_TEXT` ensures that lines are written out with Windows style
+--     line endings `{Ctrl-L, Ctrl-J}`.
+--
 -- Returns:
---     An **integer**, 1 on success, -1 on failure.
+-- An integer, 1 on success, -1 on failure.
 --
 -- Errors:
---		If ##data## has something in it that [[:puts]] cannot write, such as a sequence, a runtime error
---		will occur. So it will if ##file## is a handle and the disk is full.
+-- If `data` has something in it that [`puts`] cannot write, such as a sequence, a runtime error
+-- will occur. So it will if `file` is a handle and the disk is full.
 --
 -- Comments:
--- * When ##file## is a file handle, the file is not closed after writing is finished. When ##file## is a
--- file name, it is opened, written to and then closed.
--- * In ##TEXT_MODE##, ##UNIX_TEXT## and ##DOS_TEXT##, the file is truncated
--- at the first Control+Z character in the input data, and ends with a line ending.
--- * If ##file## is a handle, it was opened in text mode or in binary mode. That decides
--- whether text or bytes can be written.
+-- - When `file` is a file handle, the file is not closed after writing is finished. When `file` is a
+--   file name, it is opened, written to and then closed.
+-- - In `TEXT_MODE`, `UNIX_TEXT` and `DOS_TEXT`, the file is truncated
+--   at the first Control+Z character in the input data, and ends with a line ending.
+-- - If `file` is a handle, it was opened in text mode or in binary mode. That decides
+--   whether text or bytes can be written.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- if write_file("data.txt", "This is important data\nGoodbye") = -1 then
 --     puts(STDERR, "Failed to write data\n")
 -- end if
--- </eucode>
+-- ```
 --
 -- See Also:
---    [[:read_file]], [[:write_lines]]
+-- [`read_file`], [`write_lines`]
 
 public function write_file(object file, sequence data, integer as_text = PLAIN_TEXT)
 	integer fn
@@ -1571,53 +1545,52 @@ end function
 
 
 --**
--- writes formatted text to a file.
+-- Writes formatted text to a file.
 --
 -- Parameters:
--- There are two ways to pass arguments to this function~:
+-- There are two ways to pass arguments to this function:
 --
--- # Traditional way with first arg being a file handle.
---		## : integer, The file handle.
---		## : sequence, The format pattern.
---      ## : object, The data that will be formatted.
---      ## ##data_not_string##: object, If not 0 then the ##data## is not a string.
---        By default this is 0 meaning that ##data## could be a single string.
+-- - Traditional way with first arg being a file handle.
+--   - : integer, The file handle.
+--   - : sequence, The format pattern.
+--   - : object, The data that will be formatted.
+--   - `data_not_string`: object, If not 0 then the `data` is not a string.
+--     By default this is 0 meaning that `data` could be a single string.
+-- - Alternative way with first argument being the format pattern.
+--   - : sequence, Format pattern.
+--   - : sequence, The data that will be formatted,
+--   - : object, The file to receive the formatted output. Default is
+--     to the STDOUT device (console).
+--   - `data_not_string`: object, If not 0 then the `data` is not a string.
+--     By default this is 0 meaning that `data` could be a single string.
 --
--- # Alternative way with first argument being the format pattern.
---		## : sequence, Format pattern.
---		## : sequence, The data that will be formatted,
---      ## : object, The file to receive the formatted output. Default is
---      to the STDOUT device (console).
---      ## ##data_not_string##: object, If not 0 then the ##data## is not a string.
---        By default this is 0 meaning that ##data## could be a single string.
--- 
 -- Comments:
--- * With the traditional arguments, the first argument must be an integer file handle.
--- * With the alternative arguments, the thrid argument can be a file name string, 
+-- - With the traditional arguments, the first argument must be an integer file handle.
+-- - With the alternative arguments, the thrid argument can be a file name string,
 --   in which case it is opened for output, written to and then closed.
--- * With the alternative arguments, the third argument can be a two-element sequence
---   containing a file name string and an output type (##"a"## for append, ##"w"## for write),
+-- - With the alternative arguments, the third argument can be a two-element sequence
+--   containing a file name string and an output type (`"a"` for append, `"w"` for write),
 --   in which case it is opened accordingly, written to and then closed.
--- * With the alternative arguments, the third argument can a file handle, 
+-- - With the alternative arguments, the third argument can a file handle,
 --   in which case it is written to only
--- * The format pattern uses the formatting codes defined in [[:text:format]].
--- * When the data to be formatted is a single text string, it does not have to
---   be enclosed in braces, 
+-- - The format pattern uses the formatting codes defined in [`text:format`].
+-- - When the data to be formatted is a single text string, it does not have to
+--   be enclosed in braces,
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- -- To console
--- writef("Today is [4], [u2:3] [3:02], [1:4].", 
+-- writef("Today is [4], [u2:3] [3:02], [1:4].",
 --        {Year, MonthName, Day, DayName})
 -- -- To "sample.txt"
--- writef("Today is [4], [u2:3] [3:02], [1:4].", 
+-- writef("Today is [4], [u2:3] [3:02], [1:4].",
 --        {Year, MonthName, Day, DayName}, "sample.txt")
 -- -- To "sample.dat"
 -- integer dat = open("sample.dat", "w")
--- writef("Today is [4], [u2:3] [3:02], [1:4].", 
+-- writef("Today is [4], [u2:3] [3:02], [1:4].",
 --        {Year, MonthName, Day, DayName}, dat)
 -- -- Appended to "sample.log"
--- writef("Today is [4], [u2:3] [3:02], [1:4].", 
+-- writef("Today is [4], [u2:3] [3:02], [1:4].",
 --        {Year, MonthName, Day, DayName}, {"sample.log", "a"})
 -- -- Simple message to console
 -- writef("A message")
@@ -1626,10 +1599,10 @@ end function
 -- -- Outputs two numbers
 -- writef(STDERR, "First [], second []", {65, 100}, 1)
 --      -- Note that {65, 100} is also "Ad"
--- </eucode>
+-- ```
 --
 -- See Also:
---    [[:text:format]], [[:writefln]], [[:write_lines]]
+-- [`text:format`], [`writefln`], [`write_lines`]
 
 public procedure writef(object fm, object data={}, object fn = 1, object data_not_string = 0)
 	integer real_fn = 0
@@ -1680,42 +1653,42 @@ public procedure writef(object fm, object data={}, object fn = 1, object data_no
 end procedure
 
 --**
--- writes formatted text to a file, ensuring that a new line is also output.
+-- Writes formatted text to a file, ensuring that a new line is also output.
 --
 -- Parameters:
---		# ##fm## : sequence, Format pattern.
---		# ##data## : sequence, The data that will be formatted,
---      # ##fn## : object, The file to receive the formatted output. Default is
---      to the ##STDOUT## device (console).
---      # ##data_not_string##: object, If not 0 then the ##data## is not a string.
---        By default this is 0 meaning that ##data## could be a single string.
+-- - `fm`: sequence, Format pattern.
+-- - `data`: sequence, The data that will be formatted,
+-- - `fn`: object, The file to receive the formatted output. Default is
+--   to the `STDOUT` device (console).
+-- - `data_not_string`: object, If not 0 then the `data` is not a string.
+--   By default this is 0 meaning that `data` could be a single string.
 --
 -- Comments:
--- * This is the same as [[:writef]], except that it always adds a New Line to 
+-- - This is the same as [`writef`], except that it always adds a New Line to
 --   the output.
--- * When ##fn## is a file name string, it is opened for output, 
+-- - When `fn` is a file name string, it is opened for output,
 --   written to and then closed.
--- * When ##fn## is a two-element sequence containing a file name string and 
---   an output type (##"a"## for append, ##"w"## for write), it is opened accordingly, 
+-- - When `fn` is a two-element sequence containing a file name string and
+--   an output type (`"a"` for append, `"w"` for write), it is opened accordingly,
 --   written to and then closed.
--- * When ##fn## is a file handle, it is written to only
--- * The ##fm## uses the formatting codes defined in [[:text:format]].
+-- - When `fn` is a file handle, it is written to only
+-- - The `fm` uses the formatting codes defined in [`text:format`].
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- -- To console
--- writefln("Today is [4], [u2:3] [3:02], [1:4].", 
+-- writefln("Today is [4], [u2:3] [3:02], [1:4].",
 --          {Year, MonthName, Day, DayName})
 -- -- To "sample.txt"
--- writefln("Today is [4], [u2:3] [3:02], [1:4].", 
+-- writefln("Today is [4], [u2:3] [3:02], [1:4].",
 --          {Year, MonthName, Day, DayName}, "sample.txt")
 -- -- Appended to "sample.log"
--- writefln("Today is [4], [u2:3] [3:02], [1:4].", 
+-- writefln("Today is [4], [u2:3] [3:02], [1:4].",
 --          {Year, MonthName, Day, DayName}, {"sample.log", "a"})
--- </eucode>
+-- ```
 --
 -- See Also:
---    [[:text:format]], [[:writef]], [[:write_lines]]
+-- [`text:format`], [`writef`], [`write_lines`]
 public procedure writefln(object fm, object data={}, object fn = 1, object data_not_string = 0)
 	if integer(fm) then
 		writef(data & '\n', fn, fm, data_not_string)

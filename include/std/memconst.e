@@ -1,13 +1,10 @@
 --****
--- == Memory Constants
---
--- <<LEVELTOC level=2 depth=4>>
---
-
+-- # Names for the protection of memory
 namespace memconst
 
 --****
--- === Microsoft Windows Memory Protection Constants === @[microsoftsmemoryprotectionconstants]
+-- ## Microsoft Windows Memory Protection Constants
+--
 -- These constant names are taken right from Microsoft's Memory Protection constants.
 
 ifdef WINDOWS then
@@ -63,21 +60,20 @@ elsedef
 end ifdef
 
 --****
--- === Standard Library Memory Protection Constants === @[stardardlibrarymemoryprotectionconstants]
+-- ## Standard Library Memory Protection Constants
 --
--- 
 -- Memory Protection Constants are the same constants names and meaning
 -- across all platforms yet possibly of different numeric value.
--- They are only necessary for [[:allocate_protect]]
+-- They are only necessary for [`allocate_protect`]
 --
--- The constant names are created like this:  You have four aspects of protection 
+-- The constant names are created like this:  You have four aspects of protection
 -- READ, WRITE, EXECUTE and COPY.
 -- You take the word PAGE and you concatonate an underscore and the aspect
 -- in the order above.  For example: PAGE_WRITE_EXECUTE
--- The sole exception to this nomenclature is when you will have no acesss to the page the 
+-- The sole exception to this nomenclature is when you will have no acesss to the page the
 -- constant is called PAGE_NONE.
 
---** 
+--**
 -- You have no access to this page.
 public constant PAGE_NONE = PAGE_NOACCESS
 

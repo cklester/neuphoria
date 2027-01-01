@@ -111,4 +111,4 @@ The letters themselves come from your terminal, and so do effects such as a glow
 
 The editor is written in Neuphoria: `bin/ned.neu` starts it, and the rest is in `bin/ned.e`. It draws with [`std/terminal.e`], which your own programs can use too, for a menu, a table that changes, or a game with text.
 
-[`std/terminal.e`]: ../../include/std/terminal.e
+[`std/terminal.e`]: ../library/terminal.md

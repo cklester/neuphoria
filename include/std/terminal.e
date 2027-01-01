@@ -1,13 +1,11 @@
 --****
--- == Full-Screen Programs in the Terminal
---
--- <<LEVELTOC level=2 depth=4>>
+-- # Full-screen programs in the terminal
 --
 -- With this file a program can use the whole terminal: an editor, a menu, a game with
 -- text, a table that changes while you look. It has colours, the mouse, pasting, and the
--- clipboard, and it is the same on //Windows//, //Linux// and //macOS//.
+-- clipboard, and it is the same on Windows, Linux and macOS.
 --
--- <eucode>
+-- ```
 -- include std/terminal.e
 --
 -- if not screen_open() then
@@ -30,21 +28,21 @@
 --     end if
 -- end while
 -- screen_close()
--- </eucode>
+-- ```
 --
--- * **Draw, then show.** [[:screen_write]] only changes a picture of the screen in memory.
---   [[:screen_show]] sends what is different from last time to the terminal. So you can
+-- - **Draw, then show.** [`screen_write`] only changes a picture of the screen in memory.
+--   [`screen_show`] sends what is different from last time to the terminal. So you can
 --   draw everything again after each key: it is quick and does not flicker.
--- * **Places** are a row and a column, and ##1, 1## is the top left corner. What does not
+-- - **Places** are a row and a column, and `1, 1` is the top left corner. What does not
 --   fit on the screen is cut off.
--- * **Leaving.** [[:screen_close]] brings back what was on the terminal before. If an error
+-- - **Leaving.** [`screen_close`] brings back what was on the terminal before. If an error
 --   stops the program, that happens by itself, and the message is there to read.
--- * Do not use ##puts(1, ...)##, ##position()## or ##get_key()## while the screen is open.
+-- - Do not use `puts(1, ...)`, `position()` or `get_key()` while the screen is open.
 --
 -- For a few colours in text that is printed line by line, this file is more than you need:
--- the package ##cklester/ansi## does that.
+-- the package `cklester/ansi` does that.
 --
--- === Events
+-- ## Events
 
 namespace terminal
 
@@ -63,27 +61,27 @@ include std/unicode.e
 constant ESC = 27
 
 --**
--- Something that the person at the terminal did. [[:next_event]] returns it.
+-- Something that the person at the terminal did. [`next_event`] returns it.
 --
 -- Fields:
---   # ##kind## : a **string**, what happened:
---   ** ##"text"## ~-- ##text## was typed: one character, or a few if they came quickly
---   ** ##"key"## ~-- any other key; ##key## tells which
---   ** ##"paste"## ~-- ##text## was pasted. Its lines end with ##'\n'##
---   ** ##"mouse"## ~-- see ##action##, ##button##, ##row##, ##column## and ##clicks##
---   ** ##"resize"## ~-- the terminal has another size: see [[:screen_size]]. Draw everything again
---   ** ##"none"## ~-- nothing, in the time that [[:next_event]] was given
---   # ##key## : an **integer**, one of the names in [[:Names of Keys]], such as ##KC_LEFT##,
---     with ##KM_CONTROL##, ##KM_SHIFT## and ##KM_ALT## added if they were held down. Ctrl with
---     a letter is 1 for Ctrl+A to 26 for Ctrl+Z, and Tab is 9. With Alt and a character it is
---     that character, and ##modifiers## is ##KM_ALT##.
---   # ##modifiers## : an **integer**, the sum of the ##KM_## of those held down, for a key
---     or the mouse
---   # ##action## : a **string**, ##"press"##, ##"release"##, ##"drag"## (moved with a button
---     down) or ##"wheel"##
---   # ##button## : a **string**, ##"left"##, ##"middle"##, ##"right"##, or for the wheel
---     ##"up"##, ##"down"##
---   # ##clicks## : an **integer**, 2 for the second press of a double click, 3 for a triple one
+-- - `kind`: a string, what happened:
+--   - `"text"`: `text` was typed: one character, or a few if they came quickly
+--   - `"key"`: any other key; `key` tells which
+--   - `"paste"`: `text` was pasted. Its lines end with `'\n'`
+--   - `"mouse"`: see `action`, `button`, `row`, `column` and `clicks`
+--   - `"resize"`: the terminal has another size: see [`screen_size`]. Draw everything again
+--   - `"none"`: nothing, in the time that [`next_event`] was given
+-- - `key`: an integer, one of the names in [Names of Keys], such as `KC_LEFT`,
+--   with `KM_CONTROL`, `KM_SHIFT` and `KM_ALT` added if they were held down. Ctrl with
+--   a letter is 1 for Ctrl+A to 26 for Ctrl+Z, and Tab is 9. With Alt and a character it is
+--   that character, and `modifiers` is `KM_ALT`.
+-- - `modifiers`: an integer, the sum of the `KM_` of those held down, for a key
+--   or the mouse
+-- - `action`: a string, `"press"`, `"release"`, `"drag"` (moved with a button
+--   down) or `"wheel"`
+-- - `button`: a string, `"left"`, `"middle"`, `"right"`, or for the wheel
+--   `"up"`, `"down"`
+-- - `clicks`: an integer, 2 for the second press of a double click, 3 for a triple one
 public record event
 	string kind = "none"
 	string text = ""
@@ -644,20 +642,20 @@ export function parse_input(sequence s, integer is_all)
 end function
 
 --**
--- waits for the person at the terminal to do something.
+-- Waits for the person at the terminal to do something.
 --
 -- Parameters:
---   # ##seconds## : how long to wait at most. 0 is not at all, and -1, the default, is
---     for as long as it takes.
+-- - `seconds`: how long to wait at most. 0 is not at all, and -1, the default, is
+--   for as long as it takes.
 --
 -- Returns:
---   An [[:event]]. If nothing happened in that time, its ##kind## is ##"none"##.
+-- An [`event`]. If nothing happened in that time, its `kind` is `"none"`.
 --
 -- Comments:
 -- While this waits, other tasks do not run. In a program with tasks, call it with 0.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- event e = next_event()
 -- switch e.kind do
 --     case "text", "paste" then
@@ -675,7 +673,7 @@ end function
 --     case "resize" then
 --         draw()
 -- end switch
--- </eucode>
+-- ```
 public function next_event(atom seconds = -1)
 	if not is_open then
 		crash("next_event() needs screen_open() first")
@@ -716,10 +714,10 @@ public function next_event(atom seconds = -1)
 end function
 
 --**
--- adds an event to those that [[:next_event]] gives, after the ones that already wait.
+-- Adds an event to those that [`next_event`] gives, after the ones that already wait.
 --
 -- Comments:
--- It is for tests, together with [[:screen_open_test]], and for programs that play
+-- It is for tests, together with [`screen_open_test`], and for programs that play
 -- back what somebody did.
 public procedure push_event(event e)
 	waiting = append(waiting, e)
@@ -738,23 +736,23 @@ sequence style_codes = {"0"} -- what comes between ESC [ and m. Style 0 is the f
 map style_numbers = {=>}
 
 --****
--- === Opening and Closing
+-- ## Opening and Closing
 
 --**
--- takes over the terminal, and shows an empty screen.
+-- Takes over the terminal, and shows an empty screen.
 --
 -- Parameters:
---   # ##mouse## : 1, the default, to get events for the mouse. The person can then mark text
---     with the mouse, as the terminal does it, only with Shift held down. 0 leaves the mouse
---     to the terminal.
+-- - `mouse`: 1, the default, to get events for the mouse. The person can then mark text
+--   with the mouse, as the terminal does it, only with Shift held down. 0 leaves the mouse
+--   to the terminal.
 --
 -- Returns:
---   An **integer**, 1 if it worked, or 0 if there is no terminal that can do this, for
---   instance because the output of the program goes to a file. //Windows// has to be
---   version 10 or later.
+-- An integer, 1 if it worked, or 0 if there is no terminal that can do this, for
+-- instance because the output of the program goes to a file. Windows has to be
+-- version 10 or later.
 --
 -- See Also:
---   [[:screen_close]]
+-- [`screen_close`]
 public function screen_open(integer mouse = 1)
 	if is_open then
 		return 1
@@ -782,10 +780,10 @@ public function screen_open(integer mouse = 1)
 end function
 
 --**
--- gives the terminal back, as it was before [[:screen_open]].
+-- Gives the terminal back, as it was before [`screen_open`].
 --
 -- Comments:
--- To run another program in the terminal, close the screen, run it with ##system()##, and
+-- To run another program in the terminal, close the screen, run it with `system()`, and
 -- open the screen again. What was drawn is gone then, so draw everything.
 public procedure screen_close()
 	if not is_open then
@@ -821,18 +819,18 @@ function close_after_crash(object x)
 end function
 
 --**
--- opens a screen that is only in memory, to test a program without a terminal.
+-- Opens a screen that is only in memory, to test a program without a terminal.
 --
 -- Comments:
--- [[:next_event]] then returns what [[:push_event]] added, and after that events with
--- the kind ##"none"##. [[:screen_text]] tells what is on the screen.
+-- [`next_event`] then returns what [`push_event`] added, and after that events with
+-- the kind `"none"`. [`screen_text`] tells what is on the screen.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- screen_open_test(5, 20)
 -- screen_write(2, 3, "Hello")
 -- test_equal("the greeting", "  Hello", screen_text()[2])
--- </eucode>
+-- ```
 public procedure screen_open_test(integer rows, integer columns)
 	is_open = 1
 	is_test = 1
@@ -843,13 +841,13 @@ public procedure screen_open_test(integer rows, integer columns)
 end procedure
 
 --**
--- returns 1 if the screen is one of [[:screen_open_test]].
+-- Returns 1 if the screen is one of [`screen_open_test`].
 public function screen_is_test()
 	return is_open and is_test
 end function
 
 --**
--- returns the size of the screen: ##{rows, columns}##.
+-- Returns the size of the screen: `{rows, columns}`.
 public function screen_size()
 	return {total_rows, total_columns}
 end function
@@ -864,7 +862,7 @@ procedure set_size(integer rows, integer columns)
 end procedure
 
 --****
--- === Drawing
+-- ## Drawing
 
 constant
 	COLOURS = {"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"},
@@ -907,24 +905,25 @@ function hex_codes(sequence word, integer back)
 end function
 
 --**
--- makes a style for [[:screen_write]] from words.
+-- Makes a style for [`screen_write`] from words.
 --
 -- Parameters:
---   # ##words## : a **string** with spaces between the words, such as ##"bold white on blue"##
+-- - `words`: a string with spaces between the words, such as `"bold white on blue"`
 --
 -- Returns:
---   An **integer**, the number of the style. The same words always give the same number.
---   Style 0 is the plain one of the terminal.
+-- An integer, the number of the style. The same words always give the same number.
+-- Style 0 is the plain one of the terminal.
 --
 -- Comments:
 -- The words are:
--- * ##bold##, ##dim##, ##italic##, ##underline##, ##inverse##, ##strike##
--- * ##black##, ##red##, ##green##, ##yellow##, ##blue##, ##magenta##, ##cyan##, ##white##,
---   ##gray##, and ##bright red## and so on. The terminal decides how these look.
--- * ##~#ff8800##, any colour. Where the terminal has only 256 colours, it is a near one.
--- * ##on## before a colour is for the background: ##on yellow##, ##on ~#202020##
 --
--- A wrong word is an error. Call this after [[:screen_open]], which finds out how many
+-- - `bold`, `dim`, `italic`, `underline`, `inverse`, `strike`
+-- - `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`,
+--   `gray`, and `bright red` and so on. The terminal decides how these look.
+-- - `#ff8800`, any colour. Where the terminal has only 256 colours, it is a near one.
+-- - `on` before a colour is for the background: `on yellow`, `on #202020`
+--
+-- A wrong word is an error. Call this after [`screen_open`], which finds out how many
 -- colours there are.
 public function screen_style(sequence words)
 	if data:has(style_numbers, words) then
@@ -979,7 +978,7 @@ constant WIDTHS = {
 }
 
 --**
--- returns how many columns a character takes: 1, 2 for most Chinese, Japanese and Korean
+-- Returns how many columns a character takes: 1, 2 for most Chinese, Japanese and Korean
 -- characters and emoji, or 0 for a mark that goes on the character before it.
 public function character_width(integer character)
 	if character < #0300 then
@@ -1000,7 +999,7 @@ public function character_width(integer character)
 end function
 
 --**
--- returns how many columns a text takes.
+-- Returns how many columns a text takes.
 public function text_width(sequence text)
 	integer columns = 0
 	for c in text do
@@ -1014,17 +1013,17 @@ public function text_width(sequence text)
 end function
 
 --**
--- draws a text at a place.
+-- Draws a text at a place.
 --
 -- Parameters:
---   # ##row##, ##column## : the place of its first character, from 1. The column can be less
---     than 1: then the start of the text is cut off.
---   # ##text## : the text, for one row. A control character, such as ##'\n'##, is drawn
---     as a small square.
---   # ##style## : a number from [[:screen_style]], or 0 for plain text
+-- - `row`, `column`: the place of its first character, from 1. The column can be less
+--   than 1: then the start of the text is cut off.
+-- - `text`: the text, for one row. A control character, such as `'\n'`, is drawn
+--   as a small square.
+-- - `style`: a number from [`screen_style`], or 0 for plain text
 --
 -- See Also:
---   [[:screen_show]], [[:screen_fill]]
+-- [`screen_show`], [`screen_fill`]
 public procedure screen_write(integer row, integer column, sequence text, integer style = 0)
 	if row < 1 or row > total_rows then
 		return
@@ -1080,18 +1079,18 @@ public procedure screen_write(integer row, integer column, sequence text, intege
 end procedure
 
 --**
--- makes a part of the screen empty, in a style.
+-- Makes a part of the screen empty, in a style.
 --
 -- Parameters:
---   # ##row##, ##column## : the top left corner
---   # ##rows##, ##columns## : how large it is. What is not on the screen does not matter.
---   # ##style## : a number from [[:screen_style]]; its background is what one sees
+-- - `row`, `column`: the top left corner
+-- - `rows`, `columns`: how large it is. What is not on the screen does not matter.
+-- - `style`: a number from [`screen_style`]; its background is what one sees
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- sequence size = screen_size()
 -- screen_fill(1, 1, size[1], size[2])        -- everything
--- </eucode>
+-- ```
 public procedure screen_fill(integer row, integer column, integer rows, integer columns, integer style = 0)
 	if column < 1 then
 		columns += column - 1
@@ -1109,8 +1108,8 @@ public procedure screen_fill(integer row, integer column, integer rows, integer 
 end procedure
 
 --**
--- puts the cursor at a place, or hides it with ##screen_cursor(0, 0)##. It is hidden at first.
--- [[:screen_show]] moves the real one.
+-- Puts the cursor at a place, or hides it with `screen_cursor(0, 0)`. It is hidden at first.
+-- [`screen_show`] moves the real one.
 public procedure screen_cursor(integer row, integer column)
 	if row < 1 or column < 1 or row > total_rows or column > total_columns then
 		row = 0
@@ -1179,7 +1178,7 @@ end function
 sequence shown_cursor = {-1, -1}
 
 --**
--- shows on the terminal what was drawn since the last time.
+-- Shows on the terminal what was drawn since the last time.
 public procedure screen_show()
 	if not is_open then
 		crash("screen_show() needs screen_open() first")
@@ -1199,7 +1198,7 @@ public procedure screen_show()
 end procedure
 
 --**
--- returns the text that was drawn, for tests: a **sequence** with a string for each row,
+-- Returns the text that was drawn, for tests: a sequence with a string for each row,
 -- without the spaces at its end.
 public function screen_text()
 	sequence rows = {}
@@ -1220,14 +1219,14 @@ public function screen_text()
 end function
 
 --**
--- returns the styles that were drawn, for tests: for each row, the number of the style of
+-- Returns the styles that were drawn, for tests: for each row, the number of the style of
 -- each column.
 public function screen_styles()
 	return cell_styles
 end function
 
 --****
--- === The Clipboard
+-- ## The Clipboard
 
 string own_clipboard = "" -- for where there is no other
 
@@ -1285,12 +1284,12 @@ end function
 end ifdef
 
 --**
--- puts a text on the clipboard, for other programs too.
+-- Puts a text on the clipboard, for other programs too.
 --
 -- Comments:
--- On //Linux// this uses ##wl-copy##, ##xclip## or ##xsel##, if one is installed. Without
--- them it asks the terminal to do it, which many can, also over ##ssh##. In any case
--- [[:get_clipboard]] of the same program gives the text back.
+-- On Linux this uses `wl-copy`, `xclip` or `xsel`, if one is installed. Without
+-- them it asks the terminal to do it, which many can, also over `ssh`. In any case
+-- [`get_clipboard`] of the same program gives the text back.
 public procedure set_clipboard(sequence text)
 	own_clipboard = ""
 	own_clipboard &= text
@@ -1337,13 +1336,13 @@ public procedure set_clipboard(sequence text)
 end procedure
 
 --**
--- returns the text on the clipboard, with ##'\n'## at the end of its lines, or ##""## if there
+-- Returns the text on the clipboard, with `'\n'` at the end of its lines, or `""` if there
 -- is none.
 --
 -- Comments:
--- Where [[:set_clipboard]] has to ask the terminal, this only knows what the program itself
+-- Where [`set_clipboard`] has to ask the terminal, this only knows what the program itself
 -- put there. The person can still paste with the keys of the terminal, often Ctrl+Shift+V,
--- and [[:next_event]] gives that.
+-- and [`next_event`] gives that.
 public function get_clipboard()
 	if is_test then
 		return own_clipboard

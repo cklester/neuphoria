@@ -1,0 +1,1097 @@
+-- Makes the pages of the library reference, manual/library, from the comments in include.
+--
+--     neu source/make_library.neu            makes the pages
+--     neu source/make_library.neu -check     only says which pages are out of date
+--
+-- manual/library/README.md says how the comments are written.
+
+include std/console.e
+include std/filesys.e
+include std/io.e
+include std/search.e
+include std/sequence.e
+include std/sort.e
+include std/text.e
+
+record group
+	string title
+	sequence files
+end record
+
+-- Every file that has a page, in the order of the first page
+constant GROUPS = {
+	group(title => "The program and the system", files => {
+		"std/cmdline.e", "std/console.e", "std/terminal.e", "std/datetime.e", "std/error.e",
+		"std/filesys.e", "std/io.e", "std/os.e", "std/pipeio.e", "std/pretty.e"}),
+	group(title => "Doing several things at once", files => {
+		"std/async.e", "std/task.e"}),
+	group(title => "Sequences", files => {
+		"std/sequence.e", "std/search.e", "std/sort.e", "std/convert.e", "std/get.e",
+		"std/serialize.e", "std/savedata.e", "std/types.e", "std/utils.e"}),
+	group(title => "Text", files => {
+		"std/text.e", "std/regex.e", "std/wildcard.e", "std/unicode.e", "std/base64.e",
+		"std/locale.e", "std/localeconv.e"}),
+	group(title => "Numbers", files => {
+		"std/math.e", "std/mathcons.e", "std/rand.e", "std/stats.e", "std/primes.e",
+		"std/flags.e", "std/hash.e", "std/scinot.e", "std/password.e"}),
+	group(title => "Keeping data", files => {
+		"std/data.e", "std/map.e", "std/stack.e", "std/json.e", "std/store.e", "std/store_eds.e",
+		"std/eds.e", "std/sql.e", "std/sqlcommon.e", "std/sqlite.e", "std/postgres.e",
+		"std/archive.e"}),
+	group(title => "The internet", files => {
+		"std/net/webclient.e", "std/net/server.e", "std/net/url.e", "std/net/dns.e",
+		"std/net/common.e", "std/socket.e"}),
+	group(title => "Windows, pictures and sound", files => {
+		"iup/gui.e", "std/graphics.e", "std/graphcst.e", "std/image.e", "std/win32/msgbox.e",
+		"std/win32/sounds.e"}),
+	group(title => "C libraries and memory", files => {
+		"std/dll.e", "std/machine.e", "std/memconst.e", "std/eumem.e"}),
+	group(title => "Tests, and programs about programs", files => {
+		"std/unittest.e", "euphoria/info.e", "euphoria/keywords.e", "euphoria/syncolor.e",
+		"euphoria/tokenize.e", "euphoria/debug/debug.e"})
+}
+
+-- These have comments of this kind, but are parts of other files
+constant NO_PAGE = {"std/memory.e", "std/safe.e"}
+
+record item
+	string name
+	string slug
+end record
+
+record page
+	string file                     -- such as "std/sort.e"
+	string title = ""
+	string space = ""               -- its namespace
+	sequence also = {}              -- the files that it includes publicly
+	sequence lines = {}
+	sequence of item entries = {}  -- the names that are explained on the page
+	sequence of item heads = {}
+	sequence outline = {}           -- {title, slug, names}, for each ## heading
+	integer start = 0               -- how many lines come before the first ## heading
+	map slugs = {=>}
+	integer level = 1
+end record
+
+string root = canonical_path(dirname(dirname(canonical_path(command_line()[2]))), 1)
+sequence problems = {}
+
+procedure problem(string what)
+	problems = append(problems, what)
+end procedure
+
+function page_name(string file)
+	if begins("std/", file) then
+		file = file[5 .. $]
+	end if
+	return find_replace('/', file[1 .. $ - 2], '-') & ".md"
+end function
+
+function is_word(integer c)
+	return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c = '_'
+end function
+
+-- The anchor that GitHub gives a heading
+function slug_of(string title)
+	string slug = ""
+	for c in lower(title) do
+		if is_word(c) or c = '-' or c > 127 then
+			slug &= c
+		elsif c = ' ' then
+			slug &= '-'
+		end if
+	end for
+	return slug
+end function
+
+-- How many characters of text belong to a word at its start
+function word_length(string text)
+	for i = 1 to length(text) do
+		if not is_word(text[i]) then
+			return i - 1
+		end if
+	end for
+	return length(text)
+end function
+
+-- Reading the source ------------------------------------------------------------------
+
+function is_doc(string line)
+	return begins("--**", trim_head(line))
+end function
+
+function is_comment(string line)
+	return begins("--", trim_head(line))
+end function
+
+-- The comment that starts at line i: {its lines without the marks, the line after it}
+function read_doc(sequence source, integer i)
+	string text = trim_head(source[i])
+	integer stars = begins("--****", text)
+	sequence lines = {}
+	text = trim(text[iff(stars, 7, 5) .. $])
+	if length(text) then
+		lines = {text}
+	end if
+	i += 1
+	while i <= length(source) and is_comment(source[i]) and not is_doc(source[i]) do
+		text = trim_tail(trim_head(source[i])[3 .. $])
+		if begins(" ", text) then
+			text = text[2 .. $]
+		end if
+		lines = append(lines, text)
+		i += 1
+	end while
+	while length(lines) and length(lines[$]) = 0 do
+		lines = remove(lines, length(lines))
+	end while
+	while length(lines) and length(lines[1]) = 0 do
+		lines = remove(lines, 1)
+	end while
+	return {lines, i}
+end function
+
+function iff(integer condition, object yes, object no)
+	if condition then
+		return yes
+	end if
+	return no
+end function
+
+-- line without a comment at its end, and that comment
+function split_comment(string line)
+	integer quote = 0, i = 1
+	while i <= length(line) do
+		integer c = line[i]
+		if quote then
+			if c = '\\' and quote != '`' then
+				i += 1
+			elsif c = quote then
+				quote = 0
+			end if
+		elsif find(c, "\"'`") then
+			quote = c
+		elsif c = '-' and i < length(line) and line[i + 1] = '-' then
+			return {trim_tail(line[1 .. i - 1]), trim(line[i + 2 .. $])}
+		end if
+		i += 1
+	end while
+	return {trim_tail(line), ""}
+end function
+
+-- How much deeper in brackets code ends than it starts
+function depth_of(string code)
+	integer quote = 0, depth = 0, i = 1
+	while i <= length(code) do
+		integer c = code[i]
+		if quote then
+			if c = '\\' and quote != '`' then
+				i += 1
+			elsif c = quote then
+				quote = 0
+			end if
+		elsif find(c, "\"'`") then
+			quote = c
+		elsif find(c, "({[") then
+			depth += 1
+		elsif find(c, ")}]") then
+			depth -= 1
+		end if
+		i += 1
+	end while
+	return depth
+end function
+
+-- The words that code starts with, up to the first sign
+function first_words(string code)
+	sequence words = {}
+	code = trim(code)
+	while length(code) do
+		integer n = word_length(code)
+		if n = 0 then
+			exit
+		end if
+		words = append(words, code[1 .. n])
+		code = trim_head(code[n + 1 .. $])
+	end while
+	return words
+end function
+
+constant VISIBLE = {"public", "global", "export", "override"}
+
+-- From line i, where a routine starts: the line that calls for its arguments
+function read_signature(sequence source, integer i)
+	string code = ""
+	while i <= length(source) do
+		code &= " " & trim(split_comment(source[i])[1])
+		if find('(', code) and depth_of(code) <= 0 then
+			exit
+		end if
+		i += 1
+	end while
+	integer depth = 0, quote = 0
+	code = trim(code)
+	for at = find('(', code) to length(code) do
+		integer c = code[at]
+		if quote then
+			if c = quote and code[at - 1] != '\\' then
+				quote = 0
+			end if
+		elsif c = '"' then
+			quote = c
+		elsif c = '(' then
+			depth += 1
+		elsif c = ')' then
+			depth -= 1
+			if depth = 0 then
+				code = code[1 .. at]
+				exit
+			end if
+		end if
+	end for
+	while length(code) and find(first_words(code)[1], VISIBLE) do
+		code = trim_head(code[word_length(code) + 1 .. $])
+	end while
+	integer open = find('(', code)
+	return trim_tail(code[1 .. open - 1]) & "(" & trim(code[open + 1 .. $ - 1]) & ")"
+end function
+
+record member
+	string name
+	sequence doc = {}
+end record
+
+-- The names in a constant or enum statement that starts at line i: {members, the line after it}
+function read_members(sequence source, integer i)
+	sequence of member members = {}
+	sequence doc = {}
+	integer depth = 0, goes_on = 1, in_value = 0, is_first = 1
+	while i <= length(source) do
+		string line = source[i]
+		if is_doc(line) then
+			if length(members) and not goes_on then
+				exit
+			end if
+			{doc, i} = read_doc(source, i)
+			continue
+		end if
+		sequence parts = split_comment(line)
+		string code = trim(parts[1])
+		if length(code) = 0 then
+			i += 1
+			continue
+		end if
+		if is_first then
+			sequence words = first_words(code)
+			integer skip = find("constant", words) + find("enum", words)
+			for n = 1 to skip do
+				code = trim_head(code[word_length(code) + 1 .. $])
+			end for
+			words = first_words(code)
+			if length(words) and words[1] == "type" then        -- enum type NAME
+				code = trim_head(code[5 .. $])
+				code = trim_head(code[word_length(code) + 1 .. $])
+				words = first_words(code)
+			end if
+			if length(words) and words[1] == "by" then
+				code = trim_head(code[3 .. $])
+				while length(code) and not find(code[1], " \t") do
+					code = code[2 .. $]
+				end while
+				code = trim_head(code)
+			end if
+			is_first = 0
+			if length(code) = 0 then
+				i += 1
+				continue
+			end if
+		elsif not goes_on and depth = 0 and not find(code[1], ",+-*/&=)}]") then
+			exit
+		end if
+		-- one line can have several members
+		integer from = length(members)
+		integer quote = 0, at = 1
+		while at <= length(code) do
+			integer c = code[at]
+			if quote then
+				if c = '\\' and quote != '`' then
+					at += 1
+				elsif c = quote then
+					quote = 0
+				end if
+			elsif find(c, "\"'`") then
+				quote = c
+			elsif find(c, "({[") then
+				depth += 1
+			elsif find(c, ")}]") then
+				depth -= 1
+			elsif c = ',' and depth = 0 then
+				in_value = 0
+			elsif is_word(c) and not in_value and depth = 0 then
+				integer n = word_length(code[at .. $])
+				string name = code[at .. at + n - 1]
+				if find(name, {"end", "public", "export", "global", "function", "procedure", "type", "ifdef"}) then
+					return {members, i}
+				end if
+				members = append(members, member(name, doc))
+				doc = {}
+				in_value = 1
+				at += n - 1
+			elsif c = '$' and not in_value then
+				return {members, i + 1}
+			end if
+			at += 1
+		end while
+		if length(members) = from + 1 and length(members[$].doc) = 0 and length(parts[2])
+				and not find(parts[2][1], "-=*") then
+			members[$].doc = {parts[2]}
+		end if
+		goes_on = find(code[$], ",=+-*/&") != 0
+		i += 1
+	end while
+	return {members, i}
+end function
+
+-- Writing the page --------------------------------------------------------------------
+
+function add_heading(page p, integer level, string title, integer is_name = 0)
+	string slug = slug_of(title)
+	integer count = 0
+	if map_has(p.slugs, slug) then
+		count = p.slugs[slug] + 1
+	end if
+	p.slugs[slug] = count
+	if count then
+		slug &= sprintf("-%d", count)
+	end if
+	if level = 1 then
+		if length(p.title) then
+			problem(p.file & ": a second title, " & title)
+		end if
+		p.title = title
+	elsif level = 2 and not is_name then
+		if length(p.outline) = 0 then
+			p.start = length(p.lines)
+		end if
+		p.outline = append(p.outline, {title, slug, {}})
+	end if
+	if is_name then
+		p.entries = append(p.entries, item(name => title, slug))
+		if length(p.outline) then
+			p.outline[$][3] = append(p.outline[$][3], title)
+		end if
+	else
+		p.level = level
+		p.heads = append(p.heads, item(name => title, slug))
+	end if
+	if level > 1 then
+		p.lines = append(p.lines, repeat('#', level) & " " & title)
+		p.lines = append(p.lines, "")
+	end if
+	return p
+end function
+
+function map_has(map m, object key)
+	for k => v in m do
+		if equal(k, key) then
+			return 1
+		end if
+	end for
+	return 0
+end function
+
+function has_name(page p, string name)
+	for e in p.entries do
+		if e.name == name then
+			return 1
+		end if
+	end for
+	return 0
+end function
+
+constant LABELS = {"Parameters", "Returns", "Errors", "Comments", "Example", "See Also", "Note",
+	"Notes", "Warning", "Warnings", "Values", "Fields", "Deprecated", "Arguments", "Details"}
+
+-- If line is a label, such as "Returns:" or "Example 2:": {label, what comes after it}
+function label_of(string line)
+	integer colon = find(':', line)
+	if colon < 2 then
+		return {}
+	end if
+	string tag = line[1 .. colon - 1]
+	string bare = trim(tag, " 0123456789")
+	if not find(bare, LABELS) then
+		return {}
+	end if
+	return {bare, tag, trim(line[colon + 1 .. $])}
+end function
+
+function is_list(string line)
+	line = trim_head(line)
+	integer n = word_length(line)
+	return begins("- ", line) or begins("```", line) or begins("|", line)
+			or (n > 0 and n < 3 and line[1] <= '9' and begins(". ", line[n + 1 .. $]))
+end function
+
+-- The lines of a comment as they are on the page. Headings go to the page as well.
+function add_doc(page p, sequence lines)
+	integer fence = 0, examples = 0
+	for line in lines do
+		if begins("Example ", line) then
+			examples += 1
+		end if
+	end for
+	integer i = 1
+	while i <= length(lines) do
+		string line = lines[i]
+		string bare = trim_head(line)
+		if begins("```", bare) then
+			fence = not fence
+			if fence and length(bare) = 3 then
+				line &= "euphoria"
+			end if
+			p.lines = append(p.lines, line)
+			i += 1
+			continue
+		end if
+		if fence then
+			p.lines = append(p.lines, line)
+			i += 1
+			continue
+		end if
+		if begins("#", line) and match("# ", line) then
+			integer level = match("# ", line)
+			p = add_heading(p, level, trim(line[level + 1 .. $]))
+			i += 1
+			while i <= length(lines) and length(lines[i]) = 0 do
+				i += 1
+			end while
+			continue
+		end if
+		sequence tag = label_of(line)
+		if length(tag) then
+			string name = tag[2]
+			if tag[1] == "Example" and examples = 1 then
+				name = "Example"
+			elsif tag[1] == "See Also" then
+				name = "See also"
+			end if
+			if length(p.lines) and length(p.lines[$]) then
+				p.lines = append(p.lines, "")
+			end if
+			i += 1
+			string rest = tag[3]
+			if length(rest) = 0 then
+				while i <= length(lines) and length(lines[i]) = 0 do
+					i += 1
+				end while
+				if i <= length(lines) and not is_list(lines[i]) and length(label_of(lines[i])) = 0 then
+					rest = trim(lines[i])
+					i += 1
+				end if
+			end if
+			if tag[1] == "Comments" then
+				if length(rest) then
+					p.lines = append(p.lines, rest)
+				end if
+			elsif length(rest) then
+				p.lines = append(p.lines, "**" & name & ":** " & rest)
+			else
+				p.lines = append(p.lines, "**" & name & ":**")
+				p.lines = append(p.lines, "")
+			end if
+			continue
+		end if
+		if length(line) or (length(p.lines) and length(p.lines[$])) then
+			p.lines = append(p.lines, line)
+		end if
+		i += 1
+	end while
+	if length(p.lines) and length(p.lines[$]) then
+		p.lines = append(p.lines, "")
+	end if
+	return p
+end function
+
+function add_entry(page p, string name, string code, sequence doc)
+	if has_name(p, name) then
+		return p
+	end if
+	string title = name
+	if name == "?" then
+		title = "The question mark"
+	end if
+	integer level = p.level
+	p = add_heading(p, min_of(level + 1, 6), title, 1)
+	p.entries[$].name = name
+	p.lines &= {"```euphoria", code, "```", ""}
+	p = add_doc(p, doc)
+	p.level = level
+	return p
+end function
+
+function min_of(integer a, integer b)
+	if a < b then
+		return a
+	end if
+	return b
+end function
+
+-- Whether a comment is too much for one cell of a table
+function needs_room(sequence doc)
+	for line in doc do
+		if is_list(line) or length(label_of(line)) then
+			return 1
+		end if
+	end for
+	return length(doc) > 12
+end function
+
+-- Constants: the ones with a long comment get a heading, and the others share a table
+function add_members(page p, sequence of member members, sequence doc)
+	sequence of member short = {}
+	sequence of member long = {}
+	integer explained = 0
+	for m in members do
+		if has_name(p, m.name) then
+			continue
+		end if
+		if needs_room(m.doc) then
+			long = append(long, m)
+		else
+			short = append(short, m)
+			if length(m.doc) then
+				explained = 1
+			end if
+		end if
+	end for
+	if length(doc) then
+		p = add_doc(p, doc)
+	end if
+	string slug = ""
+	if length(p.heads) > 1 then
+		slug = p.heads[$].slug
+	end if
+	for m in short do
+		p.entries = append(p.entries, item(name => m.name, slug))
+	end for
+	if explained then
+		p.lines &= {"| Name | Meaning |", "| --- | --- |"}
+		for m in short do
+			p.lines = append(p.lines, "| `" & m.name & "` | "
+					& match_replace("|", trim(join(m.doc, " ")), "\\|") & " |")
+		end for
+		p.lines = append(p.lines, "")
+	elsif length(short) then
+		sequence names = {}
+		for m in short do
+			names = append(names, "`" & m.name & "`")
+		end for
+		p.lines = append(p.lines, join(names, ", "))
+		p.lines = append(p.lines, "")
+	end if
+	for m in long do
+		p = add_entry(p, m.name, "constant " & m.name, m.doc)
+	end for
+	return p
+end function
+
+function read_page(string file)
+	page p = page(file => file)
+	sequence source = read_lines(root & "/include/" & file)
+	integer i = 1
+	while i <= length(source) do
+		string line = trim(source[i])
+		sequence doc = {}
+		integer has_doc = is_doc(line)
+		integer free = begins("--****", line)
+		if has_doc then
+			{doc, i} = read_doc(source, i)
+			if find("@nodoc@", doc) then
+				free = 1                    -- and what follows is not shown either
+				while i <= length(source) and length(trim(source[i])) = 0 do
+					i += 1
+				end while
+				i += 1
+				continue
+			end if
+			if length(doc) and (find(doc[1][1 .. min_of(10, length(doc[1]))], {"Built-in: ", "Constant: ", "Elsewhere:"})) then
+				string what = trim(doc[1][11 .. $])
+				string name = what
+				if not begins("Constant: ", doc[1]) then
+					sequence words = first_words(what)
+					if length(words) < 2 then
+						name = trim(what[find(' ', what) .. $])
+						what = name & " value"
+					else
+						name = words[2]
+					end if
+				else
+					what = "constant " & name
+				end if
+				p = add_entry(p, name, what, doc[2 .. $])
+				continue
+			end if
+			if free then
+				p = add_doc(p, doc)
+				continue
+			end if
+			-- what it describes: the next thing that others can see
+			while i <= length(source) do
+				sequence next = first_words(split_comment(source[i])[1])
+				if is_doc(source[i]) or (length(next) and find(next[1], VISIBLE)) then
+					exit
+				end if
+				i += 1
+			end while
+			if i > length(source) then
+				exit
+			end if
+			line = trim(source[i])
+			if is_doc(line) then
+				problem(sprintf("%s:%d: the comment before this describes nothing", {file, i}))
+				continue
+			end if
+		end if
+		sequence words = first_words(split_comment(line)[1])
+		if length(words) < 2 then
+			i += 1
+			continue
+		end if
+		if words[1] == "namespace" then
+			p.space = words[2]
+		elsif words[1] == "public" and words[2] == "include" then
+			string other = trim(split_comment(line)[1][15 .. $])
+			if find(' ', other) then
+				other = other[1 .. find(' ', other) - 1]
+			end if
+			if not file_exists(root & "/include/" & other) then
+				other = dirname(file) & "/" & other            -- in the same folder
+			end if
+			p.also = append(p.also, other)
+		elsif find(words[1], VISIBLE) then
+			string kind = words[2]
+			if find(kind, {"function", "procedure", "type"}) then
+				if has_doc then
+					p = add_entry(p, words[3], read_signature(source, i), doc)
+				end if
+			elsif find(kind, {"constant", "enum"}) then
+				sequence members
+				integer after
+				{members, after} = read_members(source, i)
+				if has_doc or not (words[1] == "export") then
+					if length(members) = 1 and has_doc then
+						p = add_entry(p, members[1].name, "constant " & members[1].name, doc)
+					else
+						p = add_members(p, members, doc)
+					end if
+				end if
+				i = after
+				continue
+			elsif kind == "record" then
+				if has_doc then
+					string shown = "record " & words[3]
+					while i < length(source) do
+						i += 1
+						shown &= "\n" & match_replace("\t", trim_tail(source[i]), "    ")
+						if begins("end record", trim(source[i])) then
+							exit
+						end if
+					end while
+					p = add_entry(p, words[3], shown, doc)
+				end if
+			elsif has_doc and length(words) > 2 then
+				p = add_entry(p, words[3], kind & " " & words[3], doc)
+			end if
+		end if
+		i += 1
+	end while
+	if length(p.title) = 0 then
+		p.title = file
+		problem(file & ": no title")
+	end if
+	return p
+end function
+
+-- Links -------------------------------------------------------------------------------
+
+sequence of page pages = {}
+
+function page_of(string file)
+	for p in pages do
+		if p.file == file then
+			return page_name(file)
+		end if
+	end for
+	if file_exists(root & "/include/" & file) then
+		return "../../include/" & file
+	end if
+	return ""
+end function
+
+function find_heading(sequence of item heads, string title)
+	title = lower(title)
+	for h in heads do
+		if lower(h.name) == title then
+			return h.slug
+		end if
+	end for
+	return 0
+end function
+
+function find_entry(sequence of item list, string name)
+	for e in list do
+		if e.name == name then
+			return e.slug
+		end if
+	end for
+	return 0
+end function
+
+function place(page p, string slug, string from)
+	string where = ""
+	if not (p.file == from) then
+		where = page_name(p.file)
+	end if
+	if length(slug) then
+		where &= "#" & slug
+	elsif length(where) = 0 then
+		where = page_name(p.file)
+	end if
+	return where
+end function
+
+-- Where the label of a link leads, or ""
+function target(page here, string tag)
+	if begins("`", tag) then
+		string name = trim(tag, "`"), space = ""
+		if ends(".e", name) then
+			return page_of(name)
+		end if
+		if ends("()", name) then
+			name = name[1 .. $ - 2]
+		end if
+		integer colon = find(':', name)
+		if colon then
+			space = name[1 .. colon - 1]
+			name = name[colon + 1 .. $]
+		end if
+		object slug = find_entry(here.entries, name)
+		if string(slug) and (length(space) = 0 or space == here.space) then
+			return place(here, slug, here.file)
+		end if
+		for p in pages do
+			slug = find_entry(p.entries, name)
+			if string(slug) and (length(space) = 0 or space == p.space) then
+				return place(p, slug, here.file)
+			end if
+		end for
+		if length(space) then                   -- neu:find, or a namespace of a user's own
+			return target(here, "`" & name & "`")
+		end if
+		return ""
+	end if
+	object slug = find_heading(here.heads, tag)
+	if string(slug) then
+		return place(here, slug, here.file)
+	end if
+	for p in pages do
+		slug = find_heading(p.heads, tag)
+		if string(slug) then
+			return place(p, slug, here.file)
+		end if
+	end for
+	return ""
+end function
+
+-- The labels of the links in a line: [`name`], [A heading], [text][`name`]
+function labels_in(string line)
+	sequence found = {}
+	integer i = 1
+	while i <= length(line) do
+		integer c = line[i]
+		if c = '`' then                         -- code: no links in it
+			integer n = 0
+			while i + n <= length(line) and line[i + n] = '`' do
+				n += 1
+			end while
+			integer close = match(repeat('`', n), line, i + n)
+			if close then
+				i = close + n
+				continue
+			end if
+		elsif c = '[' and (i = 1 or line[i - 1] != '\\') then
+			integer close = i + 1, ticks = 0
+			while close <= length(line) and (line[close] != ']' or ticks) do
+				if line[close] = '`' then
+					ticks = not ticks
+				end if
+				close += 1
+			end while
+			if close <= length(line) then
+				string tag = line[i + 1 .. close - 1]
+				integer next = 0
+				if close < length(line) then
+					next = line[close + 1]
+				end if
+				if next = '[' then
+					i = close + 1               -- the next one is the label
+					continue
+				elsif next != '(' then
+					found = append(found, tag)
+				end if
+				i = close + 1
+				continue
+			end if
+		end if
+		i += 1
+	end while
+	return found
+end function
+
+function with_links(page p, sequence lines)
+	sequence links = {}
+	integer fence = 0
+	for line in lines do
+		if begins("```", trim_head(line)) then
+			fence = not fence
+		elsif not fence then
+			for tag in labels_in(line) do
+				string where = target(p, tag)
+				if length(where) then
+					string link = "[" & tag & "]: " & where
+					if not find(link, links) then
+						links = append(links, link)
+					end if
+				elsif begins("`", tag) then
+					problem(p.file & ": no page explains " & tag)
+				end if
+			end for
+		end if
+	end for
+	if length(links) then
+		lines &= sort(links)
+	end if
+	return lines
+end function
+
+-- The pages ---------------------------------------------------------------------------
+
+constant MADE = "<!-- Made from include/%s by source/make_library.neu: change the comments there -->"
+
+function page_text(page p)
+	sequence top = {sprintf(MADE, {p.file}), "# " & p.title, ""}
+	top &= {"```euphoria", "include " & p.file, "```", ""}
+	if length(p.space) then
+		top &= {"Its namespace is `" & p.space & "`.", ""}
+	end if
+	if length(p.also) then
+		sequence names = {}
+		for file in p.also do
+			names = append(names, "[`" & file & "`]")
+		end for
+		top &= {"With it you also have " & join(names, ", ") & ".", ""}
+	end if
+	sequence contents = {}
+	integer count = 0
+	for o in p.outline do
+		string line = "- [" & o[1] & "](#" & o[2] & ")"
+		sequence names = {}
+		for name in o[3] do
+			object slug = find_entry(p.entries, name)
+			if string(slug) then
+				names = append(names, "[`" & name & "`](#" & slug & ")")
+			end if
+		end for
+		count += length(names)
+		if length(names) then
+			line &= ": " & join(names, ", ")
+		end if
+		contents = append(contents, line)
+	end for
+	if length(p.outline) < 2 or count < 4 then
+		contents = {}
+	else
+		contents = append(contents, "")
+	end if
+	sequence lines = p.lines[1 .. p.start] & contents & p.lines[p.start + 1 .. $]
+	return join(with_links(p, top & lines), "\n") & "\n"
+end function
+
+constant FIRST = """
+<!-- Made by source/make_library.neu -->
+# The library
+
+Each file of the library has a page. To use one, include it at the top of your program:
+
+```euphoria
+include std/sort.e
+
+? sort({3, 1, 2})      -- {1,2,3}
+```
+
+Some routines need no `include`: see [Built-in routines](../language/builtins.md). They are explained on these pages too. To look up a name, go to [All names](names.md).
+
+"""
+
+constant LAST = """
+## How these pages are made
+
+They are made from the comments in `include`, so do not change them here. Change the comments, and then run `neu source/make_library.neu`. A test fails if you forget it.
+
+```
+--****
+-- # Sorting
+--
+-- Text that stands by itself, for the top of the page or under a heading.
+
+--**
+-- Sorts the elements of a sequence.
+--
+-- Parameters:
+-- - `x`: the sequence to sort
+--
+-- Returns:
+-- A sequence, with the same elements in order.
+--
+-- Example 1:
+-- ```
+-- ? sort({3, 1, 2})      -- {1,2,3}
+-- ```
+--
+-- See Also:
+-- [`custom_sort`]
+
+public function sort(sequence x)
+```
+
+- A comment that starts with `--****` stands by itself. One that starts with `--**` is about what comes after it. Both end at the first line that is no comment.
+- They are written in Markdown. Code between two lines with ` ``` ` is Neuphoria, unless another word follows the first one.
+- ``[`name`]`` is a link to that name, on whatever page it is. `[Heading]` is a link to a heading.
+- For a built-in routine, which has no source here, the comment starts with `Built-in: function length(object x)`.
+- For one that is in another file, it starts with `Elsewhere: procedure free_code(atom addr)`.
+- `@nodoc@` in a comment keeps what it describes off the page.
+"""
+
+function first_page()
+	string text = FIRST & "\n"
+	for g in GROUPS do
+		text &= "## " & g.title & "\n\n| File | What it is for |\n| --- | --- |\n"
+		for file in g.files do
+			for p in pages do
+				if p.file == file then
+					text &= sprintf("| [`%s`](%s) | %s |\n", {file, page_name(file), p.title})
+				end if
+			end for
+		end for
+		text &= "\n"
+	end for
+	return text & LAST
+end function
+
+function names_page()
+	sequence all = {}
+	for p in pages do
+		for e in p.entries do
+			all = append(all, {lower(e.name), e.name, p.file, place(p, e.slug, "")})
+		end for
+	end for
+	all = sort(all)
+	sequence lines = {"<!-- Made by source/make_library.neu -->", "# All names", "",
+		"Every name that the pages of [the library](README.md) explain.", ""}
+	integer letter = 0
+	sequence row = {}
+	for i, a in all do
+		if a[1][1] != letter and is_word(a[1][1]) then
+			if length(row) then
+				lines &= {join(row, ", "), ""}
+				row = {}
+			end if
+			letter = a[1][1]
+			lines &= {"## " & upper({letter}), ""}
+		elsif letter = 0 then
+			lines &= {"## Signs", ""}
+			letter = '?'
+		end if
+		string name = "`" & a[2] & "`"
+		string link = "[" & name & "](" & a[4] & ")"
+		-- the same name in two files
+		if (i > 1 and all[i - 1][2] == a[2]) or (i < length(all) and all[i + 1][2] == a[2]) then
+			link &= " (" & a[3] & ")"
+		end if
+		row = append(row, link)
+	end for
+	return join(lines & {join(row, ", ")}, "\n") & "\n"
+end function
+
+-- Library files with such comments that nobody gave a page
+procedure look_for_others()
+	sequence known = NO_PAGE
+	for g in GROUPS do
+		known &= g.files
+	end for
+	for folder in {"std", "std/net", "std/win32", "euphoria", "euphoria/debug", "iup"} do
+		for d in dir(root & "/include/" & folder) do
+			string file = folder & "/" & d[D_NAME]
+			if ends(".e", file) and not find(file, known)
+					and match("\n--****\n-- # ", "\n" & match_replace("\r", read_file(root & "/include/" & file), "")) then
+				problem(file & ": it has a title, but is not in GROUPS")
+			end if
+		end for
+	end for
+end procedure
+
+procedure main()
+	integer check = find("-check", command_line()) != 0
+	for g in GROUPS do
+		for file in g.files do
+			pages = append(pages, read_page(file))
+		end for
+	end for
+	look_for_others()
+
+	string folder = root & "/manual/library"
+	sequence files = {{"README.md", first_page()}, {"names.md", names_page()}}
+	for p in pages do
+		files = append(files, {page_name(p.file), page_text(p)})
+	end for
+	if not check then
+		create_directory(folder)
+	end if
+	integer changed = 0
+	for f in files do
+		string path = folder & "/" & f[1]
+		object old = -1
+		if file_exists(path) then
+			old = match_replace("\r\n", read_file(path), "\n")
+		end if
+		if not equal(old, f[2]) then
+			changed += 1
+			if check then
+				puts(1, f[1] & " is out of date\n")
+			else
+				write_file(path, f[2])
+			end if
+		end if
+	end for
+	if file_type(folder) = FILETYPE_DIRECTORY then
+		for d in dir(folder) do
+			integer known = 0
+			for f in files do
+				known = known or f[1] == d[D_NAME]
+			end for
+			if ends(".md", d[D_NAME]) and not known then
+				problem("manual/library/" & d[D_NAME] & ": no file makes this page any more")
+			end if
+		end for
+	end if
+	for text in problems do
+		puts(1, text & "\n")
+	end for
+	printf(1, "%d pages, %d %s\n", {length(files), changed, iff(check, "out of date", "changed")})
+	if length(problems) or (check and changed) then
+		abort(1)
+	end if
+end procedure
+
+main()

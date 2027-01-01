@@ -1,19 +1,15 @@
 --****
--- == Keyword Data
+-- # Keywords and built-in names
 --
--- Keywords and routines built in to Euphoria.
---
--- <<LEVELTOC level=2 depth=4>>
---
+-- Keywords and routines built in to Neuphoria.
 
 namespace keywords
 
 --****
--- === Constants
---
+-- ## Constants
 
 --**
--- Sequence of Euphoria keywords
+-- Sequence of Neuphoria keywords
 
 public constant keywords = {
 	"and",
@@ -64,7 +60,7 @@ public constant keywords = {
 }
 
 --**
--- Sequence of Euphoria's built-in function names
+-- Sequence of Neuphoria's built-in function names
 
 public constant builtins = {
 	"?",

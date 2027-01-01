@@ -112,17 +112,17 @@ printf(1, "%d copied\n", store_from_eds(parts, "parts.edb", "parts"))    -- 2 co
 store_close(parts)
 ```
 
-[db_open]: ../../include/std/eds.e
-[db_select_table]: ../../include/std/eds.e
-[files]: ../../include/std/io.e
+[db_open]: ../library/eds.md#db_open
+[db_select_table]: ../library/eds.md#db_select_table
+[files]: ../library/io.md
 [SQL]: https://www.sqlite.org/lang.html
-[sql_exec]: ../../include/std/sql.e
-[sql_is_error]: ../../include/std/sql.e
-[sql_must]: ../../include/std/sql.e
-[sql_query]: ../../include/std/sql.e
-[sql_value]: ../../include/std/sql.e
-[store_begin]: ../../include/std/store.e
-[store_commit]: ../../include/std/store.e
-[store_delete]: ../../include/std/store.e
-[store_from_eds]: ../../include/std/store_eds.e
-[store_keys]: ../../include/std/store.e
+[sql_exec]: ../library/sql.md#sql_exec
+[sql_is_error]: ../library/sql.md#sql_is_error
+[sql_must]: ../library/sql.md#sql_must
+[sql_query]: ../library/sql.md#sql_query
+[sql_value]: ../library/sql.md#sql_value
+[store_begin]: ../library/store.md#store_begin
+[store_commit]: ../library/store.md#store_commit
+[store_delete]: ../library/store.md#store_delete
+[store_from_eds]: ../library/store_eds.md#store_from_eds
+[store_keys]: ../library/store.md#store_keys
