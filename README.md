@@ -213,6 +213,8 @@ No test is expected to fail, on any platform.
 - **`ned` is a new editor**, for the terminal: `ned game.neu`. It has undo, colours, the mouse
   and the clipboard, and F5 runs the program and goes to the place of an error. It takes the
   place of `edx`, which is gone. [Its page](manual/tools/ned.md) has the keys.
+- **`eudist` is gone.** To give a program to others, make one file of it with `neuc`, or send
+  them its folder.
 - **`std/terminal.e` is new**, for programs that use the whole terminal, such as a menu or
   an editor: colours, keys, the mouse, pasting and the clipboard, the same on every system.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`

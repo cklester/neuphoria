@@ -32,6 +32,7 @@ bin\        neu (the interpreter), neuw (the same, without a console window),
 include\    the standard library
 demo\       example programs
 tutorial\   short programs that teach the language
+manual\     the manual: begin with README.md
 licenses\   the licences of the libraries below, and of those built into neu
 zig\        Zig, the C compiler that neuc uses, with its own licences
 

@@ -6,7 +6,6 @@
 -- { "d", "dir", "output directory", HAS_PARAMETER, routine_id("set_out_dir") },
 -- { "p", "dep", "suppress dependencies", NO_PARAMETER, routine_id("suppress_dependencies") },
 -- { "s", "std", "show standard library information", NO_PARAMETER, routine_id("suppress_stdlib") },
--- { "f", "file", "include this file", HAS_PARAMETER, routine_id("document_file") },
 -- { "g", "graphs", "suppress call graphs", NO_PARAMETER, routine_id("suppress_callgraphs") }
 -- default output dir: eudox
 -- stdlib suppressed by default

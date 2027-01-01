@@ -132,7 +132,6 @@ LIBRARY_FILES = \
 TRANSLATED_FILES = \
   $(BUILDDIR)/eucoverage$(EXE_EXT) \
   $(BUILDDIR)/eudis$(EXE_EXT) \
-  $(BUILDDIR)/eudist$(EXE_EXT) \
   $(BUILDDIR)/eutest$(EXE_EXT)
 
 ifeq ($(PLATFORM),$(filter windows-%,$(PLATFORM)))
@@ -274,10 +273,9 @@ $(BUILDDIR)/mkver$(EXE_EXT) : | $(CONFIG_FILE) $(EUCFG_FILE)
 $(COMPILED_FILES) : | $(LIBRARY_FILES) $(CONFIG_FILE) $(EUCFG_FILE) $(BUILDDIR)/mkver$(EXE_EXT)
 	$(ECHO)$(MAKE) CONFIG_FILE=$(CONFIG_FILE) TRANSLATE="$(TRANSLATE)" $@
 
-tools: eucoverage eudis eudist eutest
+tools: eucoverage eudis eutest
 eucoverage: $(BUILDDIR)/eucoverage$(EXE_EXT)
 eudis: $(BUILDDIR)/eudis$(EXE_EXT)
-eudist: $(BUILDDIR)/eudist$(EXE_EXT)
 eutest: $(BUILDDIR)/eutest$(EXE_EXT)
 
 $(TRANSLATED_FILES) : | $(LIBRARY_FILES) $(CONFIG_FILE) $(EUCFG_FILE)
@@ -332,7 +330,7 @@ clear-cache:
 endif
 
 .PHONY : all clean dist-clean debug-library debug-shared-library debug-static-library eucoverage eudis \
- eudist eutest htmldoc interpreter library shared-library static-library tools translator $(PLATFORMS)
+ eutest htmldoc interpreter library shared-library static-library tools translator $(PLATFORMS)
 
 ifeq ($(WITH_EUBIN),1)
 

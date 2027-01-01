@@ -732,13 +732,16 @@ public function create_directory(sequence name, integer mode=448, integer mkpare
 		return 0 -- failed
 	end if
 	
-	-- Remove any trailing slash.
-	if name[$] = SLASH then
+	-- Remove any trailing slash. Windows takes both kinds.
+	if find(name[$], SLASH & "/") then
 		name = name[1 .. $-1]
 	end if
 	
 	if mkparent != 0 then
-		pos = search:rfind(SLASH, name)
+		pos = length(name)
+		while pos > 0 and not find(name[pos], SLASH & "/") do
+			pos -= 1
+		end while
 		if pos != 0 then
 			ret = create_directory(name[1.. pos-1], mode, mkparent)
 		end if

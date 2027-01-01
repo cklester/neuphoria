@@ -2032,8 +2032,7 @@ sequence opts = {
 		{ 0, "dir", "output directory", {HAS_PARAMETER}, routine_id("set_out_dir") },
 		{ 0, "no-dep", "suppress dependencies", {NO_PARAMETER}, routine_id("suppress_dependencies") },
 		{ 0, "std", "show standard library information", {NO_PARAMETER}, routine_id("suppress_stdlib") },
-		{ "f", "file", "include this file", {HAS_PARAMETER}, routine_id("document_file") },
-		{ "g", "graphs", "suppress call graphs", {NO_PARAMETER}, routine_id("suppress_callgraphs") },
+		{ "g", "graphs", "leave out the call graphs", {NO_PARAMETER}, routine_id("suppress_callgraphs") },
 		{ "t", 0, "translator mode", {NO_PARAMETER}, -1 },
 		{ 0, "file-list", "outputs the list of files in the disassembled code at the top of the .dis file",
 			{NO_PARAMETER}, routine_id("enable_file_list") }

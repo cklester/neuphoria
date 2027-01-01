@@ -954,7 +954,7 @@ function web_library()
 	folder = canonical_path(folder)
 	if not file_exists(folder & SLASH & "routines.txt") then
 		web_error("-web needs its own library, and there is none in\n  " & folder &
-			"\nIn Neuphoria's source folder, \"make web-library\" builds it; docs/web.txt\n" &
+			"\nIn Neuphoria's source folder, \"make web-library\" builds it; manual/guides/web.md\n" &
 			"tells what it needs. -lib names another folder.")
 	end if
 	return search:match_replace(`\`, folder, "/")
@@ -1151,7 +1151,7 @@ procedure build_web()
 		status = not rename_file(folder & SLASH & "game.html", folder & SLASH & "index.html", 1)
 	else
 		printf(2, "Emscripten couldn't build the page. The C files are in %s\n" &
-			"If there is no emcc on this computer, install Emscripten: docs/web.txt tells how.\n", {current_dir()})
+			"If there is no emcc on this computer, install Emscripten: manual/guides/web.md tells how.\n", {current_dir()})
 	end if
 	if status = 0 and not keep then
 		for i = 1 to length(generated_files) do
