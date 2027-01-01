@@ -15,8 +15,6 @@ build
 .*.marks
 source/build
 source/build-*
-source/creole
-source/eudoc
 tests/return15
 tests/return15.exe
 source/lib818dll.a

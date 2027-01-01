@@ -22,7 +22,7 @@
 -- tests use it. github.com/ann/csv is then MIRROR/github.com/ann/csv.
 -- NEUPKG_CACHE is the folder that keeps what was downloaded.
 --
--- docs/packages.txt is the manual, and tests/t_neupkg.e the test.
+-- manual/using/packages.md is the manual, and tests/t_neupkg.e the test.
 
 include std/archive.e
 include std/cmdline.e
