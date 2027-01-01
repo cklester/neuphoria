@@ -6,160 +6,109 @@ namespace search
 include std/types.e
 
 --****
--- ## Equality
+-- ## Comparing
 
 --****
 -- Built-in: function compare(object compared, object reference)
---
--- Compares two items returning less than, equal or greater than.
+-- Says which of two values comes first.
 --
 -- Parameters:
--- - `compared`: the compared object
--- - `reference`: the reference object
+-- - `compared`, `reference`: the two values, of any kind
 --
 -- Returns:
--- An integer,
+-- - -1 if `compared` comes before `reference`
+-- - 0 if they are the same
+-- - 1 if it comes after it
 --
--- - 0 -- if objects are identical
--- - 1 -- if `compared` is greater than `reference`
--- - -1 -- if `compared` is less than `reference`
+-- Numbers compare as you expect. An atom comes before any sequence. Two sequences are compared
+-- element by element, until one differs or one of them ends. The shorter one then comes first.
 --
--- Comments:
--- Atoms are considered to be less than sequences. Sequences are compared alphabetically
--- starting with the first element until a difference is found or one of the sequences is exhausted. Atoms are compared as ordinary reals.
---
--- Example 1:
+-- Example:
 -- ```
--- x = compare({1,2,{3,{4}},5}, {2-1,1+1,{3,{4}},6-1})
--- -- identical, x is 0
--- ```
---
--- Example 2:
--- ```
--- if compare("ABC", "ABCD") < 0 then   -- -1
---     -- will be true: ABC is "less" because it is shorter
--- end if
--- ```
---
--- Example 3:
--- ```
--- x = compare('a', "a")
--- -- x will be -1 because 'a' is an atom
--- -- while "a" is a sequence
+-- ? compare(5, 3)                   -- 1
+-- ? compare("ABC", "ABCD")          -- -1
+-- ? compare("apple", "pear")        -- -1
+-- ? compare('a', "a")               -- -1
+-- ? compare({1, {2}}, {1, {2}})     -- 0
 -- ```
 --
 -- See Also:
--- [`equal`], [relational operators](../language/expressions.md), [operations on sequences](../language/expressions.md#operators-on-sequences), [`sort`]
+-- [`equal`], [`sort`], [comparing](../language/expressions.md)
 
 --****
 -- Built-in: function equal(object left, object right)
---
--- Compares two Neuphoria objects to see if they are the same.
+-- Says whether two values are the same. `left == right` does the same.
 --
 -- Parameters:
--- - `left`: one of the objects to test
--- - `right`: the other object
+-- - `left`, `right`: the two values, of any kind
 --
 -- Returns:
--- An integer, 1 if the two objects are identical, else 0.
+-- 1 or 0. With sequences, `left = right` is something else: it compares them element by element, and
+-- gives a sequence.
 --
--- Comments:
--- This is equivalent to the expression: `compare(left, right) = 0`.
---
--- This routine, like most other built-in routines, is very fast. It does not have any
--- subroutine call overhead.
---
--- Example 1:
+-- Example:
 -- ```
--- if equal(PI, 3.14) then
---     puts(1, "give me a better value for PI!\n")
--- end if
--- ```
---
--- Example 2:
--- ```
--- if equal(name, "George") or equal(name, "GEORGE") then
---    puts(1, "name is George\n")
--- end if
+-- ? equal("George", "George")      -- 1
+-- ? "George" == "GEORGE"           -- 0
+-- ? equal({1, {2, 3}}, {1, 2, 3})  -- 0
 -- ```
 --
 -- See Also:
 -- [`compare`]
 
 --****
--- ## Finding
+-- ## Finding an element
 
 --****
 -- Built-in: function find(object needle, sequence haystack, integer start)
---
--- Finds the first occurrence of a "needle" as an element of a "haystack", starting from position "start".
+-- Finds an element in a sequence.
 --
 -- Parameters:
--- - `needle`: an object whose presence is being queried
--- - `haystack`: a sequence, which is being looked up for `needle`
--- - `start`: an integer, the position at which to start searching. Defaults to 1.
+-- - `needle`: the element, of any kind
+-- - `haystack`: the sequence
+-- - `start`: the position at which to begin. It is 1 if you leave it out
 --
 -- Returns:
--- An integer, 0 if `needle` is not on `haystack`, else the smallest index of an
--- element of `haystack` that equals `needle`.
+-- The position of the first one, or 0 if it is not there.
 --
--- Example 1:
+-- Example:
 -- ```
--- location = find(11, {5, 8, 11, 2, 3})
--- -- location is set to 3
+-- ? find(11, {5, 8, 11, 2, 11})             -- 3
+-- ? find(11, {5, 8, 11, 2, 11}, 4)          -- 5
+-- ? find("mary", {"fred", "mary"})          -- 2
+-- ? find('e', "hello")                      -- 2
+-- ? find("ell", "hello")                    -- 0
 -- ```
 --
--- Example 2:
--- ```
--- names = {"fred", "rob", "george", "mary", ""}
--- location = find("mary", names)
--- -- location is set to 4
--- ```
+-- The last one looks for an element that is the text "ell". To find a part of a text, use [`match`].
 --
 -- See Also:
--- [`find`], [`match`], [`compare`]
+-- [`match`], [`rfind`], [`find_all`], [`find_any`]
 
 --****
 -- Built-in: function find_from(object needle, object haystack, integer start)
---
 -- Deprecated:
--- Deprecated since version 4.0.0
---
--- In Euphoria 4.0.0 we have the ability to default parameters to procedures and functions.
--- The built-in [`find`] therefore now has a `start` parameter that is defaulted to the
--- beginning of the sequence. Thus, [`find`] can perform the identical functionality
--- provided by `find_from`. In an undetermined future release of Neuphoria, `find_from`
--- will be removed.
+-- Use [`find`], which has `start` too.
 
 --**
--- Finds any element from a list inside a sequence. Returns the location of the first hit.
+-- Finds the first element that is one of several.
 --
 -- Parameters:
--- - `needles`: a sequence, the list of items to look for
--- - `haystack`: a sequence, in which "needles" are looked for
--- - `start`: an integer, the starting point of the search. Defaults to 1.
+-- - `needles`: a sequence of what to look for
+-- - `haystack`: the sequence to look in
+-- - `start`: the position at which to begin
 --
 -- Returns:
--- An integer, the smallest index in `haystack` of an element of `needles`, or 0 if no needle is found.
+-- The position, or 0 if none of them is there.
 --
--- Comments:
--- This function may be applied to a string sequence or a complex
--- sequence.
---
--- Example 1:
+-- Example:
 -- ```
--- location = find_any("aeiou", "John Smith", 3)
--- -- location is 8
--- ```
---
--- Example 2:
--- ```
--- location = find_any("aeiou", "John Doe")
--- -- location is 2
+-- ? find_any("aeiou", "John Smith")         -- 2
+-- ? find_any("aeiou", "John Smith", 3)      -- 8
 -- ```
 --
 -- See Also:
--- [`find`]
+-- [`find`], [`find_each`], [`match_any`]
 
 public function find_any(object needles, sequence haystack, integer start=1)
 	if atom(needles) then
@@ -175,27 +124,20 @@ public function find_any(object needles, sequence haystack, integer start=1)
 end function
 
 --**
--- Determines if any element from `needles` is in `haystack`.
+-- Says whether at least one of several elements is in a sequence.
 --
 -- Parameters:
--- - `needles`: a sequence, the list of items to look for
--- - `haystack`: a sequence, in which "needles" are looked for
--- - `start`: an integer, the starting point of the search. Defaults to 1.
+-- - `needles`: a sequence of what to look for
+-- - `haystack`: the sequence to look in
+-- - `start`: the position at which to begin
 --
 -- Returns:
--- An integer, 0 if no matches, 1 if any matches.
+-- 1 or 0.
 --
--- Comments:
--- This function may be applied to a string sequence or a complex
--- sequence.
--- An empty needles sequence will always result in 0.
---
--- Example 1:
+-- Example:
 -- ```
--- ok = match_any("aeiou", "John Smith")
--- -- okay is 1
--- ok = match_any("xyz", "John Smith" )
--- -- okay is 0
+-- ? match_any("aeiou", "John Smith")      -- 1
+-- ? match_any("xyz", "John Smith")        -- 0
 -- ```
 --
 -- See Also:
@@ -212,36 +154,23 @@ public function match_any(sequence needles, sequence haystack, integer start=1)
 end function
 
 --**
--- Finds all instances of any element from the needle sequence that occur in the
--- haystack sequence. Returns a list of indexes.
+-- Finds every element that is one of several.
 --
 -- Parameters:
--- - `needles`: a sequence, the list of items to look for
--- - `haystack`: a sequence, in which "needles" are looked for
--- - `start`: an integer, the starting point of the search. Defaults to 1.
+-- - `needles`: a sequence of what to look for
+-- - `haystack`: the sequence to look in
+-- - `start`: the position at which to begin
 --
 -- Returns:
--- A sequence, the list of indexes into `haystack` that point to an
--- element that is also in `needles`.
+-- A sequence of the positions. It is empty if none of them is there.
 --
--- Comments:
--- This function may be applied to a string sequence or a complex
--- sequence.
---
--- Example 1:
+-- Example:
 -- ```
--- location = find_each("aeiou", "John Smith", 3)
--- -- location is {8}
--- ```
---
--- Example 2:
--- ```
--- location = find_each("aeiou", "John Doe")
--- -- location is {2,7,8}
+-- ? find_each("aeiou", "John Doe")      -- {2, 7, 8}
 -- ```
 --
 -- See Also:
--- [`find`], [`find_any`]
+-- [`find_any`], [`find_all`]
 
 public function find_each(sequence needles, sequence haystack, integer start=1)
 	integer kx = 0
@@ -258,24 +187,23 @@ public function find_each(sequence needles, sequence haystack, integer start=1)
 end function
 
 --**
--- Finds all occurrences of an object inside a sequence, starting at some specified point.
+-- Finds every place where an element is in a sequence.
 --
 -- Parameters:
--- - `needle`: an object, what to look for
--- - `haystack`: a sequence to search in
--- - `start`: an integer, the starting index position (defaults to 1)
+-- - `needle`: the element
+-- - `haystack`: the sequence
+-- - `start`: the position at which to begin
 --
 -- Returns:
--- A sequence, the list of all indexes no less than `start` of elements of `haystack` that equal `needle`. This sequence is empty if no match found.
+-- A sequence of the positions. It is empty if it is not there.
 --
--- Example 1:
+-- Example:
 -- ```
--- s = find_all('A', "ABCABAB")
--- -- s is {1,4,6}
+-- ? find_all('A', "ABCABAB")      -- {1, 4, 6}
 -- ```
 --
 -- See Also:
--- [`find`], [`match`], [`match_all`]
+-- [`find`], [`find_all_but`], [`match_all`]
 
 public function find_all(object needle, sequence haystack, integer start=1)
 	integer kx = 0
@@ -292,26 +220,23 @@ public function find_all(object needle, sequence haystack, integer start=1)
 end function
 
 --**
--- Finds all non-occurrences of an object inside a sequence, starting at some specified point.
+-- Finds every place where something else than this element is in a sequence.
 --
 -- Parameters:
--- - `needle`: an object, what to look for
--- - `haystack`: a sequence to search in
--- - `start`: an integer, the starting index position (defaults to 1)
+-- - `needle`: the element
+-- - `haystack`: the sequence
+-- - `start`: the position at which to begin
 --
 -- Returns:
--- A sequence, the list of all indexes no less than `start` of elements
--- of `haystack` that not equal to `needle`. This sequence is empty if
--- `haystack` only consists of `needle`.
+-- A sequence of the positions.
 --
--- Example 1:
+-- Example:
 -- ```
--- s = find_all_but('A', "ABCABAB")
--- -- s is {2,3,5,7}
+-- ? find_all_but('A', "ABCABAB")      -- {2, 3, 5, 7}
 -- ```
 --
 -- See Also:
--- [`find_all`], [`match`], [`match_all`]
+-- [`find_all`]
 
 public function find_all_but( object needle, sequence haystack, integer start = 1 ) 
 	integer ix = start 
@@ -351,59 +276,37 @@ public constant
 
 
 --**
--- Finds any object (among a list) in a sequence of arbitrary shape at arbitrary nesting.
+-- Finds something in a sequence of sequences, however deep it is.
 --
 -- Parameters:
--- - `needle`: an object, either what to look up, or a list of items to look up
--- - `haystack`: a sequence, where to look up
--- - `flags`: options to the function, see Comments section.  Defaults to 0.
--- - `routine`: an user supplied equal/find function. Defaults to  [`types:NO_ROUTINE_ID`].
+-- - `needle`: what to look for
+-- - `haystack`: the sequence
+-- - `flags`: 0, or some of the values below, added up
+-- - `routine`: a function to compare with, in place of [`equal`], or of [`find`] with `NESTED_ANY`. It
+--   gets an element and `needle`, and returns 0 if they do not match
+--
+-- | Flag | What it does |
+-- | --- | --- |
+-- | `NESTED_ANY` | `needle` is a sequence of things to look for |
+-- | `NESTED_ALL` | Finds all of them, not only the first |
+-- | `NESTED_INDEX` | Each result is `{place, number}`: the number says which one of `needle` it is |
+-- | `NESTED_BACKWARD` | Begins at the end |
 --
 -- Returns:
--- A possibly empty sequence, of results, one for each hit.
+-- The place of the first one: a sequence with a position for each level, as [`fetch`] takes it. With
+-- `NESTED_ALL` it is a sequence of places. It is empty if there is none.
 --
--- Comments:
--- Each item in the returned sequence is either a sequence of indexes, or a pair {sequence of indexes, index in `needle`}.
---
--- The following flags are available to fine tune the search:
---
--- - `NESTED_BACKWARD`: if on `flags`, search is performed backward. Default is forward.
--- - `NESTED_ALL`: if on `flags`, all occurrences are looked for. Default is one hit only.
--- - `NESTED_ANY`: if present on `flags`, `needle` is a list of items to look for. Not the default.
--- - `NESTED_INDEXES`: if present on `flags`, an individual result is a pair {position, index
---   in `needle`}. Default is just return the position.
---
--- If `s` is a single index list, or position, from the returned sequence, then `fetch(haystack, s) = needle`.
---
--- If a routine is supplied, the routine must behave like [`equal`] if the `NESTED_ANY`
--- flag is not supplied, and like [`find`] if it is. The routine is being passed the current
--- `haystack` item and `needle`. The returned integer is interpreted as if returned by
--- [`equal`] or [`find`].
---
--- If the `NESTED_ANY` flag is specified, and `needle` is an atom, then the flag is removed.
---
--- Example 1:
+-- Example:
 -- ```
--- sequence s = find_nested(3, {5, {4, {3, {2}}}})
--- -- s is {2 ,2 ,1}
--- ```
---
--- Example 2:
--- ```
--- sequence s = find_nested({3, 2}, {1, 3, {2,3}},
---                                    NESTED_ANY + NESTED_BACKWARD + NESTED_ALL)
--- -- s is {{3,2}, {3,1}, {2}}
--- ```
---
--- Example 3:
--- ```
--- sequence s = find_nested({3, 2}, {1, 3, {2,3}},
---                                     NESTED_ANY + NESTED_INDEXES + NESTED_ALL)
--- -- s is {{{2}, 1}, {{3, 1}, 2}, {{3, 2}, 1}}
+-- constant DATA = {1, 3, {2, 3}}
+-- ? find_nested(2, DATA)                                                -- {3, 1}
+-- ? find_nested(3, DATA, NESTED_ALL)                                    -- {{2}, {3, 2}}
+-- ? find_nested({3, 2}, DATA, NESTED_ANY + NESTED_ALL + NESTED_INDEX)
+-- -- {{{2}, 1}, {{3, 1}, 2}, {{3, 2}, 1}}
 -- ```
 --
 -- See Also:
--- [`find`], [`rfind`], [`find_any`], [`fetch`]
+-- [`find`], [`fetch`], [`store`]
 
 public function find_nested(object needle, sequence haystack, integer flags=0, object rtn_id=types:NO_ROUTINE_ID)
 	sequence occurrences = {} -- accumulated results
@@ -500,36 +403,21 @@ public function find_nested(object needle, sequence haystack, integer flags=0, o
 end function
 
 --**
--- Finds a needle in a haystack in reverse order.
+-- Finds an element in a sequence, beginning at the end.
 --
 -- Parameters:
--- - `needle`: an object to search for
--- - `haystack`: a sequence to search in
--- - `start`: an integer, the starting index position (defaults to length(`haystack`))
+-- - `needle`: the element
+-- - `haystack`: the sequence
+-- - `start`: the position at which to begin. Below 0 it counts from the end: -1 is the last but one
 --
 -- Returns:
--- An integer, 0 if no instance of `needle` can be found on `haystack` before
--- index `start`, or the highest such index otherwise.
+-- The position of the last one that is not after `start`, or 0 if there is none.
 --
--- Comments:
--- If `start` is less than 1, it will be added once to length(`haystack`)
--- to designate a position counted backwards. Thus, if `start` is -1, the
--- first element to be queried in `haystack` will be `haystack[$-1]`,
--- then `haystack[$-2]` and so on.
---
--- Example 1:
+-- Example:
 -- ```
--- location = rfind(11, {5, 8, 11, 2, 11, 3})
--- -- location is set to 5
--- ```
---
--- Example 2:
--- ```
--- names = {"fred", "rob", "rob", "george", "mary"}
--- location = rfind("rob", names)
--- -- location is set to 3
--- location = rfind("rob", names, -4)
--- -- location is set to 2
+-- ? rfind(11, {5, 8, 11, 2, 11, 3})         -- 5
+-- ? rfind(11, {5, 8, 11, 2, 11, 3}, 4)      -- 3
+-- ? rfind('.', "photo.old.png")             -- 10
 -- ```
 --
 -- See Also:
@@ -557,43 +445,26 @@ public function rfind(object needle, sequence haystack, integer start=length(hay
 end function
 
 --**
--- Finds a `needle` in the `haystack`, and replaces all or upto `max`
--- occurrences with `replacement`.
+-- Puts another element in the place of one that it finds.
 --
 -- Parameters:
--- - `needle`: an object to search and perhaps replace
--- - `haystack`: a sequence to be inspected
--- - `replacement`: an object to substitute for any (first) instance of `needle`
--- - `max`: an integer, 0 to replace all occurrences
+-- - `needle`: the element to look for
+-- - `haystack`: the sequence
+-- - `replacement`: what comes in its place
+-- - `max`: how many to replace at most. With 0 it replaces all
 --
 -- Returns:
--- A sequence, the modified `haystack`.
+-- The new sequence.
 --
--- Comments:
--- Replacements will not be made recursively on the part of `haystack` that was already changed.
---
--- If `max` is 0 or less, any occurrence of `needle` in `haystack` will be replaced by `replacement`. Otherwise, only the first `max` occurrences are.
---
--- Example 1:
+-- Example:
 -- ```
--- s = find_replace('b', "The batty book was all but in Canada.", 'c', 0)
--- -- s is "The catty cook was all cut in Canada."
--- ```
---
--- Example 2:
--- ```
--- s = find_replace('/', "/euphoria/demo/unix", '\\', 2)
--- -- s is "\\euphoria\\demo/unix"
--- ```
---
--- Example 3:
--- ```
--- s = find_replace("theater", { "the", "theater", "theif" }, "theatre")
--- -- s is { "the", "theatre", "theif" }
+-- ? find_replace('b', "The batty book", 'c')             -- "The catty cook"
+-- ? find_replace('/', "/demo/unix", '\\', 1)             -- "\\demo/unix"
+-- ? find_replace("teh", {"teh", "cat"}, "the")           -- {"the", "cat"}
 -- ```
 --
 -- See Also:
--- [`find`], [`replace`], [`match_replace`]
+-- [`match_replace`], [`find`], [`replace`]
 
 public function find_replace(object needle, sequence haystack, object replacement, 
 			integer max=0)
@@ -613,59 +484,30 @@ public function find_replace(object needle, sequence haystack, object replacemen
 end function
 
 --**
--- Finds a "needle" in a "haystack", and replace any, or only the first few, occurrences with a replacement.
+-- Puts another text in the place of one that it finds. It works for any sequence.
 --
 -- Parameters:
--- - `needle`: an non-empty sequence or atom to search and perhaps replace
--- - `haystack`: a sequence to be inspected
--- - `replacement`: an object to substitute for any (first) instance of `needle`
--- - `max`: an integer, 0 to replace all occurrences
+-- - `needle`: what to look for: a part of `haystack`, or one element
+-- - `haystack`: the sequence
+-- - `replacement`: what comes in its place. It can be longer, shorter or empty
+-- - `max`: how many to replace at most. With 0 it replaces all
 --
 -- Returns:
--- A sequence, the modified `haystack`.
+-- The new sequence.
 --
--- Comments:
--- Replacements will not be made recursively on the part of `haystack` that was already changed.
+-- Errors:
+-- The program stops if `needle` is empty.
 --
--- If `max` is 0 or less, any occurrence of `needle` in `haystack` will be replaced by `replacement`. Otherwise, only the first `max` occurrences are.
---
--- If either `needle` or `replacement` are atoms they will be treated as if you had passed in a
--- length-1 sequence containing the said atom.
---
--- If `needle` is an empty sequence, an error will be raised and your program will exit.
---
--- Example 1:
+-- Example:
 -- ```
--- s = match_replace("the", "the cat ate the food under the table", "THE", 0)
--- -- s is "THE cat ate THE food under THE table"
--- ```
---
--- Example 2:
--- ```
--- s = match_replace("the", "the cat ate the food under the table", "THE", 2)
--- -- s is "THE cat ate THE food under the table"
--- ```
---
--- Example 3:
--- ```
--- s = match_replace('/', "/euphoria/demo/unix", '\\', 2)
--- -- s is "\\euphoria\\demo/unix"
--- ```
---
--- Example 4:
--- ```
--- s = match_replace('a', "abracadabra", 'X')
--- -- s is now "XbrXcXdXbrX"
--- s = match_replace("ra", "abracadabra", 'X')
--- -- s is now "abXcadabX"
--- s = match_replace("a", "abracadabra", "aa")
--- -- s is now "aabraacaadaabraa"
--- s = match_replace("a", "abracadabra", "")
--- -- s is now "brcdbr"
+-- ? match_replace("the", "the cat ate the fish", "THE")         -- "THE cat ate THE fish"
+-- ? match_replace("the", "the cat ate the fish", "THE", 1)      -- "THE cat ate the fish"
+-- ? match_replace("a", "abracadabra", "aa")                     -- "aabraacaadaabraa"
+-- ? match_replace('a', "abracadabra", "")                       -- "brcdbr"
 -- ```
 --
 -- See Also:
--- [`find`], [`replace`], [`regex:find_replace`], [`find_replace`]
+-- [`find_replace`], [`match`], [`regex:find_replace`]
 
 public function match_replace(object needle, sequence haystack, object replacement, 
 			integer max=0)
@@ -715,40 +557,39 @@ public function match_replace(object needle, sequence haystack, object replaceme
 end function
 
 --**
--- Finds a "needle" in an ordered "haystack". Start and end point can be given for the search.
+-- Finds an element in a sequence that is sorted. For a long one it is much faster than [`find`].
 --
 -- Parameters:
--- - `needle`: an object to look for
--- - `haystack`: a sequence to search in
--- - `start_point`: an integer, the index at which to start searching. Defaults to 1.
--- - `end_point`: an integer, the end point of the search. Defaults to 0, ie search to end.
+-- - `needle`: the element
+-- - `haystack`: the sequence, with the smallest element first
+-- - `start_point`: the position at which to begin
+-- - `end_point`: the position at which to stop. With 0 that is the end, and below 0 it counts from
+--   there
 --
 -- Returns:
--- An integer, either:
+-- The position. If the element is not there, it is the position at which it should come, with a minus
+-- before it. If it is there more than once, you can get any of them.
 --
--- - a positive integer `i`, which means `haystack[i]` equals `needle`.
--- - a negative integer, `-i`, with `i` between adjusted start and end
---   points. This means that `needle` is not in the searched slice of
---   `haystack`, but would be at index `i` if it were there.
--- - a negative integer `-i` with `i` out of the searched range. This
---   means than `needle`might be either below the start point if `i`
---   is below the start point, or above the end point if `i` is.
+-- Example:
+-- ```
+-- constant LIST = {10, 20, 30, 40}
+-- ? binary_search(30, LIST)      -- 3
+-- ? binary_search(25, LIST)      -- -3
+-- ? binary_search(99, LIST)      -- -5
+-- ```
 --
--- Comments:
--- - If `end_point` is not greater than zero, it is added to
---   `length(haystack)` once only. Then, the end point of the search is
---   adjusted to `length(haystack)` if out of bounds.
--- - The start point is adjusted to 1 if below 1.
--- - The way this function returns is very similar to what [`db_find_key`]
---   does. They use variants of the same algorithm. The latter is all the
---   more efficient as `haystack` is long.
--- - `haystack` is assumed to be in ascending order. Results are undefined
---   if it is not.
--- - If duplicate copies of `needle` exist in the range searched on
---   `haystack`, any of the possible contiguous indexes may be returned.
+-- Use this to keep a list sorted while you add to it:
+-- ```
+-- sequence names = {"Ann", "Carl"}
+-- integer place = binary_search("Bob", names)
+-- if place < 0 then
+--     names = insert(names, "Bob", -place)
+-- end if
+-- ? names      -- {"Ann", "Bob", "Carl"}
+-- ```
 --
 -- See Also:
--- [`find`], [`db_find_key`]
+-- [`find`], [`insert`], [`sort`]
 
 public function binary_search(object needle, sequence haystack, integer start_point = 1, 
 		integer end_point = 0)
@@ -787,72 +628,60 @@ public function binary_search(object needle, sequence haystack, integer start_po
 end function
 
 --****
--- ## Matching
+-- ## Finding a part
 
 --****
 -- Built-in: function match(sequence needle, sequence haystack, integer start)
---
--- Tries to match a "needle" against some slice of a "haystack", starting at position "start".
+-- Finds a text in a longer one. It works for any sequence.
 --
 -- Parameters:
--- - `needle`: a sequence whose presence as a "substring" is being queried
--- - `haystack`: a sequence, which is being looked up for `needle` as a sub-sequence
--- - `start`: an integer, the point from which matching is attempted. Defaults to 1.
+-- - `needle`: the part to look for
+-- - `haystack`: the sequence
+-- - `start`: the position at which to begin. It is 1 if you leave it out
 --
 -- Returns:
--- An integer, 0 if no slice of `haystack` is `needle`, else the smallest index at which such a slice starts.
+-- The position at which the first one begins, or 0 if it is not there.
 --
--- Comments:
--- If `needle` is an empty sequence, an error is raised and your program
--- will exit.
+-- Errors:
+-- The program stops if `needle` is empty.
 --
--- Example 1:
+-- Example:
 -- ```
--- location = match("pho", "Euphoria")
--- -- location is set to 3
+-- ? match("pho", "Neuphoria")         -- 4
+-- ? match("PHO", "Neuphoria")         -- 0
+-- ? match({2, 3}, {1, 2, 3, 4})       -- 2
 -- ```
 --
 -- See Also:
--- [`find`], [`compare`], [`wildcard:is_match`]
+-- [`find`], [`rmatch`], [`match_all`], [`begins`], [`wildcard:is_match`]
 
 --****
 -- Built-in: function match_from(sequence needle, sequence haystack, integer start)
---
 -- Deprecated:
--- Deprecated since version 4.0.0
---
--- In Euphoria 4.0.0 we have the ability to default parameters to procedures and functions.
--- The built-in [`match`] therefore now has a `start` parameter that is defaulted to the
--- beginning of the sequence. Thus, [`match`] can perform the identical functionality
--- provided by `match_from`. In an undetermined future release of Neuphoria, `match_from`
--- will be removed.
---
--- Comments:
--- If `needle` is an empty sequence, an error is raised and your program
--- will exit.
+-- Use [`match`], which has `start` too.
 
 --**
--- Matches all items of haystack in needle.
+-- Finds every place where a part is in a sequence.
 --
 -- Parameters:
--- - `needle`: a non-empty sequence, what to look for
--- - `haystack`: a sequence to search in
--- - `start`: an integer, the starting index position (defaults to 1)
+-- - `needle`: the part to look for
+-- - `haystack`: the sequence
+-- - `start`: the position at which to begin
 --
 -- Returns:
--- A sequence, of integers, the list of all lower indexes, not less than `start`, of all slices in `haystack` that equal `needle`. The list may be empty.
+-- A sequence of the positions. It is empty if it is not there. Parts that overlap do not count twice.
 --
--- Comments:
--- If `needle` is an empty sequence, an error will be raised and your program will exit.
+-- Errors:
+-- The program stops if `needle` is empty.
 --
--- Example 1:
+-- Example:
 -- ```
--- s = match_all("the", "the dog chased the cat under the table.")
--- -- s is {1,16,30}
+-- ? match_all("the", "the dog chased the cat")      -- {1, 16}
+-- ? match_all("aa", "aaaa")                         -- {1, 3}
 -- ```
 --
 -- See Also:
--- [`match`], [`regex:find_all`] [`find`], [`find_all`]
+-- [`match`], [`find_all`], [`regex:find_all`]
 
 public function match_all(sequence needle, sequence haystack, integer start=1)
 	integer kx = 0
@@ -870,35 +699,25 @@ public function match_all(sequence needle, sequence haystack, integer start=1)
 end function
 
 --**
--- Tries to match a needle against some slice of a haystack in reverse order.
+-- Finds a part in a sequence, beginning at the end.
 --
 -- Parameters:
--- - `needle`: a sequence to search for
--- - `haystack`: a sequence to search in
--- - `start`: an integer, the starting index position (defaults to length(`haystack`))
+-- - `needle`: the part to look for
+-- - `haystack`: the sequence
+-- - `start`: the position at which to begin. Below 0 it counts from the end: -1 is the last but one
 --
 -- Returns:
--- An integer, either 0 if no slice of `haystack` starting before
--- `start` equals `needle`, else the highest lower index of such a slice.
+-- The position at which the last one begins, if that is not after `start`. It is 0 if there is none, or
+-- if `needle` is empty.
 --
--- Comments:
--- If `start` is less than 1, it will be added once to `length(haystack)`
--- to designate a position counted backwards. Thus, if `start` is -1, the
--- first element to be queried in `haystack` will be `haystack[$-1]`,
--- then `haystack[$-2]` and so on.
---
--- If a `needle` is an empty sequence this will return 0.
---
--- Example 1:
+-- Example:
 -- ```
--- location = rmatch("the", "the dog ate the steak from the table.")
--- -- location is set to 28 (3rd 'the')
--- location = rmatch("the", "the dog ate the steak from the table.", -11)
--- -- location is set to 13 (2nd 'the')
+-- ? rmatch("the", "the dog ate the steak")          -- 13
+-- ? rmatch("the", "the dog ate the steak", 12)      -- 1
 -- ```
 --
 -- See Also:
--- [`rfind`], [`match`]
+-- [`match`], [`rfind`]
 
 public function rmatch(sequence needle, sequence haystack, integer start=length(haystack))
 	integer len, lenX
@@ -933,29 +752,24 @@ end function
 
 
 --**
--- Tests whether a sequence is the head of another one.
+-- Says whether a sequence begins with this.
 --
 -- Parameters:
--- - `sub_text`: an object to be looked for
--- - `full_text`: a sequence, the head of which is being inspected.
+-- - `sub_text`: the beginning: a sequence, or one element
+-- - `full_text`: the sequence to look in
 --
 -- Returns:
--- An integer, 1 if `sub_text` begins `full_text`, else 0.
+-- 1 or 0. An empty `full_text` always gives 0.
 --
--- Comments:
--- If `sub_text` is an empty sequence, this returns 1 unless `full_text`
--- is also an empty sequence.  When they are both empty sequences this returns 0.
---
--- Example 1:
+-- Example:
 -- ```
--- s = begins("abc", "abcdef")
--- -- s is 1
--- s = begins("bcd", "abcdef")
--- -- s is 0
+-- ? begins("abc", "abcdef")      -- 1
+-- ? begins('a', "abcdef")        -- 1
+-- ? begins("bcd", "abcdef")      -- 0
 -- ```
 --
 -- See Also:
--- [`ends`], [`head`]
+-- [`ends`], [`match`], [`head`]
 
 public function begins(object sub_text, sequence full_text)
 	if length(full_text) = 0 then
@@ -982,29 +796,23 @@ public function begins(object sub_text, sequence full_text)
 end function
 
 --**
--- Tests whether a sequence ends another one.
+-- Says whether a sequence ends with this.
 --
 -- Parameters:
--- - `sub_text`: an object to be looked for
--- - `full_text`: a sequence, the tail of which is being inspected.
+-- - `sub_text`: the end: a sequence, or one element
+-- - `full_text`: the sequence to look in
 --
 -- Returns:
--- An integer, 1 if `sub_text` ends `full_text`, else 0.
+-- 1 or 0. An empty `full_text` always gives 0.
 --
--- Comments:
--- If `sub_text` is an empty sequence, this returns 1 unless `full_text`
--- is also an empty sequence.  When they are both empty sequences this returns 0.
---
--- Example 1:
+-- Example:
 -- ```
--- s = ends("def", "abcdef")
--- -- s is 1
--- s = begins("bcd", "abcdef")
--- -- s is 0
+-- ? ends(".txt", "notes.txt")      -- 1
+-- ? ends(".png", "notes.txt")      -- 0
 -- ```
 --
 -- See Also:
--- [`begins`], [`tail`]
+-- [`begins`], [`rmatch`], [`tail`]
 
 public function ends(object sub_text, sequence full_text)
 	if length(full_text) = 0 then
@@ -1031,34 +839,26 @@ public function ends(object sub_text, sequence full_text)
 end function
 
 --**
--- Tests to see if the `item` is in a range of values supplied by `range_limits`.
+-- Says whether a value is between two limits.
 --
 -- Parameters:
--- - `item`: The object to test for.
--- - `range_limits`: A sequence of two or more elements. The first is assumed
---   to be the smallest value and the last is assumed to be the highest value.
--- - `boundries`: a sequence. This determines if the range limits are inclusive
---   or not. Must be one of `"[]"` (the default), `"[)"`, `"(]"`, or
---   `"()"`.
+-- - `item`: the value
+-- - `range_limits`: `{lowest, highest}`
+-- - `boundries`: whether the limits themselves count. A square bracket means yes, and a round one no:
+--   `"[]"`, `"[)"`, `"(]"` or `"()"`
 --
 -- Returns:
--- An integer, 0 if `item` is not in the `range_limits` otherwise it returns 1.
+-- 1 or 0.
 --
--- Comments:
--- - In `boundries`, square brackets mean *inclusive* and round brackets
---   mean *exclusive*. Thus `"[]"` includes both limits in the range, while
---   `"()"` excludes both limits. And, `"[)"` includes the lower limit and excludes
---   the upper limits while `"(]"` does the reverse.
+-- Example:
+-- ```
+-- ? is_in_range(2, {2, 75})             -- 1
+-- ? is_in_range(2, {2, 75}, "(]")       -- 0
+-- ? is_in_range(75, {2, 75}, "(]")      -- 1
+-- ```
 --
--- Example 1:
--- ```
--- if is_in_range(2, {2, 75}) then
---     procA(user_data) -- Gets run (both limits included)
--- end if
--- if is_in_range(2, {2, 75}, "(]") then
---     procA(user_data) -- Does not get run
--- end if
--- ```
+-- See Also:
+-- [`is_in_list`], [`ensure_in_range`]
 
 public function is_in_range(object item, sequence range_limits, sequence boundries = "[]")
 	if length(range_limits) < 2 then
@@ -1103,57 +903,50 @@ public function is_in_range(object item, sequence range_limits, sequence boundri
 end function
 
 --**
--- Tests to see if the `item` is in a list of values supplied by `list`.
+-- Says whether a value is in a list.
 --
 -- Parameters:
--- - `item`: The object to test for.
--- - `list`: A sequence of elements that `item` could be a member of.
+-- - `item`: the value
+-- - `list`: the list
 --
 -- Returns:
--- An integer,  0 if `item` is not in the `list`, otherwise
--- it returns 1.
+-- 1 or 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- if is_in_list(user_data, {100, 45, 2, 75, 121}) then
---     procA(user_data)
--- end if
+-- ? is_in_list(45, {100, 45, 2})         -- 1
+-- ? is_in_list("dog", {"cat", "cow"})    -- 0
 -- ```
+--
+-- See Also:
+-- [`find`], [`is_in_range`], [`ensure_in_list`]
 
 public function is_in_list(object item, sequence list)
 	return (find(item, list) != 0)
 end function
 
 --**
--- Returns the corresponding element from the target list if
--- the supplied item is in the source list.
+-- Finds a value in one list, and gives what is at the same place in another list. For many values, a
+-- [map](map.md) is faster.
 --
 -- Parameters:
--- - `find_item`: an object that might exist in `source_list`.
--- - `source_list`: a sequence that might contain `pITem`.
--- - `target_list`: a sequence from which the corresponding item will be returned.
--- - `def_value`: an object (defaults to zero). This is returned when `find_item`
---   is not in `source_list` **and** `target_list` is not longer than `source_list`.
+-- - `find_item`: the value
+-- - `source_list`: the list to look in
+-- - `target_list`: the list with the results. If it has more elements than `source_list`, its last one
+--   is what you get for a value that is not there
+-- - `def_value`: what you get otherwise for a value that is not there
 --
--- Returns:
--- An object
---
--- - If `find_item` is found in `source_list` then this is the corresponding element
---   from `target_list`
--- - If `find_item` is not in `source_list` then if `target_list` is longer than `source_list`
---   then the last item in `target_list` is returned otherwise `def_value` is returned.
---
--- Example 1:
+-- Example:
 -- ```
--- lookup('a', "cat", "dog") --> 'o'
--- lookup('d', "cat", "dogx") --> 'x'
--- lookup('d', "cat", "dog") --> 0
--- lookup('d', "cat", "dog", -1) --> -1
--- lookup("ant", {"ant","bear","cat"}, {"spider","seal","dog","unknown"})
---             --> "spider"
--- lookup("dog", {"ant","bear","cat"}, {"spider","seal","dog","unknown"})
---             --> "unknown"
+-- constant ANIMALS = {"ant", "bear", "cat"}
+-- ? lookup("bear", ANIMALS, {"insect", "mammal", "mammal"})                   -- "mammal"
+-- ? lookup("dog", ANIMALS, {"insect", "mammal", "mammal"})                    -- 0
+-- ? lookup("dog", ANIMALS, {"insect", "mammal", "mammal"}, "?")               -- "?"
+-- ? lookup("dog", ANIMALS, {"insect", "mammal", "mammal", "unknown"})         -- "unknown"
 -- ```
+--
+-- See Also:
+-- [`vlookup`], [`find`]
 public function lookup(object find_item, sequence source_list, sequence target_list, object def_value = 0)
     integer lPosn
 
@@ -1177,44 +970,28 @@ public function lookup(object find_item, sequence source_list, sequence target_l
 end function
 
 --**
--- Returns the corresponding element from the target column
--- if the supplied item is in a source grid column.
+-- Finds the row that has a value in one column, and gives what it has in another column.
 --
 -- Parameters:
--- - `find_item`: an object that might exist in `source_col`.
--- - `grid_data`: a 2D grid sequence that might contain `pITem`.
--- - `source_col`: an integer. The column number to look for `find_item`.
--- - `target_col`: an integer. The column number from which the corresponding
---   item will be returned.
--- - `def_value`: an object (defaults to zero). This is returned when `find_item`
---   is not found in the `source_col` column, or if found but the target column
---   does not exist.
+-- - `find_item`: the value
+-- - `grid_data`: a sequence of rows. It skips those that are an atom or too short
+-- - `source_col`: the number of the column to look in
+-- - `target_col`: the number of the column with the result
+-- - `def_value`: what you get if there is no such row, or if the row has no such column
 --
--- Comments:
--- - If a row in the grid is actually a single atom, the row is ignored.
--- - If a row's length is less than the `source_col`, the row is ignored.
---
--- Returns:
--- An object,
---
--- - If `find_item` is found in the `source_col` column then this is the corresponding element
---   from the `target_col` column.
---
--- Example 1:
+-- Example:
 -- ```
--- sequence grid
--- grid = {
---        {"ant", "spider", "mortein"},
---        {"bear", "seal", "gun"},
---        {"cat", "dog", "ranger"},
---        $
---  }
--- vlookup("ant", grid, 1, 2, "?") --> "spider"
--- vlookup("ant", grid, 1, 3, "?") --> "mortein"
--- vlookup("seal", grid, 2, 3, "?") --> "gun"
--- vlookup("seal", grid, 2, 1, "?") --> "bear"
--- vlookup("mouse", grid, 2, 3, "?") --> "?"
+-- constant STOCK = {
+--     {"apple", 12, "red"},
+--     {"pear", 7, "green"}
+-- }
+-- ? vlookup("pear", STOCK, 1, 2)           -- 7
+-- ? vlookup("red", STOCK, 3, 1)            -- "apple"
+-- ? vlookup("fig", STOCK, 1, 2, "?")       -- "?"
 -- ```
+--
+-- See Also:
+-- [`lookup`]
 public function vlookup(object find_item, sequence grid_data, integer source_col, integer target_col, object def_value = 0)
 
     for i = 1 to length(grid_data) do

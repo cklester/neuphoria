@@ -225,6 +225,14 @@ test_equal("insertion_sort custom", {9,8,7,6,5,4,3,2,1}, isrt)
 
 test_equal("insertion_sort two lists", {1,2,3,4,5,6,7,8,9}, insertion_sort({9,6,3,1,7}, {2,4,5,8}))
 
+test_equal("insertion_sort list of one", {1,2,3}, insertion_sort({3,1}, {2}))
+function largest_first(object a, object b, object data)
+	return compare(b, a)
+end function
+test_equal("insertion_sort function by name", {3,2,1}, insertion_sort({1,3,2},, largest_first))
+test_equal("merge function by name", {4,3,2,1}, merge({3,1}, {4,2}, largest_first))
+test_equal("sort_columns() column that no row has", {{1},{2},{3}}, sort_columns({{3},{1},{2}}, {5,1}))
+test_equal("sort_columns() column that one row has not", {{1,1},{0,5},{1}}, sort_columns({{1},{0,5},{1,1}}, {2}))
 test_equal("insertion_sort null all", {}, insertion_sort({}))
 test_equal("insertion_sort null one", {1,2,3}, insertion_sort({}, {3,2,1}))
 

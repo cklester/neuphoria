@@ -320,5 +320,14 @@ test_equal("no months", d:new(2026, 1, 31), d:add(d:new(2026, 1, 31), 0, MONTHS)
 test_equal("format() at noon and midnight", {"12 PM pm", "12 AM am"},
 	{d:format(d:new(2026, 1, 1, 12, 5, 0), "%I %p %P"), d:format(d:new(2026, 1, 1, 0, 5, 0), "%I %p %P")})
 
+test_equal("new_time() of midnight", {0,0,0,0,0,0}, d:new_time(0, 0, 0))
+test_equal("parse() of midnight", {0,0,0,0,0,0}, d:parse("00:00:00", "%H:%M:%S"))
+test_equal("add() to a time without a date", {0,0,0,11,30,5}, d:add(d:new_time(10, 30, 5), 1, HOURS))
+test_equal("add() past midnight", {0,0,0,0,30,0}, d:add(d:new_time(23, 30, 0), 1, HOURS))
+test_equal("subtract() past midnight", {0,0,0,23,30,0}, d:subtract(d:new_time(0, 30, 0), 1, HOURS))
+test_equal("add() a time", {2020,1,1,8,15,0}, d:add(d:new(2020, 1, 1), d:new_time(8, 15, 0), DATE))
+test_equal("a year after February 29", {2021,2,28,0,0,0}, d:add(d:new(2020, 2, 29), 1, YEARS))
+test_equal("four years after February 29", {2024,2,29,0,0,0}, d:add(d:new(2020, 2, 29), 4, YEARS))
+
 test_report()
 

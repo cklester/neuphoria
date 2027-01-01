@@ -132,5 +132,6 @@ test_equal( "to_string #6", `{12, abc, {4.5, -99}}` , to_string({12,"abc",{4.5, 
 test_equal( "to_string #7", `12.34567` , to_string(12.34567))
 test_equal( "to_string #8", `1234567891234` , to_string(1_234_567_891_234))
 
+test_equal( "to_integer, a text with too many digits", -1, to_integer("12345678901234567890", -1))
 test_report()
 

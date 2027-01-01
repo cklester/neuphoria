@@ -5,132 +5,136 @@ namespace types
 include std/seqops.e
 
 --**
--- Object not assigned
+-- [`object`] gives this for a variable that has no value yet.
 public constant OBJ_UNASSIGNED = 0
 
 --**
--- Object is integer
+-- [`object`] gives this for an integer.
 public constant OBJ_INTEGER = 1
 
 --**
--- Object is atom
+-- [`object`] gives this for a number that is not an integer.
 public constant OBJ_ATOM = 2
 
 --**
--- Object is sequence
+-- [`object`] gives this for a sequence.
 public constant OBJ_SEQUENCE = 3
 
 --**
--- Object is map
+-- [`object`] gives this for a map.
 public constant OBJ_MAP = 4
 
 --**
--- Object is a function or a procedure
+-- [`object`] gives this for a function or a procedure.
 public constant OBJ_ROUTINE = 5
 
 --****
 -- Built-in: type object(object x)
---
--- Returns information about the object type of the supplied argument `x`.
+-- Says what kind of value this is, or whether a variable has a value at all.
 --
 -- Returns:
--- - An integer,
---   - `OBJ_UNASSIGNED` if `x` has not been assigned anything yet.
---   - `OBJ_INTEGER` if `x` holds an integer value.
---   - `OBJ_ATOM` if `x` holds a number that is not an integer.
---   - `OBJ_SEQUENCE` if `x` holds a sequence value.
---   - `OBJ_MAP` if `x` holds a map.
---   - `OBJ_ROUTINE` if `x` holds a function or a procedure.
+-- [`OBJ_UNASSIGNED`], [`OBJ_INTEGER`], [`OBJ_ATOM`], [`OBJ_SEQUENCE`], [`OBJ_MAP`] or
+-- [`OBJ_ROUTINE`]. The first one is 0, and the others are not.
 --
--- Example 1:
+-- Example:
 -- ```
--- ? object(1) --> OBJ_INTEGER
--- ? object(1.1) --> OBJ_ATOM
--- ? object("1") --> OBJ_SEQUENCE
+-- ? object(5) = OBJ_INTEGER         -- 1
+-- ? object(5.5) = OBJ_ATOM          -- 1
+-- ? object("5") = OBJ_SEQUENCE      -- 1
 -- object x
--- ? object(x) --> OBJ_UNASSIGNED
+-- ? object(x) = OBJ_UNASSIGNED      -- 1
 -- ```
 --
 -- See Also:
--- [`sequence`], [`integer`], [`atom`]
+-- [`integer`], [`atom`], [`sequence`]
 
 --****
 -- Built-in: type integer(object x)
---
--- Tests the supplied argument `x` to see if it is an integer or not.
+-- Says whether a value is an integer: a whole number that is not too large.
 --
 -- Returns:
--- - An integer.
---   - 1 if `x` is an integer.
---   - 0 if `x` is not an integer.
+-- 1 or 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- ? integer(1) --> 1
--- ? integer(1.1) --> 0
--- ? integer("1") --> 0
+-- ? integer(5)        -- 1
+-- ? integer(5.5)      -- 0
+-- ? integer("5")      -- 0
 -- ```
 --
 -- See Also:
--- [`sequence`], [`object`], [`atom`]
+-- [`atom`], [`sequence`], [`object`], [the kinds of values](../language/values.md)
 
 --****
 -- Built-in: type atom(object x)
---
--- Tests the supplied argument `x` to see if it is an atom or not.
+-- Says whether a value is a number.
 --
 -- Returns:
--- - An integer,
---   - 1 if `x` is an atom.
---   - 0 if `x` is not an atom.
+-- 1 or 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- ? atom(1) --> 1
--- ? atom(1.1) --> 1
--- ? atom("1") --> 0
+-- ? atom(5)        -- 1
+-- ? atom(5.5)      -- 1
+-- ? atom("5")      -- 0
 -- ```
 --
 -- See Also:
--- [`sequence`], [`object`], [`integer`]
+-- [`integer`], [`sequence`], [`object`]
 
 --****
 -- Built-in: type sequence( object x)
---
--- Tests the supplied argument `x` to see if it is a sequence or not.
+-- Says whether a value is a sequence. A text is one too.
 --
 -- Returns:
--- - An integer,
---   - 1 if `x` is a sequence.
---   - 0 if `x` is not an sequence.
+-- 1 or 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- ? sequence(1) --> 0
--- ? sequence({1}) --> 1
--- ? sequence("1") --> 1
+-- ? sequence({5})      -- 1
+-- ? sequence("5")      -- 1
+-- ? sequence(5)        -- 0
 -- ```
 --
 -- See Also:
--- [`integer`], [`object`], [`atom`]
+-- [`integer`], [`atom`], [`object`]
 
 --**
--- Boolean FALSE value
+-- The value of something that is not true: 0.
 
 public constant FALSE = (1=0)
 
 --**
--- Boolean TRUE value
+-- The value of something that is true: 1.
 
 public constant TRUE = (1=1)
 
 --****
--- ## Predefined Character Sets
+-- ## Sets of characters
 --
--- Letters, capitals, small letters and what can be shown are those of every alphabet:
--- `t_alpha("Ж中")` is TRUE. Digits, punctuation, white space, vowels, consonants and
--- the characters of a [`t_identifier`] are those of ASCII. If a program defines a set itself with
--- [`set_charsets`], the set has only what the program gives.
+-- Each type below that begins with `t_` has a set of characters, which a program can change with
+-- [`set_charsets`]. These are the names of the sets:
+--
+-- | Set | Type | What is in it |
+-- | --- | --- | --- |
+-- | `CS_Alphabetic` | [`t_alpha`] | Letters |
+-- | `CS_Alphanumeric` | [`t_alnum`] | Letters and digits |
+-- | `CS_Uppercase`, `CS_Lowercase` | [`t_upper`], [`t_lower`] | Capitals, small letters |
+-- | `CS_Digit`, `CS_Hexadecimal` | [`t_digit`], [`t_xdigit`] | 0 to 9, and with A to F |
+-- | `CS_Identifier` | [`t_identifier`] | Letters without accents, digits and `_` |
+-- | `CS_Vowel`, `CS_Consonant` | [`t_vowel`], [`t_consonant`] | a, e, i, o, u, and the other letters |
+-- | `CS_Whitespace` | [`t_space`] | Space, tab, new line and the like |
+-- | `CS_Punctuation` | [`t_punct`] | Signs such as `.` and `(`, and the space |
+-- | `CS_Graphic` | [`t_graph`] | All that you can see |
+-- | `CS_Printable` | [`t_print`] | The same, and the space |
+-- | `CS_Displayable` | [`t_display`] | The same, and tab, new line, backspace and bell |
+-- | `CS_Control` | [`t_cntrl`] | The numbers 0 to 31, and 127 |
+-- | `CS_ASCII`, `CS_Bytes` | [`t_ascii`], [`t_bytearray`] | The numbers 0 to 127, and 0 to 255 |
+-- | `CS_SpecWord` | [`t_specword`] | `_` |
+-- | `CS_Boolean` | [`t_boolean`] | The numbers 0 and 1 |
+--
+-- Letters, capitals, small letters and what you can see are those of every alphabet. Digits, signs,
+-- spaces, vowels and consonants are only those of English.
 
 
 public enum
@@ -157,40 +161,28 @@ public enum
 	CS_LAST
 
 --****
--- ## Support Functions
+-- ## Changing and testing the sets
 
 --**
--- Determines whether one or more characters are in a given character set.
+-- Says whether a character, or each one of a text, is in a set of your own.
 --
 -- Parameters:
--- - `test_data`: an object to test, either a character or a string
--- - `char_set`: a sequence, either a list of allowable characters, or a list of pairs representing allowable ranges.
+-- - `test_data`: the character or the text
+-- - `char_set`: a text with the characters, or a sequence of pairs `{first, last}`
 --
 -- Returns:
--- An integer, 1 if all characters are allowed, else 0.
+-- 1 or 0. For an empty text it is 0.
 --
--- Comments:
--- `pCharset` is either a simple sequence of characters (such as `"qwertyuiop[]\"`)
--- or a sequence of character pairs, which represent allowable ranges
--- of characters. For example  Alphabetic is defined as `{{'a','z'}, {'A', 'Z'}}`.
---
--- To add an isolated character to a character set which is defined using ranges, present it as a range of length 1, like in `{%,%}`.
---
--- Example 1:
+-- Example:
 -- ```
--- char_test("ABCD", {{'A', 'D'}})
--- -- TRUE, every char is in the range 'A' to 'D'
---
--- char_test("ABCD", {{'A', 'C'}})
--- -- FALSE, not every char is in the range 'A' to 'C'
---
--- char_test("Harry", {{'a', 'z'}, {'D', 'J'}})
--- -- TRUE, every char is either in the range 'a' to 'z',
--- --       or in the range 'D' to 'J'
---
--- char_test("Potter", "novel")
--- -- FALSE, not every character is in the set 'n', 'o', 'v', 'e', 'l'
+-- ? char_test("2A7F", "0123456789ABCDEF")          -- 1
+-- ? char_test("ABCD", {{'A', 'D'}})                -- 1
+-- ? char_test("Harry", {{'a', 'z'}, {'A', 'Z'}})   -- 1
+-- ? char_test("Potter", "novel")                   -- 0
 -- ```
+--
+-- See Also:
+-- [`t_alpha`], [`regex:is_match`]
 
 public function char_test(object test_data, sequence char_set)
 	integer lChr
@@ -261,12 +253,10 @@ function default_test(object test_data, integer set)
 end function
 
 --**
--- Sets all the defined character sets to their default definitions.
+-- Gives all sets what they had when the program started.
 --
--- Example 1:
--- ```
--- set_default_charsets()
--- ```
+-- See Also:
+-- [`set_charsets`]
 
 public procedure set_default_charsets()
 	Defined_Sets = repeat(0, CS_LAST - CS_FIRST - 1)
@@ -301,21 +291,11 @@ public procedure set_default_charsets()
 end procedure
 
 --**
--- Gets the definition for each of the defined character sets.
+-- Gives what is in each set.
 --
 -- Returns:
--- A sequence, of pairs. The first element of each pair
--- is the character set id ( such as `CS_Whitespace` ) and the second is the definition
--- of that character set.
---
--- Comments:
--- This is the same format required for the [`set_charsets`] routine.
---
--- Example 1:
--- ```
--- sequence sets
--- sets = get_charsets()
--- ```
+-- A sequence of `{set, characters}`, as [`set_charsets`] takes it. For the sets with letters of every
+-- alphabet, it has only those of English.
 --
 -- See Also:
 -- [`set_charsets`], [`set_default_charsets`]
@@ -332,32 +312,25 @@ public function get_charsets()
 end function
 
 --**
--- Sets the definition for one or more defined character sets.
+-- Changes what is in one or more of the sets.
 --
 -- Parameters:
--- - `charset_list`: a sequence of zero or more character set definitions.
+-- - `charset_list`: a sequence of `{set, characters}`. The characters are a text, or a sequence of
+--   pairs `{first, last}`
 --
--- Comments:
--- `charset_list` must be a sequence of pairs. The first element of each pair
--- is the character set id (such as `CS_Whitespace`) and the second is the definition
--- of that character set.
+-- The set then has only these characters. You cannot add a set of your own: use [`char_test`] for
+-- that.
 --
--- This is the same format returned by the [`get_charsets`] routine.
---
--- You cannot create new character sets using this routine.
---
--- Example 1:
+-- Example:
 -- ```
--- set_charsets({{CS_Whitespace, " \t"}})
--- t_space('\n') --> FALSE
---
--- t_specword('$') --> FALSE
+-- ? t_specword("-$")                          -- 0
 -- set_charsets({{CS_SpecWord, "_-#$%"}})
--- t_specword('$') --> TRUE
+-- ? t_specword("-$")                          -- 1
+-- set_default_charsets()
 -- ```
 --
 -- See Also:
--- [`get_charsets`]
+-- [`get_charsets`], [`set_default_charsets`]
 
 public procedure set_charsets(sequence charset_list)
 	for i = 1 to length(charset_list) do
@@ -378,30 +351,36 @@ end procedure
 
 --****
 -- ## Types
+--
+-- You can call these as a function, or declare a variable with them. The program then stops if the
+-- variable gets a value that does not fit.
+--
+-- Those that begin with `t_` take one character, or a text. For a text, each character must fit. They
+-- give 0 for an empty text, for a number that is not whole, and for a sequence with others inside.
+--
+-- Example:
+-- ```
+-- include std/types.e
+-- ? t_digit('7')         -- 1
+-- ? t_digit("1984")      -- 1
+-- ? t_digit("19.84")     -- 0
+-- ? t_digit("")          -- 0
+--
+-- t_digit year = "1984"
+-- ```
 
 --**
--- Test for an integer boolean.
+-- Says whether a value is 1 or 0.
 --
--- Returns:
--- Returns TRUE if argument is 1 or 0
---
--- Returns FALSE if the argument is anything else other than 1 or 0.
---
--- Example 1:
+-- Example:
 -- ```
--- boolean(-1)            -- FALSE
--- boolean(0)             -- TRUE
--- boolean(1)             -- TRUE
--- boolean(1.234)         -- FALSE
--- boolean('A')           -- FALSE
--- boolean('9')           -- FALSE
--- boolean('?')           -- FALSE
--- boolean("abc")         -- FALSE
--- boolean("ab3")         -- FALSE
--- boolean({1,2,"abc"})   -- FALSE
--- boolean({1, 2, 9.7)    -- FALSE
--- boolean({})            -- FALSE (empty sequence)
+-- ? boolean(1)      -- 1
+-- ? boolean(5)      -- 0
+-- ? boolean({1, 0})      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_boolean`]
 
 public type boolean(object test_data)
 	-- A boolean is a value that is either zero or one.
@@ -411,87 +390,52 @@ public type boolean(object test_data)
 end type
 
 --**
--- Tests elements for boolean.
+-- Says whether a value is 1 or 0, or a sequence of them.
 --
--- Returns:
--- Returns TRUE if argument is boolean (1 or 0) or if every element of
--- the argument is boolean.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-boolean elements
---
--- Example 1:
+-- Example:
 -- ```
--- t_boolean(-1)            -- FALSE
--- t_boolean(0)             -- TRUE
--- t_boolean(1)             -- TRUE
--- t_boolean({1, 1, 0})     -- TRUE
--- t_boolean({1, 1, 9.7})    -- FALSE
--- t_boolean({})            -- FALSE (empty sequence)
+-- ? t_boolean(1)      -- 1
+-- ? t_boolean({1, 0, 1})      -- 1
+-- ? t_boolean({1, 5})      -- 0
 -- ```
+--
+-- See Also:
+-- [`boolean`]
 public type t_boolean(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Boolean])
 end type
 
 --**
--- Tests for  alphanumeric character.
+-- Says whether all characters are letters or digits, of any alphabet.
 --
--- Returns:
--- Returns TRUE if argument is an alphanumeric character or if every element of
--- the argument is an alphanumeric character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-alphanumeric elements
---
--- Example 1:
+-- Example:
 -- ```
--- t_alnum(-1)            -- FALSE
--- t_alnum(0)             -- FALSE
--- t_alnum(1)             -- FALSE
--- t_alnum(1.234)         -- FALSE
--- t_alnum('A')           -- TRUE
--- t_alnum('9')           -- TRUE
--- t_alnum('?')           -- FALSE
--- t_alnum("abc")         -- TRUE (every element is alphabetic or a digit)
--- t_alnum("ab3")         -- TRUE
--- t_alnum({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_alnum({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_alnum({})            -- FALSE (empty sequence)
+-- ? t_alnum("ab3")      -- 1
+-- ? t_alnum("café")      -- 1
+-- ? t_alnum("a b")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_alpha`], [`t_digit`], [`t_identifier`]
 
 public type t_alnum(object test_data)
 	return default_test(test_data, CS_Alphanumeric)
 end type
 
 --**
--- Tests string if it is an valid identifier.
+-- Says whether a text can be a name in a program: letters of English, digits and `_`, and no digit at the start.
 --
--- Returns:
--- Returns TRUE if argument is an alphanumeric character or if every element of
--- the argument is an alphanumeric character and that the first character is not
--- numeric and the whole group of characters are not all numeric.
+-- It does not look whether the name is a word of Neuphoria, such as `if`.
 --
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-alphanumeric elements
---
--- Example 1:
+-- Example:
 -- ```
--- t_identifier(-1)            -- FALSE
--- t_identifier(0)             -- FALSE
--- t_identifier(1)             -- FALSE
--- t_identifier(1.234)         -- FALSE
--- t_identifier('A')           -- TRUE
--- t_identifier('9')           -- FALSE
--- t_identifier('?')           -- FALSE
--- t_identifier("abc")         -- TRUE (every element is alphabetic or a digit)
--- t_identifier("ab3")         -- TRUE
--- t_identifier("ab_3")        -- TRUE (underscore is allowed)
--- t_identifier("1abc")        -- FALSE (identifier cannot start with a number)
--- t_identifier("102")         -- FALSE (identifier cannot be all numeric)
--- t_identifier({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_identifier({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_identifier({})            -- FALSE (empty sequence)
+-- ? t_identifier("total_2")      -- 1
+-- ? t_identifier("2nd")      -- 0
+-- ? t_identifier("my name")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_alnum`]
 
 public type t_identifier(object test_data)
 	-- Test to make sure the first character is not a number
@@ -505,522 +449,260 @@ public type t_identifier(object test_data)
 end type
 
 --**
--- Tests for alphabetic characters.
+-- Says whether all characters are letters, of any alphabet.
 --
--- Returns:
--- Returns TRUE if argument is an alphabetic character or if every element of
--- the argument is an alphabetic character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-alphabetic elements
---
--- Example 1:
+-- Example:
 -- ```
--- t_alpha(-1)            -- FALSE
--- t_alpha(0)             -- FALSE
--- t_alpha(1)             -- FALSE
--- t_alpha(1.234)         -- FALSE
--- t_alpha('A')           -- TRUE
--- t_alpha('9')           -- FALSE
--- t_alpha('?')           -- FALSE
--- t_alpha("abc")         -- TRUE (every element is alphabetic)
--- t_alpha("ab3")         -- FALSE
--- t_alpha({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_alpha({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_alpha({})            -- FALSE (empty sequence)
+-- ? t_alpha("abc")      -- 1
+-- ? t_alpha("Жук")      -- 1
+-- ? t_alpha("ab3")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_alnum`], [`t_upper`], [`t_lower`]
 
 public type t_alpha(object test_data)
 	return default_test(test_data, CS_Alphabetic)
 end type
 
 --**
--- Tests for ASCII characters.
+-- Says whether all characters have a number from 0 to 127.
 --
--- Returns:
--- Returns TRUE if argument is an ASCII character or if every element of
--- the argument is an ASCII character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-ASCII elements
---
--- Example 1:
+-- Example:
 -- ```
--- t_ascii(-1)            -- FALSE
--- t_ascii(0)             -- TRUE
--- t_ascii(1)             -- TRUE
--- t_ascii(1.234)         -- FALSE
--- t_ascii('A')           -- TRUE
--- t_ascii('9')           -- TRUE
--- t_ascii('?')           -- TRUE
--- t_ascii("abc")         -- TRUE (every element is ascii)
--- t_ascii("ab3")         -- TRUE
--- t_ascii({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_ascii({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_ascii({})            -- FALSE (empty sequence)
+-- ? t_ascii("cafe")      -- 1
+-- ? t_ascii("café")      -- 0
 -- ```
+--
+-- See Also:
+-- [`ascii_string`]
 
 public type t_ascii(object test_data)
 	return char_test(test_data, Defined_Sets[CS_ASCII])
 end type
 
 --**
--- Tests for control characters.
+-- Says whether all characters are control characters: those with a number from 0 to 31, and 127.
 --
--- Returns:
--- Returns TRUE if argument is an Control character or if every element of
--- the argument is an Control character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-Control elements
---
--- Example 1:
+-- Example:
 -- ```
--- t_cntrl(-1)            -- FALSE
--- t_cntrl(0)             -- TRUE
--- t_cntrl(1)             -- TRUE
--- t_cntrl(1.234)         -- FALSE
--- t_cntrl('A')           -- FALSE
--- t_cntrl('9')           -- FALSE
--- t_cntrl('?')           -- FALSE
--- t_cntrl("abc")         -- FALSE (every element is ascii)
--- t_cntrl("ab3")         -- FALSE
--- t_cntrl({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_cntrl({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_cntrl({1, 2, 'a'})    -- FALSE (contains a non-control)
--- t_cntrl({})            -- FALSE (empty sequence)
+-- ? t_cntrl('\n')      -- 1
+-- ? t_cntrl("abc")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_print`]
 
 public type t_cntrl(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Control])
 end type
 
 --**
--- Tests for digits.
+-- Says whether all characters are digits, 0 to 9.
 --
--- Returns:
--- Returns TRUE if argument is an digit character or if every element of
--- the argument is an digit character.
+-- To find out if a text is a number, use [`to_number`].
 --
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-digits
---
--- Example 1:
+-- Example:
 -- ```
--- t_digit(-1)            -- FALSE
--- t_digit(0)             -- FALSE
--- t_digit(1)             -- FALSE
--- t_digit(1.234)         -- FALSE
--- t_digit('A')           -- FALSE
--- t_digit('9')           -- TRUE
--- t_digit('?')           -- FALSE
--- t_digit("abc")         -- FALSE
--- t_digit("ab3")         -- FALSE
--- t_digit("123")         -- TRUE
--- t_digit({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_digit({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_digit({1, 2, 'a'})    -- FALSE (contains a non-digit)
--- t_digit({})            -- FALSE (empty sequence)
+-- ? t_digit("1984")      -- 1
+-- ? t_digit("-5")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_xdigit`], [`t_alnum`]
 
 public type t_digit(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Digit])
 end type
 
 --**
--- Test for glyphs (printable) characters.
+-- Says whether you can see all characters. That leaves out the space.
 --
--- Returns:
--- Returns TRUE if argument is a glyph character or if every element of
--- the argument is a glyph character. (One that is visible when displayed)
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-glyph
---
--- Example 1:
+-- Example:
 -- ```
--- t_graph(-1)            -- FALSE
--- t_graph(0)             -- FALSE
--- t_graph(1)             -- FALSE
--- t_graph(1.234)         -- FALSE
--- t_graph('A')           -- TRUE
--- t_graph('9')           -- TRUE
--- t_graph('?')           -- TRUE
--- t_graph(' ')           -- FALSE
--- t_graph("abc")         -- TRUE
--- t_graph("ab3")         -- TRUE
--- t_graph("123")         -- TRUE
--- t_graph({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_graph({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_graph({1, 2, 'a'})    -- FALSE (control chars (1,2) don't have glyphs)
--- t_graph({})            -- FALSE (empty sequence)
+-- ? t_graph("abc!")      -- 1
+-- ? t_graph("a b")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_print`], [`t_display`]
 
 public type t_graph(object test_data)
 	return default_test(test_data, CS_Graphic)
 end type
 
 --**
--- Tests for a special word character.
+-- Says whether all characters are special ones that can be in a word. That is only `_`, until you change it with [`set_charsets`].
 --
--- Returns:
--- Returns TRUE if argument is a special word character or if every element of
--- the argument is a special word character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-special-word characters.
---
--- Comments:
--- A *special word character* is any character that is not normally part of
--- a word but in certain cases may be considered. This is most commonly used
--- when looking for words in programming source code which allows an underscore
--- as a word character.
---
--- Example 1:
+-- Example:
 -- ```
--- t_specword(-1)            -- FALSE
--- t_specword(0)             -- FALSE
--- t_specword(1)             -- FALSE
--- t_specword(1.234)         -- FALSE
--- t_specword('A')           -- FALSE
--- t_specword('9')           -- FALSE
--- t_specword('?')           -- FALSE
--- t_specword('_')           -- TRUE
--- t_specword("abc")         -- FALSE
--- t_specword("ab3")         -- FALSE
--- t_specword("123")         -- FALSE
--- t_specword({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_specword({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_specword({1, 2, 'a'})    -- FALSE (control chars (1,2) don't have glyphs)
--- t_specword({})            -- FALSE (empty sequence)
+-- ? t_specword('_')      -- 1
+-- ? t_specword('a')      -- 0
 -- ```
+--
+-- See Also:
+-- [`set_charsets`]
 
 public type t_specword(object test_data)
 	return char_test(test_data, Defined_Sets[CS_SpecWord])
 end type
 
 --**
--- Tests for bytes.
+-- Says whether all numbers are bytes: from 0 to 255.
 --
--- Returns:
--- Returns TRUE if argument is a byte or if every element of
--- the argument is a byte. (Integers from 0 to 255)
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-byte
---
--- Example 1:
+-- Example:
 -- ```
--- t_bytearray(-1)            -- FALSE (contains value less than zero)
--- t_bytearray(0)             -- TRUE
--- t_bytearray(1)             -- TRUE
--- t_bytearray(10)            -- TRUE
--- t_bytearray(100)           -- TRUE
--- t_bytearray(1000)          -- FALSE (greater than 255)
--- t_bytearray(1.234)         -- FALSE (contains a floating number)
--- t_bytearray('A')           -- TRUE
--- t_bytearray('9')           -- TRUE
--- t_bytearray('?')           -- TRUE
--- t_bytearray(' ')           -- TRUE
--- t_bytearray("abc")         -- TRUE
--- t_bytearray("ab3")         -- TRUE
--- t_bytearray("123")         -- TRUE
--- t_bytearray({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_bytearray({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_bytearray({1, 2, 'a'})    -- TRUE
--- t_bytearray({})            -- FALSE (empty sequence)
+-- ? t_bytearray({0, 128, 255})      -- 1
+-- ? t_bytearray({1, 256})      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_ascii`]
 
 public type t_bytearray(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Bytes])
 end type
 
 --**
--- Tests for lowercase characters.
+-- Says whether all characters are small letters, of any alphabet.
 --
--- Returns:
--- Returns TRUE if argument is a lowercase character or if every element of
--- the argument is an lowercase character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-lowercase
---
--- Example 1:
+-- Example:
 -- ```
--- t_lower(-1)            -- FALSE
--- t_lower(0)             -- FALSE
--- t_lower(1)             -- FALSE
--- t_lower(1.234)         -- FALSE
--- t_lower('A')           -- FALSE
--- t_lower('9')           -- FALSE
--- t_lower('?')           -- FALSE
--- t_lower("abc")         -- TRUE
--- t_lower("ab3")         -- FALSE
--- t_lower("123")         -- TRUE
--- t_lower({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_lower({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_lower({1, 2, 'a'})    -- FALSE (contains a non-digit)
--- t_lower({})            -- FALSE (empty sequence)
+-- ? t_lower("abc")      -- 1
+-- ? t_lower("Abc")      -- 0
+-- ? t_lower("abc1")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_upper`], [`lower`]
 
 public type t_lower(object test_data)
 	return default_test(test_data, CS_Lowercase)
 end type
 
 --**
--- Tests for ASCII glyph characters.
+-- Says whether all characters can be seen, or are a space.
 --
--- Returns:
--- Returns TRUE if argument is a character that has an ASCII glyph or if every element of
--- the argument is a character that has an ASCII glyph.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains characters that do not have an ASCII glyph.
---
--- Example 1:
+-- Example:
 -- ```
--- t_print(-1)            -- FALSE
--- t_print(0)             -- FALSE
--- t_print(1)             -- FALSE
--- t_print(1.234)         -- FALSE
--- t_print('A')           -- TRUE
--- t_print('9')           -- TRUE
--- t_print('?')           -- TRUE
--- t_print("abc")         -- TRUE
--- t_print("ab3")         -- TRUE
--- t_print("123")         -- TRUE
--- t_print("123 ")        -- FALSE (contains a space)
--- t_print("123\n")       -- FALSE (contains a new-line)
--- t_print({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_print({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_print({1, 2, 'a'})    -- FALSE
--- t_print({})            -- FALSE (empty sequence)
+-- ? t_print("a b")      -- 1
+-- ? t_print("a\n")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_graph`], [`t_display`]
 
 public type t_print(object test_data)
 	return default_test(test_data, CS_Printable)
 end type
 
 --**
--- Tests for printable characters.
+-- Says whether all characters can be seen, or are a space, tab, new line, backspace or bell.
 --
--- Returns:
--- Returns TRUE if argument is a character that can be displayed or if every element of
--- the argument is a character that can be displayed.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains characters that cannot be displayed.
---
--- Example 1:
+-- Example:
 -- ```
--- t_display(-1)            -- FALSE
--- t_display(0)             -- FALSE
--- t_display(1)             -- FALSE
--- t_display(1.234)         -- FALSE
--- t_display('A')           -- TRUE
--- t_display('9')           -- TRUE
--- t_display('?')           -- TRUE
--- t_display("abc")         -- TRUE
--- t_display("ab3")         -- TRUE
--- t_display("123")         -- TRUE
--- t_display("123 ")        -- TRUE
--- t_display("123\n")       -- TRUE
--- t_display({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_display({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_display({1, 2, 'a'})    -- FALSE
--- t_display({})            -- FALSE (empty sequence)
+-- ? t_display("a b\n")      -- 1
+-- ? t_display({1, 2})      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_graph`], [`t_print`]
 
 public type t_display(object test_data)
 	return default_test(test_data, CS_Displayable)
 end type
 
 --**
--- Tests for punctuation characters.
+-- Says whether all characters are signs, such as `.`, `(` and `+`. The space counts too, and `@` does not.
 --
--- Returns:
--- Returns TRUE if argument is an punctuation character or if every element of
--- the argument is an punctuation character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-punctuation symbols.
---
--- Example 1:
+-- Example:
 -- ```
--- t_punct(-1)            -- FALSE
--- t_punct(0)             -- FALSE
--- t_punct(1)             -- FALSE
--- t_punct(1.234)         -- FALSE
--- t_punct('A')           -- FALSE
--- t_punct('9')           -- FALSE
--- t_punct('?')           -- TRUE
--- t_punct("abc")         -- FALSE
--- t_punct("(-)")         -- TRUE
--- t_punct("123")         -- TRUE
--- t_punct({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_punct({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_punct({1, 2, 'a'})    -- FALSE (contains a non-digit)
--- t_punct({})            -- FALSE (empty sequence)
+-- ? t_punct("(-)")      -- 1
+-- ? t_punct("a.")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_alnum`]
 
 public type t_punct(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Punctuation])
 end type
 
 --**
--- Tests for whitespace characters.
+-- Says whether all characters are white space: space, tab, new line, return, and the numbers 11 and 160.
 --
--- Returns:
--- Returns TRUE if argument is a whitespace character or if every element of
--- the argument is an whitespace character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-whitespace character.
---
--- Example 1:
+-- Example:
 -- ```
--- t_space(-1)            -- FALSE
--- t_space(0)             -- FALSE
--- t_space(1)             -- FALSE
--- t_space(1.234)         -- FALSE
--- t_space('A')           -- FALSE
--- t_space('9')           -- FALSE
--- t_space('\t')          -- TRUE
--- t_space("abc")         -- FALSE
--- t_space("123")         -- FALSE
--- t_space({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_space({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_space({1, 2, 'a'})    -- FALSE (contains a non-digit)
--- t_space({})            -- FALSE (empty sequence)
+-- ? t_space(" \t\n")      -- 1
+-- ? t_space(" a")      -- 0
 -- ```
+--
+-- See Also:
+-- [`trim`]
 
 public type t_space(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Whitespace])
 end type
 
 --**
--- Tests for uppercase characters.
+-- Says whether all characters are capitals, of any alphabet.
 --
--- Returns:
--- Returns TRUE if argument is an uppercase character or if every element of
--- the argument is an uppercase character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-uppercase characters.
---
--- Example 1:
+-- Example:
 -- ```
--- t_upper(-1)            -- FALSE
--- t_upper(0)             -- FALSE
--- t_upper(1)             -- FALSE
--- t_upper(1.234)         -- FALSE
--- t_upper('A')           -- TRUE
--- t_upper('9')           -- FALSE
--- t_upper('?')           -- FALSE
--- t_upper("abc")         -- FALSE
--- t_upper("ABC")         -- TRUE
--- t_upper("123")         -- FALSE
--- t_upper({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_upper({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_upper({1, 2, 'a'})    -- FALSE (contains a non-digit)
--- t_upper({})            -- FALSE (empty sequence)
+-- ? t_upper("ABC")      -- 1
+-- ? t_upper("Abc")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_lower`], [`upper`]
 
 public type t_upper(object test_data)
 	return default_test(test_data, CS_Uppercase)
 end type
 
 --**
--- Tests for hexadecimal characters.
+-- Says whether all characters are digits of a hexadecimal number.
 --
--- Returns:
--- Returns TRUE if argument is an hexadecimal digit character or if every element of
--- the argument is an hexadecimal digit character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-hexadecimal character.
---
--- Example 1:
+-- Example:
 -- ```
--- t_xdigit(-1)            -- FALSE
--- t_xdigit(0)             -- FALSE
--- t_xdigit(1)             -- FALSE
--- t_xdigit(1.234)         -- FALSE
--- t_xdigit('A')           -- TRUE
--- t_xdigit('9')           -- TRUE
--- t_xdigit('?')           -- FALSE
--- t_xdigit("abc")         -- TRUE
--- t_xdigit("fgh")         -- FALSE
--- t_xdigit("123")         -- TRUE
--- t_xdigit({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_xdigit({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_xdigit({1, 2, 'a'})    -- FALSE (contains a non-digit)
--- t_xdigit({})            -- FALSE (empty sequence)
+-- ? t_xdigit("2aF")      -- 1
+-- ? t_xdigit("2g")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_digit`], [`hex_text`]
 
 public type t_xdigit(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Hexadecimal])
 end type
 
 --**
--- Tests for vowel characters.
+-- Says whether all characters are a vowel of English: a, e, i, o or u.
 --
--- Returns:
--- Returns TRUE if argument is a vowel or if every element of
--- the argument is a vowel character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-vowels
---
--- Example 1:
+-- Example:
 -- ```
--- t_vowel(-1)            -- FALSE
--- t_vowel(0)             -- FALSE
--- t_vowel(1)             -- FALSE
--- t_vowel(1.234)         -- FALSE
--- t_vowel('A')           -- TRUE
--- t_vowel('9')           -- FALSE
--- t_vowel('?')           -- FALSE
--- t_vowel("abc")         -- FALSE
--- t_vowel("aiu")         -- TRUE
--- t_vowel("123")         -- FALSE
--- t_vowel({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_vowel({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_vowel({1, 2, 'a'})    -- FALSE (contains a non-digit)
--- t_vowel({})            -- FALSE (empty sequence)
+-- ? t_vowel("aiu")      -- 1
+-- ? t_vowel("abc")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_consonant`]
 
 public type t_vowel(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Vowel])
 end type
 
 --**
--- Tests for consonant characters.
+-- Says whether all characters are a letter of English that is not a vowel.
 --
--- Returns:
--- Returns TRUE if argument is a consonant character or if every element of
--- the argument is an consonant character.
---
--- Returns FALSE if the argument is an empty sequence, or contains sequences,
--- or contains non-consonant character.
---
--- Example 1:
+-- Example:
 -- ```
--- t_consonant(-1)            -- FALSE
--- t_consonant(0)             -- FALSE
--- t_consonant(1)             -- FALSE
--- t_consonant(1.234)         -- FALSE
--- t_consonant('A')           -- FALSE
--- t_consonant('9')           -- FALSE
--- t_consonant('?')           -- FALSE
--- t_consonant("abc")         -- FALSE
--- t_consonant("rTfM")        -- TRUE
--- t_consonant("123")         -- FALSE
--- t_consonant({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_consonant({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_consonant({1, 2, 'a'})    -- FALSE (contains a non-digit)
--- t_consonant({})            -- FALSE (empty sequence)
+-- ? t_consonant("rhythm")      -- 1
+-- ? t_consonant("abc")      -- 0
 -- ```
+--
+-- See Also:
+-- [`t_vowel`]
 
 public type t_consonant(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Consonant])
@@ -1029,20 +711,17 @@ end type
 set_default_charsets()
 
 --**
--- Tests for integer elements.
+-- Says whether a value is a sequence of integers. It can be empty.
 --
--- Returns:
--- TRUE if argument is a sequence that only contains zero or more integers.
+-- Example:
+-- ```
+-- ? integer_array({1, 2, 3})      -- 1
+-- ? integer_array({1, 2.5})      -- 0
+-- ? integer_array(5)      -- 0
+-- ```
 --
--- Example 1:
--- ```
--- integer_array(-1)            -- FALSE (not a sequence)
--- integer_array("abc")         -- TRUE (all single characters)
--- integer_array({1, 2, "abc"}) -- FALSE (contains a sequence)
--- integer_array({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- integer_array({1, 2, 'a'})    -- TRUE
--- integer_array({})            -- TRUE
--- ```
+-- See Also:
+-- [`number_array`], [`sequence_array`]
 public type integer_array( object x )
 	if not sequence(x) then
 		return 0
@@ -1057,25 +736,19 @@ public type integer_array( object x )
 end type
 
 --**
--- Tests for text characters.
+-- Says whether a value is a sequence of whole numbers that are not below 0. It can be empty.
 --
--- Returns:
--- TRUE if argument is a sequence that only contains zero or more characters.
+-- For a text, use [`all_characters`]: it takes only numbers that are a character.
 --
--- Comments:
--- A **character** is defined as a positive integer or zero. This is a broad
--- definition: [`all_characters`] accepts only the numbers that Unicode has.
---
--- Example 1:
+-- Example:
 -- ```
--- t_text(-1)            -- FALSE (not a sequence)
--- t_text("abc")         -- TRUE (all single characters)
--- t_text({1, 2, "abc"}) -- FALSE (contains a sequence)
--- t_text({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- t_text({1, 2, 'a'})    -- TRUE
--- t_text({1, -2, 'a'})   -- FALSE (contains a negative integer)
--- t_text({})            -- TRUE
+-- ? t_text("abc")      -- 1
+-- ? t_text({1, -2})      -- 0
+-- ? t_text(65)      -- 0
 -- ```
+--
+-- See Also:
+-- [`all_characters`], [`cstring`]
 public type t_text( object x )
 	if not sequence(x) then
 		return 0
@@ -1093,20 +766,16 @@ public type t_text( object x )
 end type
 
 --**
--- Tests for atom elements.
+-- Says whether a value is a sequence of numbers. It can be empty.
 --
--- Returns:
--- TRUE if argument is a sequence that only contains zero or more numbers.
+-- Example:
+-- ```
+-- ? number_array({1, 2.5})      -- 1
+-- ? number_array({1, "abc"})      -- 0
+-- ```
 --
--- Example 1:
--- ```
--- number_array(-1)            -- FALSE (not a sequence)
--- number_array("abc")         -- TRUE (all single characters)
--- number_array({1, 2, "abc"}) -- FALSE (contains a sequence)
--- number_array(1, 2, 9.7})    -- TRUE
--- number_array(1, 2, 'a'})    -- TRUE
--- number_array({})            -- TRUE
--- ```
+-- See Also:
+-- [`integer_array`], [`sequence_array`]
 public type number_array( object x )
 	if not sequence(x) then
 		return 0
@@ -1121,21 +790,16 @@ public type number_array( object x )
 end type
 
 --**
--- Tests for sequence with possible nested sequences.
+-- Says whether a value is a sequence of sequences. It can be empty.
 --
--- Returns:
--- TRUE if argument is a sequence that only contains zero or more sequences.
+-- Example:
+-- ```
+-- ? sequence_array({"abc", {1, 2}})      -- 1
+-- ? sequence_array({"abc", 5})      -- 0
+-- ```
 --
--- Example 1:
--- ```
--- sequence_array(-1)            -- FALSE (not a sequence)
--- sequence_array("abc")         -- FALSE (all single characters)
--- sequence_array({1, 2, "abc"}) -- FALSE (contains some atoms)
--- sequence_array({1, 2, 9.7})   -- FALSE
--- sequence_array({1, 2, 'a'})   -- FALSE
--- sequence_array({"abc", {3.4, 99182.78737}}) -- TRUE
--- sequence_array({})            -- TRUE
--- ```
+-- See Also:
+-- [`integer_array`], [`number_array`]
 public type sequence_array( object x )
 	if not sequence(x) then
 		return 0
@@ -1150,24 +814,17 @@ public type sequence_array( object x )
 end type
 
 --**
--- Tests for ASCII elements.
+-- Says whether a value is a sequence of numbers from 0 to 127. It can be empty.
 --
--- Returns:
--- TRUE if argument is a sequence that only contains zero or more ASCII characters.
---
--- Comments:
--- An ASCII 'character' is defined as a integer in the range [0 to 127].
---
--- Example 1:
+-- Example:
 -- ```
--- ascii_string(-1)            -- FALSE (not a sequence)
--- ascii_string("abc")         -- TRUE (all single ASCII characters)
--- ascii_string({1, 2, "abc"}) -- FALSE (contains a sequence)
--- ascii_string({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- ascii_string({1, 2, 'a'})    -- TRUE
--- ascii_string({1, -2, 'a'})   -- FALSE (contains a negative integer)
--- ascii_string({})            -- TRUE
+-- ? ascii_string("cafe")      -- 1
+-- ? ascii_string("café")      -- 0
+-- ? ascii_string("")      -- 1
 -- ```
+--
+-- See Also:
+-- [`t_ascii`], [`all_characters`]
 public type ascii_string( object x )
 	if not sequence(x) then
 		return 0
@@ -1188,27 +845,20 @@ public type ascii_string( object x )
 end type
 
 --**
--- Tests whether every element of a sequence is a character.
+-- Says whether a value is a sequence of characters: whole numbers from 0 to #10FFFF. It can be empty.
 --
--- Returns:
--- TRUE if argument is a sequence that only contains zero or more characters.
+-- So `{65, 66}` and `"AB"` both fit. The type `string` of the language tells them apart: see
+-- [the kinds of values](../language/values.md).
 --
--- Comments:
--- A character is an integer in the range [0 to #10FFFF]. A list of them passes this test,
--- and so does a string. The built-in type `string` tells those two apart: a variable of
--- that type turns such a list into a string.
---
--- Example 1:
+-- Example:
 -- ```
--- all_characters(-1)            -- FALSE (not a sequence)
--- all_characters("abc'6")       -- TRUE (all single characters)
--- all_characters({1, 2, "abc'6"}) -- FALSE (contains a sequence)
--- all_characters({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- all_characters({1, 2, 'a'})    -- TRUE
--- all_characters({1, 2, 'a', 0}) -- TRUE (even though it contains a null)
--- all_characters({1, -2, 'a'})   -- FALSE (contains a negative integer)
--- all_characters({})            -- TRUE
+-- ? all_characters("abc")      -- 1
+-- ? all_characters({65, 66})      -- 1
+-- ? all_characters({1, -2})      -- 0
 -- ```
+--
+-- See Also:
+-- [`cstring`], [`t_text`]
 public type all_characters( object x )
 	if seqops:is_string(x) then
 		return 1
@@ -1232,25 +882,16 @@ public type all_characters( object x )
 end type
 
 --**
--- Tests for a string sequence (that has no null character).
+-- Says whether a value is a text without the character 0, which ends a text in C. It can be empty.
 --
--- Returns:
--- TRUE if argument is a sequence that only contains zero or more characters, and no null.
---
--- Comments:
--- A character is an integer in the range [1 to #10FFFF].
---
--- Example 1:
+-- Example:
 -- ```
--- cstring(-1)            -- FALSE (not a sequence)
--- cstring("abc'6")       -- TRUE (all single characters)
--- cstring({1, 2, "abc'6"}) -- FALSE (contains a sequence)
--- cstring({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- cstring({1, 2, 'a'})    -- TRUE
--- cstring({1, 2, 'a', 0}) -- FALSE (contains a null)
--- cstring({1, -2, 'a'})   -- FALSE (contains a negative integer)
--- cstring({})            -- TRUE
+-- ? cstring("abc")      -- 1
+-- ? cstring({65, 0})      -- 0
 -- ```
+--
+-- See Also:
+-- [`all_characters`], [`allocate_string`]
 public type cstring( object x )
 	if not sequence(x) then
 		return 0
@@ -1271,13 +912,11 @@ public type cstring( object x )
 end type
 
 --**
--- Value returned from [`routine_id`]
--- when the routine does not exist or is out of scope.
--- This is typically seen as -1 in legacy code.
+-- [`routine_id`] gives this if there is no routine with that name: -1.
 public constant INVALID_ROUTINE_ID = routine_id("#")
 
 --**
--- To be used as a flag for no [`routine_id`] supplied.
+-- Some routines of the library take this where you do not give them a function.
 public constant NO_ROUTINE_ID = -99999
 
 -- Maximum and minimum values for Euphoria 31-bit integers (as implemented by 32-bit Euphoria)
@@ -1286,14 +925,16 @@ constant
 	MINSINT31 = -power(2,30)
 
 --**
--- Tests for Neuphoria integer.
+-- Says whether a value is an integer that also fits in Euphoria for 32 bits: from -1073741824 to 1073741823.
 --
--- Returns:
--- TRUE if the argument is a valid 31-bit Neuphoria integer.
+-- Example:
+-- ```
+-- ? t_integer32(1000)      -- 1
+-- ? t_integer32(5_000_000_000)      -- 0
+-- ```
 --
--- Comments:
--- This function is the same as `integer(o)` on 32-bit Neuphoria,
--- but is portable to 64-bit architectures.
+-- See Also:
+-- [`integer`]
 
 public type t_integer32( object o )
 	ifdef EU32 then

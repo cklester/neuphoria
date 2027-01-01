@@ -1,42 +1,26 @@
 --****
 -- # Maps that are changed in place
 --
--- A map is a special array, often called an associative array or dictionary;
--- in a map the data **values** (any Neuphoria object) are indexed by **keys** (also any Neuphoria object).
+-- A map keeps values under keys. Keys and values can be anything: numbers, texts, or other
+-- sequences.
 --
--- When programming think in terms of *key:value* pairs.
--- For example we can code things like this:
---
--- ```
--- custrec = new() -- Create a new map
--- put(custrec, "Name", "Joe Blow")
--- put(custrec, "Address", "555 High Street")
--- put(custrec, "Phone", 555675632)
--- ```
---
--- This creates three elements in the map, and they are indexed by `"Name"`,
--- `"Address"` and `"Phone"`, meaning that to get the data associated with those
--- keys we can code:
+-- The language has maps of its own, and for most programs they are the better choice: see
+-- [the kinds of values](../language/values.md) and [`std/data.e`]. Those of this library differ in
+-- one thing. After `b = a`, both variables have **the same map**, so a change to one is a change to
+-- the other. That is also so for a map that you give to a routine. Use [`copy`] for a separate one.
 --
 -- ```
--- object data = get(custrec, "Phone")
--- -- data now set to 555675632
+-- map ages = new()
+-- put(ages, "Ann", 31)
+-- put(ages, "Bo", 27)
+-- ? get(ages, "Ann")      -- 31
+-- ? size(ages)            -- 2
 -- ```
 --
--- Note that *only one instance of a given key* can exist in a given map, meaning
--- for example, we could not have two separate `"Name"` values in the above `custrec`
--- map.
+-- A map keeps its keys in the order in which you added them.
 --
--- Maps automatically grow to accommodate all the elements placed into it.
---
--- Associative arrays can be implemented in many different ways, depending
--- on what efficiency trade-offs have been made. This implementation keeps its
--- entries in the maps that are part of the language (see [`std/data.e`]), in the
--- order in which their keys were added.
---
--- A variable of this type refers to a map, so after `m2 = m1` a change to one is a
--- change to the other; use [`copy`] for a separate map. The language's own maps are
--- values: changing one variable never changes another.
+-- `compare` and `remove` are also names of built-in routines. Write `map:compare` and `map:remove`
+-- for those of this library.
 
 namespace map
 
@@ -74,7 +58,9 @@ constant
 
 
 --****
--- ## Operation Codes for Put
+-- ## What put can do
+--
+-- See the table of [`put`].
 
 public enum
 	PUT,
@@ -87,18 +73,20 @@ public enum
 	LEAVE
 
 --****
--- ## Types
+-- ## The type
 
 --**
--- Defines the datatype 'map'.
+-- A variable of this type holds a map.
 --
--- Comments:
--- Used when declaring a map variable.
+-- Example:
+-- ```
+-- map ages = new()
+-- ? map(ages)      -- 1
+-- ? map({})        -- 0
+-- ```
 --
--- Example 1:
--- ```
--- map SymbolTable = new() -- Create a new map to hold the symbol table.
--- ```
+-- See Also:
+-- [`new`]
 
 public type map( object m )
 	return machine_func( M_MAP, { MAP_AT_PLACE, eumem:ram_space, m } )
@@ -114,26 +102,17 @@ end procedure
 -- ## Routines
 
 --**
--- Calculates a Hashing value from the supplied data.
+-- Makes a number from any value. The same value always gives the same number.
 --
 -- Parameters:
--- - `key_p`: The data for which you want a hash value calculated.
--- - `max_hash_p`: The returned value will be no larger than this value.
+-- - `key_p`: the value
+-- - `max_hash_p`: the largest number that you want
 --
 -- Returns:
--- An integer, the value of which depends only on the supplied data.
+-- An integer from 1 to `max_hash_p`.
 --
--- Comments:
--- This is used whenever you need a single number to represent the data you supply.
--- It can calculate the number based on all the data you give it, which can be
--- an atom or sequence of any value.
---
--- Example 1:
--- ```
--- integer h1
--- -- calculate a hash value and ensure it will be a value from 1 to 4097.
--- h1 = calc_hash( symbol_name, 4097 )
--- ```
+-- See Also:
+-- [`hash`]
 
 public function calc_hash(object key_p, integer max_hash_p)
 	integer ret_
@@ -144,65 +123,42 @@ public function calc_hash(object key_p, integer max_hash_p)
 end function
 
 --**
--- deprecated.
---
--- Parameters:
--- - `new_value_p`: unused
---   value.
---
--- Returns:
--- Zero..
+-- Deprecated:
+-- Does nothing, and gives 0.
 public function threshold(integer new_value_p = 0)
 	return 0
 end function
 	
 --**
--- Deprecated
---
--- Parameters:
--- - `m`: A map
---
--- Returns:
--- Zero.
+-- Deprecated:
+-- Does nothing, and gives 0.
 public function type_of(map the_map_p)
 	return 0
 end function
 	
 --**
--- deprecated. Maps now arrange their storage by themselves, so this does nothing.
---
--- Parameters:
--- - `m`: the map to resize
--- - `requested_size_p`: unused.
---
--- See Also:
--- [`statistics`], [`optimize`]
+-- Deprecated:
+-- Does nothing: a map takes care of its own storage.
 
 public procedure rehash( map the_map_p, integer requested_size_p = 0 )
 end procedure
 
 
 --**
--- Creates a new map data structure.
+-- Makes an empty map.
 --
 -- Parameters:
--- - `initial_size_p`: An estimate of how many elements will be stored in the
---   map, which can grow beyond it. A good one makes filling a large map faster.
+-- - `initial_size_p`: how many keys you expect. It makes filling a large map faster. The map can
+--   have more
 --
--- Returns:
--- An empty map.
---
--- Comments:
--- A new object of type map is created.  The resources allocated for the map will
--- be automatically cleaned up if the reference count of the returned value drops
--- to zero, or if passed in a call to [`delete`].
---
--- Example 1:
+-- Example:
 -- ```
--- map m = new()  -- m is now an empty map
--- x = new()    -- the resources for the map previously stored in x are released automatically
--- delete( m )  -- the resources for the map are released
+-- map ages = new()
+-- ? size(ages)      -- 0
 -- ```
+--
+-- See Also:
+-- [`new_from_kvpairs`], [`new_from_string`], [`copy`], [`load_map`]
 
 public function new( integer initial_size_p = 0 )
 	return eumem:malloc( machine_func( M_MAP, { WITH_ROOM, initial_size_p } ) )
@@ -211,27 +167,14 @@ end function
 
 
 --**
--- Returns either the supplied map or a new map.
+-- Gives back a map, or makes an empty one if the value is not a map.
 --
 -- Parameters:
--- - `the_map_p`: An object, that could be an existing map
--- - `initial_size_p`: An estimate of how many initial elements will be stored
---   in a new map.
+-- - `the_map_p`: a map, or anything else
+-- - `initial_size_p`: how many keys you expect in a new one
 --
--- Returns:
--- A map,
--- If `m` is an existing map then it is returned otherwise this
--- returns a new empty map.
---
--- Comments:
--- This is used to return a new map if the supplied variable isn't already
--- a map.
---
--- Example 1:
--- ```
--- map m = new_extra( foo() ) -- If foo() returns a map it is used, otherwise
---                            --  a new map is created.
--- ```
+-- See Also:
+-- [`new`]
 
 public function new_extra(object the_map_p, integer initial_size_p = 8)
 	if map(the_map_p) then
@@ -242,30 +185,30 @@ public function new_extra(object the_map_p, integer initial_size_p = 8)
 end function
 
 --**
--- Compares two maps to test equality.
+-- Compares two maps.
 --
 -- Parameters:
--- - `map_1_p`: A map
--- - `map_2_p`: A map
--- - `scope_p`: An integer that specifies what to compare.
---   - 'k' or 'K' to only compare keys.
---   - 'v' or 'V' to only compare values.
---   - 'd' or 'D' to compare both keys and values. This is the default.
+-- - `map_1_p`, `map_2_p`: the maps
+-- - `scope_p`: what to compare: `'k'` for the keys, `'v'` for the values, or `'d'` for both
 --
 -- Returns:
--- An integer,
+-- - 0 if it is one and the same map
+-- - 1 if they are two maps with the same content
+-- - -1 if they differ
 --
--- - -1 if they are not equal.
--- - 0 if they are literally the same map.
--- - 1 if they contain the same keys and/or values.
+-- The order of the keys does not matter. Write `map:compare`, as [`compare`](search.md#compare) is
+-- built in.
 --
--- Example 1:
+-- Example:
 -- ```
--- map map_1_p = foo()
--- map map_2_p = bar()
--- if compare(map_1_p, map_2_p, 'k') >= 0 then
---      ... -- two maps have the same keys
+-- map a = new_from_kvpairs({{"x", 1}, {"y", 2}})
+-- map b = new_from_kvpairs({{"y", 2}, {"x", 1}})
+-- ? map:compare(a, b)      -- 1
+-- ? map:compare(a, a)      -- 0
 -- ```
+--
+-- See Also:
+-- [`copy`]
 
 public function compare(map map_1_p, map map_2_p, integer scope_p = 'd')
 	sequence data_set_1_
@@ -299,22 +242,20 @@ public function compare(map map_1_p, map map_2_p, integer scope_p = 'd')
 end function
 
 --**
--- Checks whether map has a given key.
+-- Says whether a map has a key.
 --
 -- Parameters:
--- - `the_map_p`: the map to inspect
--- - `the_key_p`: an object to be looked up
+-- - `the_map_p`: the map
+-- - `key`: the key
 --
 -- Returns:
--- An integer, 0 if not present, 1 if present.
+-- 1 or 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- map the_map_p
--- the_map_p = new()
--- put(the_map_p, "name", "John")
--- ? has(the_map_p, "name") -- 1
--- ? has(the_map_p, "age")  -- 0
+-- map ages = new_from_kvpairs({{"Ann", 31}})
+-- ? has(ages, "Ann")      -- 1
+-- ? has(ages, "Cy")       -- 0
 -- ```
 --
 -- See Also:
@@ -325,48 +266,46 @@ public function has( map the_map_p, object key )
 end function
 
 --**
--- Retrieves the value associated to a key in a map.
+-- Gives the value under a key.
 --
 -- Parameters:
--- - `the_map_p`: the map to inspect
--- - `the_key_p`: an object, the the_key_p being looked tp
--- - `default_value_p`: an object, a default value returned if `the_key_p` not found.
---   The default is 0.
+-- - `the_map_p`: the map
+-- - `key`: the key
+-- - `default`: what you get if the map does not have it
 --
--- Returns:
--- An object, the value that corresponds to `the_key_p` in `the_map_p`.
--- If `the_key_p` is not in `the_map_p`, `default_value_p` is returned instead.
---
--- Example 1:
+-- Example:
 -- ```
--- map ages
--- ages = new()
--- put(ages, "Andy", 12)
--- put(ages, "Budi", 13)
---
--- integer age
--- age = get(ages, "Budi", -1)
--- if age = -1 then
---     puts(1, "Age unknown")
--- else
---     printf(1, "The age is %d", age)
--- end if
+-- map ages = new_from_kvpairs({{"Ann", 31}})
+-- ? get(ages, "Ann")         -- 31
+-- ? get(ages, "Cy")          -- 0
+-- ? get(ages, "Cy", -1)      -- -1
 -- ```
 --
 -- See Also:
--- [`has`]
+-- [`has`], [`put`], [`nested_get`]
 
 public function get( map the_map_p, object key, object default = 0 )
 	return machine_func( M_MAP, { GET, eumem:ram_space[the_map_p], key, default } )
 end function
 
 --**
--- Returns the value given a nested key.
+-- Gives a value from a map inside a map.
 --
--- Comments:
--- Returns the value that corresponds to the object `the_keys_p` in the nested map
--- the_map_p.  `the_keys_p` is a sequence of keys.  If any key is not in the map, the
--- object default_value_p is returned instead.
+-- Parameters:
+-- - `the_map_p`: the outer map
+-- - `the_keys_p`: a sequence with the key for each level
+-- - `default_value_p`: what you get if one of the keys is not there
+--
+-- Example:
+-- ```
+-- map people = new()
+-- nested_put(people, {"Canada", "Toronto"}, 2794356)
+-- ? nested_get(people, {"Canada", "Toronto"})         -- 2794356
+-- ? nested_get(people, {"Canada", "Ottawa"}, -1)      -- -1
+-- ```
+--
+-- See Also:
+-- [`nested_put`], [`get`]
 
 public function nested_get( map the_map_p, sequence the_keys_p, object default_value_p = 0)
 	for i = 1 to length( the_keys_p ) - 1 do
@@ -385,40 +324,41 @@ public function nested_get( map the_map_p, sequence the_keys_p, object default_v
 end function
 
 --**
--- Adds or updates an entry on a map.
+-- Puts a value under a key, or changes the one that is there.
 --
 -- Parameters:
--- - `the_map_p`: the map where an entry is being added or updated
--- - `the_key_p`: an object, the the_key_p to look up
--- - `the_value_p`: an object, the value to add, or to use for updating.
--- - `operation`: an integer, indicating what is to be done with `the_value_p`. Defaults to PUT.
--- - `trigger_p`: Deprecated. This parameter defaults to zero and is not used.
+-- - `the_map_p`: the map
+-- - `key`: the key
+-- - `val`: the value
+-- - `op`: what to do. See the table
+-- - `deprecated`: not used
 --
--- Comments:
--- - The operation parameter can be used to modify the existing value.  Valid operations are:
---   - `PUT`: This is the default, and it replaces any value in there already
---   - `ADD`: Equivalent to using the += operator
---   - `SUBTRACT`: Equivalent to using the -= operator
---   - `MULTIPLY`: Equivalent to using the `*=` operator
---   - `DIVIDE`: Equivalent to using the /= operator
---   - `APPEND`: Appends the value to the existing data
---   - `CONCAT`: Equivalent to using the &= operator
---   - `LEAVE`: If it already exists, the current value is left unchanged
---     otherwise the new value is added to the map.
+-- | `op` | If the key is there | If it is not |
+-- | --- | --- | --- |
+-- | `PUT` | The new value takes the place of the old one | Adds it |
+-- | `LEAVE` | Nothing changes | Adds it |
+-- | `ADD` | Adds the number to the old one | Adds the key, with this number |
+-- | `SUBTRACT` | Takes the number from the old one | Adds the key, with this number: 3, not -3 |
+-- | `MULTIPLY`, `DIVIDE` | Multiplies or divides the old number | The program stops |
+-- | `APPEND` | Adds one element to the old sequence | Adds the key, with `{val}` |
+-- | `CONCAT` | Adds all elements to the old sequence, as `&` does | Adds the key, with this value |
 --
--- Example 1:
+-- Example:
 -- ```
--- map ages
--- ages = new()
--- put(ages, "Andy", 12)
--- put(ages, "Budi", 13)
--- put(ages, "Budi", 14)
+-- map count = new()
+-- for word in {"red", "blue", "red"} do
+--     put(count, word, 1, ADD)
+-- end for
+-- ? pairs(count)                     -- {{"red", 2}, {"blue", 1}}
 --
--- -- ages now contains 2 entries: "Andy" => 12, "Budi" => 14
+-- map lists = new()
+-- put(lists, "odd", 1, APPEND)
+-- put(lists, "odd", 3, APPEND)
+-- ? get(lists, "odd")                -- {1, 3}
 -- ```
 --
 -- See Also:
--- [`remove`], [`has`],  [`nested_put`]
+-- [`get`], [`nested_put`], [`remove`](#remove)
 
 without type_check
 public procedure put( map the_map_p, object key, object val, object op = PUT, object deprecated = 0 )
@@ -475,39 +415,26 @@ with type_check
 
 
 --**
--- Adds or updates an entry on a map.
+-- Puts a value in a map inside a map. It makes the inner maps that are not there yet.
 --
 -- Parameters:
--- - `the_map_p`: the map where an entry is being added or updated
--- - `the_keys_p`: a sequence of keys for the nested maps
--- - `the_value_p`: an object, the value to add, or to use for updating.
--- - `operation_p`: an integer, indicating what is to be done with `value`. Defaults to PUT.
--- - `deprecated_trigger_p`: Deprecated. This parameter defaults to zero and is not used.
+-- - `the_map_p`: the outer map
+-- - `the_keys_p`: a sequence with the key for each level
+-- - `the_value_p`: the value
+-- - `operation_p`: what to do, as for [`put`]
+-- - `deprecated_trigger_p`: not used
 --
--- Comments:
--- Valid operations are:
---
--- - `PUT`: This is the default, and it replaces any value in there already
--- - `ADD`: Equivalent to using the += operator
--- - `SUBTRACT`: Equivalent to using the -= operator
--- - `MULTIPLY`: Equivalent to using the `*=` operator
--- - `DIVIDE`: Equivalent to using the /= operator
--- - `APPEND`: Appends the value to the existing data
--- - `CONCAT`: Equivalent to using the &= operator
--- - If existing entry with the same key is already in the map, the value of the entry is updated.
---
--- Example 1:
+-- Example:
 -- ```
--- map city_population
--- city_population = new()
--- nested_put(city_population, {"United States", "California", "Los Angeles"},
---     3819951 )
--- nested_put(city_population, {"Canada",        "Ontario",    "Toronto"},
---     2503281 )
+-- map people = new()
+-- nested_put(people, {"Canada", "Toronto"}, 2794356)
+-- nested_put(people, {"Canada", "Ottawa"}, 1017449)
+-- ? size(people)                                   -- 1
+-- ? keys(get(people, "Canada"))                    -- {"Toronto", "Ottawa"}
 -- ```
 --
 -- See Also:
--- [`put`]
+-- [`nested_get`], [`put`]
 
 public procedure nested_put( map the_map_p, sequence the_keys_p, object the_value_p,
 			integer operation_p = PUT, object deprecated_trigger_p = 0)
@@ -523,27 +450,23 @@ public procedure nested_put( map the_map_p, sequence the_keys_p, object the_valu
 end procedure
 
 --**
--- Removes an entry with given key from a map.
+-- Takes a key and its value out of a map. Nothing happens if the key is not there.
 --
 -- Parameters:
--- - `the_map_p`: the map to operate on
--- - `key`: an object, the key to remove.
+-- - `the_map_p`: the map
+-- - `key`: the key
 --
--- Comments:
--- - If `key` is not on `the_map_p`, the `the_map_p` is returned unchanged.
--- - If you need to remove all entries, see [`clear`]
+-- Write `map:remove`, as [`remove`](sequence.md#remove) is built in.
 --
--- Example 1:
+-- Example:
 -- ```
--- map the_map_p
--- the_map_p = new()
--- put(the_map_p, "Amy", 66.9)
--- remove(the_map_p, "Amy")
--- -- the_map_p is now an empty map again
+-- map ages = new_from_kvpairs({{"Ann", 31}, {"Bo", 27}})
+-- map:remove(ages, "Ann")
+-- ? keys(ages)      -- {"Bo"}
 -- ```
 --
 -- See Also:
--- [`clear`], [`has`]
+-- [`clear`], [`put`]
 without type_check
 public procedure remove( map the_map_p, object key )
 	ifdef not EUC then
@@ -563,56 +486,35 @@ end procedure
 with type_check
 
 --**
--- Removes all entries in a map.
+-- Empties a map.
 --
 -- Parameters:
--- - `the_map_p`: the map to operate on
+-- - `the_map_p`: the map
 --
--- Comments:
--- - This is much faster than removing each entry individually.
--- - If you need to remove just one entry, see [`remove`]
---
--- Example 1:
+-- Example:
 -- ```
--- map the_map_p
--- the_map_p = new()
--- put(the_map_p, "Amy", 66.9)
--- put(the_map_p, "Betty", 67.8)
--- put(the_map_p, "Claire", 64.1)
--- ...
--- clear(the_map_p)
--- -- the_map_p is now an empty map again
+-- map ages = new_from_kvpairs({{"Ann", 31}, {"Bo", 27}})
+-- clear(ages)
+-- ? size(ages)      -- 0
 -- ```
 --
 -- See Also:
--- [`remove`], [`has`]
+-- [`remove`](#remove), [`new`]
 
 public procedure clear( map the_map_p )
 	eumem:ram_space[the_map_p] = {=>}
 end procedure
 
 --**
--- Returns the number of entries in a map.
+-- Gives the number of keys in a map.
 --
 -- Parameters:
--- `the_map_p` : the map being queried
+-- - `the_map_p`: the map
 --
--- Returns:
--- An integer, the number of entries it has.
---
--- Comments:
--- For an empty map, size will be zero
---
--- Example 1:
+-- Example:
 -- ```
--- map the_map_p
--- put(the_map_p, 1, "a")
--- put(the_map_p, 2, "b")
--- ? size(the_map_p) -- outputs 2
+-- ? size(new_from_kvpairs({{"Ann", 31}, {"Bo", 27}}))      -- 2
 -- ```
---
--- See Also:
--- [`statistics`]
 
 public function size( map the_map_p )
 	return length( eumem:ram_space[the_map_p] )
@@ -628,28 +530,8 @@ public enum
 	STDEV_BUCKET
 
 --**
--- Retrieves characteristics of a map. Every entry now counts as a bucket of its own,
--- so only the number of entries tells anything.
---
--- Parameters:
--- - `the_map_p`: the map being queried
---
--- Returns:
--- A  sequence, of 7 integers:
---
--- - `NUM_ENTRIES`: number of entries
--- - `NUM_IN_USE`: number of buckets in use
--- - `NUM_BUCKETS`: number of buckets
--- - `LARGEST_BUCKET`: size of largest bucket
--- - `SMALLEST_BUCKET`: size of smallest bucket
--- - `AVERAGE_BUCKET`: average size for a bucket
--- - `STDEV_BUCKET`: standard deviation for the bucket length series
---
--- Example 1:
--- ```
--- sequence s = statistics(mymap)
--- printf(1, "The average size of the buckets is %d", s[AVERAGE_BUCKET])
--- ```
+-- Deprecated:
+-- Tells how a map was stored in Euphoria 4. Use [`size`] for the number of keys.
 
 public function statistics(map the_map_p)
 	integer entries = length( eumem:ram_space[the_map_p] )
@@ -658,35 +540,21 @@ public function statistics(map the_map_p)
 end function
 
 --**
--- Returns all keys in a map.
+-- Gives all keys of a map.
 --
 -- Parameters:
--- - `the_map_p`: the map being queried
--- - `sorted_result`: optional integer. 0 [default] means do not sort the
---   output and 1 means to sort the output before returning.
+-- - `the_map_p`: the map
+-- - `sorted_result`: 1 to sort them. With 0 they come in the order in which you added them
 --
--- Returns:
--- A sequence made of all the keys in the map.
---
--- Comments:
--- If `sorted_result` is not used, the keys are in the order in which they were added.
---
--- Example 1:
+-- Example:
 -- ```
--- map the_map_p
--- the_map_p = new()
--- put(the_map_p, 10, "ten")
--- put(the_map_p, 20, "twenty")
--- put(the_map_p, 30, "thirty")
--- put(the_map_p, 40, "forty")
---
--- sequence keys
--- keys = keys(the_map_p) -- keys might be {20,40,10,30} or some other order
--- keys = keys(the_map_p, 1) -- keys will be {10,20,30,40}
+-- map ages = new_from_kvpairs({{"Bo", 27}, {"Ann", 31}})
+-- ? keys(ages)         -- {"Bo", "Ann"}
+-- ? keys(ages, 1)      -- {"Ann", "Bo"}
 -- ```
 --
 -- See Also:
--- [`has`], [`values`], [`pairs`]
+-- [`values`], [`pairs`], [`has`]
 
 public function keys( map the_map_p, integer sorted_result = 0 )
 	sequence keys = machine_func( M_MAP, { KEYS, eumem:ram_space[the_map_p] } )
@@ -697,56 +565,20 @@ public function keys( map the_map_p, integer sorted_result = 0 )
 end function
 
 --**
--- Returns values, without their keys, from a map.
+-- Gives all values of a map, or those under some of the keys.
 --
 -- Parameters:
--- - `the_map`: the map being queried
--- - `keys`: optional, key list of values to return.
--- - `default_values`: optional default values for keys list
+-- - `the_map`: the map
+-- - `keys`: a sequence of keys. Leave it out for all values, in the order in which you added the keys
+-- - `default_values`: what you get for a key that is not there: a number for all of them, or a
+--   sequence with one for each. If that is too short, its last one counts for the rest
 --
--- Returns:
--- A sequence, of all values stored in `the_map`.
---
--- Comments:
--- - The order of the values returned may not be the same as the putting order.
--- - Duplicate values are not removed.
--- - You use the `keys` parameter to return a specific set of values from
---   the map. They are returned in the same order as the `keys` parameter. If
---   no `default_values` is given and one is needed, 0 will be used.
--- - If `default_values` is an atom, it represents the default value for all
---   values in `keys`.
--- - If `default_values` is a sequence, and its length is less than `keys`,
---   then the last item in `default_values` is used for the rest of the `keys`.
---
--- Example 1:
+-- Example:
 -- ```
--- map the_map_p
--- the_map_p = new()
--- put(the_map_p, 10, "ten")
--- put(the_map_p, 20, "twenty")
--- put(the_map_p, 30, "thirty")
--- put(the_map_p, 40, "forty")
---
--- sequence values
--- values = values(the_map_p)
--- -- values might be {"twenty","forty","ten","thirty"}
--- -- or some other order
--- ```
---
--- Example 2:
--- ```
--- map the_map_p
--- the_map_p = new()
--- put(the_map_p, 10, "ten")
--- put(the_map_p, 20, "twenty")
--- put(the_map_p, 30, "thirty")
--- put(the_map_p, 40, "forty")
---
--- sequence values
--- values = values(the_map_p, { 10, 50, 30, 9000 })
--- -- values WILL be { "ten", 0, "thirty", 0 }
--- values = values(the_map_p, { 10, 50, 30, 9000 }, {-1,-2,-3,-4})
--- -- values WILL be { "ten", -2, "thirty", -4 }
+-- map ages = new_from_kvpairs({{"Bo", 27}, {"Ann", 31}})
+-- ? values(ages)                            -- {27, 31}
+-- ? values(ages, {"Ann", "Cy"})             -- {31, 0}
+-- ? values(ages, {"Ann", "Cy"}, -1)         -- {31, -1}
 -- ```
 --
 -- See Also:
@@ -771,40 +603,24 @@ public function values( map the_map, object keys=0, object default_values=0 )
 end function
 
 --**
--- Returns all key:value pairs in a map.
+-- Gives all keys of a map with their values.
 --
 -- Parameters:
--- - `the_map_p`: the map to get the data from
--- - `sorted_result`: optional integer. 0 [default] means do not sort the
---   output and 1 means to sort the output before returning.
+-- - `the_map`: the map
+-- - `sorted_result`: 1 to sort them by key. With 0 they come in the order in which you added them
 --
 -- Returns:
--- A sequence, of all key:value pairs stored in `the_map_p`. Each pair is a
--- sub-sequence in the form `{key, value}`
+-- A sequence of `{key, value}`.
 --
--- Comments:
--- If `sorted_result` is not used, the order of the values returned is not predicable.
---
--- Example 1:
+-- Example:
 -- ```
--- map the_map_p
---
--- the_map_p = new()
--- put(the_map_p, 10, "ten")
--- put(the_map_p, 20, "twenty")
--- put(the_map_p, 30, "thirty")
--- put(the_map_p, 40, "forty")
---
--- sequence keyvals
--- keyvals = pairs(the_map_p)
--- -- might be {{20,"twenty"},{40,"forty"},{10,"ten"},{30,"thirty"}}
---
--- keyvals = pairs(the_map_p, 1)
--- -- will be {{10,"ten"},{20,"twenty"},{30,"thirty"},{40,"forty"}}
+-- map ages = new_from_kvpairs({{"Bo", 27}, {"Ann", 31}})
+-- ? pairs(ages)         -- {{"Bo", 27}, {"Ann", 31}}
+-- ? pairs(ages, 1)      -- {{"Ann", 31}, {"Bo", 27}}
 -- ```
 --
 -- See Also:
--- [`get`], [`keys`], [`values`]
+-- [`keys`], [`values`], [`new_from_kvpairs`], [`for_each`]
 
 public function pairs( map the_map, integer sorted_result = 0 )
 	sequence pairs = machine_func( M_MAP, { PAIRS, eumem:ram_space[the_map] } )
@@ -815,67 +631,39 @@ public function pairs( map the_map, integer sorted_result = 0 )
 end function
 
 --**
--- deprecated. Maps now arrange their storage by themselves, so this does nothing.
---
--- Parameters:
--- - `the_map_p`: the map being optimized
--- - `deprecated_max_p`: unused
--- - `deprecated_grow_p`: unused.
---
--- See Also:
--- [`statistics`], [`rehash`]
+-- Deprecated:
+-- Does nothing: a map takes care of its own storage.
 
 public procedure optimize(map the_map_p, integer deprecated_max_p = 0, atom deprecated_grow_p = 0)
 	rehash( the_map_p )
 end procedure
 
 --**
--- Loads a map from a file.
+-- Reads a map from a file.
 --
 -- Parameters:
--- - `file_name_p`: The file to load from. This file may have been created
---   by the [`save_map`] function. This can either be a
---   name of a file or an already opened file handle.
+-- - `input_file_name`: the name of the file, or the number of one that is open for reading. That one
+--   stays open
 --
 -- Returns:
--- Either a map, with all the entries found in `file_name_p`, or **-1**
--- if the file failed to open, or **-2** if the file is incorrectly formatted.
+-- The map, or a number below 0: -1 if it cannot open the file, or -2 if the file is not right.
 --
--- Comments:
--- If `file_name_p` is an already opened file handle, this routine will read
--- from that file and not close it. Otherwise, the named file will be opened and
--- closed by this routine.
+-- It reads both kinds that [`save_map`] writes. You can also write a text file yourself: see there.
 --
--- The input file can be either one created by the [`save_map`] function or
--- a manually created or edited text file. See [`save_map`] for details about
--- the required layout of the text file.
---
--- Example 1:
+-- Example:
 -- ```
--- include std/error.e
---
--- object loaded
--- map AppOptions
--- sequence SavedMap = "c:\\myapp\\options.txt"
---
--- loaded = load_map(SavedMap)
--- if equal(loaded, -1) then
---     crash("Map '%s' failed to open", SavedMap)
--- end iF
---
--- -- By now we know that it was loaded and a new map created,
--- -- so we can assign it to a 'map' variable.
--- AppOptions = loaded
--- if get(AppOptions, "verbose", 1) = 3 then
---     ShowIntructions()
+-- object settings = load_map("settings.txt")
+-- if not map(settings) then
+--     settings = new() -- no such file yet
 -- end if
 -- ```
 --
 -- See Also:
--- [`new`], [`save_map`]
+-- [`save_map`], [`new_from_string`]
 
 public function load_map(object input_file_name)
 	integer file_handle
+	integer start
 	object line_in
 	object logical_line
 	integer has_comment
@@ -897,6 +685,7 @@ public function load_map(object input_file_name)
 	end if
 
 	new_map = new()
+	start = io:where(file_handle)
 
 	-- Look for a non-printable byte in the first 10 bytes. If none are found
 	-- then this is a text-formated file otherwise it is a 'raw' saved file.
@@ -921,8 +710,12 @@ public function load_map(object input_file_name)
 
 	if delim_pos = -1 then
 	-- A text format file
-		close(file_handle)
-		file_handle = open(input_file_name, "r")
+		if sequence(input_file_name) then
+			close(file_handle)
+			file_handle = open(input_file_name, "r")
+		else
+			io:seek(file_handle, start)
+		end if
 
 		while sequence(logical_line) with entry do
 			logical_line = search:match_replace({-2}, logical_line, "\\#3D")
@@ -1026,7 +819,7 @@ public function load_map(object input_file_name)
 			end while
 		end while
 	else
-		io:seek(file_handle, 0)
+		io:seek(file_handle, start)
 		integer good = 0
 		line_in = serialize:deserialize_quietly(file_handle) -- {1, the value} or {0}
 		-- Saved Map Format version 1 and 2
@@ -1064,100 +857,45 @@ public enum
 	SM_RAW
 
 --**
--- Saves a map to a file.
+-- Writes a map to a file, for [`load_map`].
 --
 -- Parameters:
--- - `m`: a map.
--- - `file_name_p`: Either a sequence, the name of the file to save to,
---   or an open file handle as returned by [`open`].
--- - `type`: an integer. SM_TEXT for a human-readable format (default),
---   SM_RAW for a smaller and faster format, but not human-readable.
+-- - `the_map_`: the map
+-- - `file_name_p`: the name of the file, or the number of one that is open for writing. That one stays
+--   open
+-- - `type_`: `SM_TEXT` for a text that people can read and change, or `SM_RAW` for a file that is
+--   smaller and faster
 --
 -- Returns:
--- An integer, the number of keys saved to the file, or -1 if the
--- save failed.
+-- The number of keys, or -1 if it failed.
 --
--- Comments:
--- If `file_name_p` is an already opened file handle, this routine will write
--- to that file and not close it. Otherwise, the named file will be created and
--- closed by this routine.
+-- `SM_TEXT` keeps 15 digits of a number, so 1/3 comes back a little different. `SM_RAW` keeps all
+-- of it. Neither can save a map inside a map.
 --
--- The SM_TEXT type saves the map keys and values in a text format which can
--- be read and edited by standard text editor. Each entry in the map is saved as
--- a KEY/VALUE pair in the form
+-- A text file has a line for each key. This is one that you could write yourself:
 --
 -- ```text
--- key = value
+-- -- a line can have a comment
+-- name = "Ann"
+-- colours = {"red",
+--     "green"}
+-- size = 12
 -- ```
 --
--- Note that if the 'key' value is a normal string value, it can be enclosed in
--- double quotes. If it is not thus quoted, the first character of the key
--- determines its Neuphoria value type. A dash or digit implies an atom, an left-brace
--- implies a sequence, an alphabetic character implies a text string that extends to the
--- next equal '=' symbol, and anything else is ignored.
+-- - A key that begins with a letter needs no quotation marks.
+-- - A line that ends with a `,` or a `{` goes on in the next one.
+-- - `",$` at the end of a line, and a `"` at the start of the next, make one long text.
 --
--- Note that if a line contains a double-dash, then all text from the double-dash
--- to the end of the line will be ignored. This is so you can optionally add
--- comments to the saved map. Also, any blank lines are ignored too.
---
--- All text after the '=' symbol is assumed to be the map item's value data.
---
--- Because some map data can be rather long, it is possible to split the text into
--- multiple lines, which will be considered by [`load_map`] as a single *logical*
--- line. If an line ends with a comma (,) or a dollar sign ($), then the next actual
--- line is appended to the end of it. After all these physical lines have been
--- joined into one logical line, all combinations of `",$"` and `,$` are removed.
---
--- For example:
---
--- ```text
--- one = {"first",
---        "second",
---        "third",
---        $
---       }
--- second = "A long text ",$
---        "line that has been",$
---        " split into three lines"
--- third = {"first",
---        "second",
---        "third"}
+-- Example:
 -- ```
---
--- is equivalent to
---
--- ```text
--- one = {"first","second","third"}
--- second = "A long text line that has been split into three lines"
--- third = {"first","second","third"}
--- ```
---
--- The SM_RAW type saves the map in an efficient manner. It is generally smaller
--- than the text format and is faster to process, but it is not human readable and
--- standard text editors can not be used to edit it. In this format, the file will
--- contain three serialized sequences:
---
--- 1. Header sequence: {integer:format version, string: date and time of save (YYMMDDhhmmss),
---    sequence: euphoria version {major, minor, revision, patch}}
--- 2. Keys. A list of all the keys
--- 3. Values. A list of the corresponding values for the keys.
---
--- Example 1:
--- ```
--- include std/error.e
---
--- map AppOptions
--- if save_map(AppOptions, "c:\myapp\options.txt") = -1
---     crash("Failed to save application options")
--- end if
---
--- if save_map(AppOptions, "c:\myapp\options.dat", SM_RAW) = -1
---     crash("Failed to save application options")
--- end if
+-- map ages = new_from_kvpairs({{"Ann", 31}, {"Bo", 27}})
+-- ? save_map(ages, "ages.txt")             -- 2
+-- map again = load_map("ages.txt")
+-- ? map:compare(ages, again)               -- 1
 -- ```
 --
 -- See Also:
--- [`load_map`]
+-- [`load_map`], [`save_data`], [`serialize`]
 
 public function save_map(map the_map_, object file_name_p, integer type_ = SM_TEXT)
 	integer result_
@@ -1203,72 +941,29 @@ public function save_map(map the_map_, object file_name_p, integer type_ = SM_TE
 end function
 
 --**
--- Duplicates a map.
+-- Makes a copy of a map, or adds what is in one map to another.
 --
 -- Parameters:
--- - `source_map`: map to copy from
--- - `dest_map`: optional, map to copy to
--- - `put_operation`: optional, operation to use when `dest_map` is used.
---   The default is PUT.
+-- - `source_map`: the map to copy
+-- - `dest_map`: a map to add it to. Leave it out for a new map
+-- - `put_operation`: what to do with a key that is in both, as for [`put`]
 --
 -- Returns:
--- If `dest_map`  was not provided, an exact duplicate of `source_map` otherwise
--- `dest_map`, which does not have to be empty, is returned with the
--- new values copied from `source_map`, according to the `put_operation` value.
+-- The new map, or `dest_map`.
 --
--- Example 1:
+-- Example:
 -- ```
--- map m1 = new()
--- put(m1, 1, "one")
--- put(m1, 2, "two")
+-- map a = new_from_kvpairs({{"x", 1}, {"y", 2}})
+-- map b = copy(a)
+-- put(b, "x", 100)
+-- ? get(a, "x")                  -- 1
 --
--- map m2 = copy(m1)
--- printf(1, "%s, %s\n", { get(m2, 1), get(m2, 2) })
--- -- one, two
---
--- put(m1, 1, "one hundred")
--- printf(1, "%s, %s\n", { get(m1, 1), get(m1, 2) })
--- -- one hundred, two
---
--- printf(1, "%s, %s\n", { get(m2, 1), get(m2, 2) })
--- -- one, two
--- ```
---
--- Example 2:
--- ```
--- map m1 = new()
--- map m2 = new()
---
--- put(m1, 1, "one")
--- put(m1, 2, "two")
--- put(m2, 3, "three")
---
--- copy(m1, m2)
---
--- ? keys(m2)
--- -- { 1, 2, 3 }
--- ```
---
--- Example 3:
--- ```
--- map m1 = new()
--- map m2 = new()
---
--- put(m1, "XY", 1)
--- put(m1, "AB", 2)
--- put(m2, "XY", 3)
---
--- pairs(m1) --> { {"AB", 2}, {"XY", 1} }
--- pairs(m2) --> { {"XY", 3} }
---
--- -- Add same keys' values.
--- copy(m1, m2, ADD)
---
--- pairs(m2) --> { {"AB", 2}, {"XY", 4} }
+-- copy(a, b, ADD)
+-- ? pairs(b)                     -- {{"x", 101}, {"y", 4}}
 -- ```
 --
 -- See Also:
--- [`put`]
+-- [`new`], [`put`]
 
 public function copy(map source_map, object dest_map=0, integer put_operation = PUT)
 	if map(dest_map) then
@@ -1285,27 +980,19 @@ public function copy(map source_map, object dest_map=0, integer put_operation = 
 end function
 
 --**
--- Converts a set of key:value pairs to a map.
+-- Makes a map from a sequence of keys and values.
 --
 -- Parameters:
--- - `kv_pairs`: A seqeuence containing any number of subsequences that
---   have the format {KEY, VALUE}. These are loaded into a
---   new map which is then returned by this function.
+-- - `kv_pairs`: a sequence of `{key, value}`. It skips those with another length
 --
--- Returns:
--- A map, containing the data from `kv_pairs`
---
--- Example 1:
+-- Example:
 -- ```
--- map m1 = new_from_kvpairs( {
---     { "application", "Euphoria" },
---     { "version", "4.0" },
---     { "genre", "programming language" },
---     { "crc", 0x4F71AE10 }
--- })
---
--- v = map:get(m1, "application") --> "Euphoria"
+-- map ages = new_from_kvpairs({{"Ann", 31}, {"Bo", 27}})
+-- ? get(ages, "Bo")      -- 27
 -- ```
+--
+-- See Also:
+-- [`pairs`], [`new_from_string`]
 
 public function new_from_kvpairs(sequence kv_pairs)
 	object new_map
@@ -1321,144 +1008,59 @@ public function new_from_kvpairs(sequence kv_pairs)
 end function
 
 --**
--- Converts a set of key:value pairs contained in a string to a map.
+-- Makes a map from a text with lines such as `name = value`.
 --
 -- Parameters:
--- - `kv_string`: A string containing any number of lines that
---   have the format KEY=VALUE. These are loaded into a
---   new map which is then returned by this function.
+-- - `kv_string`: the text, as [`keyvalues`] takes it
 --
--- Returns:
--- A map, containing the data from `kv_string`
+-- The values are texts, numbers too.
 --
--- Comments:
--- This function actually calls [`keyvalues`] to convert the string to
--- key-value pairs, which are then used to create the map.
---
--- Example 1:
--- Given that a file called "xyz.config" contains the lines ...
---
--- ```text
--- application = Euphoria,
--- version     = 4.0,
--- genre       = "programming language",
--- crc         = 4F71AE10
+-- Example:
+-- ```
+-- map settings = new_from_string("name = Ann, size = 12\ncolour = \"dark red\"")
+-- ? get(settings, "size")        -- "12"
+-- ? get(settings, "colour")      -- "dark red"
 -- ```
 --
--- ```
--- map m1 = new_from_string( read_file("xyz.config", TEXT_MODE))
---
--- printf(1, "%s\n", {map:get(m1, "application")}) --> "Euphoria"
--- printf(1, "%s\n", {map:get(m1, "genre")})       --> "programming language"
--- printf(1, "%s\n", {map:get(m1, "version")})     --> "4.0"
--- printf(1, "%s\n", {map:get(m1, "crc")})         --> "4F71AE10"
--- ```
+-- See Also:
+-- [`keyvalues`], [`new_from_kvpairs`], [`load_map`]
 
 public function new_from_string(sequence kv_string)
 	return new_from_kvpairs( text:keyvalues (kv_string) )
 end function
 
 --**
--- Calls a user-defined routine for each of the items in a map.
+-- Calls a function of yours for each key in a map. A loop with [`pairs`] is often simpler.
 --
 -- Parameters:
--- - `source_map`: The map containing the data to process
--- - `user_rid`: A user defined processing function
--- - `user_data`: An object. Optional. This is passed, unchanged to each call
---   of the user defined routine. By default, zero (0) is used.
--- - `in_sorted_order`: An integer. Optional. If non-zero the items in the
---   map are processed in ascending key sequence otherwise
---   the order is undefined. By default they are not sorted.
--- - `signal_boundary`: A integer; 0 (the default) means that the user
---   routine is not called if the map is empty and when the
---   last item is passed to the user routine, the Progress Code
---   is not negative.
+-- - `source_map`: the map
+-- - `user_rid`: the function. It gets the key, the value, `user_data` and a number, and returns 0 to go
+--   on. Anything else ends it
+-- - `user_data`: something to give to the function
+-- - `in_sorted_order`: 1 to go through the keys in order
+-- - `signal_boundary`: 1 to let the number tell where it is. See below
 --
 -- Returns:
--- An integer: 0 means that all the items were processed, and anything else is whatever
--- was returned by the user routine to abort the `for_each` process.
+-- 0, or what the function returned to end it.
 --
--- Comments:
--- - The user defined routine is a function that must accept four parameters.
---   1. Object: an Item Key
---   2. Object: an Item Value
---   3. Object: The `user_data` value. This is never used by `for_each` itself,
---      merely passed to the user routine.
---   4. Integer: Progress code.
---     - The `abs` value of the progress code is the ordinal call number. That
---       is 1 means the first call, 2 means the second call, etc ...
---     - If the progress code is negative, it is also the last call to the routine.
---     - If the progress code is zero, it means that the map is empty and thus the
---       item key and value cannot be used.
---     - **note** that if `signal_boundary` is zero, the Progress Code is never
---       less than 1.
--- - The user routine must return 0 to get the next map item. Anything else will
---   cause `for_each` to stop running, and is returned to whatever called
---   `for_each`.
--- - Note that any changes that the user routine makes to the map do not affect the
---   order or number of times the routine is called. `for_each` takes a copy of the
---   map keys and data before the first call to the user routine and uses the copied
---   data to call the user routine.
+-- The number is 1 for the first key, 2 for the second, and so on. With `signal_boundary`, it has a
+-- minus for the last one. The function is then also called once for an empty map, with 0.
 --
--- Example 1:
+-- It goes through the map as it was at the start, so the function may change it.
+--
+-- Example:
 -- ```
--- include std/map.e
--- include std/math.e
--- include std/io.e
---
--- function Process_A(object k, object v, object d, integer pc)
---     writefln("[] = []", {k, v})
+-- function show(object key, object val, object data, integer nr)
+--     printf(1, "%d. %s is %d\n", {nr, key, val})
 --     return 0
 -- end function
 --
--- function Process_B(object k, object v, object d, integer pc)
---     if pc = 0 then
---       writefln("The map is empty")
---     else
---       integer c
---       c = abs(pc)
---       if c = 1 then
---           writefln("---[]---", {d}) -- Write the report title.
---       end if
---       writefln("[]: [:15] = []", {c, k, v})
---       if pc < 0 then
---           writefln(repeat('-', length(d) + 6), {}) -- Write the report end.
---       end if
---     end if
---     return 0
--- end function
---
--- map m1 = new()
--- map:put(m1, "application", "Euphoria")
--- map:put(m1, "version", "4.0")
--- map:put(m1, "genre", "programming language")
--- map:put(m1, "crc", "4F71AE10")
---
--- -- Unsorted
--- map:for_each(m1, Process_A)
--- -- Sorted
--- map:for_each(m1, Process_B, "List of Items", 1)
+-- map ages = new_from_kvpairs({{"Bo", 27}, {"Ann", 31}})
+-- for_each(ages, show, 0, 1)
 -- ```
 --
--- The output from the first call could be...
---
--- ```text
--- application = Euphoria
--- version = 4.0
--- genre = programming language
--- crc = 4F71AE10
--- ```
---
--- The output from the second call should be...
---
--- ```text
--- ---List of Items---
--- 1: application     = Euphoria
--- 2: crc             = 4F71AE10
--- 3: genre           = programming language
--- 4: version         = 4.0
--- -------------------
--- ```
+-- See Also:
+-- [`pairs`]
 
 public function for_each(map source_map, routine user_rid, object user_data = 0, 
 			integer in_sorted_order = 0, integer signal_boundary = 0)

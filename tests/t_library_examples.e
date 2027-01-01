@@ -16,7 +16,7 @@ include std/search.e
 ifdef not EUC then
 
 -- those with texts that are written for this test
-constant FILES = {"sequence", "text", "io", "filesys", "math"}
+constant FILES = {"sequence", "text", "io", "filesys", "math", "sort", "search", "types", "convert", "map", "console", "datetime"}
 
 constant INCLUDE = canonical_path("../include")
 integer failed = 0
@@ -95,11 +95,12 @@ for name in wanted do
 	sequence runs = "", others = ""
 	sequence flat = find_replace('/', name, '_')
 	sequence code = {}
-	integer inside = 0, checked = 0, started = 0
+	integer inside = 0, other = 0, checked = 0, started = 0
 	for nr, line in lines do
 		sequence text = trim_head(line)
 		if not begins("--", text) then
 			inside = 0
+			other = 0
 			continue
 		end if
 		text = tail(text, length(text) - 2)
@@ -107,7 +108,9 @@ for name in wanted do
 			text = tail(text)
 		end if
 		if begins("```", text) then
-			if inside then
+			if other then
+				other = 0 -- the end of one that is not a program
+			elsif inside then
 				count += 1
 				sequence file = sprintf("%s_%d.e", {flat, started})
 				write_file(WORK & "/" & file, "include checker.e\ninclude std/" & name & ".e\n"
@@ -120,6 +123,7 @@ for name in wanted do
 				inside = 0
 			else
 				inside = trim(text) == "```"
+				other = not inside
 				code = {}
 				checked = 0
 				started = nr

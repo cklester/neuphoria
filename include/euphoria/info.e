@@ -280,6 +280,7 @@ end function
 public function euphoria_copyright()
 	return {
 		"Neuphoria, language version " & version_string_short(),
+		"Copyright (c) 2026-2027 C. K. Lester\n" &
 		"Copyright (c) 2007-2024 by OpenEuphoria Group\n" &
 		"Copyright (c) 1993-2006 Rapid Deployment Software (RDS)"
 	}

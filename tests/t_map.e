@@ -167,6 +167,13 @@ test_equal("map m4 has -- no", 0, map:has(m4, 2))
 test_equal("map load, bad file #1", -1, map:load_map("badfile.name"))
 test_equal("map load, bad file #2", -2, map:load_map("test_bad_map.dat"))
 
+for mode in {"r", "rb"} do
+	integer opened = open("test_map_small.txt", mode)
+	test_equal("load_map, text file that is open", 1,
+		map:compare(load_map(opened), load_map("test_map_small.txt")))
+	test_equal("load_map, it stays open", 1, io:seek(opened, 0) = 0)
+	close(opened)
+end for
 m1 = load_map("test_map_small.txt")
 test_equal("map load, small", "bcd", map:get(m1, "a",-1))
 
