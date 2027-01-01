@@ -123,6 +123,6 @@ You can use one of these names for a routine or variable of your own, and still 
 [`task_yield`]: ../../include/std/task.e
 [`throw`]: errors.md#causing-one-throw
 [`time`]: ../../include/std/datetime.e
-[`trace`]: ../guides/debugging.md#trace-directives-with-without
+[`trace`]: ../guides/debugging.md#step-by-step-trace
 [`warning`]: ../../include/std/error.e
 [`xor_bits`]: ../../include/std/math.e

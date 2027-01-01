@@ -492,4 +492,4 @@ from a few percent to a factor of 5 or more.
 [find]: ../../include/std/search.e
 [map]: ../../include/std/map.e
 [time]: ../../include/std/datetime.e
-[trace]: debugging.md#trace-directives-with-without
+[trace]: debugging.md#step-by-step-trace
