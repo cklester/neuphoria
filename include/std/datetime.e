@@ -471,6 +471,9 @@ end type
 --   On some machines, ##time()## can return a negative number. However, you can still use the
 --   difference in calls to ##time()## to measure elapsed time.
 --
+--   It counts in steps of 0.001 seconds on //Windows//, and in much smaller ones on other
+--   systems. To change the clock of the computer does not change it.
+--
 -- Example 1:
 -- <eucode>
 -- constant ITERATIONS = 1000000

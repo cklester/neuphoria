@@ -151,7 +151,7 @@ sequence call_stack=""   -- active subroutine call stack
 atom next_task_id = 1 -- for multitasking
 next_task_id = 1
 
-atom clock_period = 0.01 -- Non DOS
+atom clock_period = 0.001 -- as in be_task.c
 -- TCB fields
 constant TASK_RID = 1,      -- routine id
 		 TASK_TID = 2,      -- external task id

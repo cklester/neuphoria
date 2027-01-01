@@ -229,12 +229,12 @@ end procedure
 -- [[:sleep]] lets the operating system run other programs.
 --
 -- The min and max values can be fractional. If the min value is smaller than the resolution of the scheduler's clock 
--- (currently ##0.01## seconds on //Windows// or //Unix//) then accurate time scheduling cannot be performed, but the 
+-- (##0.001## seconds) then accurate time scheduling cannot be performed, but the 
 -- scheduler will try to run the task several times in a row to approximate what is desired.
 --
--- For example, if you ask for a min time of ##0.002## seconds, then the scheduler will try to run your task 
--- ##0.01/0.002 = 5## times in a row before waiting for the clock to "click" ahead by ##0.01## . 
--- During the next ##0.01## seconds it will run your task (up to) another 5 times etc. provided 
+-- For example, if you ask for a min time of ##0.0002## seconds, then the scheduler will try to run your task 
+-- ##0.001/0.0002 = 5## times in a row before waiting for the clock to "click" ahead by ##0.001## . 
+-- During the next ##0.001## seconds it will run your task (up to) another 5 times etc. provided 
 -- your task can be completed 5 times in one clock period.
 -- 
 -- At program start-up there is a single task running. Its task id is 0, and initially it is a time-shared task
