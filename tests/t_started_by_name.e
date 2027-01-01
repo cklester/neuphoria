@@ -1,6 +1,6 @@
--- A program that is started by its name, and so found through PATH, or through a symbolic
--- link, still gets its own full path from command_line(). neu finds its eu.cfg with that.
--- macOS gave just the name.
+-- neu that is started by its name, and so found through PATH, or through a symbolic link,
+-- finds the eu.cfg next to itself. A translated program gets its own full path from
+-- command_line() then. On macOS both had only the name.
 include std/filesys.e
 include std/io.e
 include std/unittest.e
@@ -13,24 +13,33 @@ ifdef UNIX then
 		abort(0)
 	end if
 
-	-- the path that the program in folder gives when it is started with name only
-	function path_given(sequence folder, sequence name)
-		sequence arguments = " --path"
-		ifdef EUI then
-			arguments = " -batch -i ../include t_started_by_name.e --path"
-		end ifdef
-		system("PATH='" & folder & "':$PATH '" & name & "'" & arguments & " > " & RESULT & " 2>&1", 2)
+	-- what the program in folder writes when it is started with name only
+	function answer(sequence folder, sequence name, sequence arguments)
+		system("PATH='" & current_dir() & SLASH & folder & "':$PATH " & name & arguments & " > " & RESULT & " 2>&1", 2)
 		object text = read_file(RESULT)
 		delete_file(RESULT)
 		return text
 	end function
 
-	test_equal("the path is a full one", '/', cmd[1][1])
-	test_equal("found through PATH", cmd[1], path_given(dirname(cmd[1]), filename(cmd[1])))
+	remove_directory(FOLDER, 1)
+	create_directory(FOLDER & "/bin")
+	create_directory(FOLDER & "/links")
+	create_directory(FOLDER & "/library")
+	system("cp '" & cmd[1] & "' " & FOLDER & "/bin/real-name", 2)
+	system("ln -s ../bin/real-name " & FOLDER & "/links/linked-name", 2)
 
-	create_directory(FOLDER)
-	system("ln -s '" & cmd[1] & "' " & FOLDER & "/linked-name", 2)
-	test_equal("a symbolic link", cmd[1], path_given(current_dir() & SLASH & FOLDER, "linked-name"))
+	ifdef EUI then
+		-- the program's include is found only through that eu.cfg
+		write_file(FOLDER & "/bin/eu.cfg", "[all]\n-i $CFGDIR/../library\n")
+		write_file(FOLDER & "/library/beside_neu.e", "puts(1, \"found\")\n")
+		write_file(FOLDER & "/program.ex", "include beside_neu.e\n")
+		constant ARGUMENTS = " -batch " & FOLDER & "/program.ex", WANTED = "found"
+	elsedef
+		constant ARGUMENTS = " --path", WANTED = canonical_path(FOLDER & "/bin/real-name")
+	end ifdef
+
+	test_equal("found through PATH", WANTED, answer(FOLDER & "/bin", "real-name", ARGUMENTS))
+	test_equal("a symbolic link", WANTED, answer(FOLDER & "/links", "linked-name", ARGUMENTS))
 	remove_directory(FOLDER, 1)
 end ifdef
 
