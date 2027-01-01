@@ -22,8 +22,8 @@ Neuphoria is based on OpenEuphoria 4.2 (the `all-fixes` line). It is in alpha:
 you can [download a release](https://github.com/cklester/neuphoria/releases) for
 Windows, Linux and macOS, but details may still change before 1.0.
 
-Do you know Python, Lua, C or Rust? [This page](manual/newcomers.md) shows how
-things are written in Neuphoria, and what works differently.
+Do you already know how to program? [This page](manual/newcomers.md) shows how
+things are written in Neuphoria, and what may work differently from what you expect.
 
 ## Installing
 
@@ -261,8 +261,6 @@ No test is expected to fail, on any platform.
 - **Subscripts go after any value**: `date()[1]`, `split(line, ',')[2]`. `s[2..]` and
   `s[..3]` go as far as the end and from the start.
 - **Arguments can have names**: `draw("Hello", bold => 1)`.
-- **Error messages help newcomers.** For `elif`, `nil`, `x++`, `%`, `//` and the like of
-  other languages, the message says what to write instead.
 - **`std/json.e` is new**: it reads and writes JSON.
 - **`std/archive.e` is new**: it unpacks `.zip` and `.tar.gz` files. `std/hash.e` has
   `sha256()`; its `MD5`, which never worked, is gone.

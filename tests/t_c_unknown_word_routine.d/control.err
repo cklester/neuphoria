@@ -1,0 +1,19 @@
+t_c_unknown_word_routine.e:6
+foo is not known here.
+		foo i = 2 then
+		     ^
+
+
+--- Defined Words ---
+NEUPHORIA
+EU4
+EU4_2
+EU4_2_0
+WINDOWS
+WIN32
+CONSOLE
+X86_64
+BITS64
+LONG32
+EUI
+-------------------

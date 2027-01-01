@@ -20,7 +20,6 @@ include symtab.e
 include std/sequence.e
 
 include error.e
-include hints.e as hints
 include scanner.e
 include shift.e
 include reswords.e
@@ -1193,6 +1192,26 @@ function file_name_based_symindex_compare(integer si1, integer si2)
 	end if
 end function
 
+function named_argument_hint( object text, sequence name )
+-- what to add to the message about an unknown name in f(name = x), where the name of an
+-- argument was meant, or "". text is the line of the program
+	if atom( text ) then
+		return ""
+	end if
+	integer place = match( name & " = ", text ), before
+	if place = 0 then
+		place = match( name & "=", text )
+	end if
+	before = place - 1
+	while before > 0 and text[before] = ' ' do
+		before -= 1
+	end while
+	if before > 0 and find( text[before], "(," ) then
+		return sprintf( "To give an argument by its name, write %s => ...", {name} )
+	end if
+	return ""
+end function
+
 export procedure Resolve_forward_references( integer report_errors = 0 )
 	sequence errors = {}
 	integer unincluded_ok = get_resolve_unincluded_globals()
@@ -1251,12 +1270,9 @@ export procedure Resolve_forward_references( integer report_errors = 0 )
 								-- unqualified
 								errloc = sprintf("\t\'%s\' (%s:%d) has not been declared.\n", 
 									{ref[FR_NAME], abbreviate_path(known_files[ref[FR_FILE]]), ref[FR_LINE]})
-								sequence hint = hints:for_word( ref[FR_NAME] )
-								if length( hint ) = 0 then
-									hint = hints:for_argument( ref[FR_THISLINE], ref[FR_NAME] )
-								end if
+								sequence hint = named_argument_hint( ref[FR_THISLINE], ref[FR_NAME] )
 								if length( hint ) then
-									errloc &= "\t" & hint[2..$] & "\n"
+									errloc &= "\t" & hint & "\n"
 								end if
 							end if
 						case SC_MULTIPLY_DEFINED then

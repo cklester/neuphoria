@@ -33,7 +33,7 @@ Neuphoria is in alpha: details may still change before version 1.0.
 ## Where to go from here
 
 - [Installation](installing.md) puts it on your computer, and runs a first program.
-- [Coming from Python, Lua, C or Rust](newcomers.md) is for those who know another language.
+- [If you already know how to program](newcomers.md) shows the essentials on one page.
 - [Example programs](using/examples.md) explains a program line by line.
 - [What differs from Euphoria 4.2](../README.md#differences-from-euphoria-42) is for those who
   know Euphoria.

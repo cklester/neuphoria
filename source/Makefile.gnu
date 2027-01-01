@@ -410,7 +410,6 @@ EU_CORE_FILES = \
 	$(TRUNKDIR)/source/keylist.e \
 	$(TRUNKDIR)/source/main.e \
 	$(TRUNKDIR)/source/msgtext.e \
-	$(TRUNKDIR)/source/hints.e \
 	$(TRUNKDIR)/source/mode.e \
 	$(TRUNKDIR)/source/opnames.e \
 	$(TRUNKDIR)/source/parser.e \

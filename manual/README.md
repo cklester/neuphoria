@@ -8,7 +8,7 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 
 - [Introduction](introduction.md): what Neuphoria is
 - [Installation](installing.md), and a first program
-- [Coming from Python, Lua, C or Rust](newcomers.md)
+- [If you already know how to program](newcomers.md)
 
 ## Using Neuphoria
 

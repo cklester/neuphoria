@@ -20,7 +20,6 @@ include std/search.e
 include std/sequence.e
 include std/text.e
 include msgtext.e
-include hints.e as hints
 include std/hash.e
 include std/convert.e
 
@@ -1757,7 +1756,10 @@ export function Scanner()
 				sequence found = utf8_char(ThisLine, bp - 1)
 				CompileErr(THE_CHARACTER_1_CAN_ONLY_BE_IN_TEXT, {found[1 .. 1]})
 			end if
-			CompileErr(GetMsgText(ILLEGAL_CHARACTER_IN_SOURCE) & hints:for_sign(ThisLine, bp))
+			if ch > ' ' and ch < 127 then
+				CompileErr("Neuphoria has no sign [1]", {{ch}})
+			end if
+			CompileErr(ILLEGAL_CHARACTER_IN_SOURCE)
 
 		elsif class = NEWLINE then
 			if length( open_values ) then
