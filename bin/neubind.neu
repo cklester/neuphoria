@@ -15,7 +15,7 @@
 --   "const char *" argument takes a sequence (or an address). A "const T *"
 --   argument, where T is a struct, takes a struct, a list of them, or an address.
 -- * a typedef of a function pointer becomes a function that takes a
---   routine id and returns a call-back address of that type.
+--   function, by its name, and returns a call-back address of that type.
 -- * a variadic function takes its variable arguments as a sequence; each
 --   integer goes as an int, any other atom as a double, a sequence as a
 --   string, unless you pass their types too.
@@ -67,6 +67,8 @@
 --                or else the one on PATH)
 --   -from FILE   read zig translate-c's output from FILE; do not run zig
 --   -all         bind every name, the system headers' too
+
+without warning += {builtin_chosen}
 
 include std/io.e
 include std/filesys.e
@@ -1668,7 +1670,7 @@ procedure write_bindings()
 			else
 				emit("")
 				emit(sprintf("-- a %s call-back that calls the routine rid", {n}))
-				emit(sprintf("public function %s(integer rid)", {eu_name(n)}))
+				emit(sprintf("public function %s(object rid)", {eu_name(n)}))
 				emit(sprintf("\treturn call_back(rid, {%s}, %s)", {join(p[4], ", "), r[1]}))
 				emit("end function")
 			end if

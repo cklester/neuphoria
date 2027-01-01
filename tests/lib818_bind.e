@@ -74,27 +74,27 @@ public constant
 	Poly_n = 2
 
 -- a DDIFunc call-back that calls the routine rid
-public function DDIFunc(integer rid)
+public function DDIFunc(object rid)
 	return call_back(rid, {C_DOUBLE, C_DOUBLE, C_INT}, C_DOUBLE)
 end function
 
 -- a Vec2Func call-back that calls the routine rid
-public function Vec2Func(integer rid)
+public function Vec2Func(object rid)
 	return call_back(rid, {Vec2, C_FLOAT}, Vec2)
 end function
 
 -- a FloatProc call-back that calls the routine rid
-public function FloatProc(integer rid)
+public function FloatProc(object rid)
 	return call_back(rid, {C_FLOAT}, 0)
 end function
 
 -- a ColorFunc call-back that calls the routine rid
-public function ColorFunc(integer rid)
+public function ColorFunc(object rid)
 	return call_back(rid, {Color4}, C_INT)
 end function
 
 -- a BoolFunc call-back that calls the routine rid
-public function BoolFunc(integer rid)
+public function BoolFunc(object rid)
 	return call_back(rid, {C_INT}, C_BOOL8)
 end function
 
