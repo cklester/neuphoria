@@ -39,6 +39,11 @@
 #include <malloc.h>
 #endif
 #include <unistd.h>
+#ifdef __APPLE__
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/event.h>
+#endif
 #endif
 
 #include "global.h"
@@ -535,6 +540,29 @@ static void wait_windows(double t)
 }
 #endif
 
+#ifdef __APPLE__
+static int wait_exactly(const struct timespec *how_long)
+// macOS lets nanosleep() and select() last far longer than asked, to save power:
+// 20 ms became 60. It does not do that to kevent(). Returns 0 if it cannot wait.
+{
+	static int queue = -1;
+	struct kevent none;
+
+	if (queue == -1) {
+		queue = kqueue();
+		if (queue == -1)
+			return 0;
+		fcntl(queue, F_SETFD, FD_CLOEXEC);
+	}
+	if (kevent(queue, NULL, 0, &none, 1, how_long) == -1 && errno != EINTR) {
+		if (errno == EBADF)
+			queue = -1; // a process made by fork() does not have it
+		return 0;
+	}
+	return 1;
+}
+#endif
+
 double Wait(double t)
 // Wait for a while 
 {   
@@ -560,6 +588,9 @@ double Wait(double t)
 
 	req.tv_sec  = it;
 	req.tv_nsec = itsme;
+#ifdef __APPLE__
+	if (!wait_exactly(&req))
+#endif
 	nanosleep(&req, NULL);
 	
 #endif // __unix
