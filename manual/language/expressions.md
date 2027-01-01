@@ -227,4 +227,4 @@ Two of these are different in many other languages, so use parentheses there:
 [mod]: ../../include/std/math.e
 [records]: records.md
 [vslice]: ../../include/std/sequence.e
-[with / without warning]: top-level.md#with--without-warning
+[with / without warning]: with.md#warnings

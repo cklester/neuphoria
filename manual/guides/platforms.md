@@ -653,7 +653,7 @@ comparison function.
 [free_console]: ../../include/std/console.e
 [Functions as values]: functions-as-values.md
 [has_console]: ../../include/std/console.e
-[ifdef]: ../language/syntax.md#ifdef
+[ifdef]: ../language/ifdef.md
 [maybe_any_key]: ../../include/std/console.e
 [open_dll]: ../../include/std/dll.e
 [peek]: ../../include/std/machine.e

@@ -140,4 +140,4 @@ If a file that you include has a `public` routine with a built-in name, the buil
 
 `std/map.e` has an older type called `map`. In a file that includes it, write `neu:map` for the built-in one.
 
-[include statement]: top-level.md#include-statement
+[include statement]: include.md

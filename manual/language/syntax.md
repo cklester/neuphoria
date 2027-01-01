@@ -1,407 +1,177 @@
-# Formal Syntax
+# Formal syntax
 
-## Basics
+This is the whole grammar in short form, for those who write tools or want to know exactly. To learn the language, start with [Values].
 
-The syntax of Euphoria is described using a form of BNF notation.
+| Here | Means |
+| --- | --- |
+| `'if'` | this word or sign |
+| `name` | see the rule with this name |
+| `[ x ]` | `x` can be left out |
+| `{ x }` | `x` any number of times, also none |
+| `x \| y` | `x` or `y` |
+| `list(x)` | one or more `x`, with commas between them |
+
+Blanks and line ends separate words and have no other meaning, except that an `include` ends with its line, and the words of an `ifdef` are on one line with the `then`.
+
+## A program
 
 ```
-ALPHA ==: ('a' - 'z') | ('A' - 'Z')
-DIGIT ==: ('0' - '9')
-USCORE ==: '_'
-EOL ==: new line character
+program     = [ 'namespace' NAME ] { top_level }
+top_level   = include | option | declaration | statement
 
-IDENTIFIER ==: ( ALPHA | USCORE ) [(AlPHA | DIGIT | USCORE) ... ]
+include     = [ 'public' ] 'include' FILE [ 'as' NAME ]
 
-EXPRESSION ==: NUMEXPR | STREXPR | SEQEXPR | BOOLEXPR
-
-NUMEXPR ==: (an expression that evaluates to an atom)
-
-STREXPR ==: (an expression that evaluates to a string sequence)
-
-SEQEXPR ==: (an expression that evaluates to an sequence)
-
-BOOLEXPR ==: (an expression that evaluates to an atom in which zero represents
-              falsehood and non-zero represents truth)
-
-BINARYEXPR ==: [ EXPRESSION BINOP EXPRESSION ]
-
-BINOP ==: 'and' | 'or' | 'xor' | '+' | '-' | '*' | '/'
-
-UNARYEXPR ==: [ UNARYOP EXPRESSION ]
-
-UNARYOP ==: 'not' | '-'
-
-STATEMENT ==:
-
-STMTBLK ==: STATEMENT [STATEMENT ...]
-
-LABEL       ==:  'label' STRINGLIT
-
-LISTDELIM   ==:  ','
-
-STRINGLIT   ==: SIMPLESTRINGLIT | RAWSTRINGLIT
-
-SIMPLESTRINGLIT ==: SSLITSTART [ (CHAR | ESCCHAR) ... ] SSLITEND
-SSLITSTART  ==: '"'
-SSLITEND    ==: '"'
-CHAR        ==: (any character, in UTF-8)
-ESCCHAR     ==: ESCLEAD ( 't' | 'n' | 'r' | '\' | '"' \ ''')
-ESCLEAD     ==: '\'
-
-RAWSTRINGLIT ==: DQRAWSTRING | BQRAWSTRING
-DQRAWSTRING ==: '"""' [ MARGINSTR ] [CHAR ...] '"""'
-BQRAWSTRING ==: '`' [ MARGINSTR ] [CHAR ...] '`'
-MARGINSTR  ==: '_' ...
-
-SCOPETYPE ==: 'global' | 'public' | 'export' | 'override'
-
-DATATYPE ==: 'atom' | 'integer' | 'sequence' | 'object' | IDENTIFER
+option      = ( 'with' | 'without' ) ( 'type_check' | 'trace' | 'profile'
+                                     | 'profile_time' [ NUMBER ] | 'batch'
+                                     | 'inline' [ NUMBER ] | 'define' NAME | warning )
+warning     = 'warning' [ 'save' | 'restore'
+                        | [ '=' | '+=' | '&=' ] '{' [ list(warning_name) ] '}' ]
 ```
+
+`namespace` can only be the first statement of a file.
+
+## Declarations
+
+```
+declaration = [ scope ] ( variables | constants | enum | record )
+            | [ 'deprecate' ] [ scope ] routine
+scope       = 'export' | 'public' | 'global' | 'override'
+
+variables   = type list( NAME [ '=' expression ] ) [ ',' '$' ]
+constants   = 'constant' list( NAME '=' expression ) [ ',' '$' ]
+
+enum        = 'enum' [ step ] enum_names
+            | 'enum' 'type' NAME [ step ] enum_names 'end' 'type'
+step        = 'by' [ '+' | '-' | '*' | '/' ] NUMBER
+enum_names  = list( NAME [ '=' expression ] ) [ ',' '$' ]
+
+record      = 'record' NAME variables { variables } 'end' 'record'
+
+routine     = 'procedure' NAME parameters { statement } 'end' 'procedure'
+            | 'function'  NAME parameters { statement } 'end' 'function'
+            | 'type'      NAME '(' type NAME ')' { statement } 'end' 'type'
+parameters  = '(' [ list( type NAME [ '=' expression ] ) ] ')'
+
+type        = NAME | 'sequence' 'of' NAME
+```
+
+- `override` and `deprecate` only have an effect on routines.
+- A `type` is a built-in one, one of your own, or a record. Only a record can follow `of`.
+- A function and a type must return a value, and a procedure cannot.
 
 ## Statements
 
-### Directives
-
-[INCLUDESTMT]\
-[WITHSTMT]\
-[NAMESPACE]
-
-### Variables, Constants, Enums
-
-[VARDECLARE]\
-[CONSTDECLARE]\
-[ENUMDECLARE]\
-[SLICING]
-
-### Flow Control
-
-[IFSTMT]\
-[SWITCHSTMT]\
-[BREAKSTMT]\
-[CONTINUESTMT]\
-[RETRYSTMT]\
-[EXITSTMT]\
-[FALLTHRUSTMT]\
-[FORSTMT]\
-[WHILESTMT]\
-[LOOPSTMT]\
-[GOTOSTMT]\
-[TRYSTMT]\
-[CALL]\
-[IFDEFSTMT]
-
-### Routines
-
-[PROCDECLARE]\
-[FUNCDECLARE]\
-[TYPEDECLARE]\
-[RETURN]
-
-### include
-
 ```
- INCLUDESTMT  ==:  'include' FILEREF [ 'as' NAMESPACEID ] EOL
- FILEREF  ==:  A file path that may be enclosed in double-quotes.
- NAMESPACEID ==: IDENTIFIER
-```
+statement   = variables | assignment | call | print | return
+            | if | switch | for | while | loop | try | ifdef
+            | leave | label | goto
 
-**NOTE** that after the file reference, the only text allowed is the keyword
-'as' or the start of a comment. Nothing else is permitted on the same text line.
+assignment  = place ( '=' | '+=' | '-=' | '*=' | '/=' | '&=' ) expression
+            | '{' list( NAME | '?' ) '}' '=' expression
+place       = NAME { '[' expression ']' | '.' NAME } [ slice ]
 
-See Also: [include statement]
+print       = '?' expression
+return      = 'return' [ expression ]
 
-## Sequence Slice
+if          = 'if' expression [ label ] 'then' { statement }
+              { 'elsif' expression 'then' { statement } }
+              [ 'else' { statement } ]
+              'end' 'if'
 
-```
-SLICE      ==: SLICESTART INTEXPRESSION SLICEDELIM INTEXPRESSION SLICEEND
-SLICESTART ==: '['
-SLICEDELIM ==: '..'
-SLICEEND   ==: ']'
+switch      = 'switch' expression [ ( 'with' | 'without' ) 'fallthru' ] [ label ] 'do'
+              { 'case' list( case_value ) 'then' { statement | 'fallthru' } }
+              [ 'case' 'else' { statement } ]
+              'end' 'switch'
+case_value  = [ '-' | '+' ] NUMBER | CHARACTER | TEXT | NAME
+
+for         = 'for' counting [ label ] 'do' { statement } 'end' 'for'
+counting    = NAME '=' expression 'to' expression [ 'by' expression ]
+            | NAME [ ( ',' | '=>' ) NAME ] 'in' expression
+
+while       = 'while' expression [ 'with' 'entry' ] [ label ] 'do' body 'end' 'while'
+loop        = 'loop' [ 'with' 'entry' ] [ label ] 'do' body 'until' expression 'end' 'loop'
+body        = { statement } [ 'entry' { statement } ]
+
+try         = 'try' { statement }
+              [ 'catch' NAME { statement } ]
+              [ 'finally' { statement } ]
+              'end' 'try'
+
+leave       = ( 'break' | 'exit' | 'continue' | 'retry' ) [ TEXT | NUMBER ]
+label       = 'label' TEXT
+goto        = 'goto' TEXT
+
+ifdef       = 'ifdef' words 'then' { any }
+              { 'elsifdef' words 'then' { any } }
+              [ 'elsedef' { any } ]
+              'end' 'ifdef'
+words       = [ 'not' ] NAME { ( 'and' | 'or' ) [ 'not' ] NAME }
 ```
 
-See Also: [Slicing of Sequences]
+- `any` is whatever may stand in the place of the `ifdef`: in a routine a statement, and outside of routines also a declaration, an `include` or an option.
+- A `switch` needs a `case` with a value before `case else`.
+- A `try` has a `catch`, a `finally` or both.
+- `entry` and `with entry` belong together.
 
-## if
+## Expressions
 
-```
- IFSTMT  ==:  IFTEST [ ELSIF ...] [ELSE] ENDIF
- IFTEST  ==:  'if' ATOMEXPR [ LABEL ] 'then' [ STMTBLOCK ]
- ELSIF   ==:  'elsif' ATOMEXPR 'then' [ STMTBLOCK ]
- ELSE    ==:  'else' [ STMTBLOCK ]
- ENDIF   ==:  'end' 'if'
-```
-
-See Also: [if statement]
-
-## ifdef
+The rules at the top are for the operators that go last:
 
 ```
- IFDEFSTMT  ==:  IFDEFTEST [ ELSDEFIF ...] [ELSEDEF] ENDDEFIF
- IFDEFTEST  ==:  'ifdef' DEFEXPR 'then' [ STMTBLOCK ]
- ELSDEFIF   ==:  'elsifdef' DEFEXPR 'then' [ STMTBLOCK ]
- ELSEDEF    ==:  'elsedef' [ STMTBLOCK ]
- ENDDEFIF   ==:  'end' 'ifdef'
- DEFEXPR    ==:  DEFTERM [ DEFOP DEFTERM ]
- DEFTERM    ==:  [ 'not' IDENTIFIER ]
- DEFOP      ==:  'and' | 'or'
+expression  = comparison { ( 'and' | 'or' | 'xor' ) comparison }
+comparison  = joined { ( '<' | '>' | '<=' | '>=' | '=' | '!=' | '==' ) joined }
+joined      = sum { '&' sum }
+sum         = product { ( '+' | '-' ) product }
+product     = factor { ( '*' | '/' ) factor }
+factor      = [ '-' | '+' | 'not' ] value
+
+value       = simple { '[' expression ']' | '.' NAME | slice }
+slice       = '[' [ expression ] '..' [ expression ] ']'
+simple      = NUMBER | CHARACTER | TEXT | NAME | call | sequence | map | '$'
+            | '(' expression ')'
+
+sequence    = '{' [ list(expression) [ ',' '$' ] ] '}'
+map         = '{' list( expression '=>' expression ) [ ',' '$' ] '}' | '{' '=>' '}'
+
+call        = NAME '(' [ list(argument) ] ')'
+argument    = expression | '?' | NAME '=>' expression
 ```
 
-See Also: [ifdef statement]
+- `$` alone is the length of the sequence, and is only possible between `[` and `]`.
+- Arguments with a name come after those without.
+- `f(x)` calls a routine, or the routine that the variable `f` holds. What `f(x)` or `s[1]` gives cannot be called at once: put it in a variable first.
 
-### switch
-
-```
- SWITCHSTMT  ==:  SWITCHTEST CASE [ CASE ...] [ CASEELSE ] [ ENDSWITCH ]
- SWITCHTEST  ==:  'switch' EXPRESSION [ WITHFALL ] [ LABEL ] 'do'
- WITHFALL    ==:  ('with' | 'without') 'fallthru'
- CASE        ==:  'case' CASELIST 'then' [ STMTBLOCK ]
- CASELIST    ==:  EXPRESSION [(LISTDELIM EXPRESSION) ...]
- CASEELSE    ==:  'case' 'else'
- ENDSWITCH   ==:  'end' 'switch'
-```
-
-See Also: [switch statement]
-
-## break
+## Words and signs
 
 ```
- BREAKSTMT       ==:  'break' [ STRINGLIT ]
+NAME        = [ PLAIN ':' ] PLAIN            with a namespace only where a name is used
+PLAIN       = ( LETTER | '_' ) { LETTER | DIGIT | '_' }
+
+NUMBER      = digits [ '.' digits ] [ exponent ] | '.' digits [ exponent ]
+            | '0b' digits | '0t' digits | '0d' digits | ( '0x' | '#' ) digits
+exponent    = ( 'e' | 'E' ) [ '+' | '-' ] digits
+CHARACTER   = "'" ( any character | escape ) "'"
+
+TEXT        = '"' { any character | escape } '"'
+            | '`' { any character } '`'
+            | '"""' { any character } '"""'
+            | '$"' { any character | escape | inserted } '"'
+            | '$"""' { any character | inserted } '"""'
+            | ( 'x"' | 'u"' | 'U"' | 'b"' ) { digit | '_' | blank } '"'
+inserted    = '{' expression [ FORMAT ] '}'
+escape      = '\' ( 'n' | 't' | 'r' | '\' | '"' | "'" | '0' | 'e' )
+            | '\x' 2 digits | '\u' 4 digits | '\U' 8 digits | '\b' binary digits
+
+FILE        = a path, in double quotes if there is a blank in it
+
+comment     = '--' to the end of the line | '/*' { any character | comment } '*/'
 ```
 
-See Also: [break statement]
-
-## continue
-
-```
- CONTINUESTMT       ==:  'continue' [ STRINGLIT ]
-```
-
-See Also: [continue statement]
-
-## retry
-
-```
- RETRYSTMT       ==:  'retry' [ STRINGLIT ]
-```
-
-See Also: [retry statement]
-
-## exit
-
-```
- EXITSTMT       ==:  'exit' [ STRINGLIT ]
-```
-
-See Also: [exit statement]
-
-## fallthru
-
-```
- FALLTHRUSTMT       ==:  'fallthru'
-```
-
-See Also: [switch statement]
-
-## for
-
-```
- FORSTMT ==: 'for' FORIDX [ LABEL ] 'do' [STMTBLK] 'end' 'for'
- FORIDX  ==: IDENTIFIER '=' NUMEXPR 'to' NUMEXPR ['by' NUMEXPR]
-             | IDENTIFIER '=>' IDENTIFIER 'in' EXPRESSION
-```
-
-See Also: [for statement]
-
-## while
-
-```
-WHILESTMT ==:
-        'while' BOOLEXPR [WITHENTRY] [LABEL] 'do' STMTBLK [ENTRY] 'end' 'while'
-WITHENTRY ==: 'with' 'entry'
-ENTRY ==: 'entry' [STMTBLK]
-```
-
-See Also: [while statement]
-
-## loop
-
-```
-LOOPSTMT ==:
-   'loop' [WITHENTRY] [LABEL] 'do' STMTBLK [ENTRY] 'until' BOOLEXPR 'end' 'loop'
-```
-
-See Also: [loop until statement]
-
-## goto
-
-```
- GOTOSMT ==: 'goto' LABEL
-```
-
-See Also: [goto statement]
-
-## try
-
-```
- TRYSTMT ==: 'try' [STMTBLK] ['catch' IDENTIFIER [STMTBLK]] ['finally' [STMTBLK]] 'end' 'try'  -- at least one of the two
-```
-
-See Also: [try statement]
-
-## declare a variable
-
-```
-VARDECLARE ==: [SCOPETYPE] DATATYPE IDENTLIST
-IDENTLIST ==: IDENT [',' IDENTLIST]
-IDENT ==: IDENTIFIER [ '=' EXPRESSION ]
-```
-
-Notes:
-
-- The type of the `EXPRESSION` must be compatable with the `DATATYPE`.
-
-## declare a constant
-
-```
-CONSTDECLARE ==: [SCOPETYPE] 'constant' IDENTLIST
-```
-
-## declare an enumerated value
-
-```
-ENUMDECLARE ==: [SCOPETYPE] [ ENUMVAL | ENUMTYPE ]
-ENUMVAL ==: 'enum' ['by' ENUMDELTA ] IDENTLIST
-ENUMDELTA ==: [ '+' | '-' | '*' | '/' ] NUMEXPR
-ENUMTYPE ==: 'enum' 'type' ['by' ENUMDELTA ] IDENTLIST 'end' 'type'
-```
-
-## call a procedure or function
-
-Used to call (invoke) either a procedure or a function.
-
-```
-CALL ==: IDENTIFIER '(' [ARGLIST] ')'
-ARGLIST ==: ARGUMENT [',' ARGLIST]
-```
-
-See Also: [procedures] [functions]
-
-## declare a procedure
-
-```
-PROCDECLARE ==: [SCOPETYPE] 'procedure' IDENTIFIER '(' [PARMLIST] ')' [STMTBLK] 'end' 'procedure'
-PARMLIST ==: PARAMETER [',' PARMLIST]
-PARAMETER ==: DATATYPE IDENTIFER
-```
-
-Notes:
-
-- The `procedure` statement block **must not** contain a `return` statememt.
-
-See Also: [procedures]
-
-## declare a function
-
-```
-FUNCDECLARE ==: [SCOPETYPE] 'function' IDENTIFIER '(' [PARMLIST] ')' [STMTBLK] 'end' 'function'
-PARMLIST ==: PARAMETER [',' PARMLIST]
-PARAMETER ==: DATATYPE IDENTIFER
-```
-
-Notes:
-
-- The `function` statement block **must** contain a `return` statememt.
-
-See Also: [functions]
-
-## declare a user defined type
-
-```
-TYPEDECLARE ==: [SCOPETYPE] 'type' IDENTIFIER '(' PARAMETER ')' [STMTBLK] 'end' 'type'
-PARAMETER ==: DATATYPE IDENTIFER
-```
-
-Notes:
-
-- The `type` statement block **must** contain a `return` statememt.
-- It must return an integer; 0 means that the supplied argument is not of the correct type.
-
-See Also: [types]
-
-## return the result of a function
-
-```
-RETURN ==: 'return' EXPRESSION
-```
-
-See Also: [types]
-
-## default namespace
-
-```
-NAMESPACE ==: 'namespace' IDENTIFIER EOL
-```
-
-See Also: [Using namespaces]
-
-## with options
-
-```
-WITHSTMT ==: [ "with" | "without" ] WITHOPTION
-WITHOPTION ==: [ "profile" | "profile_time" | "trace" | "batch" |
-                 "type_check" | "indirect_includes" | "inline" | WITHWARNING ]
-WITHWARNING ==: "warning" [ WARNOPT]
-WARNOPT ==: SETWARN | ADDWARN | SAVEWARN | RESTOREWARN | STRICTWARN
-SETWARN ==: ['='] '{' WARNLIST '}'
-ADDWARN ==: ['+=' | '&='] '{' WARNLIST '}'
-SAVEWARN ==: 'save'
-RESTOREWARN ==: 'restore'
-STRICTWARN ==: 'strict'
-```
-
-See Also: [with / without]
-
-[break statement]: branching.md#break
-[BREAKSTMT]: #break
-[CALL]: #call-a-procedure-or-function
-[CONSTDECLARE]: #declare-a-constant
-[continue statement]: loops.md#leaving-a-loop
-[CONTINUESTMT]: #continue
-[ENUMDECLARE]: #declare-an-enumerated-value
-[exit statement]: loops.md#leaving-a-loop
-[EXITSTMT]: #exit
-[FALLTHRUSTMT]: #fallthru
-[for statement]: loops.md#for
-[FORSTMT]: #for
-[FUNCDECLARE]: #declare-a-function
-[functions]: routines.md
-[goto statement]: branching.md#goto
-[GOTOSTMT]: #goto
-[if statement]: branching.md#if
-[ifdef statement]: ifdef.md
-[IFDEFSTMT]: #ifdef
-[IFSTMT]: #if
-[include statement]: top-level.md#include-statement
-[INCLUDESTMT]: #include
-[loop until statement]: loops.md#loop-until
-[LOOPSTMT]: #loop
-[NAMESPACE]: scope.md#the-same-name-in-two-files
-[PROCDECLARE]: #declare-a-procedure
-[procedures]: routines.md
-[retry statement]: loops.md#leaving-a-loop
-[RETRYSTMT]: #retry
-[RETURN]: #return-the-result-of-a-function
-[SLICING]: #sequence-slice
-[Slicing of Sequences]: expressions.md#a-part-of-a-sequence
-[switch statement]: branching.md#switch
-[SWITCHSTMT]: #switch
-[try statement]: errors.md
-[TRYSTMT]: #try
-[TYPEDECLARE]: #declare-a-user-defined-type
-[types]: types.md#types-of-your-own
-[Using namespaces]: scope.md#the-same-name-in-two-files
-[VARDECLARE]: #declare-a-variable
-[while statement]: loops.md#while
-[WHILESTMT]: #while
-[with / without]: top-level.md#with--without
-[WITHSTMT]: #with-options
+- `LETTER` is `A` to `Z` and `a` to `z`. Names are different if one has a capital where the other has not.
+- The digits are those of the base: for `#FF` also `A` to `F`, large or small. `_` can stand between digits.
+- `FORMAT` starts with `%`, as in [printf].
+- The [keywords] cannot be names.
+
+[keywords]: keywords.md
+[printf]: ../../include/std/io.e
+[Values]: values.md

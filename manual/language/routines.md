@@ -115,4 +115,4 @@ end procedure
 The warning is only given where it is asked for, with `with warning += {deprecated}`: see [with / without warning].
 
 [Functions as values]: ../guides/functions-as-values.md
-[with / without warning]: top-level.md#with--without-warning
+[with / without warning]: with.md#warnings

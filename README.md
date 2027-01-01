@@ -243,7 +243,7 @@ No test is expected to fail, on any platform.
   every alphabet, and file names can have any character on Windows too, from Windows 10
   version 1903. English text works as before. A program that writes data to a file
   opened with `"w"`, or converts text itself, needs a change: see
-  [Text in any language](manual/language/text.md).
+  [Coming from Euphoria 4](manual/guides/from-euphoria.md).
 - **`string` is a new type**, for text only. `string name = "Ann"` refuses anything
   else, and `string(x)` tells text from a list of numbers. `"Hi"` still equals
   `{72,105}`, but `?` and `print` show text in quotes. Text takes far less memory.

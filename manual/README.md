@@ -34,15 +34,16 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 - [Loops](language/loops.md): `for`, `while`, `loop until`, `exit`, `continue`
 - [Errors](language/errors.md): `try`, `catch`, `finally`, `throw`
 - [Code for some cases only](language/ifdef.md): `ifdef`
-- [Special top-level statements](language/top-level.md): `include`, `with`, `without`
+- [Programs in several files](language/include.md): `include`
+- [Options in a program](language/with.md): `with`, `without`, warnings
 - [Text in any language](language/text.md)
 - [Keywords](language/keywords.md)
 - [Built-in routines](language/builtins.md)
 - [Formal syntax](language/syntax.md)
-- [Unsupported features](language/unsupported.md)
 
 ## Guides
 
+- [Coming from Euphoria 4](guides/from-euphoria.md)
 - [Debugging and profiling](guides/debugging.md)
 - [Making programs with neuc](guides/translator.md)
 - [Programs for the browser](guides/web.md)

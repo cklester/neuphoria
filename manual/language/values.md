@@ -183,6 +183,13 @@ x"FF007F"          -- the same
 b"1 10 11_0100"    -- {1, 2, 52}
 ```
 
+For larger numbers there are `u"`, with up to four digits for each, and `U"`, with up to eight. Underscores are only for the reader:
+
+```euphoria
+u"6566 67AE 1"     -- {#6566, #67AE, 1}
+U"6566_67AE 1"     -- {#656667AE, 1}
+```
+
 ## Maps
 
 A **map** has values under keys:
