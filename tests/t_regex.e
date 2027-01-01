@@ -420,4 +420,9 @@ constant re_ticket = re:new(`fixes(\?)? ticket ([0-9]+)`, re:CASELESS)
 test_equal("ticket 362 #5",{2,0} & ", " & {2,2},re:find_replace_callback(re_ticket, message,
 	routine_id("info")))
 
+test_equal("all_matches() STRING_OFFSETS, a group that took no part",
+	{{{"c", 1, 1}, {"", 0, 0}, {"c", 1, 1}}, {{"bc", 3, 4}, {"b", 3, 3}, {"c", 4, 4}}, {{"c", 6, 6}, {"", 0, 0}, {"c", 6, 6}}},
+	regex:all_matches(regex:new("(b)?(c)"), "c bc c", 1, regex:STRING_OFFSETS))
+test_equal("a name for each error", 0, match("Unknown", regex:error_to_string(regex:ERROR_BADOFFSET)))
+
 test_report()

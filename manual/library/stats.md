@@ -7,7 +7,24 @@ include std/stats.e
 
 Its namespace is `stats`.
 
-## Routines
+Sums, averages, and how far numbers lie apart. Each routine takes a sequence of numbers.
+
+```euphoria
+sequence marks = {7, 9, 6, 8, 7}
+? sum(marks)          -- 37
+? average(marks)      -- 7.4
+? median(marks)       -- 7
+? mode(marks)         -- {7}
+? largest(marks)      -- 9
+```
+
+If there are texts among the numbers, see [Texts among the numbers](#texts-among-the-numbers).
+
+- [Smallest and largest](#smallest-and-largest): [`small`](#small), [`largest`](#largest), [`smallest`](#smallest), [`range`](#range)
+- [Texts among the numbers](#texts-among-the-numbers)
+- [Sums, averages and distances](#sums-averages-and-distances): [`stdev`](#stdev), [`avedev`](#avedev), [`sum`](#sum), [`count`](#count), [`average`](#average), [`geomean`](#geomean), [`harmean`](#harmean), [`movavg`](#movavg), [`emovavg`](#emovavg), [`median`](#median), [`raw_frequency`](#raw_frequency), [`mode`](#mode), [`central_moment`](#central_moment), [`sum_central_moments`](#sum_central_moments), [`skewness`](#skewness), [`kurtosis`](#kurtosis)
+
+## Smallest and largest
 
 ### small
 
@@ -15,39 +32,24 @@ Its namespace is `stats`.
 function small(sequence data_set, integer ordinal_idx)
 ```
 
-Determines the k-th smallest value from the supplied set of numbers.
+Gives the smallest value of a sequence, or the second smallest, and so on.
 
 **Parameters:**
 
-- `data_set`: The list of values from which the smallest value is chosen.
-- `ordinal_idx`: The relative index of the desired smallest value.
+- `data_set`: the values, in any order. They can be texts too
+- `ordinal_idx`: which one: 1 for the smallest, 2 for the one after it
 
-**Returns:** A sequence, `{The k-th smallest value, its index in the set}`.
-
-`small` is used to return a value based on its size relative to
-all the other elements in the sequence. When `index` is 1, the smallest index is returned. Use `index = length(data_set)` to return the highest.
-
-If `ordinal_idx` is less than one, or greater then length of `data_set`,
-an empty sequence is returned.
-
-The set of values does not have to be in any particular order. The values may be any Neuphoria object.
+**Returns:** `{value, its position in data_set}`, or `{}` if there are not that many.
 
 **Example:**
 
 ```euphoria
-small( {4,5,6,8,5,4,3,"text"}, 3 )
---> Ans: {4,1} (The 3rd smallest value)
-small( {4,5,6,8,5,4,3,"text"}, 1 )
---> Ans: {3,7} (The 1st smallest value)
-small( {4,5,6,8,5,4,3,"text"}, 7 )
---> Ans: {8,4} (The 7th smallest value)
-small( {"def", "qwe", "abc", "try"}, 2 )
---> Ans: {"def", 1} (The 2nd smallest value)
-small( {1,2,3,4}, -1)
---> Ans: {} -- no-value
-small( {1,2,3,4}, 10)
---> Ans: {} -- no-value
+? small({4, 5, 6, 8, 3}, 1)      -- {3, 5}
+? small({4, 5, 6, 8, 3}, 2)      -- {4, 1}
+? small({4, 5, 6, 8, 3}, 9)      -- {}
 ```
+
+**See also:** [`smallest`], [`sort`]
 
 ### largest
 
@@ -55,27 +57,21 @@ small( {1,2,3,4}, 10)
 function largest(object data_set)
 ```
 
-Returns the largest of the data points that are atoms.
+Gives the largest number of a sequence. It skips what is not a number.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers among which you want the largest.
+- `data_set`: the numbers
 
-**Returns:** An object, either of:
-
-- an atom (the largest value) if there is at least one atom item in the set
-- `{}` if there *is* no largest value.
-
-Any `data_set` element which is not an atom is ignored.
+**Returns:** The number, or `{}` if there is none.
 
 **Example:**
 
 ```euphoria
-largest( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"} ) -- Ans: 8
-largest( {"just","text"} ) -- Ans: {}
+? largest({7, 2, 8, "text"})      -- 8
 ```
 
-**See also:** [`range`]
+**See also:** [`smallest`], [`range`], [`max`]
 
 ### smallest
 
@@ -83,29 +79,21 @@ largest( {"just","text"} ) -- Ans: {}
 function smallest(object data_set)
 ```
 
-Returns the smallest of the data points.
+Gives the smallest number of a sequence. It skips what is not a number.
 
 **Parameters:**
 
-- `data_set`: A list of 1 or more numbers for which you want the smallest.
-  **Note:** only atom elements are included and any sub-sequences
-  elements are ignored.
+- `data_set`: the numbers
 
-**Returns:** An object, either of:
-
-- an atom (the smallest value) if there is at least one atom item in the set
-- `{}` if there *is* no largest value.
-
-Any `data_set` element which is not an atom is ignored.
+**Returns:** The number, or `{}` if there is none.
 
 **Example:**
 
 ```euphoria
-? smallest( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"} ) -- Ans: 1
-? smallest( {"just","text"} ) -- Ans: {}
+? smallest({7, 2, 8, "text"})      -- 2
 ```
 
-**See also:** [`range`]
+**See also:** [`largest`], [`range`], [`small`], [`min`]
 
 ### range
 
@@ -113,36 +101,49 @@ Any `data_set` element which is not an atom is ignored.
 function range(object data_set)
 ```
 
-Determines a number of *range* statistics for the data set.
+Tells between which numbers the values lie. It skips what is not a number.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers for which you want the range data.
+- `data_set`: the numbers
 
-**Returns:** A sequence, empty if no atoms were found, else like `{Lowest, Highest, Range, Mid-range}` ,
-
-Any sequence element in `data_set` is ignored.
+**Returns:** `{smallest, largest, difference, middle between the two}`, or `{}` if there are no numbers.
 
 **Example:**
 
 ```euphoria
-? range( {7,2,8,5,6,6,4,8,6,16,3,3,4,1,8,"text"} ) -- Ans: {1, 16, 15, 8.5}
+? range({7, 2, 16, 5})      -- {2, 16, 14, 9}
 ```
 
-**See also:** [`smallest`] [`largest`]
+**See also:** [`smallest`], [`largest`]
 
-Enums used to influence the results of some of these functions.
+## Texts among the numbers
+
+Many of the routines stop the program if there is a text, or another sequence, among the numbers.
+To avoid that, give one of these as `subseq_opt`:
+
+- `ST_IGNSTR` leaves them out
+- `ST_ZEROSTR` takes them as 0
+
+`ST_ALLNUM` is what they do if you say nothing.
+
+```euphoria
+? average({1, 2, "text"}, ST_IGNSTR)       -- 1.5
+? average({1, 2, "text"}, ST_ZEROSTR)      -- 1
+```
 
 | Name | Meaning |
 | --- | --- |
-| `ST_FULLPOP` | The supplied data is the entire population. |
-| `ST_SAMPLE` | The supplied data is only a random sample of the population. |
+| `ST_FULLPOP` | The numbers are all there are: see [`stdev`]. |
+| `ST_SAMPLE` | The numbers are a part of all there are. |
 
 | Name | Meaning |
 | --- | --- |
-| `ST_ALLNUM` | The supplied data consists of only atoms. |
-| `ST_IGNSTR` | Any sub-sequences (such as strings) in the supplied data are ignored. |
-| `ST_ZEROSTR` | Any sub-sequences (such as strings) in the supplied data are assumed to have the value zero. |
+| `ST_ALLNUM` | There are only numbers. |
+| `ST_IGNSTR` | Leaves texts out. |
+| `ST_ZEROSTR` | Takes texts as 0. |
+
+## Sums, averages and distances
 
 ### stdev
 
@@ -150,57 +151,28 @@ Enums used to influence the results of some of these functions.
 function stdev(sequence data_set, object subseq_opt = ST_ALLNUM, integer population_type = ST_SAMPLE)
 ```
 
-Returns the standard deviation based on the population.
+Gives the standard deviation: how far the numbers usually lie from their average.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers for which you want the estimated standard deviation.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
-- `population_type`: an integer. `ST_SAMPLE` (the default) assumes that `data_set` is a random
-  sample of the total population. `ST_FULLPOP` means that `data_set` is the
-  entire population.
+- `data_set`: the numbers
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
+- `population_type`: `ST_SAMPLE` if the numbers are a part of all there are, such as the answers of
+  some of the people. `ST_FULLPOP` if they are all
 
-**Returns:** An atom, the estimated standard deviation.
-An empty sequence means that there is no meaningful data to calculate from.
+**Returns:** The number, or `{}` if there are no numbers. For one number it is 0.
 
-`stdev` is a measure of how values are different from the average.
-
-The numbers in `data_set` can either be the entire population of values or
-just a random subset. You indicate which in the `population_type` parameter. By default
-`data_set` represents a sample and not the entire population. When using this
-function with sample data, the result is an *estimated* standard deviation.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
-
-The equation for standard deviation is:
-
-```text
-stdev(X) ==> SQRT(SUM(SQ(X{1..N} - MEAN)) / (N))
-```
+It is the square root of the average of the squares of the differences. For a sample it divides by
+one less than the count.
 
 **Example:**
 
 ```euphoria
-? stdev( {4,5,6,7,5,4,3,7} )                             -- Ans: 1.457737974
-? stdev( {4,5,6,7,5,4,3,7} ,, ST_FULLPOP)                -- Ans: 1.363589014
-? stdev( {4,5,6,7,5,4,3,"text"} , ST_IGNSTR)             -- Ans: 1.345185418
-? stdev( {4,5,6,7,5,4,3,"text"}, ST_IGNSTR, ST_FULLPOP ) -- Ans: 1.245399698
-? stdev( {4,5,6,7,5,4,3,"text"} , 0)                     -- Ans: 2.121320344
-? stdev( {4,5,6,7,5,4,3,"text"}, 0, ST_FULLPOP )         -- Ans: 1.984313483
+? stdev({4, 5, 6, 7, 5, 4, 3, 7})                      -- 1.457737974
+? stdev({4, 5, 6, 7, 5, 4, 3, 7}, , ST_FULLPOP)        -- 1.363589014
 ```
 
-**See also:** [`average`], [`avedev`]
+**See also:** [`avedev`], [`average`]
 
 ### avedev
 
@@ -208,65 +180,27 @@ stdev(X) ==> SQRT(SUM(SQ(X{1..N} - MEAN)) / (N))
 function avedev(sequence data_set, object subseq_opt = ST_ALLNUM, integer population_type = ST_SAMPLE)
 ```
 
-Returns the average of the absolute deviations of data points from their mean.
+Gives the average distance of the numbers from their average.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers for which you want the mean of the absolute deviations.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
-- `population_type`: an integer. `ST_SAMPLE` (the default) assumes that `data_set` is a random
-  sample of the total population. `ST_FULLPOP` means that `data_set` is the
-  entire population.
+- `data_set`: the numbers
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
+- `population_type`: `ST_SAMPLE` or `ST_FULLPOP`, as for [`stdev`]
 
-**Returns:** An atom, the deviation from the mean.
-An empty sequence, means that there is no meaningful data to calculate from.
+**Returns:** The number, or `{}` if there are no numbers. For one number it is 0.
 
-`avedev` is a measure of the variability in a data set. Its statistical
-properties are less well behaved than those of the standard deviation, which is
-why it is used less.
-
-The numbers in `data_set` can either be the entire population of values or
-just a random subset. You indicate which in the `population_type` parameter. By default
-`data_set` represents a sample and not the entire population. When using this
-function with sample data, the result is an *estimated* deviation.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
-
-The equation for absolute average deviation is:
-
-```text
-avedev(X) ==> SUM( ABS(X{1..N} - MEAN(X)) ) / N
-```
+`ST_SAMPLE`, which it uses if you say nothing, divides by one less than the count. Use `ST_FULLPOP`
+for the plain average.
 
 **Example:**
 
 ```euphoria
-? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,7} )
-   --> Ans: 1.966666667
-? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,7},, ST_FULLPOP )
-   --> Ans: 1.84375
-? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, ST_IGNSTR  )
-   --> Ans: 1.99047619
-? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, ST_IGNSTR,ST_FULLPOP )
-   --> Ans: 1.857777778
-? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, 0 )
-    --> Ans: 2.225
-? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, 0, ST_FULLPOP )
-   --> Ans: 2.0859375
+? avedev({1, 2, 6}, , ST_FULLPOP)      -- 2
+? avedev({1, 2, 6})                    -- 3
 ```
 
-**See also:** [`average`], [`stdev`]
+**See also:** [`stdev`], [`average`]
 
 ### sum
 
@@ -274,43 +208,23 @@ avedev(X) ==> SUM( ABS(X{1..N} - MEAN(X)) ) / N
 function sum(object data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the sum of all the atoms in an object.
+Adds up numbers.
 
 **Parameters:**
 
-- `data_set`: Either an atom or a list of numbers to sum.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the numbers
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** An atom,  the sum of the set.
-
-`sum` is used as a measure of the magnitude of a sequence of positive values.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
-
-The equation is:
-
-```text
-sum(X) ==> SUM( X{1..N} )
-```
+**Returns:** The sum. It is 0 if there are no numbers.
 
 **Example:**
 
 ```euphoria
-? sum( {7,2,8.5,6,6,-4.8,6,6,3.341,-8,"text"}, 0 ) -- Ans: 32.041
+? sum({7, 2, 8.5})                     -- 17.5
+? sum({7, 2, "text"}, ST_IGNSTR)       -- 9
 ```
 
-**See also:** [`average`]
+**See also:** [`average`], [`count`]
 
 ### count
 
@@ -318,39 +232,22 @@ sum(X) ==> SUM( X{1..N} )
 function count(object data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the count of all the atoms in an object.
+Gives how many elements a sequence has.
 
 **Parameters:**
 
-- `data_set`: either an atom or a list.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
-
-This returns the number of numbers in `data_set`
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
-
-**Returns:** An integer, the number of atoms in the set. When `data_set` is an atom, 1 is returned.
+- `data_set`: the sequence. For an atom, the result is 1
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers). Only
+  with `ST_IGNSTR` does it leave them out
 
 **Example:**
 
 ```euphoria
-? count( {7,2,8.5,6,6,-4.8,6,6,3.341,-8,"text"} ) -- Ans: 10
-? count( {"cat", "dog", "lamb", "cow", "rabbit"} ) -- Ans: 0 (no atoms)
-? count( 5 ) -- Ans: 1
+? count({7, 2, "text"})                  -- 3
+? count({7, 2, "text"}, ST_IGNSTR)       -- 2
 ```
 
-**See also:** [`average`], [`sum`]
+**See also:** [`length`], [`sum`]
 
 ### average
 
@@ -358,46 +255,23 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function average(object data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the average (mean) of the data points.
+Gives the average: the sum, divided by the count.
 
 **Parameters:**
 
-- `data_set`: A list of 1 or more numbers for which you want the mean.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the numbers
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** An object,
-
-- `{}` (the empty sequence) if there are no atoms in the set.
-- an atom (the mean) if there are one or more atoms in the set.
-
-`average` is the theoretical probable value of a randomly selected item from the set.
-
-The equation for average is:
-
-```text
-average(X) ==> SUM( X{1..N} ) / N
-```
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** The average, or `{}` if there are no numbers.
 
 **Example:**
 
 ```euphoria
-? average( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, ST_IGNSTR ) -- Ans: 5.13333333
+? average({1, 2, 3, 4})                     -- 2.5
+? average({1, 2, "text"}, ST_IGNSTR)        -- 1.5
 ```
 
-**See also:** [`geomean`], [`harmean`], [`movavg`], [`emovavg`]
+**See also:** [`median`], [`mode`], [`geomean`], [`harmean`], [`movavg`]
 
 ### geomean
 
@@ -405,41 +279,23 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function geomean(object data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the geometric mean of the atoms in a sequence.
+Gives the geometric mean: the n-th root of the product of n numbers. Use it for numbers that are
+multiplied, such as growth.
 
 **Parameters:**
 
-- `data_set`: the values to take the geometric mean of.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the numbers. It leaves out the minus of those below 0
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** An atom, the geometric mean of the atoms in `data_set`.
-If there is no atom to take the mean of, 1 is returned.
-
-The geometric mean of `N` atoms is the n-th root of their product. Signs are ignored.
-
-This is useful to compute average growth rates.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** The mean. It is 1 if there are no numbers, and for one number it is that number, with its minus.
 
 **Example:**
 
 ```euphoria
-? geomean({3, "abc", -2, 6}, ST_IGNSTR) -- prints out power(36,1/3) = 3,30192724889462669
-? geomean({1,2,3,4,5,6,7,8,9,10}) -- = 4.528728688
+? geomean({2, 8})      -- 4
 ```
 
-**See also:** [`average`]
+**See also:** [`average`], [`harmean`]
 
 ### harmean
 
@@ -447,40 +303,24 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function harmean(sequence data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the harmonic mean of the atoms in a sequence.
+Gives the harmonic mean: 1 divided by the average of `1 / x`. Use it for speeds over the same
+distance.
 
 **Parameters:**
 
-- `data_set`: the values to take the harmonic mean of.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the numbers
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** An atom, the harmonic mean of the atoms in `data_set`.
-
-The harmonic mean is the inverse of the average of their inverses.
-
-This is useful in engineering to compute equivalent capacities and resistances.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** The mean. It is 0 if there are no numbers, or if one of them is 0.
 
 **Example:**
 
 ```euphoria
-? harmean({3, "abc", -2, 6}, ST_IGNSTR) -- =  0.
-? harmean({{2, 3, 4}) -- 3 / (1/2 + 1/3 + 1/4) = 2.769230769
+-- there with 60 km an hour, and back with 30
+? harmean({60, 30})      -- 40
 ```
 
-**See also:** [`average`]
+**See also:** [`average`], [`geomean`]
 
 ### movavg
 
@@ -488,50 +328,28 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function movavg(object data_set, object period_delta)
 ```
 
-Returns the average (mean) of the data points for overlaping periods. This
-can be either a simple or weighted moving average.
+Gives the average of each group of neighbours: of 1 to 5, then of 2 to 6, and so on. This makes a
+line that goes up and down a lot smoother.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers for which you want a moving average.
-- `period_delta`: an object, either
-- an integer representing the size of the period, or
-- a list of weightings to apply to the respective period positions.
+- `data_set`: the numbers. It skips what is not a number
+- `period_delta`: how many neighbours, or a sequence with a weight for each of them
 
-**Returns:** A sequence, either the requested averages or `{}` if the Data sequence is empty or
-the supplied period is less than one.
+**Returns:** A sequence with an average for each group. It is `{}` if there are no numbers, or the group is
+smaller than 1. If there are fewer numbers than a group needs, it puts zeros before them.
 
-If a list of weights was supplied, the result is a weighted average; otherwise, it is a simple average.
-
-A moving average is used to smooth out a set of data points over a period.
-For example, given a period of 5:
-
-1. the first returned element is the average
-   of the first five data points `[1..5]`,
-2. the second returned element is
-   the average of the second five data points `[2..6]`,
-   and so on
-   until
-   the last returned value is the average of the last 5 data points
-   `[$-4 .. $]`.
-
-When `period_delta` is an atom, it is rounded down to the width of the average. When it is a
-sequence, the width is its length. If there are not enough data points, zeroes are inserted.
-
-Note that only atom elements are included and any sub-sequence elements are ignored.
+With weights, it multiplies each number by its weight, and divides the sum by the count, not by the
+sum of the weights. So let the weights have an average of 1.
 
 **Example:**
 
 ```euphoria
-? movavg( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8}, 10 )
- -- Ans: {5.8, 5.4, 5.5, 5.1, 4.7, 4.9}
-? movavg( {7,2,8,5,6}, 2 )
- -- Ans: {4.5, 5, 6.5, 5.5}
-? movavg( {7,2,8,5,6}, {0.5, 1.5} )
- -- Ans: {3.25, 6.5, 5.75, 5.75}
+? movavg({7, 2, 8, 5, 6}, 2)                 -- {4.5, 5, 6.5, 5.5}
+? movavg({7, 2, 8, 5, 6}, {0.5, 1.5})        -- {3.25, 6.5, 5.75, 5.75}
 ```
 
-**See also:** [`average`]
+**See also:** [`emovavg`], [`average`]
 
 ### emovavg
 
@@ -539,40 +357,26 @@ Note that only atom elements are included and any sub-sequence elements are igno
 function emovavg(object data_set, atom smoothing_factor)
 ```
 
-Returns the exponential moving average of a set of data points.
+Gives for each number an average of it and all before it, in which older ones count less and less.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers for which you want a moving average.
-- `smoothing_factor`: an atom, the smoothing factor, typically between 0 and 1.
+- `data_set`: the numbers. What is not a number stays as it is
+- `smoothing_factor`: from 0 to 1. With 1 the numbers stay the same, and with 0 they all become the
+  average. Anything else means `2 / (count + 1)`
 
-**Returns:** A sequence, made of the requested averages, or `{}` if `data_set` is empty or
-the supplied period is less than one.
+**Returns:** A sequence as long as `data_set`.
 
-A moving average is used to smooth out a set of data points over a period.
-
-The formula used is:
-: `Y,,i,, = Y,,i-1,, + F * (X,,i,, - Y,,i-1,,)`
-
-Note that only atom elements are included and any sub-sequences elements are ignored.
-
-The smoothing factor controls how data is smoothed. 0 smooths everything to 0, and 1 means no smoothing at all.
-
-Any value for `smoothing_factor` outside the `0.0..1.0` range causes `smoothing_factor`
-to be set to the periodic factor `(2/(N+1))`.
+Each result is `previous + factor * (number - previous)`. It begins with the average of all.
 
 **Example:**
 
 ```euphoria
-? emovavg( {7,2,8,5,6}, 0.75 )
- -- Ans: {6.65,3.1625,6.790625,5.44765625,5.861914063}
-? emovavg( {7,2,8,5,6}, 0.25 )
- -- Ans: {5.95,4.9625,5.721875,5.54140625,5.656054687}
-? emovavg( {7,2,8,5,6}, -1 )
- -- Ans: {6.066666667,4.711111111,5.807407407,5.538271605,5.69218107}
+? emovavg({7, 2, 8, 5, 6}, 0.75)
+-- {6.65, 3.1625, 6.790625, 5.44765625, 5.861914063}
 ```
 
-**See also:** [`average`]
+**See also:** [`movavg`], [`average`]
 
 ### median
 
@@ -580,46 +384,25 @@ to be set to the periodic factor `(2/(N+1))`.
 function median(object data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the mid point of the data points.
+Gives the number in the middle, once they are in order. A few very large or small numbers do not
+change it much, as they do with the average.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers for which you want the mean.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the numbers
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** An object, either `{}` if there are no items in the set, or an atom (the median) otherwise.
-
-`median` is the item for which half the items are below it and half
-are above it.
-
-All elements are included; any sequence elements are assumed to have the value zero.
-
-The equation for average  is:
-
-```text
-median(X) ==> sort(X)[N/2]
-```
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** The number, or `{}` if there are none. If two are in the middle, it gives the lower one, not their
+average.
 
 **Example:**
 
 ```euphoria
-? median( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,4} ) -- Ans: 5
+? median({1, 100, 3})       -- 3
+? median({1, 2, 3, 4})      -- 2
 ```
 
-**See also:** [`average`], [`geomean`], [`harmean`], [`movavg`], [`emovavg`]
+**See also:** [`average`], [`mode`]
 
 ### raw_frequency
 
@@ -627,52 +410,23 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function raw_frequency(object data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the frequency of each unique item in the data set.
+Counts how often each value occurs.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers for which you want the frequencies.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the values. They can be texts
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** A sequence. This will contain zero or more 2-element sub-sequences. The
-first element is the frequency count and the second element is the data item
-that was counted. The returned values are in descending order, meaning that
-the highest frequencies are at the beginning of the returned list.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** A sequence of `{count, value}`, with the highest count first. For an empty sequence it is
+`{{1, {}}}`.
 
 **Example:**
 
 ```euphoria
-? raw_frequency("the cat is the hatter")
+? raw_frequency({"red", "blue", "red"})      -- {{2, "red"}, {1, "blue"}}
 ```
 
-This returns
-
-```text
-{
-  {5,116},
-  {4,32},
-  {3,104},
-  {3,101},
-  {2,97},
-  {1,115},
-  {1,114},
-  {1,105},
-  {1,99}
-}
-```
+**See also:** [`mode`]
 
 ### mode
 
@@ -680,39 +434,24 @@ This returns
 function mode(sequence data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the most frequent point(s) of the data set.
+Gives the value that occurs most.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers for which you want the mode.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the values. They can be texts
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** A sequence. The list of modal items in the data set.
-
-It is possible for the `mode` to return more than one item when more than
-one item in the set has the same highest frequency count.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** A sequence, because there can be more than one. It is `{}` for an empty sequence.
 
 **Example:**
 
 ```euphoria
-? mode( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,4} ) -- Ans: {6}
-? mode( {8,2,8,5,6,6,4,8,6,6,3,3,4,1,8,4} ) -- Ans: {8,6}
+? mode({7, 2, 8, 8, 5})                  -- {8}
+? mode({7, 2, 8, 8, 7})                  -- {8, 7}
+? mode({"red", "blue", "red"})           -- {"red"}
 ```
 
-**See also:** [`average`], [`geomean`], [`harmean`], [`movavg`], [`emovavg`]
+**See also:** [`raw_frequency`], [`median`], [`average`]
 
 ### central_moment
 
@@ -720,50 +459,26 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function central_moment(sequence data_set, object datum, integer order_mag = 1, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns the distance between a supplied value and the mean, to some supplied
-order of magnitude. This is used to get a measure of the *shape* of a
-data set.
+Gives the distance from the average, to a power.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers whose mean is used.
-- `datum`: either a single value or a list of values for which you require
-  the central moments.
-- `order_mag`: An integer. This is the order of magnitude required. Usually
-  a number from 1 to 4, but can be anything.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the numbers whose average counts
+- `datum`: the number, or a sequence of them, whose distance you want
+- `order_mag`: the power
+- `subseq_opt`: what to do with texts in `data_set`: see
+  [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** An object. The same data type as `datum`. This is the set of calculated
-central moments.
-
-For each of the items in `datum`, its central moment is calculated as:
-
-```text
-CM = power( ITEM - AVG, MAGNITUDE)
-```
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** The result for `datum`: a number, or a sequence of them. It is 0 if `data_set` has no numbers.
 
 **Example:**
 
 ```euphoria
-? central_moment("the cat is the hatter", "the",1) --> {23.14285714, 11.14285714, 8.142857143}
-? central_moment("the cat is the hatter", 't',2) -->   535.5918367
-? central_moment("the cat is the hatter", 't',3) -->   12395.12536
+? central_moment({1, 2, 6}, 6)                   -- 3
+? central_moment({1, 2, 6}, {1, 2, 6}, 2)        -- {4, 1, 9}
 ```
 
-**See also:** [`average`]
+**See also:** [`sum_central_moments`]
 
 ### sum_central_moments
 
@@ -771,41 +486,21 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function sum_central_moments(object data_set, integer order_mag = 1, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns sum of the central moments of each item in a data set.
+Adds up the distances from the average, each to a power.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers whose mean is used.
-- `order_mag`: An integer. This is the order of magnitude required. Usually
-  a number from 1 to 4, but can be anything.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
-
-**Returns:** An atom. The total of the central moments calculated for each of the
-items in `data_set`.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+- `data_set`: the numbers
+- `order_mag`: the power
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
 **Example:**
 
 ```euphoria
-? sum_central_moments("the cat is the hatter", 1) --> -8.526512829e-14
-? sum_central_moments("the cat is the hatter", 2) --> 19220.57143
-? sum_central_moments("the cat is the hatter", 3) --> -811341.551
-? sum_central_moments("the cat is the hatter", 4) --> 56824083.71
+? sum_central_moments({1, 2, 6}, 2)      -- 14
 ```
 
-**See also:** [`central_moment`], [`average`]
+**See also:** [`central_moment`], [`stdev`]
 
 ### skewness
 
@@ -813,47 +508,22 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function skewness(object data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns a measure of the asymmetry of a data set. Usually the data_set is a
-probablity distribution but it can be anything. This value is used to assess
-how suitable the data set is in representing the required analysis. It can
-help detect if there are too many extreme values in the data set.
+Tells on which side of the average the numbers reach further.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers whose mean is used.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the numbers
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** An atom. The skewness measure of the data set.
-
-Generally speaking, a negative return indicates that most of the values are
-lower than the mean, while positive values indicate that most values are
-greater than the mean. However this might not be the case when there are a few
-extreme values on one side of the mean.
-
-The larger the magnitude of the returned value, the more the data is skewed
-in that direction.
-
-A returned value of zero indicates that the mean and median values are identical
-and that the data is symmetrical.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** A number above 0 if they reach further up, and below 0 if they reach further down. It is 0 if both
+sides are alike. It is `{}` if there are no numbers.
 
 **Example:**
 
 ```euphoria
-? skewness("the cat is the hatter") --> -1.36166186
-? skewness("thecatisthehatter")     --> 0.1093730315
+? skewness({1, 1, 1, 10})          -- 1
+? skewness({10, 10, 10, 1})        -- -1
+? skewness({1, 2, 3})              -- 0
 ```
 
 **See also:** [`kurtosis`]
@@ -864,43 +534,21 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 function kurtosis(object data_set, object subseq_opt = ST_ALLNUM)
 ```
 
-Returns a measure of the spread of values in a dataset when compared to a
-*normal* probability curve.
+Tells whether there are numbers very far from the average, compared with a normal distribution.
 
 **Parameters:**
 
-- `data_set`: a list of 1 or more numbers whose kurtosis is required.
-- `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
-  means that `data_set` is assumed to contain no sub-sequences otherwise this
-  gives instructions about how to treat sub-sequences. See comments for details.
+- `data_set`: the numbers
+- `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** An object. If this is an atom it is the kurtosis measure of the data set.
-Othewise it is a sequence containing an error integer. The return value `{0}`
-indicates that an empty dataset was passed, `{1}` indicates that the standard
-deviation is zero (all values are the same).
-
-Generally speaking, a negative return indicates that most of the values are
-further from the mean, while positive values indicate that most values are
-nearer to the mean.
-
-The larger the magnitude of the returned value, the more the data is 'peaked'
-or 'flatter' in that direction.
-
-If the data can contain sub-sequences, such as strings, you need to let the
-the function know about this otherwise it assumes every value in `data_set` is
-an number. If that is not the case then the function will crash. So it is
-important that if it can possibly contain sub-sequences that you tell this
-function what to do with them. Your choices are to ignore them or assume they
-have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
-value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
-contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
-
-**Note** It is faster if the data only contains numbers.
+**Returns:** A number above 0 if there are more of these than in a normal distribution, and below 0 if there are
+fewer. It is `{0}` if there are no numbers, and `{1}` if all are the same.
 
 **Example:**
 
 ```euphoria
-? kurtosis("thecatisthehatter")     --> -1.737889192
+? kurtosis({1, 2, 6, 3, 3, 3, 20})      -- 1.004111083
+? kurtosis({5, 5})                      -- {1}
 ```
 
 **See also:** [`skewness`]
@@ -908,14 +556,24 @@ contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
 [`avedev`]: #avedev
 [`average`]: #average
 [`central_moment`]: #central_moment
+[`count`]: #count
 [`emovavg`]: #emovavg
 [`geomean`]: #geomean
 [`harmean`]: #harmean
 [`kurtosis`]: #kurtosis
 [`largest`]: #largest
+[`length`]: sequence.md#length
+[`max`]: math.md#max
+[`median`]: #median
+[`min`]: math.md#min
+[`mode`]: #mode
 [`movavg`]: #movavg
 [`range`]: #range
+[`raw_frequency`]: #raw_frequency
 [`skewness`]: #skewness
+[`small`]: #small
 [`smallest`]: #smallest
+[`sort`]: sort.md#sort
 [`stdev`]: #stdev
+[`sum_central_moments`]: #sum_central_moments
 [`sum`]: #sum

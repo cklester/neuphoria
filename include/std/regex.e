@@ -1,36 +1,51 @@
 --****
 -- # Regular expressions
 --
--- ## Introduction
+-- A regular expression is a pattern for text: "some digits, then a minus, then two letters". With it
+-- you can find, take apart, and change texts.
 --
--- Regular expressions in Neuphoria are based on the PCRE (Perl Compatible Regular Expressions)
--- library created by Philip Hazel.
+-- ```
+-- constant ORDER = regex:new(`([0-9]+)-([A-Z]{2})`)
+-- ? regex:has_match(ORDER, "order 1234-AB, please")       -- 1
+-- ? regex:matches(ORDER, "order 1234-AB, please")         -- {"1234-AB", "1234", "AB"}
+-- ? regex:find_replace(ORDER, "order 1234-AB", `\2/\1`)   -- "order AB/1234"
+-- ```
 --
--- This document will detail the Neuphoria interface to Regular Expressions, not really
--- regular expression syntax. It is a very complex subject that many books have been
--- written on. Here are a few good resources online that can help while learning
--- regular expressions.
+-- Write a pattern between backquotes, so that a `\` in it stays a `\`.
 --
--- - [EUForum Article](http://openeuphoria.org/wiki/euwiki.cgi?EuGuide%20Regular%20Expressions)
--- - [Perl Regular Expressions Man Page](http://perldoc.perl.org/perlre.html)
--- - [Regular Expression Library](http://regexlib.com/) (user supplied regular
---   expressions for just about any task).
--- - [WikiPedia Regular Expression Article](http://en.wikipedia.org/wiki/Regular_expression)
--- - [Man page of PCRE in HTML](http://www.slabihoud.de/software/archives/pcrecompat.html)
+-- Many of these routines have names that others have too, such as `find` and `split`. Write `regex:`
+-- before them.
 --
--- ## General Use
+-- Making a pattern takes time. Do it once, in a constant, and not in a loop.
 --
--- Many functions take an optional `options` argument. This argument can be either
--- a single option constant (see [Option Constants]), multiple option constants or'ed
--- together into a single atom or a sequence of options, in which the function will take
--- care of ensuring the are or'ed together correctly.  Options are like their C equivalents
--- with the `PCRE_` prefix stripped off.  Name spaces disambiguate symbols so we do not
--- need this prefix.
+-- To find a plain text, use [`match`](search.md#match). For patterns with only `*` and `?`, such as
+-- names of files, see [`std/wildcard.e`].
 --
--- Patterns and texts are characters of any language, and so are the positions of a
--- match. `\w`, `\b` and the other classes know every alphabet, and so does
--- [`CASELESS`]. `\d` finds the digits of every script too: write `[0-9]` for
--- those of ASCII only.
+-- ## What a pattern can have
+--
+-- | In the pattern | What it finds |
+-- | --- | --- |
+-- | `abc` | That text |
+-- | `.` | Any character, except a new line |
+-- | `[abc]`, `[a-z]` | One of these characters |
+-- | `[^abc]` | One character that is not one of these |
+-- | `\d`, `\w`, `\s` | A digit; a letter, digit or `_`; a space, tab or new line |
+-- | `\D`, `\W`, `\S` | One character that is not one of those |
+-- | `x*`, `x+`, `x?` | `x` any number of times; at least once; once or not at all |
+-- | `x{3}`, `x{2,5}` | `x` 3 times; 2 to 5 times |
+-- | `x*?`, `x+?` | The same, but as few as it can |
+-- | `a\|b` | `a` or `b` |
+-- | `(...)` | A group: its text is also in the result |
+-- | `(?:...)` | A group that is not in the result |
+-- | `^`, `$` | The start and the end of the text |
+-- | `\b` | The start or the end of a word |
+-- | `\.`, `\(`, `\\` | The character itself, as it has a meaning without the `\` |
+--
+-- Letters and digits are those of every language: `\d` also finds the digits of other scripts, and
+-- `[0-9]` only ours.
+--
+-- This is the PCRE library. It can do much more: see
+-- [the description of its patterns](https://www.pcre.org/original/doc/html/pcrepattern.html).
 
 namespace regex
 include std/types.e
@@ -50,284 +65,49 @@ enum
 	$
 
 --****
--- ## Option Constants
+-- ## Options
 --
--- ### Compile Time and Match Time
+-- Most routines have a parameter `options`. Give one of these, or a sequence with more of them:
+-- `{CASELESS, DOTALL}`.
 --
--- When a regular expression object is created via `new` we call also say it gets "compiled."
--- The options you may use for this are called "compile time" option constants.  Once
--- the regular expression is created you can use the other functions that take this regular
--- expression and a string.  These routines' options are called "match time" option constants.
--- To not set any options at all, do not supply the options argument or supply [`DEFAULT`].
+-- Most are for [`new`]. `NOTBOL`, `NOTEOL`, `NOTEMPTY`, `PARTIAL` and `STRING_OFFSETS` are for the
+-- other routines, and `ANCHORED` and the `NEWLINE_` ones are for both.
 --
--- #### Compile Time Option Constants
---
--- The only options that may set at "compile time" (that is to pass to `new`)
--- are [`ANCHORED`], [`AUTO_CALLOUT`], [`BSR_ANYCRLF`], [`BSR_UNICODE`], [`CASELESS`],
--- [`DEFAULT`], [`DOLLAR_ENDONLY`], [`DOTALL`], [`DUPNAMES`], [`EXTENDED`], [`EXTRA`],
--- [`FIRSTLINE`], [`MULTILINE`], [`NEWLINE_CR`], [`NEWLINE_LF`], [`NEWLINE_CRLF`],
--- [`NEWLINE_ANY`], [`NEWLINE_ANYCRLF`],  [`NO_AUTO_CAPTURE`], [`NO_UTF8_CHECK`],
--- [`UNGREEDY`], and [`UTF8`].
---
--- #### Match Time Option Constants
---
--- Options that may be set at "match time" are: [`ANCHORED`], [`NEWLINE_CR`], [`NEWLINE_LF`],
--- [`NEWLINE_CRLF`], [`NEWLINE_ANY`] [`NEWLINE_ANYCRLF`] [`NOTBOL`], [`NOTEOL`],
--- [`NOTEMPTY`], [`NO_UTF8_CHECK`].
---
--- Routines that take match time option constants: `match`,
--- `split`, or `replace` a regular expression against some string.
-
---****
--- Constant: ANCHORED
---
--- Forces matches to be only from the first place it is asked to
--- try to make a search.
--- In C, this is called PCRE_ANCHORED.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: AUTO_CALLOUT
---
--- In C, this is called PCRE_AUTO_CALLOUT.
--- To get the functionality of this flag in Neuphoria, you can use:
--- [`find_replace_callback`] without passing this option.
--- This is passed to [`new`].
-
---****
--- Constant: BSR_ANYCRLF
---
--- With this option only ASCII new line sequences are recognized as newlines.  Other UNICODE
--- newline sequences are not recognized as an end of line marker.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: BSR_UNICODE
---
--- With this option any UNICODE new line sequence is recognized as a newline.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: CASELESS
---
--- This will make your regular expression matches case insensitive.  With this
--- flag for example, `[a-z]` is the same as `[A-Za-z]`.
--- This is passed to [`new`].
-
---****
--- Constant: DEFAULT
---
--- This is a value used for not setting any flags at all.  This can be passed to
--- all routines including [`new`]
-
---****
--- Constant: DFA_SHORTEST
---
--- This is NOT used by any standard library routine.
-
---****
--- Constant: DFA_RESTART
---
--- This is NOT used by any standard library routine.
-
---****
--- Constant: DOLLAR_ENDONLY
---
--- If this bit is set, a dollar sign metacharacter in the pattern matches only
--- at the end of the subject string. Without this option,  a  dollar sign  also
--- matches  immediately before a newline at the end of the string (but not
--- before any other newlines). Thus you must include the newline character
--- in the pattern before the dollar sign if you want to match a line that contanis
--- a newline character.
--- The `DOLLAR_ENDONLY` option  is  ignored if  `MULTILINE`  is  set.
--- There is no way to set this option within a pattern.
--- This is passed to [`new`].
-
---****
--- Constant: DOTALL
---
--- With this option the '.' character also matches a newline sequence.
--- This is passed to [`new`].
-
---****
--- Constant: DUPNAMES
---
--- Allow duplicate names for named subpatterns.
--- Since there is no way to access named subpatterns this flag has no effect.
--- This is passed to [`new`].
-
---****
--- Constant: EXTENDED
---
--- Whitespace and characters beginning with a hash mark to the end of the line
--- in the pattern will be ignored when searching except when the whitespace or hash
--- is escaped or in a character class.
--- This is passed to [`new`].
-
---****
--- Constant: EXTRA
---
--- When an alphanumeric follows a backslash ( `\` ) has no special meaning an
--- error is generated.
--- This is passed to [`new`].
-
---****
--- Constant: FIRSTLINE
---
--- If `PCRE_FIRSTLINE` is set, the match must happen before or at the first
--- newline in the subject (though it may continue over the newline).
--- This is passed to [`new`].
-
---****
--- Constant: MULTILINE
---
--- When  `MULTILINE`  is set the "start of line" and "end of line"
--- constructs match immediately following or immediately  before  internal
--- newlines  in  the  subject string, respectively, as well as at the very
--- start and end.  This is passed to [`new`].
-
---****
--- Constant: NEWLINE_CR
---
--- Sets CR as the `NEWLINE` sequence.
--- The `NEWLINE` sequence will match `$`
--- when `MULTILINE` is set.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: NEWLINE_LF
---
--- Sets LF as the `NEWLINE` sequence.
--- The `NEWLINE` sequence will match `$`
--- when `MULTILINE` is set.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: NEWLINE_CRLF
---
--- Sets `CRLF` as the `NEWLINE` sequence
--- The `NEWLINE` sequence will match `$`
--- when `MULTILINE` is set.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: NEWLINE_ANY
---
--- Sets `ANY` newline sequence as the `NEWLINE` sequence including
--- those from UNICODE.
--- The `NEWLINE` sequence will match `$`
--- when `MULTILINE` is set.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: NEWLINE_ANYCRLF
---
--- Sets `ANY` newline sequence from ASCII.
--- The `NEWLINE` sequence will match `$`
--- when `MULTILINE` is set.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: NOTBOL
---
--- This indicates that beginning of the passed string does NOTBOL ( **NOT** start
--- at the **B**eginning **O**f a **L**ine) so a carrot symbol (`^`) in the
--- original pattern will *not match* the beginning of the string.
--- This is used by routines other than [`new`].
-
---****
--- Constant: NOTEOL
---
--- This indicates that end of the passed string does NOTEOL ( **NOT** end
--- at the **E**nd **O**f a **L**ine) so a dollar sign (`$`) in the
--- original pattern will *not match* the end of the string.
--- This is used by routines other than [`new`].
-
---****
--- Constant: NO_AUTO_CAPTURE
---
--- Disables capturing subpatterns except when the subpatterns are
--- named.
--- This is passed to [`new`].
-
---****
--- Constant: NO_UTF8_CHECK
---
--- This has no effect: a pattern and a text are always characters.
--- This is passed to all routines including [`new`].
-
---****
--- Constant: NOTEMPTY
---
--- Here matches of empty strings will not be allowed.  In C, this is `PCRE_NOTEMPTY`.
--- The pattern: `` `A*a*` `` will match `"AAAA"`, `"aaaa"`, and `"Aaaa"` but not `""`.
--- This is used by routines other than [`new`].
-
---****
--- Constant: PARTIAL
---
--- This option has no effect on whether a match will occur or not.
--- However, it does affect the error code generated by [`find`] in the event of a failure:
--- If for some pattern `re`, and two strings `s1` and `s2`,
--- `find( re, s1 & s2 )` would return a match
--- but both `find( re, s1 )` and `find( re, s2 )` would not,
--- then `find( re, s1, 1, PCRE_PARTIAL )`
--- will return `ERROR_PARTIAL` rather than `ERROR_NOMATCH`.
--- We say `s1` has a *partial match* of `re`.
---
--- Note that `find( re, s2, 1, PCRE_PARTIAL )` will `ERROR_NOMATCH`.
--- In C, this constant is called `PCRE_PARTIAL`.
-
---****
--- Constant: STRING_OFFSETS
---
--- This is used by [`matches`] and [`all_matches`].
-
---****
--- Constant: UNGREEDY
---
--- This is passed to [`new`].
--- This modifier sets the pattern such that quantifiers are
--- not greedy by default, but become greedy if followed by a question mark.
-
-
-
---****
--- Constant: UTF8
---
--- This has no effect: a pattern and a text are always characters, of any language.
--- This is passed to [`new`].
+-- ```
+-- constant YES = regex:new("^yes$", {CASELESS, MULTILINE})
+-- ? regex:has_match(YES, "no\nYes\nno")      -- 1
+-- ```
 
 public constant
-	DEFAULT            = #00000000,
-	CASELESS           = #00000001,
-	MULTILINE          = #00000002,
-	DOTALL             = #00000004,
-	EXTENDED           = #00000008,
-	ANCHORED           = #00000010,
-	DOLLAR_ENDONLY     = #00000020,
-	EXTRA              = #00000040,
-	NOTBOL             = #00000080,
-	NOTEOL             = #00000100,
-	UNGREEDY           = #00000200,
-	NOTEMPTY           = #00000400,
-	UTF8               = #00000800,
-	NO_AUTO_CAPTURE    = #00001000,
-	NO_UTF8_CHECK      = #00002000,
-	AUTO_CALLOUT       = #00004000,
-	PARTIAL            = #00008000,
-	DFA_SHORTEST       = #00010000,
-	DFA_RESTART        = #00020000,
-	FIRSTLINE          = #00040000,
-	DUPNAMES           = #00080000,
-	NEWLINE_CR         = #00100000,
-	NEWLINE_LF         = #00200000,
-	NEWLINE_CRLF       = #00300000,
-	NEWLINE_ANY        = #00400000,
-	NEWLINE_ANYCRLF    = #00500000,
-	BSR_ANYCRLF        = #00800000,
-	BSR_UNICODE        = #01000000,
-	STRING_OFFSETS     = #0C000000
+	DEFAULT            = #00000000,  -- no options
+	CASELESS           = #00000001,  -- capitals and small letters are the same
+	MULTILINE          = #00000002,  -- `^` and `$` also fit at the start and end of each line
+	DOTALL             = #00000004,  -- `.` also fits a new line
+	EXTENDED           = #00000008,  -- skips spaces, and what follows a `#`, so that a pattern can have comments
+	ANCHORED           = #00000010,  -- has to fit at the position where it begins
+	DOLLAR_ENDONLY     = #00000020,  -- `$` does not fit before a new line at the end of the text
+	EXTRA              = #00000040,  -- a `\` before a letter without a meaning is an error
+	NOTBOL             = #00000080,  -- `^` does not fit at the start of the text
+	NOTEOL             = #00000100,  -- `$` does not fit at the end of the text
+	UNGREEDY           = #00000200,  -- `*` and `+` take as few as they can, and `*?` and `+?` as many
+	NOTEMPTY           = #00000400,  -- an empty text does not count
+	UTF8               = #00000800,  -- has no effect
+	NO_AUTO_CAPTURE    = #00001000,  -- only groups with a name, `(?<name>...)`, are in the result
+	NO_UTF8_CHECK      = #00002000,  -- has no effect
+	AUTO_CALLOUT       = #00004000,  -- has no effect
+	PARTIAL            = #00008000,  -- gives `ERROR_PARTIAL` if the text ends before the pattern does
+	DFA_SHORTEST       = #00010000,  -- not used
+	DFA_RESTART        = #00020000,  -- not used
+	FIRSTLINE          = #00040000,  -- has to begin in the first line
+	DUPNAMES           = #00080000,  -- two groups can have the same name
+	NEWLINE_CR         = #00100000,  -- a line ends with a carriage return
+	NEWLINE_LF         = #00200000,  -- a line ends with a new line
+	NEWLINE_CRLF       = #00300000,  -- a line ends with both
+	NEWLINE_ANY        = #00400000,  -- a line ends with any of these, or one of Unicode
+	NEWLINE_ANYCRLF    = #00500000,  -- a line ends with any of the first three
+	BSR_ANYCRLF        = #00800000,  -- `\R` fits only those three
+	BSR_UNICODE        = #01000000,  -- `\R` fits every end of a line in Unicode
+	STRING_OFFSETS     = #0C000000   -- for [`matches`] and [`all_matches`]: gives the positions too
 
 constant option_names = {
 	{ DEFAULT,         "DEFAULT"         },
@@ -362,70 +142,51 @@ constant option_names = {
 }
 
 --****
--- ## Error Constants
+-- ## Errors
 --
--- Error constants differ from their C equivalents as they do not have `PCRE_` prepended to each name.
+-- [`find`](#find) gives one of these numbers if it finds nothing. [`error_to_string`] gives the
+-- name. Only those with a meaning in the table matter to a program.
 
 public constant
-	--** There was no match found.
-	ERROR_NOMATCH        =  (-1),
-	--** There was an internal error in the EUPHORIA wrapper (std/regex.e in the standard include directory or be_regex.c in the EUPHORIA source).
-	ERROR_NULL           =  (-2),
-	--** There was an internal error in the EUPHORIA wrapper (std/regex.e in the standard include directory or be_regex.c in the EUPHORIA source).
-	ERROR_BADOPTION      =  (-3),
-	--** The pattern passed is not a value returned from [`new`].
-	ERROR_BADMAGIC       =  (-4),
-	--** An internal error either in the pcre library EUPHORIA uses or its wrapper occured.
-	ERROR_UNKNOWN_OPCODE =  (-5),
-	--** An internal error either in the pcre library EUPHORIA uses or its wrapper occured.
-	ERROR_UNKNOWN_NODE   =  (-5),
-	--** Out of memory.
-	ERROR_NOMEMORY       =  (-6),
-	--** The wrapper or the PCRE backend did not preallocate enough capturing groups for this pattern.
-	ERROR_NOSUBSTRING    =  (-7),
-	--** Too many matches encountered.
-	ERROR_MATCHLIMIT     =  (-8),
-	--** Not applicable to our implementation.
-	ERROR_CALLOUT        =  (-9),
-	--** This does not occur: see [`UTF8`].
+	ERROR_NOMATCH        = (-1),  -- nothing fits
+	ERROR_NULL           = (-2),  -- not a pattern that [`new`] has made
+	ERROR_BADOPTION      = (-3),  -- an option that is not for this routine
+	ERROR_BADMAGIC       = (-4),
+	ERROR_UNKNOWN_OPCODE = (-5),
+	ERROR_UNKNOWN_NODE   = (-5),
+	ERROR_NOMEMORY       = (-6),  -- there is not enough memory
+	ERROR_NOSUBSTRING    = (-7),
+	ERROR_MATCHLIMIT     = (-8),  -- gave up, as there are too many ways to try
+	ERROR_CALLOUT        = (-9),
 	ERROR_BADUTF8        = (-10),
-	--** This does not occur: see [`UTF8`].
 	ERROR_BADUTF8_OFFSET = (-11),
-	--** Pattern didn't match, but there is a *partial match*.  See [`PARTIAL`].
-	ERROR_PARTIAL        = (-12),
-	--** PCRE backend doesn't support partial matching for this pattern.
+	ERROR_PARTIAL        = (-12),  -- see `PARTIAL`
 	ERROR_BADPARTIAL     = (-13),
 	ERROR_INTERNAL       = (-14),
-	--** Size parameter to find is less than minus 1.
 	ERROR_BADCOUNT       = (-15),
-	--** Not applicable to our implementation: The PCRE wrapper doesn't use DFA routines
 	ERROR_DFA_UITEM      = (-16),
-	--** Not applicable to our implementation: The PCRE wrapper doesn't use DFA routines
 	ERROR_DFA_UCOND      = (-17),
-	--** Not applicable to our implementation: The PCRE wrapper doesn't use DFA routines
 	ERROR_DFA_UMLIMIT    = (-18),
-	--** Not applicable to our implementation: The PCRE wrapper doesn't use DFA routines
 	ERROR_DFA_WSSIZE     = (-19),
-	--** Not applicable to our implementation: The PCRE wrapper doesn't use DFA routines
 	ERROR_DFA_RECURSE    = (-20),
-	--** Too much recursion used for match.
-	ERROR_RECURSIONLIMIT = (-21),
-	--** This error isn't in the source code.
+	ERROR_RECURSIONLIMIT = (-21),  -- gave up, as the pattern goes too deep
 	ERROR_NULLWSLIMIT    = (-22),
-	--** Both BSR_UNICODE and BSR_ANY options were specified.  These options are contradictory.
 	ERROR_BADNEWLINE     = (-23),
-	ERROR_BADOFFSET = (-24),
-	ERROR_SHORTUTF8 = (-25),
-	ERROR_SHORTUTF16 = (-25),  -- Same for 8/16
-	ERROR_RECURSELOOP = (-26),
+	ERROR_BADOFFSET      = (-24),  -- `from` is not a position in the text
+	ERROR_SHORTUTF8      = (-25),
+	ERROR_SHORTUTF16     = (-25),
+	ERROR_RECURSELOOP    = (-26),
 	ERROR_JIT_STACKLIMIT = (-27),
-	ERROR_BADMODE = (-28),
-	ERROR_BADENDIANNESS = (-29),
+	ERROR_BADMODE        = (-28),
+	ERROR_BADENDIANNESS  = (-29),
 	ERROR_DFA_BADRESTART = (-30),
-	ERROR_JIT_BADOPTION = (-31),
-	ERROR_BADLENGTH = (-32),
-	ERROR_UNSET = (-33),
+	ERROR_JIT_BADOPTION  = (-31),
+	ERROR_BADLENGTH      = (-32),
+	ERROR_UNSET          = (-33),
 	$
+
+--**
+-- All errors with their names: `{{number, name}, ...}`
 
 public constant error_names = {
 	{ERROR_NOMATCH,        "ERROR_NOMATCH"             },
@@ -452,6 +213,7 @@ public constant error_names = {
 	{ERROR_RECURSIONLIMIT, "ERROR_RECURSIONLIMIT"      },
 	{ERROR_NULLWSLIMIT,    "ERROR_NULLWSLIMIT"         },
 	{ERROR_BADNEWLINE,     "ERROR_BADNEWLINE"          },
+    {ERROR_BADOFFSET,      "ERROR_BADOFFSET"},
     {ERROR_SHORTUTF8,      "ERROR_SHORTUTF"},
     {ERROR_RECURSELOOP,    "ERROR_RECURSELOOP"},
     {ERROR_JIT_STACKLIMIT, "ERROR_JIT_STACKLIMIT"},
@@ -496,20 +258,18 @@ constant all_options = math:or_all({
 })
 
 --****
--- ## Create and Destroy
+-- ## Making a pattern
 
 --**
--- Regular expression type
+-- A variable of this type holds a pattern that [`new`] has made. It takes any sequence, but not the 0
+-- that [`new`] gives for a wrong pattern.
 
 public type regex(object o)
 	return sequence(o)
 end type
 
 --**
--- Regular expression option specification type
---
--- Although the functions do not use this type (they return an error instead),
--- you can use this to check if your routine is receiving something sane.
+-- The type of `options`: a number, or a sequence of them. See [Options](#options).
 
 public type option_spec(object o)
 	if atom(o) then
@@ -530,22 +290,30 @@ public type option_spec(object o)
 end type
 
 --**
--- Converts an option spec to a string.
+-- Gives the names of options, to show them while you look for an error.
 --
--- This can be useful for debugging what options were passed in.
--- Without it you have to convert a number to hex and lookup the
--- constants in the source code.
+-- Parameters:
+-- - `o`: the options
+--
+-- Example:
+-- ```
+-- ? regex:option_spec_to_string(CASELESS)      -- {"CASELESS"}
+-- ```
 
 public function option_spec_to_string(option_spec o)
 	return flags:flags_to_string(o, option_names)
 end function
 
 --**
--- Converts an regex error to a string.
+-- Gives the name of an error number.
 --
--- This can be useful for debugging and even something rough to give to
--- the user incase of a regex failure.  It is preferable to
--- a number.
+-- Parameters:
+-- - `i`: the number, such as from [`find`](#find)
+--
+-- Example:
+-- ```
+-- ? regex:error_to_string(-1)      -- "ERROR_NOMATCH"
+-- ```
 --
 -- See Also:
 -- [`error_message`]
@@ -559,61 +327,23 @@ public function error_to_string(integer i)
 end function
 
 --**
--- Returns an allocated regular expression.
+-- Makes a pattern that the other routines can use.
 --
 -- Parameters:
--- - `pattern`: a sequence representing a human readable regular expression
--- - `options`: defaults to [`DEFAULT`]. See [Compile Time Option Constants].
+-- - `pattern`: the pattern, as a text
+-- - `options`: see [Options](#options)
 --
 -- Returns:
--- A regex, which other regular expression routines can work on or an atom to indicate an
--- error. If an error, you can call [`error_message`] to get a detailed error message.
+-- The pattern, or 0 if there is an error in it: see [`error_message`].
 --
--- Comments:
--- This is the only routine that accepts a human readable regular expression. The string is
--- compiled and a [`regex`] is returned. Analyzing and compiling a regular expression is a
--- costly operation and should not be done more than necessary. For instance, if your application
--- looks for an email address among text frequently, you should create the regular expression
--- as a constant accessible to your source code and any files that may use it, thus, the regular
--- expression is analyzed and compiled only once per run of your application.
---
+-- Example:
 -- ```
--- -- Bad Example
--- include std/regex.e as re
---
--- while sequence(line) do
---     re:regex proper_name = re:new("[A-Z][a-z]+ [A-Z][a-z]+")
---     if re:find(proper_name, line) then
---         -- code
---     end if
--- end while
+-- constant WORD = regex:new(`[a-z]+`, CASELESS)
+-- ? regex:matches(WORD, "12 Apples")      -- {"Apples"}
 -- ```
---
--- ```
--- -- Good Example
--- include std/regex.e as re
--- constant re_proper_name = re:new("[A-Z][a-z]+ [A-Z][a-z]+")
--- while sequence(line) do
---     if re:find(re_proper_name, line) then
---         -- code
---     end if
--- end while
--- ```
---
--- Example 1:
--- ```
--- include std/regex.e as re
--- re:regex number = re:new("[0-9]+")
--- ```
---
--- Note:
--- For simple matches, the built-in Neuphoria
--- routine [`eu:match`] and the library routine [`wildcard:is_match`]
--- are often times easier to use and
--- a little faster. Regular expressions are faster for complex searching/matching.
 --
 -- See Also:
--- [`error_message`], [`find`], [`find_all`]
+-- [`error_message`], [`escape`]
 
 public function new(string pattern, option_spec options=DEFAULT)
 	if sequence(options) then 
@@ -627,77 +357,61 @@ public function new(string pattern, option_spec options=DEFAULT)
 end function
 
 --**
--- Returns a text based error message.
+-- Tells what is wrong with a pattern.
 --
 -- Parameters:
--- - `re`: Regular expression to get the error message from
+-- - `re`: the 0 that [`new`] gave
 --
 -- Returns:
--- An atom (0) when no error message exists, otherwise a sequence describing the error.
+-- A text, or 0 if there is no error.
 --
--- Comments:
--- If [`new`] returns an atom, this function will return a text error message
--- as to the reason.
---
--- Example 1:
+-- Example:
 -- ```
--- include std/regex.e
--- object r = regex:new("[A-Z[a-z]*")
--- if atom(r) then
---   printf(1, "Regex failed to compile: %s\n", { regex:error_message(r) })
+-- object pattern = regex:new("[a-z")
+-- if atom(pattern) then
+--     printf(1, "Wrong pattern: %s\n", {regex:error_message(pattern)})
 -- end if
 -- ```
+--
+-- See Also:
+-- [`new`]
 
 public function error_message(object re)
 	return machine_func(M_PCRE_ERROR_MESSAGE, { re })
 end function
 
 --****
--- ## Utility Routines
+-- ## Help with patterns
 
 --**
--- Escapes special regular expression characters that may be entered into a search
--- string from user input.
+-- Puts a `\` before each character that has a meaning in a pattern. Use it for a text that someone
+-- has typed, to find exactly that.
 --
 -- Parameters:
--- - `s`: string sequence to escape
+-- - `s`: the text
 --
--- Returns:
--- An escaped `sequence` representing `s`.
---
--- Note:
--- Special regex characters are:
---
--- ```text
--- . \ + * ? [ ^ ] $ ( ) { } = ! < > | : -
+-- Example:
+-- ```
+-- ? regex:escape("$5.00")      -- `\$5\.00`
 -- ```
 --
--- Example 1:
--- ```
--- include std/regex.e as re
--- sequence search_s = re:escape("Payroll is $***15.00")
--- -- search_s = "Payroll is \\$\\*\\*\\*15\\.00"
--- ```
+-- See Also:
+-- [`new`]
 
 public function escape(string s)
 	return text:escape(s, ".\\+*?[^]$(){}=!<>|:-")
 end function
 
 --**
--- Returns the number of groups (capturing subpatterns) in a regex.
+-- Gives the number of groups in a pattern.
 --
 -- Parameters:
--- - `ex`: a regex
--- - `maxsize`: the largest number to return. The default, 0, is for no limit.
+-- - `ex`: the pattern
+-- - `maxsize`: the highest number that you want back, or 0 for no limit
 --
--- Returns:
--- An integer, the number of groups. The whole match is not one of them.
---
--- Example 1:
+-- Example:
 -- ```
--- include std/regex.e as re
--- integer n = re:get_ovector_size(re:new(`(\d+)-(\d+)`))
--- -- n is 2
+-- ? regex:get_ovector_size(regex:new(`(\d+)-(\d+)`))      -- 2
 -- ```
 
 public function get_ovector_size(regex ex, integer maxsize=0)
@@ -710,60 +424,33 @@ public function get_ovector_size(regex ex, integer maxsize=0)
 end function
 
 --****
--- ## Match
+-- ## Finding
 
 --**
--- Returns the first match of `re` in `haystack`. You can optionally start at the position
--- `from`.
+-- Finds the first place that fits, and gives its position. If you want the text, use [`matches`].
 --
 -- Parameters:
--- - `re`: a regex for a subject to be matched against
--- - `haystack`: a string in which to searched
--- - `from`: an integer setting the starting position to begin searching from. Defaults to 1
--- - `options`: defaults to [`DEFAULT`]. See [Match Time Option Constants].
---   The only options that
---   may be set when calling find are [`ANCHORED`], [`NEWLINE_CR`], [`NEWLINE_LF`],
---   [`NEWLINE_CRLF`], [`NEWLINE_ANY`] [`NEWLINE_ANYCRLF`] [`NOTBOL`], [`NOTEOL`],
---   [`NOTEMPTY`], and [`NO_UTF8_CHECK`].
---   `options` can be any match time option or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
--- - `size`: internal (how large an array the C backend should allocate). Defaults to 90, in
---   rare cases this number may need to be increased in order to accomodate complex regex
---   expressions.
+-- - `re`: the pattern
+-- - `haystack`: the text to look in
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options)
+-- - `size`: how many groups you want at most. Leave it out
 --
 -- Returns:
--- An object, which is either an atom of 0, meaning nothing matched or a sequence of
--- index pairs.  These index pairs may be fewer than the number of groups specified.  These
--- index pairs may be the invalid index pair `{0,0}`.
+-- A sequence of `{first, last}`: one for the whole, and then one for each group. If nothing fits, it
+-- is a number below 0: mostly -1, `ERROR_NOMATCH`. So test it with `sequence`, not with `if` alone.
 --
--- The first pair is the starting and ending indeces of the sub-string that matches the
--- expression.  This pair may be followed by indeces of the groups.  The groups are
--- subexpressions in the regular expression surrounded by parenthesis ().
+-- A group that took no part has `{0, 0}`. If no group after it took part either, it is left out.
 --
--- Now, it is possible to get a match without having all of the groups match.
--- This can happen when there is a quantifier after a group.  For example: `'([01])*'` or `'([01])?'`.
--- In this case, the returned sequence of pairs will be missing the last group indeces for
--- which there is no match.
--- However, if the missing group is followed by a group that *does* match, `{0,0}` will be
--- used as a place holder.
--- You can ensure your groups match when your expression matches by keeping quantifiers
--- inside your groups:
--- For example use: `'([01]?)'` instead of `'([01])?'`
---
--- Example 1:
+-- Example:
 -- ```
--- include std/regex.e as re
--- r = re:new("([A-Za-z]+) ([0-9]+)") -- John 20 or Jane 45
--- object result = re:find(r, "John 20")
---
--- -- The return value will be:
--- -- {
--- --    { 1, 7 }, -- Total match
--- --    { 1, 4 }, -- First grouping "John" ([A-Za-z]+)
--- --    { 6, 7 }  -- Second grouping "20" ([0-9]+)
--- -- }
+-- constant PERSON = regex:new(`([A-Za-z]+) ([0-9]+)`)
+-- ? regex:find(PERSON, "John 20")      -- {{1, 7}, {1, 4}, {6, 7}}
+-- ? regex:find(PERSON, "John")         -- -1
 -- ```
+--
+-- See Also:
+-- [`find_all`], [`matches`], [`has_match`]
 
 public function find(regex re, string haystack, integer from=1, option_spec options=DEFAULT, integer size = get_ovector_size(re, 30))
 	if sequence(options) then 
@@ -778,36 +465,26 @@ public function find(regex re, string haystack, integer from=1, option_spec opti
 end function
 
 --**
--- Returns all matches of `re` in `haystack` optionally starting at the sequence position
--- `from`.
+-- Finds all places that fit, and gives their positions.
 --
 -- Parameters:
--- - `re`: a regex for a subject to be matched against
--- - `haystack`: a string in which to searched
--- - `from`: an integer setting the starting position to begin searching from. Defaults to 1
--- - `options`: defaults to [`DEFAULT`]. See [Match Time Option Constants].
+-- - `re`: the pattern
+-- - `haystack`: the text to look in
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options)
+-- - `size`: how many groups you want at most. Leave it out
 --
 -- Returns:
--- A sequence of **sequences** that were returned by [`find`] and in the case of
--- no matches this returns an empty sequence.
+-- A sequence with for each place what [`find`](#find) gives. It is empty if nothing fits.
 --
--- Comments:
--- Please see [`find`] for a detailed description of each member of the return
--- sequence.
---
--- Example 1:
+-- Example:
 -- ```
--- include std/regex.e as re
--- constant re_number = re:new("[0-9]+")
--- object matches = re:find_all(re_number, "10 20 30")
---
--- -- matches is:
--- -- {
--- --     {{1, 2}},
--- --     {{4, 5}},
--- --     {{7, 8}}
--- -- }
+-- ? regex:find_all(regex:new("[0-9]+"), "10 20 30")
+-- -- {{{1, 2}}, {{4, 5}}, {{7, 8}}}
 -- ```
+--
+-- See Also:
+-- [`all_matches`], [`find`](#find)
 
 public function find_all(regex re, string haystack, integer from=1, option_spec options=DEFAULT, integer size = get_ovector_size(re, 30))
 	if sequence(options) then 
@@ -822,38 +499,54 @@ public function find_all(regex re, string haystack, integer from=1, option_spec 
 end function
 
 --**
--- Determines if `re` matches any portion of `haystack`.
+-- Says whether the pattern fits somewhere in a text.
 --
 -- Parameters:
--- - `re`: a regex for a subject to be matched against
--- - `haystack`: a string in which to searched
--- - `from`: an integer setting the starting position to begin searching from. Defaults to 1
--- - `options`: defaults to [`DEFAULT`]. See [Match Time Option Constants].
---   `options` can be any match time option or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
+-- - `re`: the pattern
+-- - `haystack`: the text
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options)
 --
 -- Returns:
--- An atom, 1 if `re` matches any portion of `haystack` or 0 if not.
+-- 1 or 0.
+--
+-- Example:
+-- ```
+-- ? regex:has_match(regex:new("[0-9]"), "room 12")      -- 1
+-- ```
+--
+-- See Also:
+-- [`is_match`], [`find`](#find)
 
 public function has_match(regex re, string haystack, integer from=1, option_spec options=DEFAULT)
 	return sequence(find(re, haystack, from, options))
 end function
 
 --**
--- Determines if the entire `haystack` matches `re`.
+-- Says whether the pattern fits the whole text.
 --
 -- Parameters:
--- - `re`: a regex for a subject to be matched against
--- - `haystack`: a string in which to searched
--- - `from`: an integer setting the starting position to begin searching from. Defaults to 1
--- - `options`: defaults to [`DEFAULT`].  See [Match Time Option Constants].
---   `options` can be any match time option or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
+-- - `re`: the pattern
+-- - `haystack`: the text
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options)
 --
 -- Returns:
--- An atom,  1 if `re` matches the entire `haystack` or 0 if not.
+-- 1 or 0.
+--
+-- It looks only at the first way in which the pattern fits. With alternatives, that can be too short.
+-- Put the pattern between `^(?:` and `)$` to be sure.
+--
+-- Example:
+-- ```
+-- ? regex:is_match(regex:new("[0-9]+"), "12")                 -- 1
+-- ? regex:is_match(regex:new("[0-9]+"), "room 12")            -- 0
+-- ? regex:is_match(regex:new("car|carpet"), "carpet")         -- 0
+-- ? regex:is_match(regex:new("^(?:car|carpet)$"), "carpet")   -- 1
+-- ```
+--
+-- See Also:
+-- [`has_match`]
 
 public function is_match(regex re, string haystack, integer from=1, option_spec options=DEFAULT)
 	object m = find(re, haystack, from, options)
@@ -866,51 +559,32 @@ public function is_match(regex re, string haystack, integer from=1, option_spec 
 end function
 
 --**
--- Gets the matched text only.
+-- Finds the first place that fits, and gives its text.
 --
 -- Parameters:
--- - `re`: a regex for a subject to be matched against
--- - `haystack`: a string in which to searched
--- - `from`: an integer setting the starting position to begin searching from. Defaults to 1
--- - `options`: defaults to [`DEFAULT`]. See [Match Time Option Constants].
---   `options` can be any match time option or STRING_OFFSETS or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
+-- - `re`: the pattern
+-- - `haystack`: the text to look in
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options). With `STRING_OFFSETS` you get the positions too
 --
 -- Returns:
--- Returns a sequence of strings, the first being the entire match and subsequent
--- items being each of the captured groups or **ERROR_NOMATCH** of there is no match.
--- The size of the sequence is the number
--- of groups in the expression plus one (for the entire match).
+-- A sequence with the whole text that fits, and then the text of each group. If nothing fits, it is
+-- -1, `ERROR_NOMATCH`.
 --
--- If `options` contains the bit [`STRING_OFFSETS`], then the result is different.
--- For each item, a sequence is returned containing the matched text, the starting
--- index in `haystack` and the ending index in `haystack`.
+-- With `STRING_OFFSETS`, each of them is `{text, first, last}`.
 --
--- Example 1:
+-- A group that took no part is an empty text. If no group after it took part either, it is left out.
+--
+-- Example:
 -- ```
--- include std/regex.e as re
--- constant re_name = re:new("([A-Z][a-z]+) ([A-Z][a-z]+)")
---
--- object matches = re:matches(re_name, "John Doe and Jane Doe")
--- -- matches is:
--- -- {
--- --   "John Doe", -- full match data
--- --   "John",     -- first group
--- --   "Doe"       -- second group
--- -- }
---
--- matches = re:matches(re_name, "John Doe and Jane Doe", 1, re:STRING_OFFSETS)
--- -- matches is:
--- -- {
--- --   { "John Doe", 1, 8 }, -- full match data
--- --   { "John",     1, 4 }, -- first group
--- --   { "Doe",      6, 8 }  -- second group
--- -- }
+-- constant NAME = regex:new("([A-Z][a-z]+) ([A-Z][a-z]+)")
+-- ? regex:matches(NAME, "John Doe and Jane Doe")      -- {"John Doe", "John", "Doe"}
+-- ? regex:matches(NAME, "John Doe", 1, STRING_OFFSETS)
+-- -- {{"John Doe", 1, 8}, {"John", 1, 4}, {"Doe", 6, 8}}
 -- ```
 --
 -- See Also:
--- [`all_matches`]
+-- [`all_matches`], [`find`](#find)
 public function matches(regex re, string haystack, integer from=1, option_spec options=DEFAULT)
 	if sequence(options) then 
 		options = math:or_all(options) 
@@ -940,69 +614,26 @@ public function matches(regex re, string haystack, integer from=1, option_spec o
 end function
 
 --**
--- Gets the text of all matches.
+-- Finds all places that fit, and gives their texts.
 --
 -- Parameters:
--- - `re`: a regex for a subject to be matched against
--- - `haystack`: a string in which to searched
--- - `from`: an integer setting the starting position to begin searching from. Defaults to 1
--- - `options`: options, defaults to [`DEFAULT`].  See [Match Time Option Constants].
---   `options` can be any match time option or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
+-- - `re`: the pattern
+-- - `haystack`: the text to look in
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options). With `STRING_OFFSETS` you get the positions too
 --
 -- Returns:
--- Returns **ERROR_NOMATCH** if there are no matches, or a sequence of **sequences** of
--- **strings** if there is at least one match. In each member sequence of the returned sequence,
--- the first string is the entire match and subsequent items being each of the
--- captured groups.  The size of the sequence is
--- the number of groups in the expression plus one (for the entire match).  In other words,
--- each member of the return value will be of the same structure of that is returned by
--- [`matches`].
+-- A sequence with for each place what [`matches`] gives. If nothing fits, it is -1, `ERROR_NOMATCH`.
 --
--- If `options` contains the bit [`STRING_OFFSETS`], then the result is different.
--- In each member sequence, instead of each member being a string each member is itself a sequence
--- containing the matched text, the starting index in `haystack` and the ending
--- index in `haystack`.
---
--- Example 1:
+-- Example:
 -- ```
--- include std/regex.e as re
--- constant re_name = re:new("([A-Z][a-z]+) ([A-Z][a-z]+)")
---
--- object matches = re:all_matches(re_name, "John Doe and Jane Doe")
--- -- matches is:
--- -- {
--- --   {             -- first match
--- --     "John Doe", -- full match data
--- --     "John",     -- first group
--- --     "Doe"       -- second group
--- --   },
--- --   {             -- second match
--- --     "Jane Doe", -- full match data
--- --     "Jane",     -- first group
--- --     "Doe"       -- second group
--- --   }
--- -- }
---
--- matches = re:all_matches(re_name, "John Doe and Jane Doe", , re:STRING_OFFSETS)
--- -- matches is:
--- -- {
--- --   {                         -- first match
--- --     { "John Doe",  1,  8 }, -- full match data
--- --     { "John",      1,  4 }, -- first group
--- --     { "Doe",       6,  8 }  -- second group
--- --   },
--- --   {                         -- second match
--- --     { "Jane Doe", 14, 21 }, -- full match data
--- --     { "Jane",     14, 17 }, -- first group
--- --     { "Doe",      19, 21 }  -- second group
--- --   }
--- -- }
+-- constant NAME = regex:new("([A-Z][a-z]+) ([A-Z][a-z]+)")
+-- ? regex:all_matches(NAME, "John Doe and Jane Roe")
+-- -- {{"John Doe", "John", "Doe"}, {"Jane Roe", "Jane", "Roe"}}
 -- ```
 --
 -- See Also:
--- [`matches`]
+-- [`matches`], [`find_all`]
 
 public function all_matches(regex re, string haystack, integer from=1, option_spec options=DEFAULT)
 	if sequence(options) then 
@@ -1021,6 +652,7 @@ public function all_matches(regex re, string haystack, integer from=1, option_sp
 			integer a,b
 			a = match_data[i][j][1]
 			if a = 0 then
+				b = 0
 				tmp = ""
 			else
 				b = match_data[i][j][2]
@@ -1041,42 +673,50 @@ end function
 -- ## Splitting
 
 --**
--- Splits a string based on a regex as a delimiter.
+-- Cuts a text at each place that fits.
 --
 -- Parameters:
--- - `re`: a regex which will be used for matching
--- - `text`: a string on which search and replace will apply
--- - `from`: optional start position
--- - `options`: options, defaults to [`DEFAULT`]. See [Match Time Option Constants].
---   `options` can be any match time option or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
+-- - `re`: the pattern of what stands between the pieces
+-- - `text`: the text to cut
+-- - `from`: the position to begin looking at
+-- - `options`: see [Options](#options)
 --
 -- Returns:
--- A sequence of string values split at the delimiter and if no delimiters were matched
--- this sequence will be a one member sequence equal to `{text}`.
+-- A sequence with the pieces. If nothing fits, it has only the whole text.
 --
--- Comments:
--- A delimiter at the start or the end of `text` gives an empty string there:
--- `",a,"` split at the commas is `{"", "a", ""}`.
+-- Example:
+-- ```
+-- ? regex:split(regex:new(`,\s*`), "red, blue,green")      -- {"red", "blue", "green"}
+-- ? regex:split(regex:new(","), ",a,")                     -- {"", "a", ""}
+-- ```
 --
--- Example 1:
--- ```
--- include std/regex.e as re
--- regex comma_space_re = re:new(`,\s`)
--- sequence data = re:split(comma_space_re,
---                          "euphoria programming, source code, reference data")
--- -- data is
--- -- {
--- --   "euphoria programming",
--- --   "source code",
--- --   "reference data"
--- -- }
--- ```
+-- See Also:
+-- [`split_limit`], [`stdseq:split`]
 
 public function split(regex re, string text, integer from=1, option_spec options=DEFAULT)
 	return split_limit(re, text, 0, from, options)
 end function
+
+--**
+-- Does the same as [`split`], but cuts not more than a number of times.
+--
+-- Parameters:
+-- - `re`: the pattern of what stands between the pieces
+-- - `text`: the text to cut
+-- - `limit`: how many times, or 0 for no limit
+-- - `from`: the position to begin looking at
+-- - `options`: see [Options](#options)
+--
+-- Returns:
+-- A sequence with the pieces. The last one is the rest.
+--
+-- Example:
+-- ```
+-- ? regex:split_limit(regex:new(","), "a,b,c", 1)      -- {"a", "b,c"}
+-- ```
+--
+-- See Also:
+-- [`split`]
 
 public function split_limit(regex re, string text, integer limit=0, integer from=1, option_spec options=DEFAULT)
 	if sequence(options) then 
@@ -1106,48 +746,40 @@ public function split_limit(regex re, string text, integer limit=0, integer from
 end function
 
 --****
--- ## Replacement
+-- ## Replacing
 
 --**
--- Replaces all matches of a regex with the replacement text.
+-- Puts another text in each place that fits.
 --
 -- Parameters:
--- - `re`: a regex which will be used for matching
--- - `text`: a string on which search and replace will apply
--- - `replacement`: a string, used to replace each of the full matches
--- - `from`: optional start position
--- - `options`: options, defaults to [`DEFAULT`].  See [Match Time Option Constants].
---   `options` can be any match time option or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
+-- - `ex`: the pattern
+-- - `text`: the text to change
+-- - `replacement`: what to put there. The table shows what it can have
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options)
 --
 -- Returns:
--- A sequence, the modified `text`.  If there is no match with `re` the
--- return value will be the same as `text` when it was passed in.
+-- The new text.
 --
--- Comments:
--- Special replacement operators:
+-- | In the replacement | What comes there |
+-- | --- | --- |
+-- | `\0` | All that was found |
+-- | `\1` to `\9` | The text of that group |
+-- | `\u`, `\l` | The next character as a capital, or as a small letter |
+-- | `\U`, `\L` | All as capitals, or as small letters, up to `\E` or `\e` |
+-- | `\n`, `\r`, `\t` | A new line, a carriage return, a tab |
+-- | `\\` | A `\` |
 --
--- - **`\`**  -- Causes the next character to lose its special meaning.
--- - `\n`: inserts a `0x0A` (LF) character.
--- - **`\r`** -- Inserts a `0x0D` (CR) character.
--- - **`\t`** -- Inserts a `0x09` (TAB) character.
--- - `\1` to `\9`: recalls stored substrings from registers (`\1`, `\2`, `\3`, to `\9`).
--- - **`\0`** -- Recalls entire matched pattern.
--- - **`\u`** -- Convert next character to uppercase
--- - **`\l`** -- Convert next character to lowercase
--- - **`\U`** -- Convert to uppercase till `\E` or `\e`
--- - **`\L`** -- Convert to lowercase till `\E` or `\e`
--- - **`\E`** or **`\e`** -- Terminate a `\\U` or `\L` conversion
---
--- Example 1:
+-- Example:
 -- ```
--- include std/regex.e
--- regex r = new(`([A-Za-z]+)\.([A-Za-z]+)`)
--- sequence details = find_replace(r, "hello.txt",
---                                         `Filename: \U\1\e Extension: \U\2\e`)
--- -- details = "Filename: HELLO Extension: TXT"
+-- ? regex:find_replace(regex:new(`\d+`), "room 12", `[\0]`)
+-- -- "room [12]"
+-- ? regex:find_replace(regex:new(`(\w+)\.(\w+)`), "notes.txt", `\u\1, \U\2\E file`)
+-- -- "Notes, TXT file"
 -- ```
+--
+-- See Also:
+-- [`find_replace_limit`], [`find_replace_callback`]
 
 public function find_replace(regex ex, string text, sequence replacement, integer from=1,
 			option_spec options=DEFAULT)
@@ -1155,27 +787,20 @@ public function find_replace(regex ex, string text, sequence replacement, intege
 end function
 
 --**
--- Replaces up to `limit` matches of `ex` in `text` except when `limit` is 0.  When
--- `limit` is 0, this routine replaces all of the matches.
+-- Does the same as [`find_replace`], but not more than a number of times.
 --
 -- Parameters:
--- - `re`: a regex which will be used for matching
--- - `text`: a string on which search and replace will apply
--- - `replacement`: a string, used to replace each of the full matches
--- - `limit`: the number of matches to process
--- - `from`: optional start position
--- - `options`: options, defaults to [`DEFAULT`].  See [Match Time Option Constants].
---   `options` can be any match time option or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
+-- - `ex`: the pattern
+-- - `text`: the text to change
+-- - `replacement`: what to put there, as for [`find_replace`]
+-- - `limit`: how many times. With 0 it changes nothing, and with -1 there is no limit
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options)
 --
--- Comments:
--- This function is identical to [`find_replace`] except it allows you to limit the number of
--- replacements to perform. Please see the documentation for [`find_replace`] for all the
--- details.
---
--- Returns:
--- A sequence, the modified `text`.
+-- Example:
+-- ```
+-- ? regex:find_replace_limit(regex:new("b"), "abcb", "X", 1)      -- "aXcb"
+-- ```
 --
 -- See Also:
 -- [`find_replace`]
@@ -1191,75 +816,31 @@ public function find_replace_limit(regex ex, string text, sequence replacement,
 end function
 
 --**
--- Finds and then replaces text that is processed by a call back function.
+-- Calls a function of yours for each place that fits, and puts there what it returns.
 --
 -- Parameters:
--- - `re`: a regex which will be used for matching
--- - `text`: a string on which search and replace will apply
--- - `rid`: the function to call for each match
--- - `limit`: the number of matches to process
--- - `from`: optional start position
--- - `options`: options, defaults to [`DEFAULT`].  See [Match Time Option Constants].
---   `options` can be any match time option or a
---   sequence of valid options or it can be a value that comes from using or_bits on
---   any two valid option values.
+-- - `ex`: the pattern
+-- - `text`: the text to change
+-- - `rid`: the function. It gets one sequence: the whole text that fits, and then the text of each
+--   group, or 0 for a group that took no part. It returns the new text
+-- - `limit`: how many times, or 0 for no limit
+-- - `from`: the position to begin at
+-- - `options`: see [Options](#options)
 --
--- Returns:
--- A sequence, the modified `text`.
---
--- Comments:
--- When `limit` is positive,
--- this routine replaces up to `limit` matches of `ex` in `text` with the
--- result of the user
--- defined callback, `rid`, and when `limit` is 0, replaces
--- all matches of `ex` in `text` with the result of this user defined callback, `rid`.
---
--- The callback should take one sequence.  The first member of this sequence will be a
--- a string
--- representing the entire match and the subsequent members, if they exist,
--- will be a strings
--- for the captured groups within the regular expression.
---
--- The function rid.  Must take one sequence parameter.  The function needs to accept a sequence
--- of strings and return a string.  For each match, the function will be passed a sequence of
--- strings.  The first string is the entire match the subsequent strings are for the capturing groups.
--- If a match succeeds with groups that don't exist, that place will contain a 0. If the sub-group
--- does exist, the palce will contain the matching group string.
--- for that group.
---
--- Example 1:
+-- Example:
 -- ```
--- include std/text.e
--- function my_convert(sequence params)
---     switch params[1] do
---         case "1" then
---             return "one "
---         case "2" then
---             return "two "
---         case else
---             return "unknown "
---     end switch
+-- include std/convert.e
+--
+-- function double(sequence found)
+--     return sprintf("%d", 2 * to_number(found[1]))
 -- end function
 --
--- regex r = re:new(`\d`)
--- sequence result = re:find_replace_callback(r, "125",my_convert)
--- -- result = "one two unknown "
---
---
--- integer missing_data_flag = 0
--- regex r2 = re:new(`[A-Z][a-z]+ ([A-Z][a-z]+)?`)
--- function my_toupper( sequence params)
---       -- here params[2] may be 0.
---       return upper( params[1] )
--- end function
---
--- result = find_replace_callback(r2, "John Doe", my_toupper)
--- -- params[2] is "Doe"
--- -- result = "JOHN DOE"
--- printf(1, "result=%s\n", {result} )
--- result = find_replace_callback(r2, "Mary", my_toupper)
--- -- result = "MARY"
+-- ? regex:find_replace_callback(regex:new("[0-9]+"), "3 eggs, 50 g sugar", double)
+-- -- "6 eggs, 100 g sugar"
 -- ```
+--
+-- See Also:
+-- [`find_replace`]
 public function find_replace_callback(regex ex, string text, object rid, integer limit=0,
                 integer from=1, option_spec options=DEFAULT)
 	if sequence(options) then 

@@ -152,5 +152,13 @@ sequence counted = raw_frequency(many)
 test_equal("raw frequency of many", {1000, {3, 999}, {3, 0}}, {length(counted), counted[1], counted[$]})
 test_equal("mode of many", 1000, length(mode(many)))
 
+test_equal("exp moving average with a text", {7.25, "a", 7.625}, emovavg({7, "a", 8}, 0.5))
+test_equal("exp moving average of texts only", {"a", "b"}, emovavg({"a", "b"}, 0.5))
+test_equal("exp moving average, a text does not count", {5, "a"}, emovavg({5, "a"}, -1))
+test_equal("sum_central_moments, without the texts", 0.5, sum_central_moments({1, 2, "a"}, 2, ST_IGNSTR))
+test_equal("sum_central_moments, texts are 0", 2, sum_central_moments({1, 2, "a"}, 2, ST_ZEROSTR))
+test_equal("skewness, all the same", 0, skewness({5, 5, 5}))
+test_equal("skewness of one", 0, skewness({5}))
+
 test_report()
 

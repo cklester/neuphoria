@@ -1,8 +1,8 @@
 # The Neuphoria manual
 
 The chapters are written for Neuphoria. So are the most used pages of the library: sequences,
-text, sorting, searching, conversion, types, maps, reading and writing, files, the console, dates,
-and math. The other pages of the library still have the words of Euphoria 4, and some of them are
+text, regular expressions, sorting, searching, conversion, types, maps, reading and writing, files,
+the console, dates, math and statistics. The other pages of the library still have the words of Euphoria 4, and some of them are
 out of date. What is new in each version is in the
 [notes of the releases](../docs/release).
 
