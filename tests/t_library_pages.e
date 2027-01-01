@@ -9,16 +9,18 @@ constant MAKER = "../source/make_library.neu"
 constant OUTPUT = "library_pages.txt"
 
 -- a program made by neuc has no interpreter at hand, and a download has no source
-sequence cmd = command_line()
-if file_exists(MAKER) and match("neu", filebase(cmd[1])) = 1 then
-	integer code = system_exec(sprintf(`%s -batch -i ../include %s -check > %s`, {cmd[1], MAKER, OUTPUT}), 2)
-	if code then
-		puts(2, read_file(OUTPUT))
+ifdef EUC then
+	test_pass("no interpreter here")
+elsedef
+	sequence cmd = command_line()
+	if file_exists(MAKER) then
+		integer code = system_exec(sprintf(`%s -batch -i ../include %s -check > %s`, {cmd[1], MAKER, OUTPUT}), 2)
+		if code then
+			puts(2, read_file(OUTPUT))
+		end if
+		test_equal("the pages of the library are up to date", 0, code)
+		delete_file(OUTPUT)
 	end if
-	test_equal("the pages of the library are up to date", 0, code)
-	delete_file(OUTPUT)
-else
-	test_pass("no interpreter or no source here")
-end if
+end ifdef
 
 test_report()

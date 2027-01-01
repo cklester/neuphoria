@@ -21,7 +21,13 @@ function run(sequence switches)
 	return read_file(FOLDER & "/out.txt")
 end function
 
-if not equal(cmd[1], cmd[2]) then
+-- a program made by neuc has no interpreter to try
+integer has_interpreter = 1
+ifdef EUC then
+	has_interpreter = 0
+end ifdef
+
+if has_interpreter then
 	remove_directory(FOLDER, 1)
 	create_directory(FOLDER)
 
