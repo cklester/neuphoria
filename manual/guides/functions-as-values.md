@@ -130,9 +130,9 @@ Programs for Euphoria 4 use such numbers everywhere, and still work.
 [c_func] and [c_proc] call the routines of C libraries. Those have ids of their own,
 which cannot be used here.
 
-[c_func]: ../../include/std/dll.e
-[c_proc]: ../../include/std/dll.e
-[call_func]: ../../include/std/machine.e
-[call_proc]: ../../include/std/machine.e
-[length]: ../../include/std/sequence.e
-[routine_id]: ../../include/std/machine.e
+[c_func]: ../library/dll.md#c_func
+[c_proc]: ../library/dll.md#c_proc
+[call_func]: ../library/machine.md#call_func
+[call_proc]: ../library/machine.md#call_proc
+[length]: ../library/sequence.md#length
+[routine_id]: ../library/machine.md#routine_id

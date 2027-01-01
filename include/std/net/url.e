@@ -1,9 +1,5 @@
 --****
--- == URL handling
--- 
--- <<LEVELTOC level=2 depth=4>>
---
-
+-- # URLs
 namespace url
 
 include std/get.e
@@ -12,8 +8,7 @@ include std/search.e
 include std/seqops.e
 
 --****
--- === Parsing
--- 
+-- ## Parsing
 
 constant 
 	PAIR_SEP_A = '&',
@@ -52,19 +47,18 @@ end function
 
 --**
 -- Parse a query string into a map
--- 
+--
 -- Parameters:
---   # ##query_string##: Query string to parse
--- 
+-- - `query_string`: Query string to parse
+--
 -- Returns:
---   [[:map]] containing the key/value pairs
+-- [`map`] containing the key/value pairs
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- map qs = parse_querystring("name=John&age=18")
 -- printf(1, "%s is %s years old\n", { map:get(qs, "name"), map:get(qs, "age) })
--- </eucode>
--- 
+-- ```
 
 public function parse_querystring(object query_string)
 	integer i, char
@@ -112,14 +106,13 @@ public function parse_querystring(object query_string)
 end function
 
 --****
--- === URL Parse Accessor Constants
+-- ## URL Parse Accessor Constants
 --
--- Use with the result of [[:parse]].
+-- Use with the result of [`parse`].
 --
 -- Notes:
---   If the host name, port, path, username, password or query string are not part of the 
---   URL they will be returned as an integer value of zero.
---
+-- If the host name, port, path, username, password or query string are not part of the
+-- URL they will be returned as an integer value of zero.
 
 public enum 
 	--**
@@ -152,34 +145,35 @@ public enum
 
 --**
 -- Parse a URL returning its various elements.
--- 
+--
 -- Parameters:
---   # ##url##: URL to parse
---   # ##querystring_also##: Parse the query string into a map also?
---   
--- Returns: 
---   A multi-element sequence containing:
---   # protocol
---   # host name
---   # port
---   # path
---   # user name
---   # password
---   # query string
---   
---   Or, zero if the URL could not be parsed.
--- 
+-- - `url`: URL to parse
+-- - `querystring_also`: Parse the query string into a map also?
+--
+-- Returns:
+-- A multi-element sequence containing:
+--
+-- - protocol
+-- - host name
+-- - port
+-- - path
+-- - user name
+-- - password
+-- - query string
+--
+-- Or, zero if the URL could not be parsed.
+--
 -- Notes:
---   If the host name, port, path, username, password or query string are not part of the 
---   URL they will be returned as an integer value of zero. So is a port that is not
---   a whole number from 1 to 65535.
---   
+-- If the host name, port, path, username, password or query string are not part of the
+-- URL they will be returned as an integer value of zero. So is a port that is not
+-- a whole number from 1 to 65535.
+--
 -- Example 1:
--- <eucode>
--- sequence parsed = 
+-- ```
+-- sequence parsed =
 --       parse("http://user:pass@www.debian.org:80/index.html?name=John&age=39")
 -- -- parsed is
--- -- { 
+-- -- {
 -- --     "http",
 -- --     "www.debian.org",
 -- --     80,
@@ -188,8 +182,7 @@ public enum
 -- --     "pass",
 -- --     "name=John&age=39"
 -- -- }
--- </eucode>
--- 
+-- ```
 
 public function parse(sequence url, integer querystring_also=0)
 	object host_name = 0, path = 0, user_name = 0, password = 0, query_string = 0
@@ -258,8 +251,7 @@ public function parse(sequence url, integer querystring_also=0)
 end function
 
 --****
--- === URL encoding and decoding
---
+-- ## URL encoding and decoding
 
 -- TODO: This is causing a creole parsing problem
 -- HTML form data is usually URL-encoded to package it into a GET or POST submission.
@@ -291,25 +283,24 @@ constant
 -- spaces.
 --
 -- Parameters:
---	 # ##what## : the string to encode
---	 # ##spacecode## : what to insert in place of a space
+-- - `what`: the string to encode
+-- - `spacecode`: what to insert in place of a space
 --
 -- Returns:
---	 A **sequence**, the encoded string.
+-- A sequence, the encoded string.
 --
 -- Comments:
---	 ##spacecode## defaults to ##+## as it is more correct, however, some sites
---	 want ##%20## as the space encoding.
+-- `spacecode` defaults to `+` as it is more correct, however, some sites
+-- want `%20` as the space encoding.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- puts(1, encode("Fred & Ethel"))
 -- -- Prints "Fred+%26+Ethel"
--- </eucode>
--- 
+-- ```
+--
 -- See Also:
---   [[:decode]]
---   
+-- [`decode`]
 
 public function encode(sequence what, sequence spacecode="+")
 	sequence encoded = ""
@@ -336,22 +327,21 @@ end function
 
 --**
 -- Convert all encoded entities to their decoded counter parts
--- 
+--
 -- Parameters:
---   # ##what##: what value to decode
---   
+-- - `what`: what value to decode
+--
 -- Returns:
---   A decoded sequence. The entities are the UTF-8 of characters of any language.
---   
+-- A decoded sequence. The entities are the UTF-8 of characters of any language.
+--
 -- Example 1:
--- <eucode>
+-- ```
 -- puts(1, decode("Fred+%26+Ethel"))
 -- -- Prints "Fred & Ethel"
--- </eucode>
--- 
+-- ```
+--
 -- See Also:
---   [[:encode]]
---   
+-- [`encode`]
 
 public function decode(sequence what)
 	sequence decoded

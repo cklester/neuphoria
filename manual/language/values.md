@@ -228,8 +228,8 @@ The first line of a program can start with `#!`, for macOS and Linux: see [A com
 [A command of your own]: ../using/creating-programs.md#a-command-of-your-own
 [Expressions]: expressions.md
 [Keywords]: keywords.md
-[map]: ../../include/std/map.e
-[printf]: ../../include/std/io.e
-[sprintf]: ../../include/std/text.e
+[map]: ../library/map.md#map
+[printf]: ../library/io.md#printf
+[sprintf]: ../library/text.md#sprintf
 [string]: types.md#string
 [Text in any language]: text.md

@@ -1,9 +1,7 @@
 --****
--- == Memory Management - Low-Level
+-- # Memory management, low level
 --
--- <<LEVELTOC level=2 depth=4>>
---
--- === Usage Notes
+-- ## Usage Notes
 
 namespace memory
 
@@ -91,7 +89,7 @@ without warning
 public integer check_calls = 1
 
 --****
--- === Safe memory access
+-- ## Safe memory access
 
 without warning strict
 

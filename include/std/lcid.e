@@ -424,22 +424,20 @@ ifdef WINDOWS then
 	}
 
 	--**
-	-- type for a locale context
+	-- Type for a locale context
 	--
-	-- Returns 1 if ##x## is a locale context identifier
+	-- Returns 1 if `x` is a locale context identifier
 
 	public type lcid( object x ) 
 		return find(x, lcid_hex) != 0
 	end type
 
 	--**
+	-- Returns:
+	-- the current locale context identifier.
 	--
 	-- Returns:
-	--  the current locale context identifier.   
-	--
-	-- Returns:
-	-- # The ##lcid## which is of type LCID in C/C++.
-	--
+	-- - The `lcid` which is of type LCID in C/C++.
 
 	public function get_lcid(sequence name)
 		integer i = find(name, lcid_string)

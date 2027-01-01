@@ -1,10 +1,8 @@
 --****
--- == From EDS to a Store
+-- # From EDS to a store
 --
--- <<LEVELTOC level=2 depth=4>>
---
--- Copies the records of a [[:Euphoria Database (EDS)]] to a store of
--- ##std/store.e##: see [[:Keeping Values by Name]].
+-- Copies the records of a [Euphoria Database (EDS)] to a store of
+-- `std/store.e`: see [Keeping values by name].
 
 namespace store_eds
 
@@ -35,42 +33,42 @@ function with_strings(object x)
 end function
 
 --**
--- copies all records of one table of an EDS database to a store.
+-- Copies all records of one table of an EDS database to a store.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
---   # ##file## : a sequence, the name of the EDS database
---   # ##table## : a sequence, the name of a table in it
---   # ##strings## : an integer. With 1, the default, a list that can be a text becomes
---     a string: see below. With 0 every sequence stays a list.
+-- - `s`: a store from [`store_open`]
+-- - `file`: a sequence, the name of the EDS database
+-- - `table`: a sequence, the name of a table in it
+-- - `strings`: an integer. With 1, the default, a list that can be a text becomes
+--   a string: see below. With 0 every sequence stays a list.
 --
 -- Returns:
---   An **integer**, the number of records.
+-- An integer, the number of records.
 --
 -- Errors:
---   Stops the program if there is no such database or table.
+-- Stops the program if there is no such database or table.
 --
 -- Comments:
---   * The EDS database is only read, and stays as it is.
---   * A record takes the place of what the store has under the same key.
---     If two tables have the same keys, use a store for each.
---   * The records are copied all together or not at all, unless the program called
---     [[:store_begin]] itself.
---   * EDS keeps a string as a list of numbers. With ##strings##, a list becomes a string
---     if it is not empty and has only characters, but no control characters except tabs
---     and the ends of lines. So a list such as ##{72, 105}## becomes ##"Hi"##, which is
---     equal to it. If your data has lists of numbers like that, use 0.
---   * Text that Euphoria 4 stored with accents is in UTF-8 bytes. It is copied as it is:
---     use [[:utf8_decode]] on it.
+-- - The EDS database is only read, and stays as it is.
+-- - A record takes the place of what the store has under the same key.
+--   If two tables have the same keys, use a store for each.
+-- - The records are copied all together or not at all, unless the program called
+--   [`store_begin`] itself.
+-- - EDS keeps a string as a list of numbers. With `strings`, a list becomes a string
+--   if it is not empty and has only characters, but no control characters except tabs
+--   and the ends of lines. So a list such as `{72, 105}` becomes `"Hi"`, which is
+--   equal to it. If your data has lists of numbers like that, use 0.
+-- - Text that Euphoria 4 stored with accents is in UTF-8 bytes. It is copied as it is:
+--   use [`utf8_decode`] on it.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- atom s = store_open("friends.store")
 -- printf(1, "%d copied\n", store_from_eds(s, "friends.edb", "people"))
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:store_open]], [[:db_table_list]]
+-- [`store_open`], [`db_table_list`]
 
 public function store_from_eds(atom s, sequence file, sequence table, integer strings = 1)
 	-- the program may be using a database itself

@@ -7,21 +7,19 @@ include euphoria/symstruct.e
 without trace
 
 --****
--- == Debugging tools
---
--- <<LEVELTOC level=2 depth=4>>
+-- # Debugging tools
 
 constant M_CALL_STACK = 103
 
 --****
--- === Call Stack Constants
+-- ## Call Stack Constants
 
 public enum
---** CS_ROUTINE_NAME: index of the routine name in the sequence returned by [[:call_stack]]
+--** Index of the routine name in the sequence returned by [`call_stack`]
 	CS_ROUTINE_NAME,
---** CS_FILE_NAME: index of the file name in the sequence returned by [[:call_stack]]
+--** Index of the file name in the sequence returned by [`call_stack`]
 	CS_FILE_NAME,
---** CS_LINE_NO: index of the line number in the sequence returned by [[:call_stack]]
+--** Index of the line number in the sequence returned by [`call_stack`]
 	CS_LINE_NO,
 --** CS_ROUTINE_SYM: (debugger only) Pointer to the routine symbol
 	CS_ROUTINE_SYM,
@@ -32,50 +30,45 @@ public enum
 	$
 
 --****
---=== DEBUG_ROUTINE Enum Type
+-- ## DEBUG_ROUTINE Enum Type
+--
 -- These constants are used to register euphoria routines that handle various debugger
 -- tasks, displaying information or waiting for user input.
 
 public enum type DEBUG_ROUTINE
---****
--- SHOW_DEBUG
---Description: 
--- a procedure that takes an integer parameter that represents the current line in the global line table
+--**
+-- A procedure that takes an integer parameter that represents the current line in the global line table
 	SHOW_DEBUG,
---****
--- DISPLAY_VAR
--- Description:
--- A procedure that takes a pointer to the variable in the symbol table, and a flag to indicate whether the user requested this variable or not.  Euphoria generally
+--**
+-- A procedure that takes a pointer to the variable in the symbol table, and a flag to indicate whether the user requested this variable or not.  Neuphoria generally
 -- calls this when a variable is assigned to.
 	DISPLAY_VAR,
---****
--- UPDATE_GLOBALS
--- Description:
+--**
 -- A procedure called when the debug screen should update the display of any non-private
 -- variables
 	UPDATE_GLOBALS,
---** DEBUG_SCREEN: called when the debugger should finish displaying and wait for user input before continuing
+--** Called when the debugger should finish displaying and wait for user input before continuing
 	DEBUG_SCREEN,
---** ERASE_PRIVATES: A procedure that takes a pointer to the routine  that has gone out of scope, and whose symbols should be removed from the display.
+--** A procedure that takes a pointer to the routine  that has gone out of scope, and whose symbols should be removed from the display.
 	ERASE_PRIVATES,
---** ERASE_SYMBOL: A procedure that takes a pointer to the symbol that should be removed from the display
+--** A procedure that takes a pointer to the symbol that should be removed from the display
 	ERASE_SYMBOL
 end type
 
 --****
---=== Debugging Routines
+-- ## Debugging Routines
 
 --**
--- Description:
 -- Returns information about the call stack of the code currently running.
--- 
+--
 -- Returns:
 -- A sequence where each element represents one level in the call stack.  See the
--- [[:Call Stack Constants]] for constants that can be used to access the call stack
+-- [Call Stack Constants] for constants that can be used to access the call stack
 -- information.
--- # routine name
--- # file name
--- # line number
+--
+-- - routine name
+-- - file name
+-- - line number
 public function call_stack()
 	return machine_func( M_CALL_STACK, {} )
 end function
@@ -191,12 +184,11 @@ enum type INIT_PARAMS
 end type
 
 --**
--- Description:
 -- Initializes an external debugger.  It can also be called
 -- from a debugger compiled into a DLL / SO.
--- 
+--
 -- Parameters:
--- # ##init_ptr## : The result of ##[[:machine_func]]( M_INIT_DEBUGGER, {} )##.
+-- - `init_ptr`: The result of [`machine_func`]`( M_INIT_DEBUGGER, {} )`.
 public procedure initialize_debugger( atom init_ptr )
 	-- let the interpreter know that we're using an external debugger
 	data_buffer = allocate( 2 * sizeof( C_POINTER ) )
@@ -234,13 +226,13 @@ public procedure initialize_debugger( atom init_ptr )
 end procedure
 
 
--- **
--- Description:
+--**
 -- Used to initialize the external debuggers handlers.
 -- 
 -- Parameters:
--- # ##rtn## : A [[:DEBUG_ROUTINE Enum Type]] enum that signifies which routine
--- # ##rid## : The routine that will be called when a specified debugging routine is called
+-- - `rtn`: A DEBUG_ROUTINE Enum Type enum that signifies which routine
+-- - `rid`: The routine that will be called when a specified debugging routine is called
+
 public procedure set_debug_rid( DEBUG_ROUTINE rtn, object rid )
 	switch rtn do
 		case SHOW_DEBUG then

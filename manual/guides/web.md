@@ -95,6 +95,6 @@ end ifdef
 A run-time error shows on the page, in red, with its message. It does not say at which line it is: run the
 program with **neu** to see that.
 
-[data_folder]: ../../include/std/savedata.e
-[load_data]: ../../include/std/savedata.e
-[save_data]: ../../include/std/savedata.e
+[data_folder]: ../library/savedata.md#data_folder
+[load_data]: ../library/savedata.md#load_data
+[save_data]: ../library/savedata.md#save_data

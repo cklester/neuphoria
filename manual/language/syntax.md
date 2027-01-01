@@ -173,5 +173,5 @@ comment     = '--' to the end of the line | '/*' { any character | comment } '*/
 - The [keywords] cannot be names.
 
 [keywords]: keywords.md
-[printf]: ../../include/std/io.e
+[printf]: ../library/io.md#printf
 [Values]: values.md

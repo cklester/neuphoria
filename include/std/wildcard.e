@@ -1,9 +1,5 @@
 --****
--- == Wildcard Matching
---
--- <<LEVELTOC level=2 depth=4>>
---
-
+-- # Names with * and ?
 namespace wildcard
 
 ifdef not UNIX then
@@ -11,7 +7,7 @@ ifdef not UNIX then
 end ifdef
 
 --****
--- === Routines
+-- ## Routines
 
 function qmatch(sequence p, sequence s)
 -- find pattern p in string s
@@ -41,52 +37,50 @@ end function
 constant END_MARKER = -1
 
 --**
--- determines whether a string matches a pattern. The pattern may contain ##*## and ##?## wildcards.
+-- Determines whether a string matches a pattern. The pattern may contain `*` and `?` wildcards.
 --
 -- Parameters:
---		# ##pattern## : a string, the pattern to match
---		# ##string## : the string to be matched against
+-- - `pattern`: a string, the pattern to match
+-- - `string`: the string to be matched against
 --
--- Returns: 
---		An **integer**, TRUE if ##string## matches ##pattern##, else FALSE.
+-- Returns:
+-- An integer, TRUE if `string` matches `pattern`, else FALSE.
 --
 -- Comments:
---
 -- Character comparisons are case sensitive.
--- If you want case insensitive comparisons, pass both ##pattern## and ##string## through [[:upper]], or both through [[:lower]], before calling ##is_match##.
+-- If you want case insensitive comparisons, pass both `pattern` and `string` through [`upper`], or both through [`lower`], before calling `is_match`.
 --
--- If you want to detect a pattern anywhere within a string, add ##*## to each end of the pattern: 
---  
--- <eucode>
---  i = is_match('*' & pattern & '*', string)
---  </eucode>
---  
---  There is currently no way to treat ##*## or ##?## literally in a pattern.
+-- If you want to detect a pattern anywhere within a string, add `*` to each end of the pattern:
 --
--- Example 1: 
--- <eucode> 
+-- ```
+-- i = is_match('*' & pattern & '*', string)
+-- ```
+--
+-- There is currently no way to treat `*` or `?` literally in a pattern.
+--
+-- Example 1:
+-- ```
 --  i = is_match("A?B*", "AQBXXYY")
 -- -- i is 1 (TRUE)
--- </eucode>
+-- ```
 --
--- Example 2:  
--- <eucode> 
+-- Example 2:
+-- ```
 --  i = is_match("*xyz*", "AAAbbbxyz")
 -- -- i is 1 (TRUE)
--- </eucode>
+-- ```
 --
 -- Example 3:
--- <eucode> 
+-- ```
 --  i = is_match("A*B*C", "a111b222c")
 -- -- i is 0 (FALSE) because upper/lower case doesn't match
--- </eucode>
+-- ```
 --
--- Example 4: 
--- ##.../euphoria/demo/search.ex##
+-- Example 4:
+-- `.../euphoria/demo/search.ex`
 --
--- See Also: 
--- [[:upper]], [[:lower]], [[:Regular Expressions]]
---
+-- See Also:
+-- [`upper`], [`lower`], [Regular expressions]
 
 public function is_match(sequence pattern, sequence string)
 	integer p, f, t 

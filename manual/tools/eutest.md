@@ -130,4 +130,4 @@ neu C:/neuphoria/bin/eucoverage.ex count.edb
 `eucoverage.ex` takes several such files and adds them up. With `-o folder` the report goes elsewhere, and `-md file` also writes a short summary in Markdown.
 
 [errors]: ../language/errors.md
-[regex]: ../../include/std/regex.e
+[regex]: ../library/regex.md#regex

@@ -97,4 +97,4 @@ end ifdef
 
 `SAFE` makes [std/machine.e] check each address that your program uses. Define it when you start the program, to look for mistakes with memory.
 
-[std/machine.e]: ../../include/std/machine.e
+[std/machine.e]: ../library/machine.md

@@ -123,10 +123,10 @@ A `try` has a `catch`, a `finally`, or both, with the `catch` first.
 - A `try` costs next to nothing when there is no error, so it can be in a loop.
 - In a program that `neuc` made, `"file"` has no folder, and `"line"` is 0 if it is not known. See [Errors in a translated program].
 
-[abort]: ../../include/std/error.e
-[call_back]: ../../include/std/dll.e
-[crash]: ../../include/std/error.e
+[abort]: ../library/error.md#abort
+[call_back]: ../library/dll.md#call_back
+[crash]: ../library/error.md#crash
 [Debugging]: ../guides/debugging.md
-[error_text]: ../../include/std/error.e
+[error_text]: ../library/error.md#error_text
 [Errors in a translated program]: ../guides/translator.md#errors-in-a-translated-program
-[poke]: ../../include/std/machine.e
+[poke]: ../library/machine.md#poke

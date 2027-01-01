@@ -1,8 +1,5 @@
 --****
--- == Types - Extended
---
--- <<LEVELTOC level=2 depth=4>>
-
+-- # More types
 namespace types
 
 include std/seqops.e
@@ -32,98 +29,90 @@ public constant OBJ_MAP = 4
 public constant OBJ_ROUTINE = 5
 
 --****
--- Signature:
--- <built-in> type object(object x)
+-- Built-in: type object(object x)
 --
--- Description:
--- returns information about the object type of the supplied argument ##x##.
+-- Returns information about the object type of the supplied argument `x`.
 --
 -- Returns:
--- # An **integer**, 
--- ** ##OBJ_UNASSIGNED## if ##x## has not been assigned anything yet.
--- ** ##OBJ_INTEGER## if ##x## holds an integer value.
--- ** ##OBJ_ATOM## if ##x## holds a number that is not an integer.
--- ** ##OBJ_SEQUENCE## if ##x## holds a sequence value.
--- ** ##OBJ_MAP## if ##x## holds a map.
--- ** ##OBJ_ROUTINE## if ##x## holds a function or a procedure.
+-- - An integer,
+--   - `OBJ_UNASSIGNED` if `x` has not been assigned anything yet.
+--   - `OBJ_INTEGER` if `x` holds an integer value.
+--   - `OBJ_ATOM` if `x` holds a number that is not an integer.
+--   - `OBJ_SEQUENCE` if `x` holds a sequence value.
+--   - `OBJ_MAP` if `x` holds a map.
+--   - `OBJ_ROUTINE` if `x` holds a function or a procedure.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- ? object(1) --> OBJ_INTEGER
 -- ? object(1.1) --> OBJ_ATOM
 -- ? object("1") --> OBJ_SEQUENCE
 -- object x
 -- ? object(x) --> OBJ_UNASSIGNED
--- </eucode>
+-- ```
 --
 -- See Also:
--- [[:sequence]], [[:integer]], [[:atom]]
+-- [`sequence`], [`integer`], [`atom`]
 
 --****
--- Signature:
--- <built-in> type integer(object x)
+-- Built-in: type integer(object x)
 --
--- Description:
--- tests the supplied argument ##x## to see if it is an integer or not.
+-- Tests the supplied argument `x` to see if it is an integer or not.
 --
 -- Returns:
--- # An **integer**. 
--- ** 1 if ##x## is an integer.
--- ** 0 if ##x## is not an integer.
+-- - An integer.
+--   - 1 if `x` is an integer.
+--   - 0 if `x` is not an integer.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- ? integer(1) --> 1
 -- ? integer(1.1) --> 0
 -- ? integer("1") --> 0
--- </eucode>
+-- ```
 --
 -- See Also:
--- [[:sequence]], [[:object]], [[:atom]]
+-- [`sequence`], [`object`], [`atom`]
 
 --****
--- Signature:
--- <built-in> type atom(object x)
+-- Built-in: type atom(object x)
 --
--- Description:
--- tests the supplied argument ##x## to see if it is an atom or not.
+-- Tests the supplied argument `x` to see if it is an atom or not.
 --
 -- Returns:
--- # An **integer**, 
--- ** 1 if ##x## is an atom.
--- ** 0 if ##x## is not an atom.
+-- - An integer,
+--   - 1 if `x` is an atom.
+--   - 0 if `x` is not an atom.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- ? atom(1) --> 1
 -- ? atom(1.1) --> 1
 -- ? atom("1") --> 0
--- </eucode>
+-- ```
 --
 -- See Also:
--- [[:sequence]], [[:object]], [[:integer]]
+-- [`sequence`], [`object`], [`integer`]
 
 --****
--- Signature:
--- <built-in> type sequence( object x)
+-- Built-in: type sequence( object x)
 --
--- Description:
--- tests the supplied argument ##x## to see if it is a sequence or not.
+-- Tests the supplied argument `x` to see if it is a sequence or not.
 --
 -- Returns:
--- # An **integer*, 
--- ** 1 if ##x## is a sequence.
--- ** 0 if ##x## is not an sequence.
+-- - An integer,
+--   - 1 if `x` is a sequence.
+--   - 0 if `x` is not an sequence.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- ? sequence(1) --> 0
 -- ? sequence({1}) --> 1
 -- ? sequence("1") --> 1
--- </eucode>
+-- ```
 --
 -- See Also:
--- [[:integer]], [[:object]], [[:atom]]
+-- [`integer`], [`object`], [`atom`]
 
 --**
 -- Boolean FALSE value
@@ -136,12 +125,12 @@ public constant FALSE = (1=0)
 public constant TRUE = (1=1)
 
 --****
--- === Predefined Character Sets
+-- ## Predefined Character Sets
 --
 -- Letters, capitals, small letters and what can be shown are those of every alphabet:
--- ##t_alpha("Ж中")## is TRUE. Digits, punctuation, white space, vowels, consonants and
--- the characters of a [[:t_identifier]] are those of ASCII. If a program defines a set itself with
--- [[:set_charsets]], the set has only what the program gives.
+-- `t_alpha("Ж中")` is TRUE. Digits, punctuation, white space, vowels, consonants and
+-- the characters of a [`t_identifier`] are those of ASCII. If a program defines a set itself with
+-- [`set_charsets`], the set has only what the program gives.
 
 
 public enum
@@ -168,29 +157,27 @@ public enum
 	CS_LAST
 
 --****
--- === Support Functions
---
+-- ## Support Functions
 
 --**
--- determines whether one or more characters are in a given character set.
+-- Determines whether one or more characters are in a given character set.
 --
 -- Parameters:
--- 		# ##test_data## : an object to test, either a character or a string
---		# ##char_set## : a sequence, either a list of allowable characters, or a list of pairs representing allowable ranges.
+-- - `test_data`: an object to test, either a character or a string
+-- - `char_set`: a sequence, either a list of allowable characters, or a list of pairs representing allowable ranges.
 --
 -- Returns:
---		An **integer**, 1 if all characters are allowed, else 0.
+-- An integer, 1 if all characters are allowed, else 0.
 --
 -- Comments:
---
--- ##pCharset## is either a simple sequence of characters (such as ##"qwertyuiop[]\"##)
+-- `pCharset` is either a simple sequence of characters (such as `"qwertyuiop[]\"`)
 -- or a sequence of character pairs, which represent allowable ranges
--- of characters. For example  Alphabetic is defined as ##{{'a','z'}, {'A', 'Z'}}##.
+-- of characters. For example  Alphabetic is defined as `{{'a','z'}, {'A', 'Z'}}`.
 --
--- To add an isolated character to a character set which is defined using ranges, present it as a range of length 1, like in ##{%,%}##.
+-- To add an isolated character to a character set which is defined using ranges, present it as a range of length 1, like in `{%,%}`.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- char_test("ABCD", {{'A', 'D'}})
 -- -- TRUE, every char is in the range 'A' to 'D'
 --
@@ -198,12 +185,12 @@ public enum
 -- -- FALSE, not every char is in the range 'A' to 'C'
 --
 -- char_test("Harry", {{'a', 'z'}, {'D', 'J'}})
--- -- TRUE, every char is either in the range 'a' to 'z', 
+-- -- TRUE, every char is either in the range 'a' to 'z',
 -- --       or in the range 'D' to 'J'
 --
 -- char_test("Potter", "novel")
 -- -- FALSE, not every character is in the set 'n', 'o', 'v', 'e', 'l'
--- </eucode>
+-- ```
 
 public function char_test(object test_data, sequence char_set)
 	integer lChr
@@ -274,12 +261,12 @@ function default_test(object test_data, integer set)
 end function
 
 --**
--- sets all the defined character sets to their default definitions.
+-- Sets all the defined character sets to their default definitions.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- set_default_charsets()
--- </eucode>
+-- ```
 
 public procedure set_default_charsets()
 	Defined_Sets = repeat(0, CS_LAST - CS_FIRST - 1)
@@ -314,24 +301,24 @@ public procedure set_default_charsets()
 end procedure
 
 --**
--- gets the definition for each of the defined character sets.
+-- Gets the definition for each of the defined character sets.
 --
 -- Returns:
--- A **sequence**, of pairs. The first element of each pair
--- is the character set id ( such as ##CS_Whitespace## ) and the second is the definition
+-- A sequence, of pairs. The first element of each pair
+-- is the character set id ( such as `CS_Whitespace` ) and the second is the definition
 -- of that character set.
 --
 -- Comments:
--- This is the same format required for the [[:set_charsets]] routine.
+-- This is the same format required for the [`set_charsets`] routine.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- sequence sets
 -- sets = get_charsets()
--- </eucode>
+-- ```
 --
 -- See Also:
--- [[:set_charsets]], [[:set_default_charsets]]
+-- [`set_charsets`], [`set_default_charsets`]
 
 public function get_charsets()
 	sequence result_
@@ -345,32 +332,32 @@ public function get_charsets()
 end function
 
 --**
--- sets the definition for one or more defined character sets.
+-- Sets the definition for one or more defined character sets.
 --
 -- Parameters:
---		# ##charset_list## : a sequence of zero or more character set definitions.
+-- - `charset_list`: a sequence of zero or more character set definitions.
 --
 -- Comments:
--- ##charset_list## must be a sequence of pairs. The first element of each pair
--- is the character set id (such as ##CS_Whitespace##) and the second is the definition
+-- `charset_list` must be a sequence of pairs. The first element of each pair
+-- is the character set id (such as `CS_Whitespace`) and the second is the definition
 -- of that character set.
 --
--- This is the same format returned by the [[:get_charsets]] routine.
+-- This is the same format returned by the [`get_charsets`] routine.
 --
 -- You cannot create new character sets using this routine.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- set_charsets({{CS_Whitespace, " \t"}})
 -- t_space('\n') --> FALSE
 --
 -- t_specword('$') --> FALSE
 -- set_charsets({{CS_SpecWord, "_-#$%"}})
 -- t_specword('$') --> TRUE
--- </eucode>
+-- ```
 --
 -- See Also:
--- [[:get_charsets]]
+-- [`get_charsets`]
 
 public procedure set_charsets(sequence charset_list)
 	for i = 1 to length(charset_list) do
@@ -390,11 +377,10 @@ public procedure set_charsets(sequence charset_list)
 end procedure
 
 --****
--- === Types
---
+-- ## Types
 
 --**
--- test for an integer boolean.
+-- Test for an integer boolean.
 --
 -- Returns:
 -- Returns TRUE if argument is 1 or 0
@@ -402,7 +388,7 @@ end procedure
 -- Returns FALSE if the argument is anything else other than 1 or 0.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- boolean(-1)            -- FALSE
 -- boolean(0)             -- TRUE
 -- boolean(1)             -- TRUE
@@ -415,7 +401,7 @@ end procedure
 -- boolean({1,2,"abc"})   -- FALSE
 -- boolean({1, 2, 9.7)    -- FALSE
 -- boolean({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type boolean(object test_data)
 	-- A boolean is a value that is either zero or one.
@@ -425,7 +411,7 @@ public type boolean(object test_data)
 end type
 
 --**
--- tests elements for boolean.
+-- Tests elements for boolean.
 --
 -- Returns:
 -- Returns TRUE if argument is boolean (1 or 0) or if every element of
@@ -435,20 +421,20 @@ end type
 -- or contains non-boolean elements
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_boolean(-1)            -- FALSE
 -- t_boolean(0)             -- TRUE
 -- t_boolean(1)             -- TRUE
 -- t_boolean({1, 1, 0})     -- TRUE
 -- t_boolean({1, 1, 9.7})    -- FALSE
 -- t_boolean({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 public type t_boolean(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Boolean])
 end type
 
 --**
--- tests for  alphanumeric character.
+-- Tests for  alphanumeric character.
 --
 -- Returns:
 -- Returns TRUE if argument is an alphanumeric character or if every element of
@@ -458,7 +444,7 @@ end type
 -- or contains non-alphanumeric elements
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_alnum(-1)            -- FALSE
 -- t_alnum(0)             -- FALSE
 -- t_alnum(1)             -- FALSE
@@ -471,14 +457,14 @@ end type
 -- t_alnum({1, 2, "abc"}) -- FALSE (contains a sequence)
 -- t_alnum({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_alnum({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_alnum(object test_data)
 	return default_test(test_data, CS_Alphanumeric)
 end type
 
 --**
--- tests string if it is an valid identifier.
+-- Tests string if it is an valid identifier.
 --
 -- Returns:
 -- Returns TRUE if argument is an alphanumeric character or if every element of
@@ -489,7 +475,7 @@ end type
 -- or contains non-alphanumeric elements
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_identifier(-1)            -- FALSE
 -- t_identifier(0)             -- FALSE
 -- t_identifier(1)             -- FALSE
@@ -505,7 +491,7 @@ end type
 -- t_identifier({1, 2, "abc"}) -- FALSE (contains a sequence)
 -- t_identifier({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_identifier({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_identifier(object test_data)
 	-- Test to make sure the first character is not a number
@@ -519,7 +505,7 @@ public type t_identifier(object test_data)
 end type
 
 --**
--- tests for alphabetic characters.
+-- Tests for alphabetic characters.
 --
 -- Returns:
 -- Returns TRUE if argument is an alphabetic character or if every element of
@@ -529,7 +515,7 @@ end type
 -- or contains non-alphabetic elements
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_alpha(-1)            -- FALSE
 -- t_alpha(0)             -- FALSE
 -- t_alpha(1)             -- FALSE
@@ -542,14 +528,14 @@ end type
 -- t_alpha({1, 2, "abc"}) -- FALSE (contains a sequence)
 -- t_alpha({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_alpha({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_alpha(object test_data)
 	return default_test(test_data, CS_Alphabetic)
 end type
 
 --**
--- tests for ASCII characters.
+-- Tests for ASCII characters.
 --
 -- Returns:
 -- Returns TRUE if argument is an ASCII character or if every element of
@@ -559,7 +545,7 @@ end type
 -- or contains non-ASCII elements
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_ascii(-1)            -- FALSE
 -- t_ascii(0)             -- TRUE
 -- t_ascii(1)             -- TRUE
@@ -572,14 +558,14 @@ end type
 -- t_ascii({1, 2, "abc"}) -- FALSE (contains a sequence)
 -- t_ascii({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_ascii({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_ascii(object test_data)
 	return char_test(test_data, Defined_Sets[CS_ASCII])
 end type
 
 --**
--- tests for control characters.
+-- Tests for control characters.
 --
 -- Returns:
 -- Returns TRUE if argument is an Control character or if every element of
@@ -589,7 +575,7 @@ end type
 -- or contains non-Control elements
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_cntrl(-1)            -- FALSE
 -- t_cntrl(0)             -- TRUE
 -- t_cntrl(1)             -- TRUE
@@ -603,14 +589,14 @@ end type
 -- t_cntrl({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_cntrl({1, 2, 'a'})    -- FALSE (contains a non-control)
 -- t_cntrl({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_cntrl(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Control])
 end type
 
 --**
--- tests for digits.
+-- Tests for digits.
 --
 -- Returns:
 -- Returns TRUE if argument is an digit character or if every element of
@@ -620,7 +606,7 @@ end type
 -- or contains non-digits
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_digit(-1)            -- FALSE
 -- t_digit(0)             -- FALSE
 -- t_digit(1)             -- FALSE
@@ -635,14 +621,14 @@ end type
 -- t_digit({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_digit({1, 2, 'a'})    -- FALSE (contains a non-digit)
 -- t_digit({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_digit(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Digit])
 end type
 
 --**
--- test for glyphs (printable) characters.
+-- Test for glyphs (printable) characters.
 --
 -- Returns:
 -- Returns TRUE if argument is a glyph character or if every element of
@@ -652,7 +638,7 @@ end type
 -- or contains non-glyph
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_graph(-1)            -- FALSE
 -- t_graph(0)             -- FALSE
 -- t_graph(1)             -- FALSE
@@ -668,14 +654,14 @@ end type
 -- t_graph({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_graph({1, 2, 'a'})    -- FALSE (control chars (1,2) don't have glyphs)
 -- t_graph({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_graph(object test_data)
 	return default_test(test_data, CS_Graphic)
 end type
 
 --**
--- tests for a special word character.
+-- Tests for a special word character.
 --
 -- Returns:
 -- Returns TRUE if argument is a special word character or if every element of
@@ -685,13 +671,13 @@ end type
 -- or contains non-special-word characters.
 --
 -- Comments:
--- A //special word character// is any character that is not normally part of
+-- A *special word character* is any character that is not normally part of
 -- a word but in certain cases may be considered. This is most commonly used
 -- when looking for words in programming source code which allows an underscore
 -- as a word character.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_specword(-1)            -- FALSE
 -- t_specword(0)             -- FALSE
 -- t_specword(1)             -- FALSE
@@ -707,14 +693,14 @@ end type
 -- t_specword({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_specword({1, 2, 'a'})    -- FALSE (control chars (1,2) don't have glyphs)
 -- t_specword({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_specword(object test_data)
 	return char_test(test_data, Defined_Sets[CS_SpecWord])
 end type
 
 --**
--- tests for bytes.
+-- Tests for bytes.
 --
 -- Returns:
 -- Returns TRUE if argument is a byte or if every element of
@@ -724,7 +710,7 @@ end type
 -- or contains non-byte
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_bytearray(-1)            -- FALSE (contains value less than zero)
 -- t_bytearray(0)             -- TRUE
 -- t_bytearray(1)             -- TRUE
@@ -743,14 +729,14 @@ end type
 -- t_bytearray({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_bytearray({1, 2, 'a'})    -- TRUE
 -- t_bytearray({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_bytearray(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Bytes])
 end type
 
 --**
--- tests for lowercase characters.
+-- Tests for lowercase characters.
 --
 -- Returns:
 -- Returns TRUE if argument is a lowercase character or if every element of
@@ -760,7 +746,7 @@ end type
 -- or contains non-lowercase
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_lower(-1)            -- FALSE
 -- t_lower(0)             -- FALSE
 -- t_lower(1)             -- FALSE
@@ -775,14 +761,14 @@ end type
 -- t_lower({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_lower({1, 2, 'a'})    -- FALSE (contains a non-digit)
 -- t_lower({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_lower(object test_data)
 	return default_test(test_data, CS_Lowercase)
 end type
 
 --**
--- tests for ASCII glyph characters.
+-- Tests for ASCII glyph characters.
 --
 -- Returns:
 -- Returns TRUE if argument is a character that has an ASCII glyph or if every element of
@@ -792,7 +778,7 @@ end type
 -- or contains characters that do not have an ASCII glyph.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_print(-1)            -- FALSE
 -- t_print(0)             -- FALSE
 -- t_print(1)             -- FALSE
@@ -809,14 +795,14 @@ end type
 -- t_print({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_print({1, 2, 'a'})    -- FALSE
 -- t_print({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_print(object test_data)
 	return default_test(test_data, CS_Printable)
 end type
 
 --**
--- tests for printable characters.
+-- Tests for printable characters.
 --
 -- Returns:
 -- Returns TRUE if argument is a character that can be displayed or if every element of
@@ -826,7 +812,7 @@ end type
 -- or contains characters that cannot be displayed.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_display(-1)            -- FALSE
 -- t_display(0)             -- FALSE
 -- t_display(1)             -- FALSE
@@ -843,14 +829,14 @@ end type
 -- t_display({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_display({1, 2, 'a'})    -- FALSE
 -- t_display({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_display(object test_data)
 	return default_test(test_data, CS_Displayable)
 end type
 
 --**
--- tests for punctuation characters.
+-- Tests for punctuation characters.
 --
 -- Returns:
 -- Returns TRUE if argument is an punctuation character or if every element of
@@ -860,7 +846,7 @@ end type
 -- or contains non-punctuation symbols.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_punct(-1)            -- FALSE
 -- t_punct(0)             -- FALSE
 -- t_punct(1)             -- FALSE
@@ -875,14 +861,14 @@ end type
 -- t_punct({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_punct({1, 2, 'a'})    -- FALSE (contains a non-digit)
 -- t_punct({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_punct(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Punctuation])
 end type
 
 --**
--- tests for whitespace characters.
+-- Tests for whitespace characters.
 --
 -- Returns:
 -- Returns TRUE if argument is a whitespace character or if every element of
@@ -892,7 +878,7 @@ end type
 -- or contains non-whitespace character.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_space(-1)            -- FALSE
 -- t_space(0)             -- FALSE
 -- t_space(1)             -- FALSE
@@ -906,14 +892,14 @@ end type
 -- t_space({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_space({1, 2, 'a'})    -- FALSE (contains a non-digit)
 -- t_space({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_space(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Whitespace])
 end type
 
 --**
--- tests for uppercase characters.
+-- Tests for uppercase characters.
 --
 -- Returns:
 -- Returns TRUE if argument is an uppercase character or if every element of
@@ -923,7 +909,7 @@ end type
 -- or contains non-uppercase characters.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_upper(-1)            -- FALSE
 -- t_upper(0)             -- FALSE
 -- t_upper(1)             -- FALSE
@@ -938,14 +924,14 @@ end type
 -- t_upper({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_upper({1, 2, 'a'})    -- FALSE (contains a non-digit)
 -- t_upper({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_upper(object test_data)
 	return default_test(test_data, CS_Uppercase)
 end type
 
 --**
--- tests for hexadecimal characters.
+-- Tests for hexadecimal characters.
 --
 -- Returns:
 -- Returns TRUE if argument is an hexadecimal digit character or if every element of
@@ -955,7 +941,7 @@ end type
 -- or contains non-hexadecimal character.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_xdigit(-1)            -- FALSE
 -- t_xdigit(0)             -- FALSE
 -- t_xdigit(1)             -- FALSE
@@ -970,14 +956,14 @@ end type
 -- t_xdigit({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_xdigit({1, 2, 'a'})    -- FALSE (contains a non-digit)
 -- t_xdigit({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_xdigit(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Hexadecimal])
 end type
 
 --**
--- tests for vowel characters.
+-- Tests for vowel characters.
 --
 -- Returns:
 -- Returns TRUE if argument is a vowel or if every element of
@@ -987,7 +973,7 @@ end type
 -- or contains non-vowels
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_vowel(-1)            -- FALSE
 -- t_vowel(0)             -- FALSE
 -- t_vowel(1)             -- FALSE
@@ -1002,14 +988,14 @@ end type
 -- t_vowel({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_vowel({1, 2, 'a'})    -- FALSE (contains a non-digit)
 -- t_vowel({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_vowel(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Vowel])
 end type
 
 --**
--- tests for consonant characters.
+-- Tests for consonant characters.
 --
 -- Returns:
 -- Returns TRUE if argument is a consonant character or if every element of
@@ -1019,7 +1005,7 @@ end type
 -- or contains non-consonant character.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_consonant(-1)            -- FALSE
 -- t_consonant(0)             -- FALSE
 -- t_consonant(1)             -- FALSE
@@ -1034,7 +1020,7 @@ end type
 -- t_consonant({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- t_consonant({1, 2, 'a'})    -- FALSE (contains a non-digit)
 -- t_consonant({})            -- FALSE (empty sequence)
--- </eucode>
+-- ```
 
 public type t_consonant(object test_data)
 	return char_test(test_data, Defined_Sets[CS_Consonant])
@@ -1043,20 +1029,20 @@ end type
 set_default_charsets()
 
 --**
--- tests for integer elements.
+-- Tests for integer elements.
 --
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more integers.
+-- TRUE if argument is a sequence that only contains zero or more integers.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- integer_array(-1)            -- FALSE (not a sequence)
 -- integer_array("abc")         -- TRUE (all single characters)
 -- integer_array({1, 2, "abc"}) -- FALSE (contains a sequence)
 -- integer_array({1, 2, 9.7})    -- FALSE (contains a non-integer)
 -- integer_array({1, 2, 'a'})    -- TRUE
 -- integer_array({})            -- TRUE
--- </eucode>
+-- ```
 public type integer_array( object x )
 	if not sequence(x) then
 		return 0
@@ -1071,17 +1057,17 @@ public type integer_array( object x )
 end type
 
 --**
--- tests for text characters.
+-- Tests for text characters.
 --
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more characters.
+-- TRUE if argument is a sequence that only contains zero or more characters.
 --
 -- Comments:
 -- A **character** is defined as a positive integer or zero. This is a broad
--- definition: [[:all_characters]] accepts only the numbers that Unicode has.
+-- definition: [`all_characters`] accepts only the numbers that Unicode has.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- t_text(-1)            -- FALSE (not a sequence)
 -- t_text("abc")         -- TRUE (all single characters)
 -- t_text({1, 2, "abc"}) -- FALSE (contains a sequence)
@@ -1089,7 +1075,7 @@ end type
 -- t_text({1, 2, 'a'})    -- TRUE
 -- t_text({1, -2, 'a'})   -- FALSE (contains a negative integer)
 -- t_text({})            -- TRUE
--- </eucode>
+-- ```
 public type t_text( object x )
 	if not sequence(x) then
 		return 0
@@ -1107,20 +1093,20 @@ public type t_text( object x )
 end type
 
 --**
--- tests for atom elements.
+-- Tests for atom elements.
 --
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more numbers.
+-- TRUE if argument is a sequence that only contains zero or more numbers.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- number_array(-1)            -- FALSE (not a sequence)
 -- number_array("abc")         -- TRUE (all single characters)
 -- number_array({1, 2, "abc"}) -- FALSE (contains a sequence)
 -- number_array(1, 2, 9.7})    -- TRUE
 -- number_array(1, 2, 'a'})    -- TRUE
 -- number_array({})            -- TRUE
--- </eucode>
+-- ```
 public type number_array( object x )
 	if not sequence(x) then
 		return 0
@@ -1135,13 +1121,13 @@ public type number_array( object x )
 end type
 
 --**
--- tests for sequence with possible nested sequences.
--- 
+-- Tests for sequence with possible nested sequences.
+--
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more sequences.
+-- TRUE if argument is a sequence that only contains zero or more sequences.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- sequence_array(-1)            -- FALSE (not a sequence)
 -- sequence_array("abc")         -- FALSE (all single characters)
 -- sequence_array({1, 2, "abc"}) -- FALSE (contains some atoms)
@@ -1149,7 +1135,7 @@ end type
 -- sequence_array({1, 2, 'a'})   -- FALSE
 -- sequence_array({"abc", {3.4, 99182.78737}}) -- TRUE
 -- sequence_array({})            -- TRUE
--- </eucode>
+-- ```
 public type sequence_array( object x )
 	if not sequence(x) then
 		return 0
@@ -1164,16 +1150,16 @@ public type sequence_array( object x )
 end type
 
 --**
--- tests for ASCII elements.
+-- Tests for ASCII elements.
 --
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more ASCII characters.
+-- TRUE if argument is a sequence that only contains zero or more ASCII characters.
 --
 -- Comments:
 -- An ASCII 'character' is defined as a integer in the range [0 to 127].
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- ascii_string(-1)            -- FALSE (not a sequence)
 -- ascii_string("abc")         -- TRUE (all single ASCII characters)
 -- ascii_string({1, 2, "abc"}) -- FALSE (contains a sequence)
@@ -1181,7 +1167,7 @@ end type
 -- ascii_string({1, 2, 'a'})    -- TRUE
 -- ascii_string({1, -2, 'a'})   -- FALSE (contains a negative integer)
 -- ascii_string({})            -- TRUE
--- </eucode>
+-- ```
 public type ascii_string( object x )
 	if not sequence(x) then
 		return 0
@@ -1202,18 +1188,18 @@ public type ascii_string( object x )
 end type
 
 --**
--- tests whether every element of a sequence is a character.
+-- Tests whether every element of a sequence is a character.
 --
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more characters.
+-- TRUE if argument is a sequence that only contains zero or more characters.
 --
 -- Comments:
 -- A character is an integer in the range [0 to #10FFFF]. A list of them passes this test,
--- and so does a string. The built-in type ##string## tells those two apart: a variable of
+-- and so does a string. The built-in type `string` tells those two apart: a variable of
 -- that type turns such a list into a string.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- all_characters(-1)            -- FALSE (not a sequence)
 -- all_characters("abc'6")       -- TRUE (all single characters)
 -- all_characters({1, 2, "abc'6"}) -- FALSE (contains a sequence)
@@ -1222,7 +1208,7 @@ end type
 -- all_characters({1, 2, 'a', 0}) -- TRUE (even though it contains a null)
 -- all_characters({1, -2, 'a'})   -- FALSE (contains a negative integer)
 -- all_characters({})            -- TRUE
--- </eucode>
+-- ```
 public type all_characters( object x )
 	if seqops:is_string(x) then
 		return 1
@@ -1246,16 +1232,16 @@ public type all_characters( object x )
 end type
 
 --**
--- tests for a string sequence (that has no null character).
+-- Tests for a string sequence (that has no null character).
 --
 -- Returns:
---  TRUE if argument is a sequence that only contains zero or more characters, and no null.
+-- TRUE if argument is a sequence that only contains zero or more characters, and no null.
 --
 -- Comments:
 -- A character is an integer in the range [1 to #10FFFF].
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- cstring(-1)            -- FALSE (not a sequence)
 -- cstring("abc'6")       -- TRUE (all single characters)
 -- cstring({1, 2, "abc'6"}) -- FALSE (contains a sequence)
@@ -1264,7 +1250,7 @@ end type
 -- cstring({1, 2, 'a', 0}) -- FALSE (contains a null)
 -- cstring({1, -2, 'a'})   -- FALSE (contains a negative integer)
 -- cstring({})            -- TRUE
--- </eucode>
+-- ```
 public type cstring( object x )
 	if not sequence(x) then
 		return 0
@@ -1285,13 +1271,13 @@ public type cstring( object x )
 end type
 
 --**
--- Value returned from [[:routine_id]]
+-- Value returned from [`routine_id`]
 -- when the routine does not exist or is out of scope.
 -- This is typically seen as -1 in legacy code.
 public constant INVALID_ROUTINE_ID = routine_id("#")
 
 --**
--- To be used as a flag for no [[:routine_id]] supplied.
+-- To be used as a flag for no [`routine_id`] supplied.
 public constant NO_ROUTINE_ID = -99999
 
 -- Maximum and minimum values for Euphoria 31-bit integers (as implemented by 32-bit Euphoria)
@@ -1299,14 +1285,14 @@ constant
 	MAXSINT31 = power(2,30)-1,
 	MINSINT31 = -power(2,30)
 
---** 
--- tests for Euphoria integer.
+--**
+-- Tests for Neuphoria integer.
 --
 -- Returns:
--- TRUE if the argument is a valid 31-bit Euphoria integer.
+-- TRUE if the argument is a valid 31-bit Neuphoria integer.
 --
 -- Comments:
--- This function is the same as ##integer(o)## on 32-bit Euphoria,
+-- This function is the same as `integer(o)` on 32-bit Neuphoria,
 -- but is portable to 64-bit architectures.
 
 public type t_integer32( object o )
