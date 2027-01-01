@@ -192,6 +192,7 @@ Therefore `emit.e` has two functions. `IsDeclaredInteger` tells what a variable 
 - Run the tests with `neu`, and those for your change with `neuc` too. [eutest] tells how.
 - Add a test that fails without your change.
 - If you changed a comment in `include` that starts with `--**`, run `neu source/make_library.neu`. It makes the pages of [the library] again.
+- If you changed the manual, run `neu source/make_site.neu`. It makes the website of the manual in `build/site`, and says which links lead nowhere. GitHub puts the site online by itself after each change on `main`.
 - On a computer with 32 bits, values are kept in another way. It is described at the top of `execute.h`.
 
 [building]: ../README.md#building
