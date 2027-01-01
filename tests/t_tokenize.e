@@ -110,5 +110,15 @@ test_equal( "resumed nested comment: no longer open #902", 0, last_multiline_tok
 test_equal( "resume without depth closes after one */ #902", "x", tokens[$][TDATA] )
 keep_comments( 0 )
 
+{ tokens } = tokenize_string( "a%b) c %= 4 d /= 2 e != 3 f &= g / 2" )
+sequence kinds = {}
+for t in tokens do
+	kinds = append( kinds, token_names[t[TTYPE]] )
+end for
+test_equal( "% and %=", { "T_IDENTIFIER", "T_REMAINDER", "T_IDENTIFIER", "T_RPAREN",
+	"T_IDENTIFIER", "T_REMAINDEREQ", "T_NUMBER", "T_IDENTIFIER", "T_DIVIDEEQ", "T_NUMBER",
+	"T_IDENTIFIER", "T_NOTEQ", "T_NUMBER", "T_IDENTIFIER", "T_CONCATEQ", "T_IDENTIFIER",
+	"T_DIVIDE", "T_NUMBER" }, kinds )
+
 test_report()
 

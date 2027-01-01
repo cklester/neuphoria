@@ -1,157 +1,128 @@
-# Euphoria Database System (EDS)
+# Keeping data
 
-## Introduction
+A program forgets everything when it ends. What should still be there the next time has to go into a file. Neuphoria has several ways to do that:
 
-**For a new program, use SQLite instead:** see [SQLite Databases]. It is part of Neuphoria too, has
-no 2 GB limit, and other programs can read its files. EDS stays, so that programs that have EDS
-databases keep working.
+| You want to keep | Use |
+| --- | --- |
+| settings, scores, anything you find by its name | a [store](#a-store) |
+| many things of the same kind, to search and sort | a [database](#a-database) with SQLite |
+| data that several computers use at once | a [database on a server](#a-database-on-a-server) |
+| a few values that people or other programs also read | a file with JSON: `std/json.e` |
+| text | a [file][files] |
 
-While you can connect Euphoria to most databases
-(MySQL, PostgreSQL, etc.), sometimes you don't need that kind
-of power. The **Euphoria Database System** (EDS) is a simple, easy-to-use,
-flexible, Euphoria-oriented database for storing data that works better for
-cases where you need more than a text file and don't quite need or want the
-power and complexity of larger database packages.
+Whichever you take, keep a copy of data that matters somewhere else.
 
-## EDS Database Structure
+## A store
 
-In EDS, a **database** is "a single file with a `.edb` file extension."  An EDS
-database contains zero or more **tables**. Each table has a **name**, and
-contains zero or more **records**.  Each record consists of a **key** part, and
-a **data** part. The key can be *any* Euphoria object--an atom, a sequence, a
-deeply-nested sequence, whatever. Similarly the data can be *any* Euphoria
-object.  There are *no* constraints on the size or structure of the key or
-data. Within a given table, the keys are all unique. That is, no two records in
-the same table can have the same key part.
+A store is a file that keeps values, each under a key. It is like a map that is still there the next time:
 
-The records of a table are stored in ascending order of key value.  An
-efficient binary search is used when you refer to a record by key. You can also
-access a record directly, with no search, if you know its current
-**record number** within the table. Record numbers are integers from one to the
-length (current number of records) of the table. By incrementing the record
-number, you can efficiently step through all the records, in order of key.
-Note however that a record's number can change whenever a new record is
-inserted, or an existing record is deleted.
+```euphoria
+include std/store.e
 
-The keys and data parts are stored in a compact form, but *no* accuracy is
-lost when saving or restoring floating-point numbers or *any* other Euphoria
-data.
+atom s = store_open("settings.db")
+store_put(s, "name", "Ann")
+store_put(s, "window", {800, 600})
 
-`std/eds.e` will work as is, on all platforms. EDS database files can be
-copied and shared between programs running on all platforms as well. When
-sharing EDS database files, be sure to make an exact byte-for-byte copy using
-"binary" mode copying, rather than "text" or "ASCII" mode, which could change
-the line terminators.
-
-Example:
-
-```
-database: "mydata.edb"
-    first table: "passwords"
-        record #1:  key: "jones"   data: "euphor123"
-        record #2:  key: "smith"   data: "billgates"
-
-    second table: "parts"
-        record #1:  key: 134525    data: {"hammer", 15.95, 500}
-        record #2:  key: 134526    data: {"saw", 25.95, 100}
-        record #3:  key: 134530    data: {"screw driver", 5.50, 1500}
+puts(1, store_get(s, "name") & "\n")   -- Ann
+? store_get(s, "window")               -- {800,600}
+? store_get(s, "volume", 50)           -- 50, because there is none yet
+store_close(s)
 ```
 
-It's up to you to interpret the meaning of the key and data. *In keeping with
-the spirit of Euphoria, you have total flexibility.* Unlike most other
-database systems, an EDS record is *not* required to have either a fixed
-number of fields, or fields with a preset maximum length.
+- The file is made if it does not exist.
+- A value can be a number, a string, a sequence or a map. It comes back as it was.
+- Each change is saved at once.
 
-In many cases there will not be any natural key value for your records.  In
-those cases you should simply create a meaningless, but unique, integer to be
-the key. Remember that you can always access the data by record number. It's
-easy to loop through the records looking for a particular field value.
+With many changes, put [store_begin] before them and [store_commit] after them. That is several times as fast, and either all of them are saved or none. [store_delete] removes a value, and [store_keys] lists the keys.
 
-## Accessing Data
+## A database
 
-To reduce the number of parameters that you have to pass, there is a notion of
-the **current database**, and **current table**.
+A store finds a value by its key only. To ask questions, such as "which products cost less than 20?", use a database. It keeps its data in tables with rows and columns, and you talk to it in a language of its own, SQL.
 
-### Current Database.
+SQLite is a database in a single file. It is part of Neuphoria, so there is nothing to install:
 
-Any data operation or table operation assumes there is a current database being
-defined. You set the current database by opening, creating or selecting a
-database. Deleting the current database leaves the current database undefined.
+```euphoria
+include std/sql.e
 
-### Current Table.
+object db = sql_must(sql_open("shop.db"))
+sql_must(sql_exec(db, "create table if not exists product (name text, price real)"))
+sql_must(sql_exec(db, "insert into product values (?, ?)", {"Hammer", 15.95}))
+sql_must(sql_exec(db, "insert into product values (?, ?)", {"Saw", 25.95}))
 
-All data operations assume there is a current table being defined. You must
-create, select or rename a table in order to make it current. Deleting the
-current table leaves the current table undefined.
+for p in sql_must(sql_query(db, "select * from product where price < ?", {20}, SQL_MAPS)) do
+    puts(1, $"{p.name}: {p.price %.2f}\n")     -- Hammer: 15.95
+end for
 
-### Accessing Data
+? sql_value(db, "select count(*) from product")
+sql_close(db)
+```
 
-Most routines use these
-*current* values automatically.  You normally start by opening (or creating)
-a database file, then selecting the table that you want to work with.
+- [sql_exec] makes a change, [sql_query] returns rows, and [sql_value] returns one value.
+- With `SQL_MAPS` each row is a map. Without it, a row is a sequence of values.
+- [sql_must] stops the program if something went wrong, and says what. Without it, you get an error value, which you can test with [sql_is_error].
+- **Write `?` in the SQL for each value, and give the values after it.** Never put them into the text of the SQL yourself. If a name has a quote in it, the SQL would break, and somebody could use that to delete your data.
 
-You can map a key to a record number using [db_find_key]. It uses an
-efficient binary search. Most of the other record-level routines expect the
-record number as a parameter. You can very quickly access any record, given
-it's number. You can access all the records by starting at record number one and
-looping through to the record number returned by [db_table_size].
+Programs in other languages can read these files too. The site of SQLite [explains its SQL][SQL].
 
-## Storage Recycling
+If your program only ever uses SQLite, you can also take `std/sqlite.e`. It has the same routines with names such as `sqlite_open`, and a few more.
 
-When you delete something, such as a record, the space for that item gets put
-on a free list, for future use. Adjacent free areas are combined into larger
-free areas. When more space is needed, and no suitable space is found on the
-free list, the file will grow in size.  Currently there is no automatic way
-that a file will shrink in size, but you can use a
-[db_compress] to completely rewrite a
-database, removing the unused spaces.
+## A database on a server
 
-## Security and Multi-user Access
+If several computers use the same data, put it on a server with PostgreSQL. In the program only the name changes:
 
-This release provides a simple way to lock an entire database to prevent unsafe
-access by other processes.
+```euphoria
+object db = sql_must(sql_open("postgres://ann@localhost/shop"))
+```
 
-## Scalability
+PostgreSQL is a program of its own that you have to install, and your program needs its library, libpq. The SQL of the two differs in a few things, which are listed at the start of `include/std/sql.e`.
 
-Internal pointers are 4 bytes. In theory that limits the size of a database
-file to 4 Gb. In practice, the limit is 2 Gb because of limitations in
-various C file functions used by Euphoria.  Given enough user demand, EDS
-databases could be expanded well beyond 2 Gb in the future.
+## EDS, the database of Euphoria
 
-The current algorithm allocates four bytes of memory per record in the current
-table. So you will need at least 4 Mb RAM per million records on disk.
+Older programs keep their data in files that end in `.edb`. They were made with the Euphoria Database System, EDS. These programs still work, with `std/eds.e`. For a new program, use a store: it does the same, can be larger than 2 GB, and is safe if the program stops in the middle of a change.
 
-The binary search for keys should work reasonably well for large tables.
+In such a file there are tables. Each has records with a key and some data:
 
-Inserts and deletes take slightly longer as a table gets larger.
+```euphoria
+include std/eds.e
 
-At the low end of the scale, it's possible to create extremely small databases
-without incurring much disk space overhead.
+if db_create("parts.edb") != DB_OK or db_create_table("parts") != DB_OK then
+    puts(2, "Cannot make parts.edb\n")
+    abort(1)
+end if
+db_insert(134525, {"hammer", 15.95, 500})
+db_insert(134526, {"saw", 25.95, 100})
 
-## EDS API
+for i = 1 to db_table_size() do
+    ? db_record_key(i)                 -- 134525, then 134526
+end for
+? db_fetch_record(134526)
+db_close()
+```
 
-More details on using EDS, including complete coverage of the EDS API, can be
-found at [Euphoria Database (EDS)].
+To open a file that exists, use [db_open] and then [db_select_table].
 
-## Disclaimer
+To move a table to a store, use [store_from_eds]. The old file stays as it is:
 
-Do not store valuable data without a backup.  RDS will not be responsible for
-any damage or data loss.
+```euphoria
+include std/store.e
+include std/store_eds.e
 
-## Warning: Use Binary File Mode
+atom parts = store_open("parts.db")
+printf(1, "%d copied\n", store_from_eds(parts, "parts.edb", "parts"))    -- 2 copied
+store_close(parts)
+```
 
-`.edb` files are binary files, not text files.  You **must** use `BINARY`
-mode when
-transferring a `.edb` file via FTP from one machine to another. You must also
-avoid loading a `.edb` file into an editor and saving it. If you open a
-`.edb` file directly using Euphoria's `open`, which is not recommended,
-you must use binary
-mode, not text mode.  Failure to follow these rules could result in 10
-(line-feed) and 13 (carriage-return) bytes being changed, leading to subtle and
-not-so-subtle forms of corruption in your database.
-
-[db_compress]: ../../include/std/eds.e
-[db_find_key]: ../../include/std/eds.e
-[db_table_size]: ../../include/std/eds.e
-[Euphoria Database (EDS)]: ../../include/std/eds.e
-[SQLite Databases]: ../../include/std/sqlite.e
+[db_open]: ../../include/std/eds.e
+[db_select_table]: ../../include/std/eds.e
+[files]: ../../include/std/io.e
+[SQL]: https://www.sqlite.org/lang.html
+[sql_exec]: ../../include/std/sql.e
+[sql_is_error]: ../../include/std/sql.e
+[sql_must]: ../../include/std/sql.e
+[sql_query]: ../../include/std/sql.e
+[sql_value]: ../../include/std/sql.e
+[store_begin]: ../../include/std/store.e
+[store_commit]: ../../include/std/store.e
+[store_delete]: ../../include/std/store.e
+[store_from_eds]: ../../include/std/store_eds.e
+[store_keys]: ../../include/std/store.e

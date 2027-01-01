@@ -1,0 +1,19 @@
+t_c_percent_in_text.e:3
+<0610>:: a code of printf() is expected after the %, such as d, 05d or .2f. For what is left after a division, use remainder(a, b) in a text.
+puts(1, $"{a % b}")
+              ^
+
+
+--- Defined Words ---
+NEUPHORIA
+EU4
+EU4_2
+EU4_2_0
+WINDOWS
+WIN32
+CONSOLE
+X86_64
+BITS64
+LONG32
+EUI
+-------------------

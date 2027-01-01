@@ -30,7 +30,7 @@ end for
 2. **The first element is number 1**, and the last is `s[$]`. A slice `s[2..4]` has the
    elements 2, 3 and 4, and `for i = 1 to 3` does 1, 2 and 3.
 3. **`/` always gives the exact quotient**: `7 / 2` is `3.5`. For a whole number, use
-   `floor(7 / 2)`, and for what is left `remainder(7, 2)`.
+   `floor(7 / 2)`, and for what is left `7 % 2`.
 4. **`+` does not join texts or lists, `&` does.** `+` adds element by element:
    `{1, 2} + 10` is `{11, 12}`. `s & x` puts the elements of `x` after those of `s`, and
    `append(s, x)` adds `x` as one element.
@@ -57,7 +57,7 @@ end for
 | no value | there is none: use one that cannot be meant otherwise, such as `0` or `{}` |
 | choose | `if ... then ... elsif ... then ... else ... end if`. `elsif` is one word |
 | combine conditions | `and`, `or`, `not` |
-| what is left after a division | `remainder(a, b)`, or `mod(a, b)` from `std/math.e` |
+| what is left after a division | `a % b`, or `mod(a, b)` from `std/math.e` if numbers can be negative |
 | divide to a whole number | `floor(a / b)` |
 | a power | `power(a, b)` |
 | the number of elements | `length(s)` |
@@ -146,12 +146,9 @@ puts(1, $"{bob[NAME]} is {bob[AGE]}\n")
 - A wrong subscript, or a value of the wrong type for an `integer`, `sequence` or
   `string`, stops the program with a message, in both. A type of your own is only tested by
   `neu`: `neuc` leaves that out, as its programs should be free of such mistakes.
-- A C library is used with [open_dll], [define_c_func] and [c_func]. `neubind`
-  makes these lines from a C header.
+- To use a C library, see [Using C libraries]. `neubind` makes what you need from a C header.
 
-[c_func]: ../include/std/dll.e
 [compare]: ../include/std/search.e
-[define_c_func]: ../include/std/dll.e
-[open_dll]: ../include/std/dll.e
+[Using C libraries]: guides/c-libraries.md
 [sequence of]: language/records.md#lists-of-records
 [sort]: ../include/std/sort.e

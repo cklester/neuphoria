@@ -151,6 +151,10 @@ done < "$here/libraries.txt"
 add_library
 
 # --- the zip ---
+# A zip has dates without a time zone: made at 22:55 UTC, its files are of 22:55
+# in New York too, hours in the future. A cache check in zig 0.17 then waits for
+# itself, and the first neuc never ends. Two days are more than any two zones differ.
+find "$stage" -exec touch -d '2 days ago' {} +
 zip=$out/$name.zip
 rm -f "$zip"
 "$ziptar" -a -cf "$(cygpath -w "$zip")" -C "$(cygpath -w "$work")" "$name"
@@ -159,6 +163,8 @@ rm -f "$zip"
 try="$work/try it"
 mkdir -p "$try/elsewhere"
 "$ziptar" -xf "$(cygpath -w "$zip")" -C "$(cygpath -w "$try")"
+[ -z "$(find "$try/$name" -type f -newermt '27 hours ago' -print -quit)" ] ||
+	{ rm -f "$zip"; die "the zip has files that are in the future in some time zones, so there is no release"; }
 bin=$try/$name/bin
 cat > "$try/elsewhere/check.ex" <<'EX'
 include std/net/webclient.e

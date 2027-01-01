@@ -1,0 +1,11 @@
+t_c_percent_zero.e:3
+can't get remainder of a number divided by 0 
+
+
+Public & Export & Global & Local Variables
+
+ C:\Users\ckles\Projects\euphoria-programming-language\.claude\worktrees\manual\tests\t_c_percent_zero.e:
+    a = 7
+    b = 0
+
+

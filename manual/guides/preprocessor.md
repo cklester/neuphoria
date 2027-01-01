@@ -1,317 +1,99 @@
-# The User Defined Pre-Processor
+# The preprocessor
 
-The user defined **pre-processor**, developed by Jeremy Cowgar, opens a world
-of possibilities to the Euphoria programmer. In a sentence, it allows
-one to create (or use) a translation process that occurs transparently
-when a program is run. This mini-guide is going to explore the
-pre-processor interface by first giving a quick example, then
-explaining it in detail and finally by writing a few useful
-pre-processors that can be put immediately to work.
+A preprocessor is a program that changes your source files before Neuphoria reads them. With it you can add something to the language, or use files that are not Neuphoria at all, such as a web page with code in it.
 
-Any program can be used as a pre-processor. It must, however, adhere to a
-simple specification:
+You write it yourself, in Neuphoria or any other language. All it has to do is read one file and write another.
 
-1. Accept a parameter "-i filename" which specifies which file to read and
-   process.
-2. Accept a parameter "-o filename" which specifies which file to write
-   the result to.
-3. Exit with a zero error code on success or a non-zero error code on
-   failure.
+Most programs need none. To choose code for one system, or for testing, use [ifdef].
 
-It does not matter what type of program it is. It can be a Euphoria script,
-an executable written in the C programming language, a script/batch file or
-anything else that can read one file and write to another file. As Euphoria
-programmers, however, we are going to focus on writing pre-processors in
-the Euphoria programming language. As a benefit, we will describe later
-on how to translate your pre-processor to C, which makes it faster.
+## An example
 
-## A Quick Example
-
-The problem in this case is that you want the copyright statement and the
-about screen to show what date the program was compiled on but you do not
-want to manually maintain this date. So, we are going to create a simple
-pre-processor that will read a source file, replace all instances of
-@DATE@ with the current date and then write the output back out.
-
-Before we get started, let me say that we will expand on this example
-later on. Up front, we are going to do almost no error checking for
-the purpose of showing off the pre-processor not for the sake of
-making a production quality application.
-
-We are going to name this file `datesub.ex`.
+This one puts the date of today wherever `@DATE@` is in the source. Save it as `datesub.neu`:
 
 ```euphoria
--- datesub.ex
-include std/datetime.e -- now() and format()
-include std/io.e       -- read_file() and write_file()
-include std/search.e   -- match_replace()
+include std/datetime.e
+include std/io.e
+include std/search.e
 
-sequence cmds = command_line()
-sequence inFileName, outFileName
+sequence words = command_line()
+string source = words[find("-i", words) + 1]
+string result = words[find("-o", words) + 1]
 
-for i = 3 to length(cmds) do
-    switch cmds[i] do
-        case "-i" then
-            inFileName = cmds[i+1]
-        case "-o" then
-            outFileName = cmds[i+1]
-    end switch
-end for
-
-sequence content = read_file(inFileName)
-
-content = match_replace("@DATE@", content, format(now()))
-
-write_file(outFileName, content)
-
--- programs automatically exit with ZERO error code, if you want
--- non-zero, you exit with abort(1), for example.
+string text = read_file(source, TEXT_MODE)
+text = match_replace("@DATE@", text, datetime:format(now(), "%Y-%m-%d"))
+write_file(result, text, TEXT_MODE)
 ```
 
-So, that is our pre-processor. Now, how do we make use of it? First let's
-create a
-simple test program that we can watch it work with. Name this file
-`thedate.eui`.
+And this is a program that uses it, `hello.dat`:
 
 ```euphoria
--- thedate.eui
-
-puts(1, "The date this was run is @DATE@\n")
+puts(1, "Made on @DATE@\n")
 ```
 
-Rather simple, but it shows off the pre-processor we have created. Now,
-let's
-run it, but first without a pre-processor hook defined.
-
-NOTE: Through this document I am going to assume that you are working in
-*Windows*.
-If not, you can make the appropriate changes to the shell type examples.
+Now run that, and name the preprocessor with `-p`:
 
 ```
-C:\MyProjects\datesub> neu thedate.eui
-The date this was run is @DATE@
+neu -p dat:datesub.neu hello.dat
 ```
 
-Not very helpful? Ok, let's tell Euphoria how to use the pre-processor
-that we just
-created and then see what happens.
+It shows, for example, `Made on 2026-12-31`.
+
+## The switch -p
+
+After `-p` come two or three parts, with a colon between them:
 
 ```
-C:\MyProjects\datesub> neu -p neu:datesub.ex thedate.eui
-The date this was run is 2009-08-05 19:36:22
+-p dat,data:datesub.neu:-f %Y
 ```
 
-If you got something similar to the above output, good job, it worked! If
-not,
-go back up and check your code for syntax errors or differences from the
-examples
-above.
+1. The endings of the files to change, here `.dat` and `.data`. Each included file with such an ending is changed too.
+2. The preprocessor. A file that ends in `.neu` or `.ex` is run with `neu`, which must be in a folder of the `PATH`. Anything else is run as a program. Its path cannot have a colon in it, so do not write `C:/tools/datesub.neu`: give the path from the folder you are in.
+3. More for its command line, if it wants something.
 
-What is this -p paramater? In short, -p tells neu or neuc that there is a
-pre-processor. The definition of the pre-processor comes next and can
-be broken into 2 required sections and 1 optional section. Each section
-is divided by a colon (:). \
-For example, `-p e,ex:datesub.ex`
+Use `-p` several times for several preprocessors. `neuc` takes it too.
 
-1. `e,ex` tells Euphoria that when it comes across a file with the
-   extension `e` or `ex` that it should run a pre-processor
-2. `datesub.ex` tells Euphoria which pre-processor should be run. This
-   can be a `.ex` file or any other executable command.
-3. An optional section exists to pass options to the pre-processor but we
-   will go into this later.
+Put it in quotes if there is a space in it. Or write it in a file `eu.cfg` next to your program, and then you need not type it at all. See [The configuration file][eu.cfg].
 
-That's it for the quick introduction. I hope that the wheels are turning
-in your head already as to what can be accomplished with such a system.
-If you are interested, please continue reading and see where things
-will get very interesting!
+## What a preprocessor has to do
 
-## Pre-process Details
+- Read the file whose name comes after `-i`.
+- Write the result to the file whose name comes after `-o`.
+- End normally if all went well. If not, show a message and call `abort(1)`. Then your program is not run.
 
-Euphoria manages when the pre-processor should be called and with what
-arguments. The pre-processor does not need to concern itself as to if it
-should run, what filename it is reading or what filename it will be
-writing to. It should simply do as Euphoria tells it to do. This is
-because Euphoria monitors what the modification time is on the source
-file and what time the last pre-process call was made on the file. If
-nothing has changed in the source file then the pre-processor is not
-called again. Pre-processing does have a slight penalty in speed as the
-file is processed twice. For example, the `datesub.ex` pre-processor
-read the entire file, searched for `@DATE@`, wrote the file and then
-Euphoria picked up from there reading the output file, parsing it and
-finally executing it. To minimize the time taken, Euphoria caches the
-output of the pre-processor so that the interim process is not normally
-needed after it has been run once.
+Keep each line of the source on its own line in the result. Errors name the line in the result, and then it is the same one.
 
-## Command Line Options
+## The result is kept
 
-### -p - Define a pre-processor
+The result goes into a file next to the source: for `hello.dat` that is `hello.pp.dat`. As long as `hello.dat` does not change, the preprocessor is not run again.
 
-The primary command line option that you will use is the `-p` option
-which defines the pre-processor. It is a two or three section option. The
-first section is a comma delimited list of file extensions to associate
-with the pre-processor, the second is the actual pre-processor
-script/command and the optional third is parameters to send to the
-pre-processor in addition to the `-i` and `-o` parameters.
-
-Let's go over some examples:
-
-- `-p e:datesub.ex` - This will be executed for every `.e` file and
-  the command to call is `datesub.ex`.
-- `-p "de,dex,dew:dot4.exe:-verbose -no-dbc"` - Files with `de, dex, dew` extensions will be passed to the `dot4.exe` process. `dot4.exe`
-  will get the optional parameters `-verbose -no-dbc` passed to it.
-
-Multiple pre-processors can be defined at the same time. For instance,
+So if you change the *preprocessor*, nothing seems to happen. Run it once with `-pf`, which makes all results new:
 
 ```
-C:\MyProjects\datesub> neu -p e,ex:datesub.ex -p de,dex:dot4.exe \
-        -p le,lex:literate.ex hello.ex
+neu -pf -p dat:datesub.neu hello.dat
 ```
 
-is a valid command line. It's possible that `hello.ex` may include a
-file named `greeter.le` and that file may include a file named
-`person.de`. Thus, all three pre-processors will be called upon even
-though the main file is only processed by `datesub.ex`
+The same is true of the example above: the date stays that of the first day.
 
-### -pf - Force pre-processing
+## A faster preprocessor
 
-When writing a pre-processor you may run into the problem that your
-source file did not change, therefore, Euphoria is not calling your
-pre-processor. However, your pre-processor has changed and you want
-Euphoria to re-process your unchanged source file. This is where `-pf`
-comes into play. `-pf` causes Euphoria to force the pre-processing,
-regardless of the cached state of any file. When used, Euphoria will
-always call the pre-processor for all files with a matching pre-processor
-definition.
-
-### Use of a configuration file
-
-Ok, so who wants to type these pre-processor definitions in all the time?
-I don't either. That's where the standard Euphoria configuration file
-comes into play. You can simply create a file named `eu.cfg` and place
-something like this into it.
+With many files, make a program of it with `neuc`:
 
 ```
--p le,lex:literate.ex
--p ei,neu:datesub.ex
-... etc ...
+neuc datesub.neu
+neu -p dat:datesub.exe hello.dat
 ```
 
-Then you can execute any of those files directly without the `-p`
-parameters on the command line. This `eu.cfg` file can be local to a
-project, local to a user or global on a system. Please read about the
-[eu.cfg] file for more information.
+## More examples
 
-## Translating a Pre-processor
+The folder `demo/preproc` has some more. Its `eu.cfg` names them, so in that folder you can run `neu hello.lex` at once.
 
-A pre-processor may be a Euphoria file, ending with an extension of
-`.ex`, or a program translated with `neuc`. A translated one starts faster
-and usually runs faster, so once your pre-processor works, translate it:
-
-```
-C:\MyProjects\datesub> neuc -con datesub.ex
-C:\MyProjects\datesub> neu -p neu:datesub.exe thedate.eui
-```
-
-On such a small file and such a simple pre-processor, you probably are
-not going to notice a speed difference, but you will as things grow and the
-pre-processor gets more complicated.
-
-Euphoria 4 could also use a pre-processor that was a DLL or shared library.
-Neuphoria cannot: translate it to a program instead.
-
-## Advanced Examples
-
-### Finish datesub.ex
-
-Before we move totally away from our `datesub.ex` example, let's finish
-it off by adding some finishing touches and making use of optional
-parameters.
-
-```euphoria
--- datesub.ex
-include std/cmdline.e  -- command line parsing
-include std/datetime.e -- now() and format()
-include std/io.e       -- read_file() and write_file()
-include std/map.e      -- map accessor functions (get())
-include std/search.e   -- match_replace()
-
-sequence cmdopts = {
-    { "f", 0, "Date format", { NO_CASE, HAS_PARAMETER, "format" } }
-}
-
-public function preprocess(sequence inFileName, sequence outFileName,
-        sequence options={})
-    map opts = cmd_parse(cmdopts, options)
-    sequence content = read_file(inFileName)
-
-    content = match_replace("@DATE@", content, format(now(), map:get(opts,
-"f")))
-
-    write_file(outFileName, content)
-
-    return 0
-end function
-
-    cmdopts = {
-        { "i", 0, "Input filename", { NO_CASE, MANDATORY, HAS_PARAMETER,
-"filename"} },
-        { "o", 0, "Output filename", { NO_CASE, MANDATORY, HAS_PARAMETER,
-"filename"} }
-    } & cmdopts
-
-    map opts = cmd_parse(cmdopts)
-    preprocess(map:get(opts, "i"), map:get(opts, "o"),
-        "-f " & map:get(opts, "f", "%Y-%m-%d"))
-```
-
-Here we simply used `cmdline.e` to handle the command line parsing for
-us giving out command line program a nice interface, such as parameter
-validation and an automatic help screen. At the same time we also added a
-parameter for the date format to use. This is optional and if not
-supplied, `%Y-%m-%d` is used.
-
-The final version of `datesub.ex` and `thedate.ex` are located in the
-`demo/preproc` directory of your Euphoria installation.
-
-### Others
-
-TODO: this needs done still.
-
-Euphoria includes two more demos of pre-processors. They are ETML and
-literate. Please explore `demo/preproc` for these examples and
-explanations.
-
-#### Other examples of pre-processors include
-
-- eSQL - Allows you to include a `.sql` file directly. It parses
-  `CREATE TABLE` and `CREATE INDEX` statements building common routines
-  to create, destroy, get by id, find by any index, add, remove and save
-  entities.
-- make40 - Will process any 3.x script on the fly making sure that it
-  will run in 4.x. It does this by converting variables, constants and
-  routine names that are the same as new 4.x keywords into something
-  acceptable to 4.x. Thus, 3.x programs can run in the 4.x interpreter and
-  translator with out any user intervention.
-- dot4 - Adds all sorts of syntax goodies to Euphoria such as structured
-  sequence access, one line if statements, DOT notation for any
-  function/routine call, design by contract and more.
-
-#### Other Ideas
-
-- Include a *Windows* .RC file that defines a dialog layout and generate
-  code that will create the dialog and interact with it.
-- Object Oriented system for Euphoria that translates into pure Euphoria
-  code, thus has the raw speed of Euphoria.
-- Include a Yacc, Lex, ANTLR parser definition directly that then
-  generates a Euphoria parser for the given syntax.
-- Instead of writing interpreters such as a QBasic clone, simply write a
-  pre-processor that converts QBasic code into Euphoria code, thus you can
-  run neu -p bas:qbasic.ex hello.bas directly.
-- Include a XML specification, which in turn, gives you nice accessory
-  functions for working with XML files
-  matching that schema.
-
-If you have ideas of helpful pre-processors, please put the idea out on
-the forum for discussion.
+| File | What it does |
+| --- | --- |
+| `datesub.ex` | The example above, with the form of the date as an option |
+| `literate.ex` | Takes the code out of a text that explains it |
+| `etml.ex` | Makes a function of a web page with code in it |
+| `iif.ex` | Lets you write `iif(test, a, b)`, which gives one of two values |
+| `make40.ex` | Changes programs for Euphoria 3 so that they run in Euphoria 4 |
 
 [eu.cfg]: ../configuration.md
+[ifdef]: ../language/ifdef.md

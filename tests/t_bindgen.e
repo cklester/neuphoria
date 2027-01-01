@@ -98,7 +98,7 @@ test_equal("const char * result", "neuphoria", text_greeting(1))
 function add_scaled(atom a, atom b, integer i)
 	return (a + b) * i
 end function
-test_equal("call-back type, doubles", 21, call_dd_i(DDIFunc(routine_id("add_scaled")), 3, 4, 3))
+test_equal("call-back type, doubles", 21, call_dd_i(DDIFunc(add_scaled), 3, 4, 3))
 
 function scale_vec2(sequence v, atom s)
 	return v * s
