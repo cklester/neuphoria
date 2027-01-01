@@ -176,7 +176,6 @@ end ifdef
 
 ../docs/eutest.txt
 ../docs/eudoc.txt
-../docs/edx.txt
 ../docs/dis.txt
 ../docs/eudist.txt
 

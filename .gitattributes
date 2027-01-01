@@ -4,6 +4,7 @@
 *.gnu linguist-language=Makefile
 *.mak linguist-language=Makefile
 *.wat linguist-language=Makefile
+/bin/ned text eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf
 *.ps1 text eol=crlf

@@ -25,7 +25,7 @@ What is in it
 -------------
 
 bin/        neu (the interpreter), neuc (the translator), neupkg (which gets
-            packages), and tools
+            packages), ned (an editor for the terminal), and tools
 include/    the standard library
 demo/       example programs
 tutorial/   short programs that teach the language

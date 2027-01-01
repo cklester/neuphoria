@@ -20,7 +20,7 @@ Comments, texts, numbers and most words, such as `if`, `then` and `end`, then ha
 autocmd BufRead,BufNewFile *.neu setfiletype euphoria4
 ```
 
-**`edx`** comes with Neuphoria, and knows its colours: see [below](#edx).
+**`ned`** comes with Neuphoria, and knows its colours: see [below](#ned).
 
 ## Finding mistakes while you write
 
@@ -45,18 +45,16 @@ Most editors can run a command with one key, and have you jump to a place such a
 
 An error while the program runs is shown in the same way, and the file `ex.err` has the values of all variables at that moment: see [Debugging].
 
-## edx
+## ned
 
-`edx` is a small editor for the terminal. It is written in Euphoria, and its source is in `bin/edx.ex`:
+`ned` is a small editor for the terminal:
 
 ```
-edx game.neu
+ned game.neu
 ```
 
-On macOS and Linux, write `neu edx.ex game.neu`.
-
-After an error, `edx` alone opens the file at the place of the error, with the message at the top. `Esc` shows the commands: `Esc` `s` saves and leaves, `Esc` `q` leaves.
-[The page on edx] has all of them.
+`F5` saves the program and runs it. After an error the cursor is at its place, with the message below. `F1` shows the keys, which are those of most editors: `Ctrl+S` saves, `Ctrl+Z` undoes, `Ctrl+Q` leaves.
+[The page on ned] has all of them.
 
 [Debugging]: ../guides/debugging.md
-[The page on edx]: ../tools/edx.md
+[The page on ned]: ../tools/ned.md

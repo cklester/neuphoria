@@ -1,0 +1,11 @@
+#!/bin/sh
+# ned: starts the editor ned.neu with the neu next to it, or else the one in PATH
+here=$(readlink "$0" 2>/dev/null) || here=
+case $here in
+	'') here=$(dirname "$0") ;;
+	/*) here=$(dirname "$here") ;;
+	*)  here=$(dirname "$0")/$(dirname "$here") ;;
+esac
+neu=$here/neu
+[ -x "$neu" ] || neu=neu
+exec "$neu" "$here/ned.neu" "$@"

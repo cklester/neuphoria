@@ -58,7 +58,7 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 ## Tools
 
 - [eutest](tools/eutest.md): runs unit tests
-- [edx](tools/edx.md): an editor for the terminal
+- [ned](tools/ned.md): an editor for the terminal
 - [The disassembler](tools/disassembler.md)
 - [eudist](tools/eudist.md): gathers the files that a program needs
 
@@ -79,6 +79,7 @@ routines in its comments, and the links lead there.
 - [Pipe Input and Output](../include/std/pipeio.e): `std/pipeio.e`
 - [Pretty Printing](../include/std/pretty.e): `std/pretty.e`
 - [Multi-Tasking](../include/std/task.e): `std/task.e`
+- [Full-Screen Programs in the Terminal](../include/std/terminal.e): `std/terminal.e`
 - [Types - Extended](../include/std/types.e): `std/types.e`
 - [Utilities](../include/std/utils.e): `std/utils.e`
 
