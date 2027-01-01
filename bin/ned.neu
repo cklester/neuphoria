@@ -1,0 +1,63 @@
+#!/usr/bin/env neu
+-- ned.neu: an editor for programs and other text, in the terminal.
+--
+--   ned [file] ...          opens the files; one that does not exist is new
+--   ned file:12             goes to line 12
+--   ned                     after an error, goes to its place
+--
+-- F1 shows the keys. The editor itself is in ned.e, and the terminal in std/terminal.e.
+-- The manual has a page on it: manual/tools/ned.md.
+include std/console.e
+include std/filesys.e
+include std/search.e
+include std/terminal.e
+include std/text.e
+include ned.e
+
+procedure usage()
+	puts(1, "ned, an editor for the terminal\n\n" &
+		"  ned [file] ...   opens the files; one that does not exist is new\n" &
+		"  ned file:12      goes to line 12\n" &
+		"  ned              after an error in a program, goes to its place\n\n" &
+		"F1 shows the keys.\n")
+	abort(0)
+end procedure
+
+sequence cmd = command_line(), files = cmd[3 .. $]
+for name in files do
+	if find(name, {"-h", "-help", "--help", "-?", "/?"}) then
+		usage()
+	end if
+end for
+
+-- F5 uses the same interpreter as the editor, if it is not translated
+if begins("neu", lower(filebase(cmd[1]))) then
+	use_interpreter(cmd[1])
+end if
+
+allow_break(0)
+read_settings()
+if not screen_open() then
+	puts(2, "ned needs a terminal: a window where you type commands, and no other program around it.\n")
+	abort(1)
+end if
+
+if length(files) = 0 and file_exists("ex.err") then
+	go_to_error(1)
+end if
+for given in files do
+	sequence name = given
+	integer row = 0
+	if not file_exists(name) then
+		sequence place = split_place(name)
+		if place[2] and file_exists(place[1]) then
+			name = place[1]
+			row = place[2]
+		end if
+	end if
+	if open_file(name) and row then
+		go_to(row, 1)
+	end if
+end for
+edit()
+screen_close()

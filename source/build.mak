@@ -172,8 +172,9 @@ OTHER_FILES = \
   $(TRUNKDIR)/bin/bugreport.ex \
   $(TRUNKDIR)/bin/buildcpdb.ex \
   $(TRUNKDIR)/bin/ecp.dat \
-  $(TRUNKDIR)/bin/edx.bat \
-  $(TRUNKDIR)/bin/edx.ex \
+  $(TRUNKDIR)/bin/ned.bat \
+  $(TRUNKDIR)/bin/ned.neu \
+  $(TRUNKDIR)/bin/ned.e \
   $(TRUNKDIR)/bin/eucoverage.ex \
   $(TRUNKDIR)/bin/euloc.ex \
   $(TRUNKDIR)/bin/make31.exw \
