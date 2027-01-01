@@ -88,6 +88,12 @@ The steps of a routine are one long list of numbers. The first number of each st
 
 `neuc` gets somewhat other steps: with `dis.ex -t` you see them.
 
+### The passes of the translator
+
+`neuc` goes through all steps several times before it writes C. Each pass finds out more about what each variable can hold, and the next one uses that. When nothing new turns up, one more pass writes the C code.
+
+A pass may know more than the one before it, but never less. A branch that is known to be never taken is skipped, and a routine that nothing else calls is then deleted for good. If a later pass forgot why, it would call a routine that is not there. So where nothing is known yet, assume the worst: that a value may have a delete routine, for example.
+
 ### Adding a step
 
 A new step has to be known in all these places. If you forget one, mostly only some programs fail, so search for a step that is like yours, and follow it everywhere:
