@@ -43,7 +43,6 @@ PAGES = [
     ('perform', ['guides/performance']),
     ('eutest', ['tools/eutest']),
     ('dis', ['tools/disassembler']),
-    ('eudist', ['tools/eudist']),
     ('licensing', ['licensing']),
     ('credits', ['credits']),
 ]

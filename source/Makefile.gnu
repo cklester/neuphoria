@@ -594,7 +594,7 @@ clean :
 	rm -f $(BUILDDIR)/euphoria.{pdf,txt}
 	-rm $(BUILDDIR)/ver.cache
 	-rm $(BUILDDIR)/mkver$(EXE_EXT)
-	-rm $(BUILDDIR)/eudist$(EXE_EXT) $(BUILDDIR)/echoversion$(EXE_EXT)
+	-rm $(BUILDDIR)/echoversion$(EXE_EXT)
 	-rm $(BUILDDIR)/test818.o
 	-rm -r $(BUILDDIR)/html
 	-rm -r $(BUILDDIR)/coverage
@@ -1025,7 +1025,6 @@ endif
 	install $(BUILDDIR)/$(EECU) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUTEST) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUDIS) $(DESTDIR)$(PREFIX)/bin
-	install $(BUILDDIR)/$(EUDIST) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUCOVERAGE) $(DESTDIR)$(PREFIX)/bin
 	install -m 755 $(TRUNKDIR)/bin/*.ex $(TRUNKDIR)/bin/*.neu $(DESTDIR)$(PREFIX)/bin
 	install -m 755 $(TRUNKDIR)/bin/ecp.dat $(DESTDIR)$(PREFIX)/bin
@@ -1062,7 +1061,6 @@ endif
 EUDIS=eudis$(EXE_EXT)
 EUTEST=eutest$(EXE_EXT)
 EUCOVERAGE=eucoverage$(EXE_EXT)
-EUDIST=eudist$(EXE_EXT)
 NEUPKG=neupkg$(EXE_EXT)
 
 ifeq "$(EMINGW)" "1"
@@ -1074,14 +1072,6 @@ endif
 
 EUC_CFLAGS=-cflags "$(FE_FLAGS)"
 EUC_LFLAGS=
-
-
-$(BUILDDIR)/eudist-build/main-.c : $(TRUNKDIR)/source/eudist.ex
-	$(TRANSLATE) -arch $(TARCH_FLAG) -build-dir "$(CYPBUILDDIR)/eudist-build" -c "$(BUILDDIR)/eu.cfg" -o "$(CYPBUILDDIR)/$(EUDIST)" -lib "$(CYPBUILDDIR)/eu.a" \
-		-silent -makefile -eudir $(CYPTRUNKDIR) $(EUC_CFLAGS) $(EUC_LFLAGS) $(MINGW_FLAGS) $(TRUNKDIR)/source/eudist.ex
-
-$(BUILDDIR)/$(EUDIST) : $(TRUNKDIR)/source/eudist.ex $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA) $(BUILDDIR)/eudist-build/main-.c | $(BUILDDIR)
-	$(MAKE) -C "$(BUILDDIR)/eudist-build" -f eudist.mak CC="$(CC)" LINKER="$(CC)"
 
 
 $(BUILDDIR)/eudis-build/main-.c : $(TRUNKDIR)/source/dis.ex  $(TRUNKDIR)/source/dis.e $(TRUNKDIR)/source/dox.e
@@ -1120,7 +1110,6 @@ neupkg : $(BUILDDIR)/$(NEUPKG)
 
 
 EU_TOOLS= \
-	$(BUILDDIR)/$(EUDIST) \
 	$(BUILDDIR)/$(EUDIS) \
 	$(BUILDDIR)/$(EUTEST) \
 	$(BUILDDIR)/$(EUCOVERAGE)
@@ -1131,7 +1120,6 @@ clean-tools :
 	-rm $(EU_TOOLS)
 
 install-tools :
-	install $(BUILDDIR)/$(EUDIST) $(DESTDIR)$(PREFIX)/bin/
 	install $(BUILDDIR)/$(EUDIS) $(DESTDIR)$(PREFIX)/bin/
 	install $(BUILDDIR)/$(EUTEST) $(DESTDIR)$(PREFIX)/bin/
 	install $(BUILDDIR)/$(EUCOVERAGE) $(DESTDIR)$(PREFIX)/bin/

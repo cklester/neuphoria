@@ -116,7 +116,6 @@ Source: "cleanbranch\source\euphoria.ico"; DestDir: {app}\bin\; Flags: ignorever
 Source: "..\..\source\build\creole.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
 Source: "..\..\source\build\eucoverage.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
 Source: "..\..\source\build\eudis.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
-Source: "..\..\source\build\eudist.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
 Source: "..\..\source\build\eudoc.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
 Source: "..\..\source\build\euloc.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools
 Source: "..\..\source\build\eutest.exe"; DestDir: {app}\bin\; Flags: ignoreversion; Components: comp_tools

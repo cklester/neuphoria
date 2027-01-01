@@ -35,7 +35,6 @@ BINS= \
 	neuc \
 	eucoverage \
 	eudis \
-	eudist \
 	eutest
 
 ifeq "$(ARCH)" "ix86_64"

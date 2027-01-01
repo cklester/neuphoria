@@ -61,7 +61,6 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 - [eutest](tools/eutest.md): tests your code, and shows what the tests miss
 - [ned](tools/ned.md): an editor for the terminal
 - [The disassembler](tools/disassembler.md): shows the steps that a program is made of
-- [eudist](tools/eudist.md): gathers the source files of a program
 
 ## The library
 

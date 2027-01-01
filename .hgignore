@@ -17,8 +17,6 @@ bin/eudbg.a
 bin/eudbg.lib
 bin/eudis
 bin/eudis.exe
-bin/eudist
-bin/eudist.exe
 bin/eudoc
 bin/eudoc.exe
 bin/neu
