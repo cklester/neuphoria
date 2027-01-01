@@ -693,14 +693,6 @@ function find_opt(sequence opts, sequence opt_style, object cmd_text)
 		end if
 	end for
 
-	if param_found then
-		if find( text:lower(opt_param), {"1", "on", "yes", "y", "true", "ok", "+"}) then
-			opt_param = 1
-		elsif find( text:lower(opt_param), {"0", "off", "no", "n", "false", "-"}) then
-			opt_param = 0
-		end if
-	end if
-
 	for i = 1 to length(opts) do
 		if find(NO_CASE,  opts[i][OPTIONS]) then
 			if not equal( text:lower(opt_name), text:lower(opts[i][opt_style[1]])) then
@@ -1150,9 +1142,7 @@ end function
 -- A parameter of two letters that begins with `-`, such as `-5`, has to be written with `=`:
 -- `--count=-5`.
 --
--- After `=` or `:`, the words `1`, `on`, `yes`, `y`, `true`, `ok` and `+` become the number 1, and `0`,
--- `off`, `no`, `n`, `false` and `-` become 0. After a space they stay texts. If the program needs a text,
--- it has to look for both.
+-- What the user typed is always a text, `-n=5` too. To make a number of it, use [`to_number`].
 --
 -- In a file for `@name`, each line is one word. Lines that begin with `#` are skipped. For a word that
 -- begins with `#`, put the line between double quotes. A line between single quotes is taken apart at

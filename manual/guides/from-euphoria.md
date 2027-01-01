@@ -142,6 +142,13 @@ regex:split(comma, "")        -- {""}             It was {}.
 `median` in std/stats.e gives the average of the two numbers in the middle. Before, it gave the
 lower one: `median({1, 2, 3, 4})` was 2, and is 2.5 now.
 
+## Options on the command line
+
+`cmd_parse` in std/cmdline.e gives the value of an option as a text. Before, some words became a
+number if they came after `=` or `:`, but not after a space: `-o=yes` gave 1 and `-o=no` gave 0.
+The same happened with `1`, `on`, `y`, `true`, `ok` and `+`, and with `0`, `off`, `n`, `false` and
+`-`. A program that looks for 1 or 0 there has to look for the words now.
+
 ## EDS databases
 
 Records keep their elements as they are. An old database has bytes where accented text was:

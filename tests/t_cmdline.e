@@ -159,6 +159,12 @@ cmd_parse( {{ "i", 0, "include dir", { HAS_PARAMETER }}}, , { "neu", "neu", "-i"
 	"/usr/euphoria", "bug.ex" })
 test_pass("cmd_parse bug #2789982")
 
+-- what comes after = is a text, as after a space
+map = cmd_parse({{"a", 0, "", HAS_PARAMETER}, {"b", 0, "", HAS_PARAMETER}, {"c", 0, "", HAS_PARAMETER}}, {},
+	{"neu", "app", "-a=yes", "-b:0", "-c", "yes"})
+test_equal("the values of options are texts", {"yes", "0", "yes"},
+	{map:get(map, "a"), map:get(map, "b"), map:get(map, "c")})
+
 -- the words that are not options, with a function for them
 sequence heard = {}
 function other_word(sequence option)
