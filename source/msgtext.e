@@ -385,6 +385,7 @@ public type enum message_index
 	NUMBER_IS_TOO_BIG,
 	A_BRACE_IN_A_TEXT_WITH_VALUES_IS_WRITTEN_TWICE,
 	A_PRINTF_CODE_IS_EXPECTED_AFTER_THE_PERCENT_SIGN,
+	WARNING_NEEDS_A_TEXT_BETWEEN_QUOTES,
     $
 end type
 
@@ -749,6 +750,7 @@ constant StdErrMsgs = {
     { VARIABLE_1_HAS_NOT_BEEN_DECLARED             , "Variable [1] has not been declared" },
     { VERBOSE_OUTPUT                               , "Verbose output" },
     { WARNING_1T2                                  , "Warning [1]:\n\t[2]\n" },
+    { WARNING_NEEDS_A_TEXT_BETWEEN_QUOTES          , "warning() needs a text between quotes, or a constant with one: it is shown before the program runs" },
     { WARNING_NAMES_MUST_BE_ENCLOSED_IN            , "warning names must be enclosed in '(' ')'" },
     { WATCOM_CANNOT_BUILD_TRANSLATED_FILES_WHEN_THERE_IS_A_SPACE_IN_ITS_PARENT_FOLDERS, "Watcom cannot build translated files when there is a space in its parent folders" },
     { WATCOM_ENVIRONMENT_VARIABLE_IS_NOT_SET       , "WATCOM environment variable is not set" },

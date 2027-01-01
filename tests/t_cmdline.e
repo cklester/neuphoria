@@ -159,4 +159,20 @@ cmd_parse( {{ "i", 0, "include dir", { HAS_PARAMETER }}}, , { "neu", "neu", "-i"
 	"/usr/euphoria", "bug.ex" })
 test_pass("cmd_parse bug #2789982")
 
+-- the words that are not options, with a function for them
+sequence heard = {}
+function other_word(sequence option)
+	heard = append(heard, {option[OPT_CNT], option[OPT_VAL]})
+	return not equal(option[OPT_VAL], "skip")
+end function
+map = cmd_parse({{0, 0, "Some files", {}, routine_id("other_word")}}, {}, {"neu", "app", "a", "skip", "b"})
+test_equal("the function for other words, also if the option has a description",
+	{{1, "a"}, {2, "skip"}, {3, "b"}}, heard)
+test_equal("a word for which it returns 0 is left out", {"a", "b"}, map:get(map, EXTRAS))
+heard = {}
+map = cmd_parse({{0, 0, 0, 0, routine_id("other_word")}}, NO_VALIDATION_AFTER_FIRST_EXTRA,
+	{"neu", "app", "skip", "-x", "skip"})
+test_equal("the same after the first word", {{1, "skip"}, {2, "-x"}, {3, "skip"}}, heard)
+test_equal("and what is left then", {"-x"}, map:get(map, EXTRAS))
+
 test_report()

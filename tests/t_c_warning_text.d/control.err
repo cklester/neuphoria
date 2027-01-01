@@ -1,0 +1,19 @@
+t_c_warning_text.e:3
+<0611>:: warning() needs a text between quotes, or a constant with one: it is shown before the program runs
+warning(name & " is old")
+                        ^
+
+
+--- Defined Words ---
+NEUPHORIA
+EU4
+EU4_2
+EU4_2_0
+WINDOWS
+WIN32
+CONSOLE
+X86_64
+BITS64
+LONG32
+EUI
+-------------------

@@ -117,5 +117,7 @@ close( fn )
 
 delete_file( "get.txt" )
 
+test_equal("a hexadecimal number with small letters", {{GET_SUCCESS, 255}, {GET_SUCCESS, -10}}, {value("#ff"), value("-#a")})
+
 test_report()
 

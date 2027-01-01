@@ -16,7 +16,8 @@ include std/search.e
 ifdef not EUC then
 
 -- those with texts that are written for this test
-constant FILES = {"sequence", "text", "io", "filesys", "math", "sort", "search", "types", "convert", "map", "console", "datetime", "stats", "regex"}
+constant FILES = {"sequence", "text", "io", "filesys", "math", "sort", "search", "types", "convert", "map", "console", "datetime", "stats", "regex",
+	"get", "pretty", "error", "utils", "cmdline", "os", "rand", "primes"}
 
 constant INCLUDE = canonical_path("../include")
 integer failed = 0

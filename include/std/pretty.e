@@ -1,5 +1,38 @@
 --****
 -- # Printing values over several lines
+--
+-- Shows a value so that a person can see how it is built.
+--
+-- ```
+-- pretty_print(1, {{"Ann", 31}, {"Bo", 28}})
+-- -- {
+-- --   {
+-- --     "Ann",
+-- --     31
+-- --   },
+-- --   {
+-- --     "Bo",
+-- --     28
+-- --   }
+-- -- }
+-- ```
+--
+-- `?` shows values over several lines too, and needs no include. These routines are for when you
+-- want another layout, or the text itself.
+--
+-- ## Options
+--
+-- Both routines take a sequence of options. What is missing at its end keeps its usual value, so
+-- `{}` is all as usual, and `{2, 4}` only changes the first two. To change a later one, start from
+-- `PRETTY_DEFAULT`:
+--
+-- ```
+-- sequence options = PRETTY_DEFAULT
+-- options[LINE_BREAKS] = 0
+-- options[FP_FORMAT] = "%.2f"
+-- puts(1, pretty_sprint({{1, 2.5}, {3, 1 / 3}}, options))
+-- -- {{1,2.50},{3,0.33}}
+-- ```
 namespace pretty
 include std/seqops.e
 
@@ -225,23 +258,21 @@ procedure rPrint(object a)
 	end if
 end procedure
 
-ifdef UNIX then
-	public constant PRETTY_DEFAULT = {1, 2, 1, 78, "%d", "%.10g", 32, 126, 1000000000, 1}
-elsedef
-	public constant PRETTY_DEFAULT = {1, 2, 1, 78, "%d", "%.10g", 32, 127, 1000000000, 1}
-end ifdef
+--** The usual options: `{1, 2, 1, 78, "%d", "%.10g", 32, 126, 1000000000, 1}`
+public constant PRETTY_DEFAULT = {1, 2, 1, 78, "%d", "%.10g", 32, 126, 1000000000, 1}
 
+--** The places of the options in the sequence
 public enum
-	DISPLAY_ASCII = 1,
-	INDENT,
-	START_COLUMN,
-	WRAP,
-	INT_FORMAT,
-	FP_FORMAT,
-	MIN_ASCII,
-	MAX_ASCII,
-	MAX_LINES,
-	LINE_BREAKS
+	DISPLAY_ASCII = 1, -- When to show numbers as characters. 0: never, not even in texts. 1: texts between quotes, and the character after each other number that has one, as in `65'A'`. 2: also a sequence of numbers that all have a character as a text. 3: as 2, and other numbers with a character as `'A'`
+	INDENT,            -- How many spaces each level goes to the right: 2
+	START_COLUMN,      -- The column where the value starts: 1
+	WRAP,              -- The column after which a line is broken: 78. A line can be a little longer
+	INT_FORMAT,        -- How to write whole numbers, as for [`printf`]: `"%d"`
+	FP_FORMAT,         -- How to write other numbers: `"%.10g"`
+	MIN_ASCII,         -- The first number that is shown as a character: 32
+	MAX_ASCII,         -- The last number that is shown as a character: 126
+	MAX_LINES,         -- How many lines to write at most: 1_000_000_000. Then comes `...`
+	LINE_BREAKS        -- 1: a new line for each element with others in it. 0: all on one line. -1: a new line only where the last one is full
 
 --****
 -- ## Routines
@@ -273,120 +304,41 @@ procedure pretty( object x, sequence options )
 end procedure
 
 --**
--- Prints an object to a file or device using braces `{ , , , }`, indentation, and multiple lines
--- to show the structure.
+-- Writes a value to the screen or a file, over several lines.
 --
 -- Parameters:
--- - `fn`: an integer, the file or device number to write to
--- - `x`: the object to display or convert to printable form
--- - `options`: is an (up to) 10-element options sequence.
+-- - `fn`: where to write: 1 for the screen, or an open file
+-- - `x`: the value
+-- - `options`: see [Options](#options)
 --
--- Comments:
--- Pass `{}` in `options` to select the defaults, or set options as below:
+-- A sequence with other sequences in it gets a line for each element. A sequence of numbers only
+-- stays on one line, as long as it fits.
 --
--- 1. display ASCII characters:
---    - 0 -- never
---    - 1 -- alongside any integers in printable ASCII range (default)
---    - 2 --  display as "string" when all integers of a sequence
---      are in ASCII range
---    - 3 -- show strings, and quoted characters (only) for any integers
---      in ASCII range as well as the characters: `\t` `\r` `\n`
--- 2. amount to indent for each level of sequence nesting -- default: 2
--- 3. column we are starting at -- default: 1
--- 4. approximate column to wrap at -- default: 78
--- 5. format to use for integers -- default: "%d"
--- 6. format to use for floating-point numbers -- default: "%.10g"
--- 7. minimum value for printable ASCII -- default 32
--- 8. maximum value for printable ASCII -- default 127
--- 9. maximum number of lines to output
--- 10. line breaks between elements   -- default 1 (0 = no line breaks, -1 = line breaks to wrap only)
+-- It does not go to a new line at the end.
 --
--- If the length is less than ten, unspecified options at
--- the end of the sequence will keep the default values.
--- For example: `{0, 5}` will choose `"never display ASCII"`,
--- plus 5-character indentation, with defaults for everything else.
---
--- The default options can be applied using the public constant `PRETTY_DEFAULT`, and the
--- elements may be accessed using the following public enum:
---
--- 1. `DISPLAY_ASCII`
--- 2. `INDENT`
--- 3. `START_COLUMN`
--- 4. `WRAP`
--- 5. `INT_FORMAT`
--- 6. `FP_FORMAT`
--- 7. `MIN_ASCII`
--- 8. `MAX_ASCII`
--- 9. `MAX_LINES`
--- 10. `LINE_BREAKS`
---
--- The display will start at the current cursor position. Normally you will want to call
--- `pretty_print` when the cursor is in column 1 (after printing a `\n` character).
--- If you want to start in a different column, you should call `position` and specify a value
--- for option `[3]`. This will ensure that the first and last braces in a sequence line up
--- vertically.
---
--- When specifying the format to use for integers and floating-point numbers, you can add
--- some decoration. For example: `"(%d)"` or `"$ %.2f"` .
---
--- Example 1:
+-- Example:
 -- ```
--- pretty_print(1, "ABC", {})
---
--- {65'A',66'B',67'C'}
+-- pretty_print(1, {{1, 2, 3}, {4, 5, 6}})
+-- -- {
+-- --   {1,2,3},
+-- --   {4,5,6}
+-- -- }
 -- ```
 --
--- Example 2:
--- ```
--- pretty_print(1, {{1,2,3}, {4,5,6}}, {})
+-- If there is something on the line already, give the column where the value starts, so that the
+-- braces stand below each other:
 --
--- {
---   {1,2,3},
---   {4,5,6}
--- }
 -- ```
---
--- Example 3:
--- ```
--- pretty_print(1, {"Euphoria", "Programming", "Language"}, {2})
---
--- {
---   "Euphoria",
---   "Programming",
---   "Language"
--- }
--- ```
---
--- Example 4:
--- ```
--- puts(1, "word_list = ") -- moves cursor to column 13
--- pretty_print(1,
---     {{"Euphoria", 8, 5.3},
---      {"Programming", 11, -2.9},
---      {"Language", 8, 9.8}},
---      {2, 4, 13, 78, "%03d", "%.3f"}) -- first 6 of 8 options
---
--- word_list = {
---     {
---         "Euphoria",
---         008,
---         5.300
---     },
---     {
---         "Programming",
---         011,
---         -2.900
---     },
---     {
---         "Language",
---         008,
---         9.800
---     }
--- }
+-- puts(1, "sizes = ")
+-- pretty_print(1, {{1, 2}, {3, 4}}, {1, 4, 9})
+-- -- sizes = {
+-- --             {1,2},
+-- --             {3,4}
+-- --         }
 -- ```
 --
 -- See Also:
--- [`print`], [`sprint`], [`printf`], [`sprintf`], [`pretty_sprint`]
+-- [`pretty_sprint`], [`print`], [`display`]
 public procedure pretty_print(integer fn, object x, sequence options = PRETTY_DEFAULT )
 	pretty_printing = 1
 	pretty_file = fn
@@ -395,18 +347,22 @@ public procedure pretty_print(integer fn, object x, sequence options = PRETTY_DE
 end procedure
 
 --**
--- Formats an object using braces { , , , }, indentation, and multiple lines to show the structure.
+-- Gives the text that [`pretty_print`] would write.
 --
 -- Parameters:
--- - `x`: the object to display
--- - `options`: is an (up to) 10-element options sequence: Pass {} to select the defaults, or
---   set options
+-- - `x`: the value
+-- - `options`: see [Options](#options)
 --
 -- Returns:
--- A sequence, of printable characters, representing `x` in an human-readable form.
+-- The text. There is no new line at its end.
 --
--- Comments:
--- This function formats objects the same as [`pretty_print`] but returns the sequence obtained instead of sending it to some file..
+-- Example:
+-- ```
+-- puts(1, pretty_sprint({1, 2.5, 1 / 3}))       -- {1,2.5,0.3333333333}
+-- puts(1, pretty_sprint({65, 200}))             -- {65'A',200}
+-- puts(1, pretty_sprint({65, 200}, {3}))        -- {'A',200}
+-- puts(1, pretty_sprint({65, 200}, {0}))        -- {65,200}
+-- ```
 --
 -- See Also:
 -- [`pretty_print`], [`sprint`]

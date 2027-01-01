@@ -1,5 +1,28 @@
 --****
 -- # Reading values from text and files
+--
+-- Turns text such as `{1, "two", 3.5}` into the value that it describes.
+--
+-- ```
+-- ? value("12.5")                     -- {0, 12.5}
+-- ? value(`{1, "two", {3}}`)          -- {0, {1, "two", {3}}}
+-- ? defaulted_value("no number", 7)   -- 7
+-- ```
+--
+-- [`get`] does the same with a file. What [`print`] writes, `get` can read.
+--
+-- The text can have:
+--
+-- | | For example |
+-- |---|---|
+-- | numbers | `12`, `-3.5`, `1e6`, `#FF` |
+-- | characters | `'A'`, `'\n'` |
+-- | texts | `"John"`, `` `C:\new` ``, and texts between `"""` |
+-- | sequences | `{1, {2, 3}, "four"}` |
+-- | comments | `-- up to the end of the line` |
+--
+-- It cannot have names, sums or maps. [`serialize`] can keep maps. For one number that a person
+-- typed, [`to_number`] is better: it does not accept `36P`.
 namespace stdget
 
 include std/error.e
@@ -7,18 +30,18 @@ include std/io.e
 include std/seqops.e
 
 --****
--- ## Error Status Constants
+-- ## How it went
 --
--- These are returned from [`get`] and [`value`].
+-- The first element of what [`get`] and [`value`] return:
 
 public constant
-	GET_SUCCESS = 0,
-	GET_EOF = -1,
-	GET_FAIL = 1,
-	GET_NOTHING = -2
+	GET_SUCCESS = 0, -- 0: there is a value
+	GET_EOF = -1,    -- -1: the file or text ended before a value, or in the middle of a sequence
+	GET_FAIL = 1,    -- 1: there is something else than a value, or sequences are more than 1024 deep in each other
+	GET_NOTHING = -2 -- -2: there was only a comment
 
 constant DIGITS = "0123456789",
-		 HEX_DIGITS = DIGITS & "ABCDEF",
+		 HEX_DIGITS = DIGITS & "ABCDEFabcdef",
 		 START_NUMERIC = DIGITS & "-+.#"
 
 constant TRUE = 1
@@ -235,6 +258,9 @@ function get_number()
 		while TRUE do
 			hex_digit = find(ch, HEX_DIGITS)-1
 			if hex_digit >= 0 then
+				if hex_digit > 15 then
+					hex_digit -= 6 -- a small letter
+				end if
 				ndigits += 1
 				mantissa = mantissa * 16 + hex_digit
 				get_ch()
@@ -502,11 +528,13 @@ function Get2()
 end function
 
 --****
--- ## Answer Types
+-- ## Short and long answers
+--
+-- What [`get`] and [`value`] have to return:
 
 public constant
-	GET_SHORT_ANSWER = routine_id("Get"),
-	GET_LONG_ANSWER  = routine_id("Get2")
+	GET_SHORT_ANSWER = routine_id("Get"), -- `{status, value}`
+	GET_LONG_ANSWER  = routine_id("Get2") -- `{status, value, characters read, blanks before the value}`
 
 function get_value(object target, integer start_point, integer answer_type)
 	if answer_type != GET_SHORT_ANSWER and answer_type != GET_LONG_ANSWER then
@@ -536,106 +564,38 @@ end function
 -- ## Routines
 
 --**
--- Reads from an open file a human-readable string of characters representing a Neuphoria object.
--- Converts the string into the numeric value of that object.
+-- Reads one value from a file.
 --
 -- Parameters:
--- - `file`: an integer, the handle to an open file from which to read
--- - `offset`: an integer, an offset to apply to file position before reading. Defaults to 0.
--- - `answer`: an integer, either `GET_SHORT_ANSWER` (the default) or `GET_LONG_ANSWER`.
+-- - `file`: an open file, or 0 for what the user types
+-- - `offset`: how many bytes to skip first
+-- - `answer`: `GET_SHORT_ANSWER`, or `GET_LONG_ANSWER` to know also how much was read
 --
 -- Returns:
--- A sequence, of length two (`GET_SHORT_ANSWER`) or four (`GET_LONG_ANSWER`) consisting of:
+-- `{status, value}`. The value only means something if the status is `GET_SUCCESS`.
 --
--- - an integer, the return status. This is any of:
---   - `GET_SUCCESS`: object was read successfully
---   - `GET_EOF`: end of file before object was read completely
---   - `GET_FAIL`: object is not syntactically correct, or has sequences more than 1024 deep in each other
---   - `GET_NOTHING`: nothing was read, even a partial object string, before end of input
--- - an object, the value that was read. This is valid only if return status is `GET_SUCCESS`.
--- - an integer, the number of characters read. On an error, this is the point at which the
---   error was detected.
--- - an integer, the amount of initial whitespace read before the first active character was found
+-- A long answer is `{status, value, characters read, blanks before the value}`.
 --
--- Comments:
--- When `answer` is not specified, or explicitly `GET_SHORT_ANSWER`, only the first two
--- elements in the returned sequence are actually returned.
+-- Each call goes on where the last one stopped. Between two values there must be a space or a new
+-- line: write one after each [`print`].
 --
--- The `GET_NOTHING` return status will not be returned if `answer` is `GET_SHORT_ANSWER`.
---
--- `get` can read arbitrarily complicated Neuphoria objects. You
--- could have a long sequence of values in braces and separated by
--- commas and comments. For example: `{23, {49, 57}, 0.5, -1, 99, 'A', "john"}`.
--- A single call to `get` will read in this entire sequence,  return its value as a result, and
--- return complementary information.
---
--- The function get() is guaranteed to read a value produced by print().  It is often
--- necessary to leave a new line between objects printed though.  The user should not use
--- get() or value() to read number notations that use bases other than ten or sixteen.
--- Hexadecimal values will not be read unless they are preceeded by a hash mark (#).
---
--- If a nonzero offset is supplied, it is interpreted as an offset to the current file
--- position; the file will start `seek` from there first.
---
--- `get` returns a two or four element sequence; similar to what [`value`] returns:
---
--- - a status code ( success, error, end of file, no value at all )
--- - the value just read (meaningful only when the status code is `GET_SUCCESS`)
---   (optionally)
--- - the total number of characters read
--- - the amount of initial whitespace read.
---
--- Using the default value for answer, or setting it to `GET_SHORT_ANSWER`, returns two elements.
--- Setting it to `GET_LONG_ANSWER` causes four elements to be returned.
---
--- Each call to `get` picks up where the previous call left off. For instance: a series of five
--- calls to `get` would be needed to read in this sequence:  `` `99 5.2 {1, 2, 3} "Hello" -1` ``
--- On the sixth and any subsequent call to `get` you would see a `GET_EOF` status.
---
--- If you had something like  `{1, 2, xxx}`  in the input stream you would see a
--- `GET_FAIL` error status because `xxx` is not a Neuphoria
--- object.
---
--- After seeing `-- something\nBut no value`  and the input stream stops right there, you
--- will receive a status code of `GET_NOTHING`,
--- because nothing but whitespace or comments was read. If you had opted for a short answer,
--- you would get `GET_EOF` instead.
---
--- Multiple "top-level" objects in the input stream must be
--- separated from each other with one or more "whitespace"
--- characters (blank, tab, `\r`, or `\n`). At the very least, a top
--- level number must be followed by a white space from the following object.
--- Whitespace is not necessary *within* a top-level object. Comments, terminated by either
--- `'\n'` or `'\r'`, are allowed anywhere inside sequences, and ignored if at the top level.
--- A call to `get` will read one entire top-level object, plus possibly one additional
--- (whitespace) character, after a top level number, even though the next object may have an
--- identifiable starting point.
---
--- The combination of [`print`] and `get` can be used to save a
--- Neuphoria object to disk and later read it back. This technique
--- could be used to implement a database as one or more large
--- Neuphoria sequences stored in disk files. The sequences could be
--- read into memory, updated and then written back to disk after
--- each series of transactions is complete. Remember to write out
--- a whitespace character (using [`puts`]) after each call to [`print`],
--- at least when a top level number was just printed.
---
--- The value returned is not meaningful unless you have a `GET_SUCCESS` status.
---
--- Example 1:
+-- Example:
 -- ```
--- -- If he types 77.5, get(0) would return:
--- {GET_SUCCESS, 77.5}
+-- integer f = open("values.txt", "w")
+-- print(f, {1, "two", 3.5})
+-- puts(f, "\n")
+-- print(f, 99)
+-- close(f)
 --
--- -- whereas gets(0) would return:
--- "77.5\n"
+-- f = open("values.txt", "r")
+-- ? get(f)      -- {0, {1, "two", 3.5}}
+-- ? get(f)      -- {0, 99}
+-- ? get(f)      -- {-1, 0}
+-- close(f)
 -- ```
---
--- Example 2:
--- See `.../euphoria/demo/mydata.ex`
 --
 -- See Also:
--- [`value`]
+-- [`value`], [`print`], [`serialize`]
 
 public function get(integer file, integer offset=0, integer answer=GET_SHORT_ANSWER)
 -- Read the string representation of a Euphoria object
@@ -646,63 +606,32 @@ public function get(integer file, integer offset=0, integer answer=GET_SHORT_ANS
 end function
 
 --**
--- Reads, from a string, a human-readable string of characters representing a Neuphoria object.
--- Converts the string into the numeric value of that object.
+-- Reads one value from a text.
 --
 -- Parameters:
--- - `st`: a sequence, from which to read text
--- - `offset`: an integer, the position at which to start reading. Defaults to 1.
--- - `answer`: an integer, either `GET_SHORT_ANSWER` (the default) or `GET_LONG_ANSWER`.
+-- - `st`: the text
+-- - `start_point`: where to start in it
+-- - `answer`: `GET_SHORT_ANSWER`, or `GET_LONG_ANSWER` to know also how much was read
 --
 -- Returns:
--- A sequence, of length two (`GET_SHORT_ANSWER`) or four (`GET_LONG_ANSWER`) made of:
+-- `{status, value}`. The value only means something if the status is `GET_SUCCESS`.
 --
--- - an integer, the return status. This is any of
---   - `GET_SUCCESS`: object was read successfully
---   - `GET_EOF`: end of file before object was read completely
---   - `GET_FAIL`: object is not syntactically correct, or has sequences more than 1024 deep in each other
---   - `GET_NOTHING`: nothing was read, even a partial object string, before end of input
--- - an object, the value that was read. This is valid only if return status is `GET_SUCCESS`.
--- - an integer, the number of characters read. On an error, this is the point at which the
---   error was detected.
--- - an integer, the amount of initial whitespace read before the first active character was found
+-- A long answer is `{status, value, characters read, blanks before the value}`.
 --
--- Comments:
--- When `answer` is not specified, or explicitly `GET_SHORT_ANSWER`, only the first two
--- elements in the returned sequence are actually returned.
+-- It stops after the value, and does not look at what follows. So `36P` gives 36, and `1_000`
+-- gives 1.
 --
--- This works the same as [`get`] but it reads from a string that you supply, rather than
--- from a file or device.
---
--- After reading one valid representation of a Neuphoria object `value` will stop reading
--- and ignore any additional characters in the string. For example: `"36"` and `"36P"` will
--- both give you `{GET_SUCCESS, 36}`.
---
--- The function returns `{return_status, value}` if the answer type is not passed or set to
--- `GET_SHORT_ANSWER`. If set to `GET_LONG_ANSWER`, the number of characters read and the
--- amount of leading whitespace are returned in 3rd and 4th position. The `GET_NOTHING` return
--- status can occur only on a long answer.
---
--- Example 1:
+-- Example:
 -- ```
--- s = value("12345"}
--- s is {GET_SUCCESS, 12345}
--- ```
---
--- Example 2:
--- ```
--- s = value("{0, 1, -99.9}")
--- -- s is {GET_SUCCESS, {0, 1, -99.9}}
--- ```
---
--- Example 3:
--- ```
--- s = value("+++")
--- -- s is {GET_FAIL, 0}
+-- ? value("{0, 1, -99.9}")                  -- {0, {0, 1, -99.9}}
+-- ? value("36P")                            -- {0, 36}
+-- ? value("price")                          -- {1, 0}
+-- ? value("")                               -- {-1, 0}
+-- ? value("  12 x", 1, GET_LONG_ANSWER)     -- {0, 12, 4, 2}
 -- ```
 --
 -- See Also:
--- [`get`]
+-- [`defaulted_value`], [`get`], [`to_number`]
 
 public function value(sequence st, integer start_point=1, integer answer=GET_SHORT_ANSWER)
 -- Read the representation of a Euphoria object
@@ -714,33 +643,22 @@ public function value(sequence st, integer start_point=1, integer answer=GET_SHO
 end function
 
 --**
--- Calls the `value` function and returns the resulting value on success or
--- the default default on failure.
+-- Reads one value from a text, and gives another value if that fails.
 --
 -- Parameters:
--- - `st`: object to retrieve value from.
--- - `def`: the value returned if `st` is an atom or `value(st)` fails.
--- - `start_point`: an integer, the position in `st` at which to start
---   getting the value from. Defaults to 1
+-- - `st`: the text. For a number, the result is `def`
+-- - `def`: what to return if there is no value to read
+-- - `start_point`: where to start in the text
 --
 -- Returns:
--- - If `st`, is an atom then `def` is returned.
--- - If calling `value(st)` is a success. then `value()[2]`, otherwise it will return
---   the parameter `def`.
+-- The value, or `def`.
 --
--- Example 1:
+-- Example:
 -- ```
--- object i = defaulted_value("10", 0)
--- -- i is 10
---
--- i = defaulted_value("abc", 39)
--- -- i is 39
---
--- i = defaulted_value(12, 42)
--- -- i is 42
---
--- i = defaulted_value("{1,2}", 42)
--- -- i is {1,2}
+-- ? defaulted_value("10", 0)          -- 10
+-- ? defaulted_value("abc", 39)        -- 39
+-- ? defaulted_value(12, 42)           -- 42
+-- ? defaulted_value("{1, 2}", 42)     -- {1, 2}
 -- ```
 --
 -- See Also:

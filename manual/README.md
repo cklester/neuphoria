@@ -2,8 +2,9 @@
 
 The chapters are written for Neuphoria. So are the most used pages of the library: sequences,
 text, regular expressions, sorting, searching, conversion, types, maps, reading and writing, files,
-the console, dates, math and statistics. The other pages of the library still have the words of Euphoria 4, and some of them are
-out of date. What is new in each version is in the
+the console, the command line, dates, math, statistics, random and prime numbers, the operating
+system, errors, and how to show values and read them. The other pages of the library still have the
+words of Euphoria 4, and some of them are out of date. What is new in each version is in the
 [notes of the releases](../docs/release).
 
 ## Start here

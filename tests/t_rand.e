@@ -123,5 +123,7 @@ test_equal("the rest is in order", sort(chosen[2]), chosen[2])
 test_equal("no one is chosen twice", people, sort(sample(people, 500)))
 test_equal("with replacement", 600, length(sample(people, 600, -1)))
 
+test_equal("from nothing comes nothing", {}, sample({}, 3, -1))
+
 test_report()
 

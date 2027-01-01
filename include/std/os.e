@@ -1,5 +1,7 @@
 --****
 -- # The operating system
+--
+-- Variables of the environment, other programs, and which system this is.
 namespace os
 
 ifdef WINDOWS then
@@ -8,58 +10,39 @@ end ifdef
 
 include std/machine.e
 
-ifdef UNIX then
-
-	public constant CMD_SWITCHES = "-"
-
-elsifdef WINDOWS then
-
-	public constant CMD_SWITCHES = "-/"
-
-end ifdef
-
 constant
 	M_SLEEP     = 64,
 	M_SET_ENV   = 73,
 	M_UNSET_ENV = 74
 
 --****
--- ## Operating System Constants
+-- ## Names of systems
+--
+-- What [`platform`] returns:
 
 public enum
-	WIN32 = 2,
-	WINDOWS = WIN32,
-	LINUX,
-	OSX,
-	OPENBSD = 6,
-	NETBSD,
-	FREEBSD
+	WIN32 = 2, -- Windows, also with 64 bits
+	WINDOWS = WIN32, -- Windows
+	LINUX, -- Linux
+	OSX, -- macOS
+	OPENBSD = 6, -- OpenBSD
+	NETBSD, -- NetBSD
+	FREEBSD -- FreeBSD
 
 --****
--- These constants are returned by the [`platform`] function.
---
--- - `WIN32`: Host operating system is Windows
--- - `LINUX`: Host operating system is Linux
--- - `FREEBSD`: Host operating system is FreeBSD
--- - `OSX`: Host operating system is Mac OS X
--- - `OPENBSD`: Host operating system is OpenBSD
--- - `NETBSD`: Host operating system is NetBSD
---
--- Note:
--- In most situations you are better off to test the host platform by using
--- the [ifdef statement](../language/ifdef.md). It is faster.
-
---****
--- ## Environment
+-- ## This computer and this program
 
 constant M_INSTANCE = 55
 
 --**
--- Returns `hInstance` on Windows and Process ID (pid) on Unix.
+-- Gives the handle of the program on Windows, and the number of its process elsewhere.
 --
--- Comments:
--- On Windows the `hInstance` can be passed around to various
--- Windows routines.
+-- Returns:
+-- A number. Some routines of Windows ask for this handle, `hInstance`. For the number of the
+-- process on all systems, use [`get_pid`].
+--
+-- See Also:
+-- [`get_pid`]
 
 public function instance()
 	return machine_func(M_INSTANCE, 0)
@@ -70,15 +53,18 @@ ifdef WINDOWS then
 end ifdef
 
 --**
--- Returns the ID of the current Process (pid).
+-- Gives the number that the system has for the running program.
 --
 -- Returns:
--- An atom: The current id for a process.
+-- The number of the process.
 --
--- Example 1:
+-- Example:
 -- ```
--- mypid = get_pid()
+-- ? get_pid()     -- such as 48584
 -- ```
+--
+-- See Also:
+-- [`instance`]
 
 public function get_pid()
 	ifdef UNIX then
@@ -102,45 +88,28 @@ elsifdef UNIX then
 end ifdef
 
 --**
--- Retrieves the name of the host OS.
+-- Gives the name and version of the system.
 --
 -- Returns:
--- A sequence, starting with the OS name. If identification fails, returns
--- an OS name of `UNKNOWN`. Extra information depends on the OS.
+-- A sequence of texts and numbers, or `{}` if that failed. What is in it depends on the system:
 --
--- On Unix returns the same information as the `uname` syscall in the same
--- order as the struct `utsname`. This information is:
+-- | | Windows | Linux, macOS and BSD |
+-- |---|---|---|
+-- | 1 | `"WinNT"` | the name, such as `"Linux"` or `"Darwin"` |
+-- | 2 | `"Windows11"`, `"Windows10"` or older | the name of the computer |
+-- | 3 | the service pack, usually `""` | the version of the kernel |
+-- | 4 | 2 | more about the kernel, such as its date |
+-- | 5 | the build number | the processor, such as `"x86_64"` |
+-- | 6 | the second part of the version | |
+-- | 7 | the first part of the version: 10, for Windows 11 too | |
 --
--- ```text
--- OS Name/Kernel Name
--- Local Hostname
--- Kernel Version/Kernel Release
--- Kernel Specific Version information (This is usually the date that the
--- kernel was compiled on and the name of the host that performed the compiling.)
--- Architecture Name (Usually a string of i386 vs x86_64 vs ARM vs etc)
+-- Example:
+-- ```
+-- ? uname()     -- such as {"WinNT", "Windows11", "", 2, 26300, 0, 10}
 -- ```
 --
--- On Windows returns the following in order:
---
--- ```text
--- Windows Platform (always WinNT)
--- Name of Windows OS (Windows10 or Windows11; a server has the name of the
--- Windows it was made from)
--- Service Pack (usually an empty string)
--- Platform Number (always 2)
--- Build Number
--- Minor OS version number
--- Major OS version number (10 on Windows 11 too; its build numbers start at 22000)
--- ```
---
--- On `UNKNOWN` returns an OS name of `"UNKNOWN"`. No other information is returned.
---
--- Returns an empty string of "" if an internal error has occured.
---
--- Comments:
--- On Unix  `M_UNAME` is defined as a `machine_func` and this is passed to the C
--- backend. If the `M_UNAME` call fails, the raw `machine_func` returns -1.
--- On non-Unix platforms, calling the `machine_func` directly returns 0.
+-- See Also:
+-- [`platform`]
 
 public function uname()
 	ifdef WINDOWS then
@@ -177,10 +146,13 @@ public function uname()
 end function
 
 --**
--- Reports whether the host system is a newer Windows version (NT/2K/XP/Vista).
+-- Tells if the program runs on a Windows of the NT family. Every Windows since XP is one.
 --
 -- Returns:
--- An integer, 1 if host system is a newer Windows (NT/2K/XP/Vista), else 0.
+-- 1 on Windows, and -1 on other systems.
+--
+-- See Also:
+-- [`platform`], [`uname`]
 
 public function is_win_nt()
 	ifdef WINDOWS then
@@ -195,39 +167,44 @@ end function
 --****
 -- Built-in: function getenv(sequence var_name)
 --
--- Returns the value of an environment variable.
+-- Gives the value of a variable of the environment.
 --
 -- Parameters:
--- - `var_name`: a string, the name of the variable being queried.
+-- - `var_name`: its name. On Windows, capitals and small letters are the same
 --
 -- Returns:
--- An object, -1 if the variable does not exist, else a sequence holding its value.
+-- The value, or -1 if there is no such variable.
 --
--- Comments:
--- Both the argument and the return value, may, or may not be, case sensitive. You might need to test this on your own system.
---
--- Example 1:
+-- Example:
 -- ```
---  e = getenv("EUDIR")
--- -- e will be "C:\EUPHORIA" -- or perhaps D:, E: etc.
+-- object folder = getenv("TEMP")
+-- if atom(folder) then
+--     folder = "."
+-- end if
 -- ```
 --
 -- See Also:
--- [`setenv`], [`command_line`]
+-- [`setenv`], [`unsetenv`]
 
 --**
--- Sets an environment variable.
+-- Sets a variable of the environment.
 --
 -- Parameters:
--- - `name`: a string, the environment variable name
--- - `val`: a string, the value to set to
--- - `overwrite`: an integer, nonzero to overwrite an existing variable, 0 to disallow this.
+-- - `name`: its name
+-- - `val`: its new value. On Windows, `""` removes the variable
+-- - `overwrite`: 0 to leave it alone if there is one already
 --
--- Example 1:
+-- Returns:
+-- 1, or 0 if it failed. It is 1 too if there was one already and it was left alone.
+--
+-- The change is for this program and for the programs that it starts. It is gone when the
+-- program ends.
+--
+-- Example:
 -- ```
--- ? setenv("NAME", "John Doe")
--- ? setenv("NAME", "Jane Doe")
--- ? setenv("NAME", "Jim Doe", 0)
+-- setenv("COLOR", "green")
+-- setenv("COLOR", "red", 0)
+-- ? getenv("COLOR")     -- "green"
 -- ```
 --
 -- See Also:
@@ -238,14 +215,19 @@ public function setenv(sequence name, sequence val, integer overwrite=1)
 end function
 
 --**
--- Unsets an environment variable.
+-- Removes a variable of the environment, for this program and the ones that it starts.
 --
 -- Parameters:
--- - `name`: name of environment variable to unset
+-- - `env`: its name
 --
--- Example 1:
+-- Returns:
+-- 1, or 0 if it failed. It is 1 too if there was no such variable.
+--
+-- Example:
 -- ```
--- ? unsetenv("NAME")
+-- setenv("COLOR", "green")
+-- unsetenv("COLOR")
+-- ? getenv("COLOR")     -- -1
 -- ```
 --
 -- See Also:
@@ -258,178 +240,118 @@ end function
 --****
 -- Built-in: function platform()
 --
--- Indicates the platform that the program is being executed on.
+-- Tells which system the program runs on.
 --
 -- Returns:
--- An integer,
+-- One of the [names of systems](#names-of-systems), such as `WINDOWS`.
 --
+-- Example:
 -- ```
--- public constant
---     WIN32 = WINDOWS,
---     LINUX,
---     FREEBSD,
---     OSX,
---        OPENBSD,
---     NETBSD,
---     FREEBSD
--- ```
---
--- Comments:
--- The [ifdef statement](../language/ifdef.md) is much more versatile and in most cases supersedes `platform`.
---
--- `platform` used to be the way to execute different code depending on which platform the program
--- is running on. Additional platforms will be added as Neuphoria is ported to new machines and
--- operating environments.
---
--- Example 1:
--- ```
---  ifdef WINDOWS then
---     -- call system Beep routine
---     err = c_func(Beep, {0,0})
--- elsedef
---     -- do nothing (Linux/FreeBSD)
+-- if platform() = WINDOWS then
+--     puts(1, "Press Ctrl+Z and Enter to end\n")
+-- else
+--     puts(1, "Press Ctrl+D to end\n")
 -- end if
 -- ```
 --
+-- With `ifdef`, a program can leave out what the other system does not have, such as the
+-- routines of a DLL: see [ifdef](../language/ifdef.md).
+--
 -- See Also:
--- [Platform-Specific Issues](../guides/platforms.md), [ifdef statement](../language/ifdef.md)
+-- [`uname`], [Platforms](../guides/platforms.md)
 
+
+ifdef UNIX then
+
+	--** The characters that an option on the command line can begin with: `"-"`, and on Windows `"-/"`
+	public constant CMD_SWITCHES = "-"
+
+elsifdef WINDOWS then
+
+	public constant CMD_SWITCHES = "-/"
+
+end ifdef
 
 --****
--- ## Interacting with the OS
+-- ## Running other programs
+--
+-- Both routines wait until the other program has ended.
+--
+-- | | [`system`] | [`system_exec`] |
+-- |---|---|---|
+-- | gives the exit code | no | yes |
+-- | knows `dir`, `copy`, `>` and `\|` on Windows | yes | no |
+-- | knows them on Linux, macOS and BSD | yes | yes |
+--
+-- Put a file name with spaces between double quotes. [`build_commandline`] does that. To read what
+-- another program writes, see `std/pipeio.e`.
 
 --****
 -- Built-in: procedure system(sequence command, integer mode=0)
 --
--- Passes a command string to the operating system command interpreter.
+-- Gives a command to the shell of the system, and waits until it has ended.
 --
 -- Parameters:
--- - `command`: a string to be passed to the shell
--- - `mode`: an integer, indicating the manner in which to return from the call.
+-- - `command`: the command, as a user would type it
+-- - `mode`: 1 to wait for a key afterwards. 0 and 2 both go on at once
 --
--- Errors:
--- `command` should not exceed 1_024 characters.
+-- A command from outside, such as a name that someone typed, can have an `&` or a `;` in it and
+-- then do something else. Do not put such a text in a command.
 --
--- Comments:
--- Allowable values for `mode` are:
---
--- - 0: the previous graphics mode is restored and the screen is cleared.
--- - 1: a beep sound will be made and the program will wait for the user to press a key before the previous graphics mode is restored.
--- - 2: the graphics mode is not restored and the screen is not cleared.
---
--- `mode` = 2 should only be used when it is known that the command executed by `system` will not change the graphics mode.
---
--- You can use Neuphoria as a sophisticated "batch" (.bat) language by making calls to `system` and `system_exec`.
---
--- `system` will start a new command shell.
---
--- `system` allows you to use command-line redirection of standard input and output in
--- `command`.
---
--- Example 1:
--- ```
---  system("copy temp.txt a:\\temp.bak", 2)
--- -- note use of double backslash in literal string to get
--- -- single backslash
--- ```
---
--- Example 2:
--- ```
---  system("neu \\test\\myprog.ex < indata > outdata", 2)
--- -- executes myprog by redirecting standard input and
--- -- standard output
+-- Example:
+-- ```text
+-- system("dir > files.txt")
+-- system(`copy "my notes.txt" backup`)
 -- ```
 --
 -- See Also:
--- [`system_exec`], [`command_line`], [`current_dir`], [`getenv`]
+-- [`system_exec`], [`build_commandline`]
 
 --****
 -- Built-in: function system_exec(sequence command, integer mode=0)
 --
--- Tries to run the a shell executable command.
+-- Runs a program, waits until it has ended, and gives its exit code.
 --
 -- Parameters:
--- - `command`: a string to be passed to the shell, representing an executable command
--- - `mode`: an integer, indicating the manner in which to return from the call.
+-- - `command`: the program and its arguments
+-- - `mode`: 1 to wait for a key afterwards. 0 and 2 both go on at once
 --
 -- Returns:
--- An integer, basically the exit or return code from the called process.
+-- The exit code: 0 usually means that all went well. If there is no such program, it is -1 on Windows
+-- and 127 elsewhere.
 --
--- Errors:
--- `command` should not exceed 1_024 characters.
+-- Platform:
+-- On Windows the program starts without a shell, so `dir`, `copy` and `>` do not work, and nor do
+-- batch files. Elsewhere the shell starts it.
 --
--- Comments:
--- Allowable values for `mode` are:
---
--- - 0 -- the previous graphics mode is restored and the screen is cleared.
--- - 1 -- a beep sound will be made and the program will wait for the user to press a key before the previous graphics mode is restored.
--- - 2 -- the graphics mode is not restored and the screen is not cleared.
---
--- If it is not possible to run the program, `system_exec` will return -1.
---
--- On Windows `system_exec` will only run `.exe` and `.com` programs.
--- To run `.bat` files, or built-in shell commands, you need [`system`]. Some commands,
--- such as `DEL`, are not programs, they are actually built-in to the command interpreter.
---
--- On Windows `system_exec` does not allow the use of command-line redirection in `command`.
--- Nor does it allow you to quote strings that contain blanks, such as file names.
---
--- exit codes from Windows programs are normally in the range 0 to 255, with 0 indicating "success".
---
--- You can run a Neuphoria program using `system_exec`. A Neuphoria program can return an exit code using [`abort`].
---
--- `system_exec` does not start a new command shell.
---
--- Example 1:
--- ```
---  integer exit_code
--- exit_code = system_exec("xcopy temp1.dat temp2.dat", 2)
---
--- if exit_code = -1 then
---     puts(2, "\n couldn't run xcopy.exe\n")
--- elsif exit_code = 0 then
---     puts(2, "\n xcopy succeeded\n")
--- else
---     printf(2, "\n xcopy failed with code %d\n", exit_code)
--- end if
--- ```
---
--- Example 2:
--- ```
---  -- executes myprog with two file names as arguments
--- if system_exec("neu \\test\\myprog.ex indata outdata", 2) then
---     puts(2, "failure!\n")
+-- Example:
+-- ```text
+-- if system_exec("neuc -con myprog.neu") != 0 then
+--     puts(2, "It was not translated\n")
 -- end if
 -- ```
 --
 -- See Also:
--- [`system`], [`abort`]
+-- [`system`], [`abort`], [`build_commandline`]
 
 --****
--- ## Miscellaneous
+-- ## Waiting
 
 --**
--- Suspend thread execution for `t` seconds.
+-- Waits. The computer can do other things in that time.
 --
 -- Parameters:
--- - `t`: an atom, the number of seconds for which to sleep.
+-- - `t`: how many seconds. It can be a fraction. If it is less than 0, nothing happens
 --
--- Comments:
--- The operating system will suspend your process and schedule other processes.
+-- All tasks of the program wait. To let only one wait, use [`task_delay`].
 --
--- With multiple tasks, the whole program sleeps, not just the current task. To make
--- just the current task sleep, you can call [`task_schedule`]`(`[`task_self`]`(), {i, i})`
--- and then execute [`task_yield`]. Another option is to call [`task_delay`].
---
--- Example 1:
+-- Example:
 -- ```
--- puts(1, "Waiting 15 seconds and a quarter...\n")
--- sleep(15.25)
--- puts(1, "Done.\n")
+-- sleep(0.25)
 -- ```
 --
 -- See Also:
--- [`task_schedule`], [`task_yield`], [`task_delay`]
+-- [`task_delay`], [`time`]
 
 public procedure sleep(atom t)
 -- go to sleep for t seconds

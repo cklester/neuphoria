@@ -1114,6 +1114,10 @@ export procedure emit_op(integer op)
 	case WARNING then
 		assignable = FALSE
 	    a = Pop()
+		if atom(SymTab[a][S_OBJ]) then
+			-- the program has not run yet, so the value of an expression is not known
+			CompileErr(WARNING_NEEDS_A_TEXT_BETWEEN_QUOTES)
+		end if
 		Warning(SymTab[a][S_OBJ], custom_warning_flag,"")
 
 	case INCLUDE_PATHS then

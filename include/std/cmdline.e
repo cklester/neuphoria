@@ -1,5 +1,43 @@
 --****
 -- # The command line
+--
+-- What the user typed after the name of the program. [`command_line`] gives the words as they are.
+-- [`cmd_parse`] understands options in them, such as `-v` or `--output=report.txt`, checks them, and
+-- shows help for them.
+--
+-- ```text
+-- -- count.neu
+-- include std/cmdline.e
+-- include std/map.e
+--
+-- constant OPTIONS = {
+--     {"v", "verbose", "Tell more about what happens", {}},
+--     {"o", "output", "Write to this file", {HAS_PARAMETER, "file"}},
+--     {0, 0, "The names of the files to count.", {MANDATORY}}
+-- }
+--
+-- map args = cmd_parse(OPTIONS)
+-- if map:has(args, "verbose") then
+--     puts(1, "Counting...\n")
+-- end if
+-- sequence output = map:get(args, "output", "report.txt")
+-- for name in map:get(args, EXTRAS) do
+--     count(name, output)
+-- end for
+-- ```
+--
+-- The user can type `neu count.neu -v -o sizes.txt a.txt b.txt`. With a mistake, or with `-h`, the
+-- program ends and shows this:
+--
+-- ```text
+-- count.neu options:
+--    [-v], [--verbose]            Tell more about what happens
+--    [-o file], [--output=file]   Write to this file
+--    [-h], [--help]               Display the command options
+--    [-?]                         Display the command options
+--
+-- The names of the files to count.
+-- ```
 namespace cmdline
 
 include std/console.e
@@ -13,140 +51,57 @@ include std/types.e
 
 
 --****
--- ## Constants
+-- ## What an option can be
+--
+-- For the fourth element of an option: see [`cmd_parse`].
 
 public constant
-	--** This option switch does not have a parameter. See [`cmd_parse`]
-	NO_PARAMETER  = 'n',
+	NO_PARAMETER  = 'n', -- Nothing comes after it. This is usual
+	HAS_PARAMETER = 'p', -- A value comes after it. The next element can be a name for the value, which the help shows: `{HAS_PARAMETER, "file"}`
+	NO_CASE       = 'i', -- Capitals and small letters are the same. This is usual
+	HAS_CASE      = 'c', -- Capitals and small letters are different
+	MANDATORY     = 'm', -- It must be there
+	OPTIONAL      = 'o', -- It can be left out. This is usual
+	ONCE          = '1', -- It can be there only once. This is usual
+	MULTIPLE      = '*', -- It can be there several times
+	HELP          = 'h', -- It shows the help, and the program ends
+	HEADER        = 'H', -- Not for the fourth element, but for the first: a line between the options in the help
+	VERSIONING    = 'v'  -- It shows the next element, and the program ends: `{VERSIONING, "count 1.2"}`
 
-	--** This option switch does have a parameter. See [`cmd_parse`]
-	HAS_PARAMETER = 'p',
-
-	--** This option switch is not case sensitive. See [`cmd_parse`]
-	NO_CASE       = 'i',
-
-	--** This option switch is case sensitive. See [`cmd_parse`]
-	HAS_CASE      = 'c',
-
-	--** This option switch must be supplied on command line. See [`cmd_parse`]
-	MANDATORY     = 'm',
-
-	--** This option switch does not have to be on command line. See [`cmd_parse`]
-	OPTIONAL      = 'o',
-
-	--** This option switch must only occur once on the command line. See [`cmd_parse`]
-	ONCE          = '1',
-
-	--** This option switch may occur multiple times on a command line. See [`cmd_parse`]
-	MULTIPLE      = '*',
-
-	--**
-	-- This option switch triggers the 'help' display. See [`cmd_parse`]
-	HELP          = 'h',
-	
-	--**
-	-- This option switch is simply a help display header to group like options together.
-	-- See [`cmd_parse`]
-	HEADER        = 'H',
-
-    --**
-    -- This option switch sets the program version information. If this option
-    -- is chosen by the user `cmd_parse` will display the program version information
-    -- and then end the program with a zero error code.
-    VERSIONING    = 'v'
-
+--****
+-- ## Settings
+--
+-- For the second parameter of [`cmd_parse`]: one of these, or a sequence of them.
 
 public enum
-	--**
-	-- Additional help: a procedure or text. See [`cmd_parse`]
-	HELP_RID,
-
-	--**
-	-- Validate all parameters (default). See [`cmd_parse`]
-	VALIDATE_ALL,
-
-	--**
-	-- Do not cause an error for an invalid parameter. See [`cmd_parse`]
-	NO_VALIDATION,
-
-	--**
-	-- Do not cause an error for an invalid parameter after the
-	-- first extra item has been found. This can be helpful for
-	-- processes such as the Interpreter itself that must deal
-	-- with command line parameters that it is not meant to
-	-- handle.  At expansions after the first extra are also disabled.
-	--
-	-- For instance:
-	--
-	-- `neu -D TEST greet.ex -name John -greeting Bye`
-	--
-	-- `-D TEST` is meant for `neu`, but `-name` and `-greeting` options
-	-- are meant for `greet.ex`. See [`cmd_parse`]
-	--
-	-- `neu @euopts.txt greet.ex @hotmail.com`
-	--
-	-- here 'hotmail.com' is not expanded into the command line but
-	-- 'euopts.txt' is.
-	NO_VALIDATION_AFTER_FIRST_EXTRA,
-
-	--**
-	-- Only display the option list in `show_help`. Do not display other
-	-- information (such as program name, options, and so on) See [`cmd_parse`]
-	SHOW_ONLY_OPTIONS,
-
-	--**
-	-- Expand arguments that begin with `'@'` into the command line. (default)
-	-- For example, `@filename` will expand the contents of file named 'filename'
-	-- as if the file's contents were passed in on the command line.  Arguments
-	-- that come after the first extra will not be expanded when
-	-- `NO_VALIDATION_AFTER_FIRST_EXTRA` is specified.
-	AT_EXPANSION,
-
-	--**
-	-- Do not expand arguments that begin with `'@'` into the command line.
-	-- Normally `@filename` will expand the file names contents as if the
-	-- file's contents were passed in on the command line.  This option
-	-- supresses this behavior.
-	NO_AT_EXPANSION,
-
-	--**
-	-- When running in a GUI environment, supply a message to display and
-	-- pause just prior to `abort` being called.
-	PAUSE_MSG,
-
-	--**
-	-- Disable the automatic inclusion of `-h`, `-?`, and `--help` as help switches.
-	NO_HELP,
-	
-	--**
-	-- Disable the automatic display of all of the possible options on error.
-	NO_HELP_ON_ERROR,
-	
+	HELP_RID, -- The next element is shown below the help: a text, a sequence of lines, or a procedure without parameters that writes it
+	VALIDATE_ALL, -- A mistake ends the program. This is usual
+	NO_VALIDATION, -- An option that the program does not know is skipped
+	NO_VALIDATION_AFTER_FIRST_EXTRA, -- All that comes after the first other word is an other word too. `neu` uses this: in `neu -d TEST greet.neu -name Ann`, `-name` is for `greet.neu`
+	SHOW_ONLY_OPTIONS, -- Not used
+	AT_EXPANSION, -- `@name` stands for the lines of a file. This is usual
+	NO_AT_EXPANSION, -- `@name` is a word as any other
+	PAUSE_MSG, -- The next element is a text that is shown before the program ends, and then it waits for a key. Only in a window of its own, that would be gone before anyone could read it
+	NO_HELP, -- `-h`, `-?` and `--help` do not show the help, unless the program has an option with `HELP`
+	NO_HELP_ON_ERROR, -- After a mistake, only that is shown, and not the help
 	$
 
+--****
+-- ## What a function for an option gets
+--
+-- See [A function for an option](#a-function-for-an-option).
+
 public enum
-	--**
-	-- An index into the `opts` list. See [`cmd_parse`]
-	OPT_IDX,
+	OPT_IDX, -- Which option it is: its place in the options
+	OPT_CNT, -- How often the option was there so far
+	OPT_VAL, -- The value
+	OPT_REV -- 1 if the user took the option back
 
-	--**
-	-- The number of times that the routine has been called
-	-- by `cmd_parse` for this option. See [`cmd_parse`]
-	OPT_CNT,
-
-	--**
-	-- The option's value as found on the command line. See [`cmd_parse`]
-	OPT_VAL,
-
-	--**
-	-- The value `1` if the command line indicates that this option is to remove
-	-- any earlier occurrences of it. See [`cmd_parse`]
-	OPT_REV
+--****
+-- ## The other words
 
 public constant
-	--**
-	-- The extra parameters on the cmd line, not associated with any
-	-- specific option. See [`cmd_parse`]
+	--** The key for the words that are not options, in the map from [`cmd_parse`]
 	EXTRAS = {{"extras"}},
 	
 	--**
@@ -400,13 +355,8 @@ function print_help( sequence opts, sequence cmds )
 	integer this_size
 	integer extras_mandatory = 0
 	integer extras_opt = 0
-	sequence param_name
-	integer has_param
 	
 	for i = 1 to length(opts) do
-		this_size = 0
-		param_name = ""
-		
 		if atom(opts[i][SHORTNAME]) and opts[i][SHORTNAME] = HEADER then
 			continue
 		end if
@@ -420,40 +370,7 @@ function print_help( sequence opts, sequence cmds )
 			continue
 		end if
 
-		if sequence(opts[i][SHORTNAME]) then
-			this_size += length(opts[i][SHORTNAME]) + 1 -- Allow for "-"
-			if find(MANDATORY, opts[i][OPTIONS]) = 0 then
-				this_size += 2 -- Allow for '[' ']'
-			end if
-		end if
-
-		if sequence(opts[i][LONGNAME]) then
-			this_size += length(opts[i][LONGNAME]) + 2 -- Allow for "--"
-			if find(MANDATORY, opts[i][OPTIONS]) = 0 then
-				this_size += 2 -- Allow for '[' ']'
-			end if
-		end if
-
-		if sequence(opts[i][SHORTNAME]) and sequence(opts[i][LONGNAME]) then
-			this_size += 2 -- Allow for ", " between short and long names
-		end if
-
-		has_param = find(HAS_PARAMETER, opts[i][OPTIONS])
-		if has_param != 0 then
-			this_size += 1 -- Allow for " "
-			if has_param < length(opts[i][OPTIONS]) then
-				--has_param += 1
-				if sequence(opts[i][OPTIONS][has_param]) then
-					param_name = opts[i][OPTIONS][has_param]
-				else
-					param_name = "x"
-				end if
-			else
-				param_name = "x"
-			end if
-			this_size += 2 + length(param_name)
-		end if
-
+		this_size = length(option_text(opts[i]))
 		if pad_size < this_size then
 			pad_size = this_size
 		end if
@@ -576,13 +493,9 @@ procedure call_user_help( object add_help_rid )
 end procedure
 
 --------------------------------
-procedure print_option_help( sequence opt, integer pad_size )
+function option_text( sequence opt )
 --------------------------------
-	if atom(opt[SHORTNAME]) and atom(opt[LONGNAME]) then
-		-- Ignore 'extras' record
-		return
-	end if
-	
+	-- an option as the help shows it, such as [-o file], [--output=file]
 	integer has_param = find(HAS_PARAMETER, opt[OPTIONS])
 	sequence param_name
 	if has_param != 0 then
@@ -626,18 +539,18 @@ procedure print_option_help( sequence opt, integer pad_size )
 			cmd &= ']'
 		end if
 	end if
-	
-	-- If command is longer than the pad_size, display the command and it's 
-	-- description on seperate lines
-	
-	if length(cmd) > pad_size then
-		puts(1, "   " & cmd & '\n')
-		puts(1, repeat(' ', pad_size + 3))
-	else
-		puts(1, "   " & stdseq:pad_tail(cmd, pad_size))
+	return cmd
+end function
+
+--------------------------------
+procedure print_option_help( sequence opt, integer pad_size )
+--------------------------------
+	if atom(opt[SHORTNAME]) and atom(opt[LONGNAME]) then
+		-- Ignore 'extras' record
+		return
 	end if
 	
-	puts(1, opt[DESCRIPTION] & '\n')
+	puts(1, "   " & stdseq:pad_tail(option_text(opt), pad_size) & opt[DESCRIPTION] & '\n')
 end procedure
 
 --****
@@ -646,168 +559,80 @@ end procedure
 --****
 -- Built-in: function command_line()
 --
--- Returns sequence of strings containing each word entered at the command-line that started your program.
+-- Gives the words of the command that started the program.
 --
 -- Returns:
--- - The `path`, to either the Neuphoria executable (`neu`, `neu.exe`, `euid.exe`, `neuw.exe`) or to your
---   translated executable file.
--- - The `next word`, is either the name of your Neuphoria main file or
---   (again) the path to your executable file.
--- - Any `extra words`, typed by the user. You can use these words in your program.
+-- A sequence of texts:
 --
--- There are as many entries as words, plus the two mentioned above.
+-- 1. the interpreter, such as `C:\neuphoria\bin\neu.exe`. In a program made with `neuc`, the program
+--    itself
+-- 2. the program, as it was typed. In a program made with `neuc`, the program itself again
+-- 3. and from there on, what the user typed after it
 --
--- The Neuphoria interpreter itself does not use any command-line options. You are free to use
--- any options for your own program. The interpreter does have [command line switches](../using/command-line.md) though.
+-- So the user's words start at the third, in both cases.
 --
--- The user can put quotes around a series of words to make them into a single argument.
+-- What is between double quotes is one word. Options for `neu` itself, before the name of the
+-- program, are not in it: for these, see [`option_switches`].
 --
--- If you convert your program into an executable file, by translating it to C,
--- you will find that all command-line arguments remain the same, except for the first two,
--- even though your user no longer types "neu" on the command-line (see examples below).
---
--- Example 1:
--- ```
---  -- The user types:  neu myprog myfile.dat 12345 "the end"
---
--- cmd = command_line()
---
--- -- cmd will be:
---       {"C:\EUPHORIA\BIN\EUI.EXE",
---        "myprog",
---        "myfile.dat",
---        "12345",
---        "the end"}
--- ```
---
--- Example 2:
--- ```
--- -- Your program is translated with the name "myprog.exe"
--- -- and is stored in the directory c:\myfiles
--- -- The user types:  myprog myfile.dat 12345 "the end"
---
--- cmd = command_line()
---
--- -- cmd will be:
---        {"C:\MYFILES\MYPROG.EXE",
---         "C:\MYFILES\MYPROG.EXE", -- place holder
---         "myfile.dat",
---         "12345",
---         "the end"
---         }
---
--- -- Note that all arguments remain the same as in Example 1
--- -- except for the first two. The second argument is always
--- -- the same as the first and is inserted to keep the numbering
--- -- of the subsequent arguments the same, whether your program
--- -- is translated as a .exe, or not.
+-- Example:
+-- ```text
+-- -- neu myprog.neu letter.txt 12 "the end"
+-- ? command_line()
+-- -- {"C:\\neuphoria\\bin\\neu.exe", "myprog.neu", "letter.txt", "12", "the end"}
 -- ```
 --
 -- See Also:
--- [`build_commandline`], [`option_switches`],  [`getenv`], [`cmd_parse`], [`show_help`]
+-- [`cmd_parse`], [`option_switches`], [`getenv`]
 
 --****
 -- Built-in: function option_switches()
 --
--- Retrieves the list of switches passed to the interpreter on the command line.
+-- Gives the options that `neu` itself got.
 --
 -- Returns:
--- A sequence, of strings, each containing a word related to switches.
+-- A sequence of texts, with small letters as they were typed. In a program made with `neuc` it is
+-- empty.
 --
--- Comments:
--- All switches are recorded in upper case.
+-- It can have more than was typed, such as the folders that `neu` looks in. With these options, a
+-- program can start another one the same way.
 --
--- With these a program can start itself, or another one, with the same interpreter and the
--- same options. In a program made with `neuc` there is no interpreter, and the sequence is
--- empty. The options of `neuc` are not kept, as they name folders on the computer that
--- made the program.
---
--- Example 1:
--- ```
--- neuw -d helLo
--- -- will result in
--- -- option_switches() being {"-D","helLo"}
+-- Example:
+-- ```text
+-- -- neu -d TEST myprog.neu
+-- ? option_switches()     -- such as {"-d", "TEST"}
 -- ```
 --
 -- See Also:
--- [Command line switches](../using/command-line.md)
+-- [`command_line`], [Command line switches](../using/command-line.md)
 
 --**
--- Shows the help message for the given opts.
+-- Shows the options of a program, as `-h` does.
 --
 -- Parameters:
--- - `opts`: a sequence of options. See the [`cmd_parse`] for details.
--- - `add_help_rid`: an object. Either a procedure or a set of text strings.
---   The default is -1 meaning that no additional help text will be used.
--- - `cmds`: a sequence of strings. By default this is the output from [`command_line`]
--- - `parse_options`: An option set of behavior modifiers.  See the [`cmd_parse`] for details.
+-- - `opts`: the options, as for [`cmd_parse`]
+-- - `add_help_rid`: more to show below them: a text, a sequence of lines, or a procedure without
+--   parameters that writes it
+-- - `cmds`: the words of the command. The second is the name that is shown
+-- - `parse_options`: settings, as for [`cmd_parse`]. `NO_HELP` leaves out `-h`, `-?` and `--help`
 --
--- Comments:
--- - `opts` is identical to the one used by [`cmd_parse`]
--- - `add_help_rid` can be used to provide additional help text. By default, just
---   the option switches and their descriptions will be displayed. However you can
---   provide additional text by either supplying a procedure that
---   accepts no parameters; this procedure is expected to write text to the stdout
---   device. Or you can supply one or more lines of text that will be displayed.
+-- The program goes on afterwards.
 --
--- Example 1:
+-- Example:
 -- ```
--- -- in myfile.ex
--- constant description = {
---        "Creates a file containing an analysis of the weather.",
---        "The analysis includes temperature and rainfall data",
---        "for the past week."
---     }
---
 -- show_help({
---     {"q", "silent", "Suppresses any output to console", NO_PARAMETER, -1},
---     {"r", 0, "Sets how many lines the console should display",
---     {HAS_PARAMETER,"lines"}, -1}}, description)
+--     {"q", "quiet", "Show nothing on the screen", {}},
+--     {"n", 0, "How many lines to show", {HAS_PARAMETER, "lines"}}
+-- }, "Shows the weather of last week.", {"neu", "weather.neu"}, NO_HELP)
+-- -- weather.neu options:
+-- --    [-q], [--quiet]   Show nothing on the screen
+-- --    [-n lines]        How many lines to show
+-- --
+-- -- Shows the weather of last week.
+-- --
 -- ```
 --
--- Outputs:
---
--- ```text
--- myfile.ex options:
---   -q, --silent      Suppresses any output to console
---   -r lines          Sets how many lines the console should display
---
--- Creates a file containing an analysis of the weather.
--- The analysis includes temperature and rainfall data
--- for the past week.
--- ```
---
--- Example 2:
--- ```
--- -- in myfile.ex
--- constant description = {
---        "Creates a file containing an analysis of the weather.",
---        "The analysis includes temperature and rainfall data",
---        "for the past week."
---     }
--- procedure sh()
---   for i = 1 to length(description) do
---      printf(1, " >> %s <<\n", {description[i]})
---   end for
--- end procedure
---
--- show_help({
---     {"q", "silent", "Suppresses any output to console", NO_PARAMETER, -1},
---     {"r", 0, "Sets how many lines the console should display",
---      {HAS_PARAMETER,"lines"}, -1}}, sh)
--- ```
---
--- Outputs:
---
--- ```text
--- myfile.ex options:
---   -q, --silent      Suppresses any output to console
---   -r lines          Sets how many lines the console should display
---
---   >> Creates a file containing an analysis of the weather. <<
---   >> The analysis includes temperature and rainfall data  <<
---   >> for the past week.  <<
--- ```
+-- See Also:
+-- [`cmd_parse`]
 
 --------------------------------
 public procedure show_help(sequence opts, object add_help_rid=-1, sequence cmds = command_line(), object parse_options = {})
@@ -1061,10 +886,11 @@ function parse_commands( sequence cmds, sequence opts, map parsed_opts, sequence
 	sequence cmd
     integer find_extra      = 0  -- Idx into the option definitions for the 'EXTRA' ones
     object extras_callback = -1 -- the function that handles extra values.
+    object extra_wanted = 1 -- what it returned: 0 to leave the value out of the map
 
     -- Locate which, of any, of the option specs, relates to the 'EXTRA' values 
     for i = length(opts) to 1 by -1 do
-        if equal(opts[i][1..3], {0,0,{}}) then
+        if atom(opts[i][SHORTNAME]) and atom(opts[i][LONGNAME]) then
             find_extra = i
             extras_callback = opts[find_extra][CALLBACK]
             exit
@@ -1090,23 +916,23 @@ function parse_commands( sequence cmds, sequence opts, map parsed_opts, sequence
             if not integer(extras_callback) or extras_callback >= 0 then
        		    --                              OPT_IDX        OPT_CNT         OPT_VAL  OPT_REV
                 call_count[find_extra] += 1
-      		    if call_func(extras_callback, {{find_extra, call_count[find_extra], cmd,  0}}) = 0 then
-                    return { arg_idx, call_count }
-          	    end if
+                extra_wanted = call_func(extras_callback, {{find_extra, call_count[find_extra], cmd,  0}})
             end if
-    
-     		map:put(parsed_opts, EXTRAS, cmd, map:APPEND)
+
+            if extra_wanted then
+                map:put(parsed_opts, EXTRAS, cmd, map:APPEND)
+            end if
     		has_extra = 1
     		if validation = NO_VALIDATION_AFTER_FIRST_EXTRA then
     			for i = arg_idx + 1 to length(cmds) do
                     if not integer(extras_callback) or extras_callback >= 0 then
                         --                              OPT_IDX        OPT_CNT         OPT_VAL  OPT_REV
                         call_count[find_extra] += 1
-      		            if call_func(extras_callback, {{find_extra, call_count[find_extra], cmds[i],  0}}) = 0 then
-                            return { arg_idx, call_count }
-                        end if
+                        extra_wanted = call_func(extras_callback, {{find_extra, call_count[find_extra], cmds[i],  0}})
                     end if
-                    map:put(parsed_opts, EXTRAS, cmds[i], map:APPEND)
+                    if extra_wanted then
+                        map:put(parsed_opts, EXTRAS, cmds[i], map:APPEND)
+                    end if
     			end for
     				
     			exit
@@ -1247,258 +1073,121 @@ function handle_opt( sequence find_result, integer arg_idx, sequence opts, map p
 end function
 
 --**
--- Parses command line options and optionally calls procedures based on these options.
+-- Finds the options and the other words in the command that started the program.
 --
 -- Parameters:
--- - `opts`: a sequence of records that define the various command line
---   *switches* and *options* that are valid for the application: See Comments: section for details
--- - `parse_options`: an optional list of special behavior modifiers: See Parse Options section for details
--- - `cmds`: an optional sequence of command line arguments. If omitted the output from
---   `command_line` is used.
+-- - `opts`: the options that the program knows: see below
+-- - `parse_options`: one setting, or a sequence of them: see [Settings](#settings)
+-- - `cmds`: the words. The first two are skipped, as in [`command_line`]
 --
 -- Returns:
--- A map, containing the set of actual options used in `cmds`. The returned
--- map has one special key, `EXTRAS` that are values passed on the
--- command line that are not part of any of the defined options. This is commonly
--- used to get the list of files entered on the command line. For instance, if
--- the command line used was *`myprog -verbose file1.txt file2.txt`* then
--- the `EXTRAS` data value would be `{"file1.txt", "file2.txt"}`.
+-- A map with the options that were there. The key is the long name of the option, or the short one
+-- if it has no long name.
 --
--- NOTE:
--- The extra values are not validated at all by this routine and it is
--- your code's responsibility to check these values.
+-- | Option | Value in the map |
+-- |---|---|
+-- | without a parameter | 1 |
+-- | without a parameter, `MULTIPLE` | how often it was there |
+-- | with a parameter | its text |
+-- | with a parameter, `MULTIPLE` | a sequence of texts |
 --
--- When any command item begins with an **`@`** symbol then it is assumed
--- that it prefixes a file name. That file will then be opened and its contents used
--- to add to the command line, as if the file contents had actually been entered as
--- part of the original command line.
+-- The key `EXTRAS` has the other words, such as names of files. It is always there.
 --
--- Parse Options:
--- `parse_options` is used to provide a set of behavior modifiers that change the
--- default rules for parsing the command line. If used, it is a list of values
--- that will affect the parsing of the command line options.
+-- If something is wrong, the program shows what, and the help, and ends with the exit code 1.
+-- `-h`, `-?` and `--help` show the help and end it with 0, unless the program has options with these
+-- names.
 --
--- These modifers can be any combination of:
---
--- 1. `VALIDATE_ALL`: The default. All options will be validated for all possible errors.
--- 2. `NO_VALIDATION`: Do not validate any parameter.
--- 3. `NO_VALIDATION_AFTER_FIRST_EXTRA`: Do not validate any parameter after the first extra
---    was encountered. This is helpful for programs such as the Interpreter itself:
---    `neu -D TEST greet.ex -name John`. -D TEST should be validated but anything after
---    "greet.ex" should not as it is meant for greet.ex to handle, not neu.
--- 4. `HELP_RID`: The next Parse Option must be either a procedure or a set of
---    text strings. The routine is called or the text is displayed when a parse error
---    (invalid option given, mandatory option not given, no parameter given for an option that requires a
---    parameter, etc...) occurs. This can be used to provide additional
---    help text. By default, just the option switches and their descriptions will be
---    displayed. However you can provide additional text by either supplying a
---    procedure that accepts no parameters, or a sequence containing
---    lines of text (one line per element).  The procedure is expected
---    to write text to the stdout device.
--- 5. `PAUSE_MSG`: The next Parse Option must be some text that will be displayed
---    if an error is detected during the parsing of options. The user must press a
---    key to continue after the text is displayed. *NOTE*: This only applies when
---    the application is running in a GUI environment. Has no effect when running
---    as a command-line program.
--- 6. `NO_HELP_ON_ERROR`: Do not show a list of options on a command line error.
--- 7. `NO_HELP`: Do not automatically add the switches '-h', '-?', and '--help'
---    to display the help text (if any).
--- 8. `NO_AT_EXPANSION`: Do not expand arguments that begin with '@.'
--- 9. `AT_EXPANSION`: Expand arguments that begin with '@'.  The name that follows @ will be
---    opened as a file, read, and each trimmed non-empty line that does not begin with a
---    '#' character will be inserted as arguments in the command line. These lines
---    replace the original '@' argument as if they had been entered on the original
---    command line.
---    - If the name following the '@' begins with another '@', the extra
---      '@' is removed and the remainder is the name of the file. However, if that
---      file cannot be read, it is simply ignored. This allows *optional* files
---      to be included on the command line. Normally, with just a single '@', if the
---      file cannot be found the program aborts.
---    - Lines whose first non-whitespace character is '#' are treated as a comment
---      and thus ignored.
---    - Lines enclosed with double quotes will have the quotes stripped off and the
---      result is used as an argument. This can be used for arguments that begin with
---      a '#' character, for example.
---    - Lines enclosed with single quotes will have the quotes stripped off and
---      the line is then further split up use the space character as a delimiter. The
---      resulting 'words' are then all treated as individual arguments on the command
---      line.
---
--- An example of parse options:
---
+-- Example:
 -- ```
--- { HELP_RID, my_help, NO_VALIDATION }
--- ```
+-- include std/map.e
 --
--- Comments:
--- Token types recognized on the command line:
---
--- 1. a single '-'. Simply added to the 'extras' list
--- 2. a single "--". This signals the end of command line options. What remains of the command
---    line is added to the 'extras' list, and the parsing terminates.
--- 3. -shortName. The option will be looked up in the short name field of `opts`.
--- 4. /shortName. Same as -shortName.
--- 5. -!shortName. If the 'shortName' has already been found the option is removed.
--- 6. /!shortName. Same as -!shortName
--- 7. --longName. The option will be looked up in the long name field of `opts`.
--- 8. --!longName. If the 'longName' has already been found the option is removed.
--- 9. anything else. The word is simply added to the 'extras' list.
---
--- For those options that require a parameter to also be supplied, the parameter
--- can be given as either the next command line argument, or by appending '=' or ':'
--- to the command option then appending the parameter data.
--- For example, `-path=/usr/local` or as `-path /usr/local`.
---
--- On a failed lookup, the program shows the help by calling `show_help(opts, add_help_rid, cmds)` and terminates with status code 1.
---
--- If you do not explicitly define the switches `-h`, `-?`, or `--help`,
--- these will be automatically added to the list of valid switches and will be
--- set to call the [`show_help`] routine.
---
--- You can remove any of these as default 'help' switches simply by explicitly
--- using them for something else.
---
--- You can also remove all of these switches as *automatic* help switches by
--- using the `NO_HELP` parsing option. This just means that these switches are
--- not automatically used as 'help' switches, regardless of whether they are used
--- explicitly or not. So if `NO_HELP` is used, and you want to give the user
--- the ability to display the 'help' then you must explicitly set up your own
--- switch to do so. **N.B**, the 'help' is still displayed if an invalid command
--- line switch is used at runtime, regardless of whether `NO_HELP` is used or not.
---
--- Option records have the following structure:
---
--- 1. a sequence representing the (short name) text that will follow the "-" option format.
---    Use an atom if not relevant
--- 2. a sequence representing the (long name) text that will follow the "--" option format.
---    Use an atom if not relevant
--- 3. a sequence, text that describes the option's purpose. Usually short as it is
---    displayed when "-h"/"--help" is on the command line. Use an atom if not required.
--- 4. An object ...
---    - If an atom then it can be either `HAS_PARAMETER` or anything
---      else if there is no parameter for this option. This format also implies that
---      the option is optional, case-sensitive and can only occur once.
---    - If a sequence, it can containing zero or more processing flags in any order ...
---       - `MANDATORY` to indicate that the option must always be supplied.
---       - `HAS_PARAMETER` to indicate that the option must have a parameter following it.
---         You can optionally have a name for the parameter immediately follow the `HAS_PARAMETER`
---         flag. If one isn't there, the help text will show "x" otherwise it shows the
---         supplied name.
---       - `NO_CASE` to indicate that the case of the supplied option is not significant.
---       - `ONCE` to indicate that the option must only occur once on the command line.
---       - `MULTIPLE` to indicate that the option can occur any number of times on the command line.
---    - If both `ONCE` and `MULTIPLE` are omitted then switches that also have
---      `HAS_PARAMETER` are only allowed once but switches without `HAS_PARAMETER`
---      can have multuple occurances but only one is recorded in the output map.
--- 5. a function, or -1 for none. This function will be called when the option is located
---    on the command line and before it updates the map.
---    Use -1 if cmd_parse is not to invoke a function for this option.
---    The user defined function must accept a single sequence parameter containing four values.
---    If the function returns `1` then the command option does not update the map.
---    You can use the predefined index values `OPT_IDX`, `OPT_CNT`, `OPT_VAL`, `OPT_REV` when
---    referencing the function's parameter elements.
---    1. An index into the `opts` list.
---    2. The number of times that the routine has been called
---       by cmd_parse for this option
---    3. The option's value as found on the command line
---    4. 1 if the command line indicates that this option is to remove any earlier occurrences of it.
---
--- One special circumstance exists and that is an option group header. It should contain only
--- two elements:
---
--- 1. The header constant: HEADER
--- 2. A sequence to display as the option group header
---
--- When assigning a value to the resulting map, the key is the long name if present,
--- otherwise it uses the short name. For options, you must supply a short name,
--- a long name or both.
---
--- If you want `cmd_parse` to call a user routine for the extra command line values,
--- you need to specify an Option Record that has neither a short name or a long name,
--- in which case only the function field is used.
---
--- For more details on how the command line is being pre-parsed, see [`command_line`].
---
--- Example 1:
--- ```
---    -- simple usage
---
--- map args = cmd_parse({
---     { "o", 0, "Output directory", { HAS_PARAMETER } },
---     { "v", 0, "Verbose mode" }
--- })
---
--- if map:get(args, "v") then
---     printf(1, "Output directory is %s\n", { map:get(args, "o") })
--- end if
--- ```
---
--- Example 2:
--- ```
---     -- complex usage
---
--- sequence option_definition
--- integer gVerbose = 0
--- sequence gOutFile = {}
--- sequence gInFile = {}
--- function opt_verbose( sequence value)
---    if value[OPT_VAL] = -1 then -- (-!v used on command line)
---     gVerbose = 0
---    else
---      if value[OPT_CNT] = 1 then
---         gVerbose = 1
---      else
---         gVerbose += 1
---      end if
---    end if
---     return 1
--- end function
---
--- function opt_output_filename( sequence value)
---    gOutFile = value[OPT_VAL]
---     return 1
--- end function
---
--- function extras( sequence value)
---    if not file_exists(value[OPT_VAL]) then
---        show_help(option_definition, sprintf("Cannot find '%s'",
---                  {value[OPT_VAL]}) )
---        abort(1)
---    end if
---    gInFile = append(gInFile, value[OPT_VAL])
---     return 1
--- end function
---
--- option_definition = {
---     { HEADER,         "General options" },
---     { "h", "hash",    "Calc hash values", { NO_PARAMETER }, -1 },
---     { HEADER,         "Input and output" },
---     { "o", "output",  "Output filename",  { MANDATORY, HAS_PARAMETER, ONCE } ,
---                                             opt_output_filename },
---     { "i", "import",  "An import path",   { HAS_PARAMETER, MULTIPLE}, -1 },
---     { HEADER,         "Miscellaneous" },
---     { "v", "verbose", "Verbose output",   { NO_PARAMETER }, opt_verbose },
---     { "e", "version", "Display version",  { VERSIONING, "myprog v1.0" } },
---     {  0, 0, 0, 0, extras}
+-- constant OPTIONS = {
+--     {"v", "verbose", "Tell more", {MULTIPLE}},
+--     {"o", "output", "Write to this file", {HAS_PARAMETER, "file"}},
+--     {"i", 0, "Also look in this folder", {HAS_PARAMETER, "folder", MULTIPLE}}
 -- }
+-- map args = cmd_parse(OPTIONS, {}, {"neu", "count.neu",
+--     "-v", "-i", "old", "-v", "a.txt", "--output=sizes.txt", "-i", "new", "b.txt"})
+-- ? map:get(args, "verbose")     -- 2
+-- ? map:get(args, "output")      -- "sizes.txt"
+-- ? map:get(args, "i")           -- {"old", "new"}
+-- ? map:get(args, EXTRAS)        -- {"a.txt", "b.txt"}
+-- ```
 --
--- map:map opts = cmd_parse(option_definition, NO_HELP)
+-- ### How to describe the options
 --
--- -- When run as:
--- --             neu myprog.ex -v @output.txt -i /etc/app input1.txt input2.txt
--- -- and the file "output.txt" contains the two lines ...
--- --   --output=john.txt
--- --   '-i /usr/local'
--- --
--- -- map:get(opts, "verbose") --> 1
--- -- map:get(opts, "hash") --> 0 (not supplied on command line)
--- -- map:get(opts, "output") --> "john.txt"
--- -- map:get(opts, "import") --> {"/usr/local", "/etc/app"}
--- -- map:get(opts, EXTRAS) --> {"input1.txt", "input2.txt"}
+-- Each option is a sequence:
+--
+-- 1. its short name, for after `-`, or 0
+-- 2. its long name, for after `--`, or 0
+-- 3. what it does, for the help
+-- 4. what it can be: a sequence of the [constants above](#what-an-option-can-be), in any order. It can
+--    be empty
+-- 5. a function to call when the option is there, or -1. It can be left out
+-- 6. the key in the map, if it is not to be the name. It can be left out
+--
+-- An option without names, `{0, 0, "The files to read", {MANDATORY}}`, is for the other words: its text
+-- is shown below the options, `MANDATORY` asks for at least one word, and its function gets them one by
+-- one.
+--
+-- `{HEADER, "Output"}` is not an option, but a line between them in the help.
+--
+-- ### What the user can type
+--
+-- | | |
+-- |---|---|
+-- | `-v` | an option by its short name. On Windows also `/v` |
+-- | `--verbose` | an option by its long name |
+-- | `-o name`, `-o=name`, `-o:name` | an option with a parameter. The same with `--output` |
+-- | `-!v`, `--!verbose` | takes back the option, if it was there before |
+-- | `--` | the words after it are not options, even if they begin with `-` |
+-- | `-` | not an option, but one of the other words |
+-- | `@name` | the lines of the file `name`, as if they had been typed here |
+-- | `@@name` | the same, but it is no mistake if there is no such file |
+--
+-- `-vo` is not `-v -o`: a short name can have more than one letter.
+--
+-- A parameter of two letters that begins with `-`, such as `-5`, has to be written with `=`:
+-- `--count=-5`.
+--
+-- After `=` or `:`, the words `1`, `on`, `yes`, `y`, `true`, `ok` and `+` become the number 1, and `0`,
+-- `off`, `no`, `n`, `false` and `-` become 0. After a space they stay texts. If the program needs a text,
+-- it has to look for both.
+--
+-- In a file for `@name`, each line is one word. Lines that begin with `#` are skipped. For a word that
+-- begins with `#`, put the line between double quotes. A line between single quotes is taken apart at
+-- the spaces, as in `'-o sizes.txt'`.
+--
+-- ### A function for an option
+--
+-- The function gets one sequence, with these places:
+--
+-- | Place | What is there |
+-- |---|---|
+-- | `OPT_IDX` | which option it is: its place in `opts` |
+-- | `OPT_CNT` | how often this option was there so far |
+-- | `OPT_VAL` | the value: the parameter, or 1 |
+-- | `OPT_REV` | 1 if the user took the option back, as with `-!v` |
+--
+-- If it returns 0, the option is not put in the map.
+--
+-- ```
+-- integer level = 0
+-- function more(sequence option)
+--     if option[OPT_REV] then
+--         level = 0
+--     else
+--         level += 1
+--     end if
+--     return 1
+-- end function
+--
+-- cmd_parse({{"l", 0, "Tell more", {MULTIPLE}, more}}, {}, {"neu", "count.neu", "-l", "-l"})
+-- ? level     -- 2
 -- ```
 --
 -- See Also:
--- [`show_help`], [`command_line`]
+-- [`command_line`], [`show_help`]
 
 --------------------------------
 public function cmd_parse(sequence opts, object parse_options = {}, sequence cmds = command_line())
@@ -1603,52 +1292,25 @@ function quote_argument(sequence arg)
 end function
 
 --**
--- Returns a text string based on the set of supplied strings.
+-- Makes one text of several words, for [`system`] or [`system_exec`].
 --
 -- Parameters:
--- - `cmds`: A sequence. Contains zero or more strings.
+-- - `cmds`: the words
 --
 -- Returns:
--- A sequence, which is a text string. Each of the strings in `cmds` is
--- quoted if they contain spaces, and then concatenated to form a single
--- string.
+-- The words with spaces between them. A word with a space in it gets quotes.
 --
--- Comments:
--- Typically, this
--- is used to ensure that arguments on a command line are properly formed
--- before submitting it to the shell.
+-- It does nothing about characters with a meaning for the shell, such as `*`, `&` and `>`, and an
+-- empty word is lost.
 --
--- Though this function does the quoting for you it is not going to protect
--- your programs from globing `*`, `?` .  And it is not specied here what happens if you
--- pass redirection or piping characters.
---
--- When passing a result from with build_commandline to [`system_exec`],
--- file arguments will benefit from using [`canonical_path`] with the `TO_SHORT`.
--- On Windows this is required for file arguments to always work.  There is a complication
--- with files that contain spaces.  On Unix
--- this call will also return a useable filename.
---
--- Alternatively, you can leave out calls to [`canonical_path`] and use [`system`] instead.
---
--- Example 1:
+-- Example:
 -- ```
--- s = build_commandline( { "-d", canonical_path("/usr/my docs/",,TO_SHORT)} )
--- -- s now contains a short name equivalent to '-d "/usr/my docs/"'
--- ```
---
--- Example 2:
--- You can use this to run things that might be difficult to quote out.
--- Suppose you want to run a program that requires quotes on its
--- command line?  Use this function to pass quotation marks:
---
--- ```
--- s = build_commandline( { "awk", "-e", "'{ print $1"x"$2; }'" } )
--- system(s,0)
+-- puts(1, build_commandline({"copy", "my file.txt", "backup"}))
+-- -- copy "my file.txt" backup
 -- ```
 --
 -- See Also:
--- [`parse_commandline`], [`system`], [`system_exec`], [`command_line`],
--- [`canonical_path`],  `TO_SHORT`
+-- [`parse_commandline`], [`system`], [`system_exec`]
 
 --------------------------------
 public function build_commandline(sequence cmds)
@@ -1662,23 +1324,21 @@ public function build_commandline(sequence cmds)
 end function
 
 --**
--- Parses a command line string breaking it into a sequence of command line
--- options.
+-- Takes a command apart into words.
 --
 -- Parameters:
--- - `cmdline`: Command line sequence (string)
+-- - `cmdline`: the command
 --
 -- Returns:
--- A sequence, of command line options
+-- A sequence of texts. What is between quotes, single or double, is one word.
 --
--- Example 1:
+-- Example:
 -- ```
--- sequence opts = parse_commandline("-v -f '%Y-%m-%d %H:%M'")
--- -- opts = { "-v", "-f", "%Y-%m-%d %H:%M" }
+-- ? parse_commandline("-v -f '%Y-%m-%d %H:%M'")     -- {"-v", "-f", "%Y-%m-%d %H:%M"}
 -- ```
 --
 -- See Also:
--- [`build_commandline`]
+-- [`build_commandline`], [`cmd_parse`]
 
 --------------------------------
 public function parse_commandline(sequence cmdline)

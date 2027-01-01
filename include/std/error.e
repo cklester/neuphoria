@@ -1,6 +1,17 @@
 --****
 -- # Errors and warnings
 --
+-- To stop a program because something is wrong, and to choose what the user sees then. How a program
+-- can go on after an error is in [Errors](../language/errors.md).
+--
+-- | To | Use |
+-- |---|---|
+-- | stop with an error | [`crash`] |
+-- | stop without one | [`abort`] |
+-- | show the user a message of your own | [`crash_message`] |
+-- | save something before the program ends | [`crash_routine`] |
+-- | write an error to a log | [`error_text`] |
+--
 -- ## Routines
 
 namespace error
@@ -13,37 +24,26 @@ constant
 	M_WARNING_FILE = 72
 
 --**
--- Crashes the running program and displays a formatted error message.
+-- Stops the program with an error.
 --
 -- Parameters:
--- - `fmt`: a sequence representing the message text. It may have format specifiers in it
--- - `data`: an object, defaulted to `{}`.
+-- - `fmt`: the message. It can have codes such as `%d` and `%s`, as for [`printf`]
+-- - `data`: the values for the codes
 --
--- Comments:
--- Formatting is the same as with `printf`.
+-- The message goes to the screen and to the file `ex.err`, with the place in the program. A
+-- [try statement](../language/errors.md) can catch the error, as any other.
 --
--- The actual message being shown, both on standard error and in `ex.err` (or whatever
--- file last passed to [`crash_file`]), is `sprintf(fmt, data)`.
--- The program terminates as for any runtime error, unless a `try` statement
--- catches it: see [try statement](../language/errors.md).
+-- Write `%%` for a percent sign.
 --
--- Example 1:
--- ```
--- if PI = 3 then
---     crash("The structure of universe just changed -- reload solar_system.ex")
--- end if
--- ```
---
--- Example 2:
--- ```
--- if token = end_of_file then
---     crash("Test file #%d is bad, text read so far is %s\n",
---                                                   {file_number, read_so_far})
+-- Example:
+-- ```text
+-- if not file_exists(name) then
+--     crash("There is no file %s", {name})
 -- end if
 -- ```
 --
 -- See Also:
--- [`crash_file`], [`crash_message`], [`printf`], [throw](../language/errors.md)
+-- [`abort`], [`crash_message`], [`crash_file`], [try statement](../language/errors.md)
 
 public procedure crash(sequence fmt, object data={})
 	object msg
@@ -52,48 +52,42 @@ public procedure crash(sequence fmt, object data={})
 end procedure
 
 --**
--- Specifies a final message to be displayed to your user, in the event
--- that Neuphoria has to shut down your program due to an error.
+-- Sets what the user sees if an error ends the program.
 --
 -- Parameters:
--- - `msg`: a sequence to display. It must only contain printable characters.
+-- - `msg`: the text, with a new line at its end. An empty text brings back the usual message
 --
--- Comments:
--- There can be as many calls to `crash_message` as needed in a program. Whatever was defined
--- last will be used in case of a runtime error.
+-- The file `ex.err` still has the real error.
 --
--- Example 1:
+-- Example:
 -- ```
--- crash_message("The password you entered must have at least 8 characters.")
--- pwd_key = input_text[1..8]
--- -- if input_text is too short,
--- -- user will get a more meaningful message than
--- -- "index out of bounds".
+-- crash_message("Sorry, something went wrong. Please send us the file ex.err.\n")
+-- crash_message("")     -- as usual again
 -- ```
 --
 -- See Also:
--- [`crash`], [`crash_file`]
+-- [`crash_file`], [`crash_routine`]
 
 public procedure crash_message(sequence msg)
 	machine_proc(M_CRASH_MESSAGE, msg)
 end procedure
 
 --**
--- Specifies a file path name in place of `"ex.err"` where you want
--- any diagnostic information to be written.
+-- Sets the file that gets the details if an error ends the program.
 --
 -- Parameters:
--- - `file_path`: a sequence, the new error and traceback file path.
+-- - `file_path`: the name of the file. With an empty text nothing is written, to the screen neither
 --
--- Comments:
--- There can be as many calls to `crash_file` as needed. Whatever was defined last will be used
--- in case of an error at runtime, whether it was triggered by [`crash`] or not.
+-- Without this, it is `ex.err` in the current folder.
 --
--- With an empty name nothing is written, neither to a file nor to the screen.
--- [Crash routines][`crash_routine`] still run.
+-- Example:
+-- ```
+-- crash_file("myprog.log")
+-- crash_file("ex.err")     -- as usual again
+-- ```
 --
 -- See Also:
--- [`crash`], [`crash_message`]
+-- [`crash_message`], [`crash`]
 
 public procedure crash_file(sequence file_path)
 	machine_proc(M_CRASH_FILE, file_path)
@@ -102,66 +96,44 @@ end procedure
 --****
 -- Built-in: procedure abort(atom error)
 --
--- Aborts execution of the program.
+-- Ends the program at once.
 --
 -- Parameters:
--- - `error`: an integer, the exit code to return.
+-- - `error`: the exit code of the program, from 0 to 255: 0 if all went well, another number if not
 --
--- Comments:
--- `error` is expected to lie in the `0..255` range. Zero is usually interpreted as the sign of a successful completion.
+-- Open files are closed. `abort` is not an error: a `try` does not catch it.
 --
--- Other values can indicate various kinds of errors. Windows batch (`.bat`) programs can read
--- this value using the errorlevel feature. Non integer values are rounded down.
--- A Neuphoria program can read this value using [`system_exec`].
+-- Whoever started the program can look at the code: [`system_exec`] returns it, and in a batch file
+-- it is `%errorlevel%`. A program that runs to its end has 0, and one that an error ended has 1.
 --
--- `abort` is useful when a program is many levels deep in subroutine calls, and execution must end immediately,
--- perhaps due to a severe error that has been detected.
---
--- If you do not use `abort` then the interpreter will normally return an exit status code of zero.
--- If your program fails with a Neuphoria-detected compile-time or run-time error then a code of one is returned.
---
--- Example 1:
--- ```
--- if x = 0 then
---     puts(ERR, "can't divide by 0 !!!\n")
+-- Example:
+-- ```text
+-- if length(files) = 0 then
+--     puts(2, "Which file?\n")
 --     abort(1)
--- else
---     z = y / x
 -- end if
 -- ```
 --
 -- See Also:
--- [`crash_message`], [`system_exec`]
+-- [`crash`], [`system_exec`]
 
 --**
--- Specifies a file path where to output warnings.
+-- Sets where warnings go.
 --
 -- Parameters:
--- - `file_path`: an object indicating where to dump any warning that were produced.
+-- - `file_path`: the name of a file. 0 is the screen, as usual, and -1 is for no warnings
 --
--- Comments:
--- By default, warnings are displayed on the standard error, and require pressing the
--- Enter key to keep going. Redirecting to a file enables skipping the latter step and having
--- a console window open, while retaining ability to inspect the warnings in case any was issued.
+-- Warnings are shown when the program ends. A program made with `neuc` has none: there, `neuc`
+-- shows them.
 --
--- Any atom `>= 0` causes standard error to be used, thus reverting to default behaviour.
---
--- Any atom `< 0` suppresses both warning generation and output. Use this latter in extreme cases
--- only.
---
--- On an error, some output to the console is performed anyway, so that whatever warning file
--- was specified is ignored then.
---
--- Example 1:
+-- Example:
 -- ```
--- warning_file("warnings.lst")
--- -- some code
--- warning_file(0)
--- -- changed opinion: warnings will go to standard error as usual
+-- warning_file("warnings.txt")
+-- warning_file(0)     -- to the screen again
 -- ```
 --
 -- See Also:
--- [without warning](../language/with.md), [`warning`]
+-- [`warning`], [with / without](../language/with.md)
 
 public procedure warning_file(object file_path)
 	machine_proc(M_WARNING_FILE, file_path)
@@ -170,102 +142,74 @@ end procedure
 --****
 -- Built-in: procedure warning(sequence message)
 --
--- Causes the specified warning message to be displayed as a regular warning.
+-- Gives a warning about the program that is being read.
 --
 -- Parameters:
--- - `message`: a double quoted literal string, the text to display.
+-- - `message`: a text between quotes, or a constant with one
 --
--- Comments:
--- Writing a library has specific requirements, since the code you write will be mainly used
--- inside code you did not write. It may be desirable then to influence, from inside the library,
--- that code you did not write.
+-- The warning is there as soon as Neuphoria reads this line, whether the line runs or not. It is for
+-- whoever works on the program, not for its users. `without warning` turns it off.
 --
--- This is what `warning`, in a limited way, does. It enables to generate custom warnings in
--- code that will include yours. Of course, you can also generate warnings in your own code, for
--- instance as a kind of memo. The [without warning](../language/with.md) top level statement disables such warnings.
+-- Use it in a library, for a routine that should no longer be used. Anyone who includes the file
+-- gets the warning.
 --
--- The warning is issued with the `custom_warning` level. This level is enabled by default,
--- but can be turned off any time.
---
--- Using any kind of expression in `message` will result in a blank warning text.
---
--- Example 1:
+-- Example:
+-- ```text
+-- public function old_price(atom x)
+--     warning("old_price() will go: use price()")
+--     return price(x)
+-- end function
 -- ```
--- -- mylib.e
--- procedure foo(integer n)
---     warning("The foo() procedure is obsolete, use bar() instead.")
---     ? n
--- end procedure
---
--- -- some_app.exw
--- include mylib.e
--- foo(123)
--- ```
---
--- will result, when `some_app.exw` is run `with warning`, in the following text being
--- displayed in the console (terminal) window
 --
 -- ```text
--- 123
--- Warning: ( custom_warning ):
---     The foo() procedure is obsolete, use bar() instead.
---
--- Press Enter...
+-- Warning { custom }:
+-- 	old_price() will go: use price()
 -- ```
 --
 -- See Also:
--- [`warning_file`] [without warning](../language/with.md)
+-- [`warning_file`], [with / without](../language/with.md)
 
 --**
--- Specifies a function to be called when an error takes place at run time.
+-- Sets a function to call when an error ends the program.
 --
 -- Parameters:
--- - `func`: the function to link in.
+-- - `func`: the function. It gets one parameter, which is always 0
 --
--- Comments:
--- The supplied function must have only one argument, which should be integer or more general.
--- Defaulted parameters in crash routines are not supported yet.
+-- Use it to save work, or to write a note to a log. The program ends afterwards in any case. To go on
+-- after an error, use a [try statement](../language/errors.md).
 --
--- Neuphoria maintains a linked list of routines to execute upon a crash. `crash_routine` adds
--- a new function to the list. The routines defined first are executed last. You cannot unlink
--- a routine once it is linked, nor inspect the crash routine chain.
+-- There can be several. The last one that was set comes first. If one returns something else than
+-- 0, the others are not called. You cannot take one away.
 --
--- Currently, the crash routines are pass zero. Future versions may attempt to convey more
--- information to them. If a crash routine returns anything else than zero, the remaining
--- routines in the chain are skipped.
+-- The file `ex.err` is complete by then, so the function can read it.
 --
--- Crash routines are not fully fledged exception handlers, and they cannot resume execution at
--- current or next statement. However, they can read the generated crash file, and might
--- perform any action, including restarting the program.
---
--- Example 1:
--- ```
--- function report_error(integer dummy)
---       mylib:email("maintainer@remote_site.org", "ex.err")
---    return 0 and dummy
+-- Example:
+-- ```text
+-- function save_work(integer unused)
+--     write_file("rescued.txt", document)
+--     return 0
 -- end function
--- crash_routine(report_error)
+-- crash_routine(save_work)
 -- ```
 --
 -- See Also:
--- [`crash_file`], [`routine_id`], [Debugging and Profiling](../guides/debugging.md)
+-- [`crash_message`], [`crash_file`], [Debugging](../guides/debugging.md)
 
 public procedure crash_routine(object func)
 	machine_proc(M_CRASH_ROUTINE, func)
 end procedure
 
 --**
--- Gives the text of an error that a `catch` got: its message, and the
--- places in the program that led to it.
+-- Gives an error as text: its message, and the places in the program that led to it.
 --
 -- Parameters:
--- - `problem`: a map, what the `catch` got
+-- - `problem`: what a `catch` got
 --
 -- Returns:
--- A sequence, several lines of text without a new line at the end.
+-- The text. It has several lines, and no new line at its end.
 --
--- Example 1:
--- ```
+-- Example:
+-- ```text
 -- try
 --     run(job)
 -- catch problem
@@ -277,7 +221,7 @@ end procedure
 -- ```
 --
 -- See Also:
--- [try statement](../language/errors.md)
+-- [`crash`], [try statement](../language/errors.md)
 
 -- (object and not map, since Euphoria 4.1 reads this file to build neu)
 public function error_text(object problem)
