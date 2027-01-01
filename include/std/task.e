@@ -35,12 +35,17 @@ constant M_SLEEP = 64
 -- [`sleep`]
 
 public procedure task_delay(atom delaytime)
-	atom t
+	atom t, left
 	t = time()
+	left = delaytime
 
-	while time() - t < delaytime do
-		machine_proc(M_SLEEP, 0.01)
+	while left > 0 do
+		if left > 0.01 then
+			left = 0.01 -- so that the others have their turns
+		end if
+		machine_proc(M_SLEEP, left)
 		task_yield()
+		left = delaytime - (time() - t)
 	end while
 end procedure
 

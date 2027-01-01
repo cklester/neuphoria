@@ -1,5 +1,7 @@
 -- time(), and the turns of tasks that depend on it
+include std/async.e
 include std/os.e
+include std/socket.e as sock
 include std/task.e
 include std/unittest.e
 
@@ -25,6 +27,57 @@ began = time()
 sleep(0.2)
 atom slept = time() - began
 test_true("it counts while the program sleeps", slept > 0.18 and slept < 5)
+
+-- Short waits are short: Windows' clock ticks every 16 ms, and they must not last
+-- until then. The best of some attempts counts, as the computer may be busy.
+object server = sock:create(sock:AF_INET, sock:SOCK_STREAM, 0)
+sock:bind(server, "127.0.0.1:0")
+sock:listen(server, 1)
+
+procedure short_sleep()
+	sleep(0.001)
+end procedure
+
+procedure short_delay()
+	task_delay(0.001)
+end procedure
+
+procedure short_after()
+	wait_for(after(0.001))
+end procedure
+
+procedure short_poll()
+	sock:poll({server}, {sock:POLL_READ}, 0.001)
+end procedure
+
+procedure short_poll_of_none()
+	sock:poll({}, {}, 0.001)
+end procedure
+
+function five(integer what)
+	atom best = 1000
+	for i = 1 to 20 do
+		atom start = time()
+		for j = 1 to 5 do
+			call_proc(what, {})
+		end for
+		atom took = time() - start
+		if took < best then
+			best = took
+		end if
+	end for
+	return best
+end function
+
+test_true("five short sleeps", five(routine_id("short_sleep")) < 0.04)
+test_true("five short delays", five(routine_id("short_delay")) < 0.04)
+test_true("five short waits of a task", five(routine_id("short_after")) < 0.04)
+test_true("five short polls", five(routine_id("short_poll")) < 0.04)
+test_true("five short polls of nothing", five(routine_id("short_poll_of_none")) < 0.04)
+began = time()
+sock:poll({server}, {sock:POLL_READ}, 0.1)
+test_true("a poll lasts as long as asked", time() - began > 0.08)
+sock:close(server)
 
 -- a task that is due in 2 ms does not have to wait for 10
 integer turns = 0

@@ -26,6 +26,7 @@
 #include "be_runtime.h"
 
 #include "be_socket.h"
+#include "be_task.h"
 
 /* return value as a C int irregardless whether it is a double pointed to by this as an encoded pointer, or if it in itself is an
   ATOM_INT.   This may return a bad result if x is an encoded double of an extreme value. */
@@ -1963,6 +1964,28 @@ object eusock_blocking(object x)
 /* windows.h brings the first Winsock, which does not have this. */
 typedef struct { SOCKET fd; short events, revents; } POLL_ENTRY;
 typedef int (WINAPI *wsapoll_t)(POLL_ENTRY *, ULONG, INT);
+typedef UINT (WINAPI *period_t)(UINT);
+#define SHORT_WAIT  50  /* ms; an idle server waits this long each time */
+
+static int finer_ticks(int on)
+/* have Windows' clock tick every millisecond, or no longer; was it done? */
+{
+	static period_t begin = NULL, end = NULL;
+	static int tried = 0;
+
+	if (!tried) {
+		HMODULE winmm = LoadLibrary("winmm.dll");
+		tried = 1;
+		if (winmm != NULL) {
+			begin = (period_t)(void *)GetProcAddress(winmm, "timeBeginPeriod");
+			end   = (period_t)(void *)GetProcAddress(winmm, "timeEndPeriod");
+		}
+	}
+	if (begin == NULL || end == NULL)
+		return 0;
+	return (on ? begin(1) : end(1)) == 0;
+}
+
 #define WANT_IN     0x0300  /* POLLRDNORM | POLLRDBAND */
 #define WANT_OUT    0x0010  /* POLLWRNORM */
 #define GONE_BITS (0x0001 | 0x0002 | 0x0004)  /* POLLERR, POLLHUP, POLLNVAL */
@@ -2017,11 +2040,21 @@ object eusock_poll(object x)
 				RTFatal("this version of Windows has no WSAPoll");
 		}
 		if (n == 0) {
-			Sleep(timeout);  /* WSAPoll refuses an empty list */
+			Wait(timeout / 1000.0);  /* WSAPoll refuses an empty list */
 			ready = 0;
 		}
-		else
+		else {
+			/* Windows ends a wait at a tick of its clock, and these are about
+			   16 ms apart. For a short wait, ask for ticks of 1 ms meanwhile:
+			   not for a long one, as they cost power. */
+			int finer = timeout > 0 && timeout < SHORT_WAIT && finer_ticks(1);
 			ready = wsapoll(list, (ULONG)n, timeout);
+			if (finer) {
+				DWORD code = GetLastError();  /* eusock_geterror() needs it */
+				finer_ticks(0);
+				SetLastError(code);
+			}
+		}
 	}
 #else
 	ready = poll(list, n, timeout);

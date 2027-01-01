@@ -501,12 +501,46 @@ void terminate_task(int task)
 	// may be running, so that recycling its tcb entry frees the stack.
 }
 
+#ifdef _WIN32
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 2
+#endif
+
+static void wait_windows(double t)
+// Sleep() lasts until a tick of Windows' clock, and these are about 16 ms
+// apart. This timer does not wait for them.
+{
+	static HANDLE timer = NULL;
+	static int tried = 0;
+	LARGE_INTEGER due;
+
+	if (!(t > 0.0)) {
+		Sleep(0);
+		return;
+	}
+	if (!tried) {
+		tried = 1;
+		timer = CreateWaitableTimerExW(NULL, NULL, 
+			CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+		// NULL before Windows 10 version 1803
+	}
+	if (t > 1e11) {
+		t = 1e11; // more would not fit
+	}
+	due.QuadPart = -(LONGLONG)ceil(10000000.0 * t); // negative: from now on
+	if (timer == NULL || !SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE) ||
+		WaitForSingleObject(timer, INFINITE) != WAIT_OBJECT_0) {
+		Sleep(t < 4000000.0 ? (DWORD)floor(1000.0 * t) : 4000000000u);
+	}
+}
+#endif
+
 double Wait(double t)
 // Wait for a while 
 {   
 #ifdef _WIN32
 
-	Sleep( floor(1000.0 * t) );
+	wait_windows(t);
 	
 #elif defined(__EMSCRIPTEN__)
 
