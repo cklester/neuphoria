@@ -33,7 +33,7 @@ To return several values, return a sequence:
 
 ```euphoria
 function divide(integer a, integer b)
-    return {floor(a / b), remainder(a, b)}
+    return {floor(a / b), a % b}
 end function
 
 integer whole, rest

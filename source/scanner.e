@@ -122,6 +122,7 @@ export procedure InitLex()
 	char_class['-'] = MINUS
 	char_class['*'] = res:MULTIPLY
 	char_class['/'] = res:DIVIDE
+	char_class['%'] = REMAINDER
 	char_class['='] = EQUALS
 	char_class['<'] = LESS
 	char_class['>'] = GREATER
@@ -1748,9 +1749,6 @@ export function Scanner()
 			return {class, 0}  -- brackets, punctuation, eof, illegal char etc.
 
 		elsif class = ILLEGAL_CHAR then
-			if ch = '%' and length( open_values ) and open_values[$] = 0 then
-				return text_format()
-			end if
 			if ch >= 128 then
 				-- show the whole character
 				sequence found = utf8_char(ThisLine, bp - 1)
@@ -2074,6 +2072,16 @@ export function Scanner()
 				ungetch()
 				return {res:MULTIPLY, 0}
 			end if
+
+		elsif class = REMAINDER then
+			if length( open_values ) and open_values[$] = 0 then
+				return text_format() -- in {value %.2f}
+			end if
+			if getch() = '=' then
+				return {REMAINDER_EQUALS, 0}
+			end if
+			ungetch()
+			return {REMAINDER, 0}
 
 		elsif class = res:DIVIDE then
 			ch = getch()

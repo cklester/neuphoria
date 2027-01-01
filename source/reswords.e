@@ -369,7 +369,8 @@ export enum
 	QUALIFIED_PROC,
 	QUALIFIED_TYPE,
 	NAMESPACE,
-	ARG_NAME  -- (Parser) the name of an argument, in a recorded default value
+	ARG_NAME, -- (Parser) the name of an argument, in a recorded default value
+	REMAINDER_EQUALS  -- %=
 
 enum -- token category name id
 	TC_ILLCHAR,
@@ -433,6 +434,7 @@ export constant token_category = {
 	{MINUS_EQUALS, TC_OPER},
 	{MULTIPLY_EQUALS, TC_OPER},
 	{DIVIDE_EQUALS, TC_OPER},
+	{REMAINDER_EQUALS, TC_OPER},
 	{CONCAT_EQUALS, TC_OPER},
 	{EQUALS, TC_OPER},
 	{LESS, TC_OPER},
@@ -448,6 +450,7 @@ export constant token_category = {
 	{UMINUS, TC_OPER},
 	{MULTIPLY, TC_OPER},
 	{DIVIDE, TC_OPER},
+	{REMAINDER, TC_OPER},
 	{CONCAT, TC_OPER},
 	{RIGHT_BRACE_N, TC_OPER},
 	{RIGHT_BRACE_2, TC_OPER},

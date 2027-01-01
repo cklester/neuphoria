@@ -135,7 +135,7 @@ A profile shows where a program spends its time, or how often each line runs. On
 with profile
 integer n = 0
 for i = 1 to 1000 do
-    if remainder(i, 3) = 0 then
+    if i % 3 = 0 then
         n += i
     end if
 end for
@@ -146,7 +146,7 @@ When the program ends, the file `ex.pro` has the lines again, with the number of
 ```
        |integer n = 0
      1 |for i = 1 to 1000 do
-  1000 |    if remainder(i, 3) = 0 then
+  1000 |    if i % 3 = 0 then
    333 |        n += i
        |    end if
   1000 |end for

@@ -165,6 +165,7 @@ puts(1, $"{name %-10s} {price %8.2f}\n")
 -- Ann            2.50
 ```
 
+- So in such a value, `%` always starts a code. For what is left after a division, write `{remainder(a, b)}`.
 - To have a brace in the text, write it twice: `$"{{}}"` is `"{}"`.
 - A list needs a blank before its own brace: `$"{ {1, 2} }"` is `"{1,2}"`.
 - `repeat('-', 5)` is a list of numbers, and appears as one. With `%s` it is shown as text: `$"{repeat('-', 5) %s}"` is `"-----"`.

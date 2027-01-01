@@ -38,7 +38,7 @@ include msgtext.e
 constant UNDEFINED = -999
 constant DEFAULT_SAMPLE_SIZE = 25000  -- for time profile
 constant ASSIGN_OPS = {EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
-						DIVIDE_EQUALS, CONCAT_EQUALS}
+						DIVIDE_EQUALS, REMAINDER_EQUALS, CONCAT_EQUALS}
 export constant SCOPE_TYPES = {SC_LOCAL, SC_GLOBAL, SC_PUBLIC, SC_EXPORT, SC_UNDEFINED}
 
 --*****************
@@ -268,7 +268,7 @@ function is_word( token tok, sequence word )
 	token after = next_token()
 	putback( after )
 	return not find( after[T_ID], { EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
-		DIVIDE_EQUALS, CONCAT_EQUALS, LEFT_SQUARE, LEFT_ROUND, COMMA, FIELD } )
+		DIVIDE_EQUALS, REMAINDER_EQUALS, CONCAT_EQUALS, LEFT_SQUARE, LEFT_ROUND, COMMA, FIELD } )
 end function
 
 function starts_record( token tok )
@@ -2081,7 +2081,7 @@ function Term()
 
 	UFactor()
 	tok = next_token()
-	while tok[T_ID] = reserved:MULTIPLY or tok[T_ID] = reserved:DIVIDE do
+	while tok[T_ID] = reserved:MULTIPLY or tok[T_ID] = reserved:DIVIDE or tok[T_ID] = REMAINDER do
 		UFactor()
 		emit_op(tok[T_ID])
 		tok = next_token()

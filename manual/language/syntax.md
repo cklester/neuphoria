@@ -66,7 +66,7 @@ statement   = variables | assignment | call | print | return
             | if | switch | for | while | loop | try | ifdef
             | leave | label | goto
 
-assignment  = place ( '=' | '+=' | '-=' | '*=' | '/=' | '&=' ) expression
+assignment  = place ( '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' ) expression
             | '{' list( NAME | '?' ) '}' '=' expression
 place       = NAME { '[' expression ']' | '.' NAME } [ slice ]
 
@@ -122,7 +122,7 @@ expression  = comparison { ( 'and' | 'or' | 'xor' ) comparison }
 comparison  = joined { ( '<' | '>' | '<=' | '>=' | '=' | '!=' | '==' ) joined }
 joined      = sum { '&' sum }
 sum         = product { ( '+' | '-' ) product }
-product     = factor { ( '*' | '/' ) factor }
+product     = factor { ( '*' | '/' | '%' ) factor }
 factor      = [ '-' | '+' | 'not' ] value
 
 value       = simple { '[' expression ']' | '.' NAME | slice }

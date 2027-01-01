@@ -51,6 +51,7 @@ make it slow, because a sequence is only copied when one of two variables change
 | `n -= 1` | `n = n - 1` |
 | `n *= 2` | `n = n * 2` |
 | `n /= 2` | `n = n / 2` |
+| `n %= 2` | `n = n % 2` |
 | `s &= 'x'` | `s = s & 'x'` |
 
 They work on parts too, as in `grid[y][x] += 1` and `prices[2..4] *= 1.1`, and are then mostly faster than the long form.

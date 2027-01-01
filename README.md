@@ -258,6 +258,8 @@ No test is expected to fail, on any platform.
   as they did in an `if`. So `ok = length(s) and s[1] = 'a'` is safe. A program that
   needs what a function on the right side does must call it first; `with warning` shows
   such places.
+- **`a % b` is what is left after a division**, the same as `remainder(a, b)`, and `n %= b`
+  goes with it.
 - **Subscripts go after any value**: `date()[1]`, `split(line, ',')[2]`. `s[2..]` and
   `s[..3]` go as far as the end and from the start.
 - **Arguments can have names**: `draw("Hello", bold => 1)`.
