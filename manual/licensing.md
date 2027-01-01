@@ -1,52 +1,53 @@
 # Licensing
 
-This product is free and open source, and has benefited from the contributions
-of many people. You have complete royalty-free rights to distribute any
-Euphoria programs that you develop. You are also free to distribute the
-interpreter and even the translator, and the executable files that the
-translator makes from your programs.
+Neuphoria is free and open source. You may use it for anything, also at work, change it, and
+give it to others. So you may with the library, the demos and the editor.
 
-You may incorporate any Euphoria source files from this package into your
-program, either "as is" or with your modifications. (You will probably need at
-least a few of the standard `euphoria\include` files  in any large program).
+**The programs that you make are yours.** Sell them, give them away, or keep their source to
+yourself. You owe nothing for them, and need not say that they were made with Neuphoria.
 
-We would appreciate it if you told people that your program was developed using
-Euphoria, and gave them the address: <http://www.openeuphoria.org/> of our
-Web page, but we do not require any such acknowledgment.
+The licence of Neuphoria is that of OpenEuphoria. It is short, and much like the MIT licence:
+see [LICENSE](../LICENSE).
 
-Icon files, such as `euphoria.ico` in `euphoria\bin`, may be distributed
-with or without your changes.
+## When you give a program to others
 
-The high-speed version of the Euphoria Interpreter back-end is written in ANSI
-C, and can be compiled with many different C compilers. The complete source
-code is in `euphoria\source`, along with `execute.e`, the alternate,
-Euphoria-coded back-end. The generous Open Source License allows both
-personal and commercial use, and unlike many other open source
-licenses, your changes do not have to be made open source.
+A program that `neuc` makes has the parts of other projects that it needs. They are free too, but most of
+them ask that their licence goes along with the program. The easy way is to put the folder
+`licenses` of your Neuphoria next to your program, without the ones that it does not use.
 
-SQLite, which `std/sqlite.e` uses, is in the public domain
-(<https://sqlite.org/copyright.html>). Nothing is asked of you for using it or
-for distributing programs that contain it.
+| In the program | What it is for | Licence |
+| --- | --- | --- |
+| [libffi](https://github.com/libffi/libffi) | Calling C functions | MIT |
+| [miniz](https://github.com/richgel999/miniz) | Unpacking archives | MIT |
+| [Monocypher](https://monocypher.org/) | Passwords | BSD with 2 clauses, or CC0 |
+| [PCRE](https://www.pcre.org/) | Regular expressions | BSD |
+| [SQLite](https://sqlite.org/) | Databases | None: it is in the public domain |
+| [Unicode](https://www.unicode.org/) data | Letters of every language | Unicode License V3 |
+| [yyjson](https://github.com/ibireme/yyjson) | JSON | MIT |
 
-libpq, the library of PostgreSQL that `std/postgres.e` uses, is not part of Neuphoria or
-of the programs that the translator makes. If you give it to others with your program,
-include PostgreSQL's licence (<https://www.postgresql.org/about/licence/>).
+The same parts are in `neu` and `neuc`. A program that you give away as source has none of
+them.
 
-These are built into Neuphoria too, and a program that the translator makes contains
-those it needs. They are free to use, but their licences ask that you include their
-notices when you distribute such a program. A release has the texts in its
-`licenses` folder:
+These are files of their own. Only a program that uses one needs it, and its licence:
 
-- libffi, which calls C functions
-- PCRE, for regular expressions
-- yyjson, for JSON
-- miniz, which decompresses archives
-- Monocypher, for passwords
-- tables from the Unicode Character Database
+| File | What it is for | Licence |
+| --- | --- | --- |
+| [raylib and raygui](https://www.raylib.com/) | Games and graphics | zlib |
+| [Box2D and Box3D](https://box2d.org/) | Physics | MIT |
+| [IUP](https://github.com/gen2brain/iup-go) | Windows and buttons. It is not in the download | MIT |
+| [libcurl](https://curl.se/) | The web client, on Windows. Linux and macOS have their own | curl, like MIT. What it is built with has licences of its own, in `licenses/libcurl/dep` |
+| [libpq](https://www.postgresql.org/) | PostgreSQL. It is not in the download | PostgreSQL |
 
-Some additional 3rd-party legal restrictions might apply when you use the
-[Euphoria To C Translator].
+## Zig
 
----
+A download has [Zig](https://ziglang.org/) in the folder `zig`, as the C compiler of `neuc`.
+Its licence is MIT. What it brings along, such as the C libraries, has licences of its own,
+which are in that folder. You need not give Zig to others with your program.
 
-[Euphoria To C Translator]: guides/translator.md
+## The demos and tools
+
+- `words_enable.txt`, the list of English words of some demos, may be used freely with the
+  notice in [words_enable_licence.txt](../demo/words_enable_licence.txt).
+- `lcssp.e`, a part of the test tool eutest, is by James Jonathan Cook, under the GNU Lesser General
+  Public License, version 3 or later. It is not in the programs that you make.
+- A demo that gets data from a website is bound by the terms of that site.
