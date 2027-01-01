@@ -56,6 +56,14 @@ procedure wrong_type(object x)
 	? i
 end procedure
 
+type small(integer x)
+	return x < 10
+end type
+
+procedure own_type(small a) -- place: own_type
+	? a
+end procedure
+
 function compare_them(object a, object b)
 	return compare(a[9], b) -- place: compare_them
 end function
@@ -119,6 +127,8 @@ switch cmd[$] do
 		use_unset() -- place: main unset
 	case "--type" then
 		wrong_type({1, 2}) -- place: main type
+	case "--own-type" then
+		own_type(30) -- place: main own-type
 	case "--sort" then
 		? custom_sort(routine_id("compare_them"), {"ab", "cd"}) -- place: main sort
 	case "--crash" then
@@ -222,6 +232,10 @@ if known then
 	check("key", "is not in the map", {{"get_key", "function get_key"}, {"main key"}})
 	check("unset", "has not been", {{"use_unset", "procedure use_unset"}, {"main unset"}})
 	check("type", "type_check failure, i is", {{"wrong_type", "procedure wrong_type"}, {"main type"}})
+	ifdef not EUC then
+		-- own_type is inlined, so its parameter is the number itself, without a name
+		check("own-type", "type_check failure, the argument is 30", {{"own_type", "procedure own_type"}, {"main own-type"}})
+	end ifdef
 	check("sort", "subscript value 9 is out of bounds",
 		{{"compare_them", "function compare_them"}, {"main sort"}})
 	check("crash", "own error 5", {{"own_error", "procedure own_error"}, {"main crash"}})

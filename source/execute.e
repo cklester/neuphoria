@@ -1150,7 +1150,7 @@ procedure RTFatalType(integer x, object plain = NOVALUE)
 		vname = name_in_message(a)
 
 	else
-		vname = "inlined variable"
+		vname = "the argument" -- of an inlined routine: see field_or_name() in be_rterror.c
 	end if
 	if length(vname) and vname[1] = ' ' then
 		vname = vname[2..$] -- a hidden variable: see hidden_var() in parser.e

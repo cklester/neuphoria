@@ -719,7 +719,7 @@ constant StdErrMsgs = {
     { TRANSLATING_CODE_PASS                        , "Translating code, pass: " },
     { TURN_ON_BATCH_PROCESSING_DO_NOT_PRESS_ENTER_ON_ERROR, "Turn on batch processing (do not \"Press Enter\" on error)" },
     { TYPES_MUST_HAVE_EXACTLY_ONE_PARAMETER        , "types must have exactly one parameter" },
-    { TYPE_CHECK_ERROR_WHEN_INLINING_LITERAL       , "Type Check Error when inlining literal" },
+    { TYPE_CHECK_ERROR_WHEN_INLINING_LITERAL       , "this argument must be [1], and here it is [2]" },
     { TYPE_CHECK_ERROR__ASSIGNING_A_SEQUENCE_TO_AN_ATOM, "Type check error:  assigning a sequence to an atom" },
     { TYPE_MUST_RETURN_TRUE__FALSE_VALUE           , "type must return true / false value" },
     { UNABLE_TO_COMPILE_RESOURCE_FILE_1            , "Unable to compile resource file: [1]" },

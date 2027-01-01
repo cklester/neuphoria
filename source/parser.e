@@ -4817,6 +4817,20 @@ procedure Assign_Constant( symtab_index sym )
 	end if
 end procedure
 
+procedure look_again(symtab_index sym)
+-- While the value of a constant is read, its name is hidden. The word after the value
+-- has been looked up by then. If that is the name of the constant, as in
+--    constant A = 1
+--    A = 2
+-- it was taken for a name that is not declared, or for another A.
+	token tok = next_token()
+	if find(tok[T_ID], ADDR_TOKS) and tok[T_SYM] > 0
+	and equal(SymTab[tok[T_SYM]][S_NAME], SymTab[sym][S_NAME]) then
+		tok = keyfind(SymTab[sym][S_NAME], -1)
+	end if
+	putback(tok)
+end procedure
+
 function Global_declaration(integer type_ptr, integer scope)
 -- parse a command-level variable or constant declaration
 -- type_ptr is NULL if a list of constants (where each must be assigned to something)
@@ -5112,6 +5126,9 @@ function Global_declaration(integer type_ptr, integer scope)
 	   			StartSourceLine( FALSE, , COVERAGE_OVERRIDE )
 	   			Assignment({VARIABLE,sym})
 			end if
+		end if
+		if SymTab[sym][S_MODE] = M_CONSTANT then
+			look_again(sym)
 		end if
 		tok = next_token()
 		if tok[T_ID] != COMMA then

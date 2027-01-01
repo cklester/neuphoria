@@ -11,6 +11,7 @@ end ifdef
 include std/sort.e
 include std/map.e as map
 include std/search.e
+include std/text.e
 
 include reswords.e
 include global.e
@@ -901,8 +902,22 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 						backpatches -= 2 -- the ops there moved
 						
 					else
-						-- TODO: make this more descriptive!
-						CompileErr(TYPE_CHECK_ERROR_WHEN_INLINING_LITERAL)
+						object value = SymTab[sym][S_OBJ]
+						sequence given = sprint( value )
+						if sequence( value ) and not find( 1, value < ' ' ) then
+							-- a text, which the parser has as a list
+							given = "\"" & value & "\""
+						end if
+						if length( given ) > 50 then
+							given = given[1..50] & "..."
+						end if
+						sequence wanted = "an atom"
+						if op = INTEGER_CHECK then
+							wanted = "an integer"
+						elsif op = SEQUENCE_CHECK then
+							wanted = "a sequence"
+						end if
+						CompileErr(TYPE_CHECK_ERROR_WHEN_INLINING_LITERAL, { wanted, given })
 					end if
 					
 				elsif not is_temp( sym ) then

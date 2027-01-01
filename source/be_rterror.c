@@ -92,11 +92,15 @@ char *type_error_msg = "\ntype_check failure, ";   /* changeable message */
 
 static const char *field_or_name(symtab_ptr var)
 /* The parser puts a space before the name of a hidden variable, and the name of
-   one in an inlined routine tells which routine that is: see inline.e. */
+   one in an inlined routine tells which routine that is: see inline.e. In such a
+   routine, a parameter can also be the value itself, which has no name. */
 {
 	static char name[200];
-	const char *end = strstr(var->name, " (from inlined routine");
+	const char *end;
 
+	if (var->name == NULL)
+		return "the argument";
+	end = strstr(var->name, " (from inlined routine");
 	if (end != NULL && end - var->name < (int)sizeof name) {
 		memcpy(name, var->name, end - var->name);
 		name[end - var->name] = 0;

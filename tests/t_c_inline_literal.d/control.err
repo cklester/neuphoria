@@ -1,5 +1,5 @@
 t_c_inline_literal.e:8
-<0146>:: Type Check Error when inlining literal
+<0146>:: this argument must be a sequence, and here it is 0
 short( 0 )
          ^
 

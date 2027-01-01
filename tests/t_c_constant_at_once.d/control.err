@@ -1,0 +1,6 @@
+t_c_constant_at_once.e:3
+<0110>:: may not change the value of a constant
+one = 2
+    ^
+
+
