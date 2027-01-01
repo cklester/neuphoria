@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="icon" href="{{root}}icon.svg">
+<link rel="stylesheet" href="{{root}}style.css">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("neuphoria-theme") || "" } catch (e) {}</script>
+<script src="{{root}}site.js" data-root="{{root}}" defer></script>
+</head>
+<body>
+<a class="skip" href="#text">Go to the text</a>
+<header>
+<button class="open" popovertarget="menu">Contents</button>
+<a class="home" href="{{root}}index.html"><img src="{{root}}icon.svg" alt="" width="30" height="30">Neuphoria</a>
+<form role="search" hidden>
+<input type="search" placeholder="Find a name or a page" aria-label="Find a name or a page" autocomplete="off" spellcheck="false">
+<ol id="results" hidden></ol>
+</form>
+<button class="theme" hidden>Dark</button>
+<a class="github" href="https://github.com/cklester/neuphoria">GitHub</a>
+</header>
+<nav id="menu" popover aria-label="The manual">
+{{menu}}</nav>
+<main id="text">
+{{body}}<footer>
+<p>This manual is of the newest Neuphoria on the main branch. A release can be a little older.
+<a href="{{source}}">This page on GitHub</a></p>
+</footer>
+</main>
+<aside aria-label="On this page">
+<ul>
+{{outline}}</ul>
+</aside>
+</body>
+</html>

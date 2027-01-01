@@ -67,7 +67,7 @@ printf(STDOUT, "%d primes:\n", length(primes))
 ? primes
 ```
 
-[The manual](manual/README.md) has the language, the tools and
+[The manual](https://cklester.github.io/neuphoria/) has the language, the tools and
 [the library](manual/library/README.md), with [every name of it](manual/library/names.md).
 
 ## Packages

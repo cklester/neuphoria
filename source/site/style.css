@@ -1,0 +1,106 @@
+/* The colors are those of the icon: a dark tile, and an N that is cyan, green and lime. */
+:root {
+  --tile: #10202b; --tile-2: #1b3240; --on-tile: #cfe0e8; --cyan: #0fc3e8; --green: #0fd0a4; --lime: #acfa76;
+  --paper: #ffffff; --ink: #15242d; --soft: #566872; --line: #d5e0e5; --code: #eff5f7;
+  --link: #00708a; --keyword: #00708a; --type: #08735a; --text: #8a4b00; --number: #6a3fb0; --comment: #5b6c75;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #0c171f; --ink: #d9e5ea; --soft: #93a8b3; --line: #243944; --code: #13242f;
+  --link: #4fd3ef; --keyword: #4fd3ef; --type: #3fdcb6; --text: #c0ef9c; --number: #cdb4ff; --comment: #8299a5;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --paper: #0c171f; --ink: #d9e5ea; --soft: #93a8b3; --line: #243944; --code: #13242f;
+  --link: #4fd3ef; --keyword: #4fd3ef; --type: #3fdcb6; --text: #c0ef9c; --number: #cdb4ff; --comment: #8299a5;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box }
+html { scroll-padding-top: 5rem; scrollbar-color: var(--soft) transparent }
+nav, aside, pre, .table, #results { scrollbar-width: thin }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 1.0625rem/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  display: grid; grid-template: "head head head" auto "menu text side" 1fr / 17.5rem minmax(0, 1fr) 15rem }
+a { color: var(--link); text-underline-offset: .18em; text-decoration-thickness: 1px }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 2px }
+button { font: inherit; color: inherit; background: none; border: 0; padding: .4rem .6rem; cursor: pointer }
+.skip { position: absolute; left: -99rem }
+.skip:focus { left: 1rem; top: 1rem; z-index: 9; background: var(--paper); padding: .5rem 1rem }
+
+header { grid-area: head; position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 1rem;
+  padding: .6rem 1.25rem; background: var(--tile); color: var(--on-tile) }
+header a { color: inherit; text-decoration: none }
+header a:hover, header button:hover { color: var(--lime) }
+.home { display: flex; align-items: center; gap: .6rem; font-size: 1.25rem; font-weight: 650; color: #fff }
+.home img { border-radius: 6px; box-shadow: 0 0 0 1px #2c4655 }
+.open { display: none }
+form { position: relative; flex: 0 1 30rem; margin: 0 auto 0 4.2rem }
+input { width: 100%; font: inherit; color: #fff; background: var(--tile-2); border: 1px solid #35505f; border-radius: 6px; padding: .35rem .75rem }
+input::placeholder { color: #9db4bf }
+#results { position: absolute; inset: calc(100% + .4rem) 0 auto; margin: 0; padding: .35rem; list-style: none; max-height: 70vh; overflow: auto;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 12px 32px #0006 }
+#results a { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem .6rem; border-radius: 4px; color: var(--ink) }
+#results span { color: var(--soft); text-align: right }
+#results a:hover, #results a:focus { background: var(--code); color: var(--link); outline-offset: -3px }
+#results p { margin: .35rem .6rem; color: var(--soft) }
+
+nav, aside { position: sticky; top: 3.6rem; max-height: calc(100vh - 3.6rem); overflow: auto; align-self: start; font-size: .9375rem; line-height: 1.4 }
+nav { grid-area: menu; display: block; inset: auto; top: 3.6rem; width: auto; margin: 0; border: 0; padding: 1.5rem .5rem 3rem 1.25rem; background: none; color: inherit }
+nav ul, aside ul { list-style: none; margin: 0; padding: 0 }
+nav summary { padding: .35rem 0; font-weight: 650; cursor: pointer }
+nav summary::marker { color: var(--soft) }
+nav details ul { margin: 0 0 .6rem }
+nav h3 { margin: .9rem 0 .2rem 1rem; font-size: .875rem; font-weight: 400; color: var(--soft) }
+nav a { position: relative; display: block; padding: .25rem .5rem .25rem 1rem; color: var(--ink); text-decoration: none }
+nav a:hover, aside a:hover { color: var(--link); text-decoration: underline }
+/* The page you are on has the slanted stroke of the N */
+nav a[aria-current] { font-weight: 650 }
+nav a[aria-current]::before { content: ""; position: absolute; left: 0; top: .25rem; bottom: .25rem; width: .5rem;
+  background: linear-gradient(var(--cyan), var(--green)); clip-path: polygon(0 0, 100% 28%, 100% 100%, 0 72%) }
+
+aside { grid-area: side; padding: 2.4rem 1rem 3rem 0 }
+aside a { display: block; padding: .18rem 0; color: var(--soft); text-decoration: none; overflow-wrap: anywhere }
+aside .l3 { padding-left: .9rem }
+
+main { grid-area: text; width: 100%; max-width: 50rem; margin: 0 auto; padding: 1.5rem 2.25rem 4rem; overflow-wrap: break-word }
+h1, h2, h3, h4, h5 { line-height: 1.25; font-weight: 650; text-wrap: balance }
+h1 { font-size: 2.25rem; letter-spacing: -.015em; margin: .5rem 0 1.25rem }
+h2 { font-size: 1.55rem; margin: 3rem 0 .9rem }
+h3 { font-size: 1.2rem; margin: 2.4rem 0 .7rem }
+h4, h5 { font-size: 1.0625rem; margin: 1.8rem 0 .6rem }
+main :is(h2, h3, h4, h5) a { color: inherit; text-decoration: none }
+main :is(h2, h3, h4, h5) a:hover { color: var(--link) }
+p, ul, ol, pre, .table { margin: 0 0 1.1rem }
+main :is(ul, ol) { padding-left: 1.5rem }
+main li { margin: .25rem 0 }
+main li > :is(ul, ol, p:last-child, pre) { margin-bottom: .25rem }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0 }
+code { font: .9em/1.5 "Cascadia Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-variant-ligatures: none }
+:not(pre) > code { background: var(--code); border-radius: 4px; padding: .1em .32em }
+pre { background: var(--code); border-radius: 6px; padding: .85rem 1.1rem; overflow-x: auto; tab-size: 4 }
+pre.one { white-space: pre-wrap; padding-left: 3rem; text-indent: -1.9rem }
+.table { overflow-x: auto }
+table { border-collapse: collapse; min-width: 50% }
+th, td { text-align: left; vertical-align: top; padding: .45rem 1.1rem .45rem 0; border-bottom: 1px solid var(--line) }
+th { font-weight: 650 }
+td:first-child code { white-space: nowrap }
+.k { color: var(--keyword); font-weight: 600 } .t { color: var(--type) } .s { color: var(--text) } .n { color: var(--number) } .c { color: var(--comment) }
+footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9375rem }
+.lost { display: block }
+
+@media (max-width: 78rem) { aside { display: none } body { grid-template-columns: 17.5rem minmax(0, 1fr) 0 } }
+@media (max-width: 54rem) {
+  body { display: block }
+  header { flex-wrap: wrap; gap: .4rem .75rem; padding: .5rem .9rem }
+  .open { display: block; order: 2; margin-left: auto; border: 1px solid #35505f; border-radius: 6px }
+  .theme { order: 3 } .github { display: none }
+  form { order: 4; flex: 1 1 100%; margin: 0 }
+  html { scroll-padding-top: 7rem }
+  nav:not(:popover-open) { display: none }
+  nav:popover-open { position: fixed; inset: 0 auto 0 0; width: min(20rem, 88vw); height: 100dvh; max-height: none; background: var(--paper); font-size: 1rem; padding-top: 1rem; box-shadow: 0 0 0 100vmax #0008 }
+  nav a { padding-block: .45rem }
+  main { padding: 1rem 1.1rem 3rem }
+  h1 { font-size: 1.85rem } h2 { font-size: 1.4rem }
+}
+@media print { header, nav, aside, footer { display: none } body { display: block } }
