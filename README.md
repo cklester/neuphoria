@@ -299,7 +299,8 @@ No test is expected to fail, on any platform.
   Neuphoria. `neu prog` looks for `prog.neu` first, then `prog.ex` and `prog.exw`.
   The old extensions stay valid, and the standard library keeps `.e`.
 - **zig cc is the translator's default C compiler.** Watcom and MSVC support has
-  been removed.
+  been removed. So have the switches `-com`, `-stack`, `-force-build` and
+  `-no-cygwin` of `neuc`, which did nothing any more.
 
 ## Roadmap
 
