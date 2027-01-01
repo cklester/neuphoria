@@ -522,12 +522,12 @@ function find_file(sequence fname)
 --		errbuff &= sprintf("\t%s\n", {full_path})
 	end if
 
-	if find(main_path[$], SLASH_CHARS) then
-		errbuff = main_path[1..$-1]  -- looks better
-	else
-		errbuff = main_path
+	-- the folder of the main file. Without one, it is the current folder.
+	errbuff = mainpath
+	if length(errbuff) > 1 then
+		errbuff = errbuff[1..$-1]  -- looks better
 	end if
-	if not find(errbuff, full_path) then
+	if length(errbuff) and not find(errbuff, full_path) then
 		full_path = append(full_path, errbuff)
 	end if
 
@@ -569,8 +569,9 @@ function find_file(sequence fname)
 	end if
 
 	if length(get_eudir()) > 0 then
-		if not find(get_eudir(), full_path) then
-			full_path = append(full_path, get_eudir())
+		errbuff = get_eudir() & SLASH & "include"
+		if not find(errbuff, full_path) and not find(get_eudir() & "/include", full_path) then
+			full_path = append(full_path, errbuff)
 		end if
 	end if
 

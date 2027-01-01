@@ -6475,7 +6475,9 @@ procedure SetWith(integer on_off)
 
 		if warning_extra = TRUE then
 			if reset_flags then
-				if on_off = 0 then
+				-- with a list, start from the opposite: "with" gives only those
+				-- in it, and "without" all but those
+				if on_off = (find(tok[T_ID], {LEFT_BRACE, LEFT_ROUND}) != 0) then
 					OpWarning = no_warning_flag
 				else
 					OpWarning = all_warning_flag

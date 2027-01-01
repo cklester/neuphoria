@@ -39,7 +39,7 @@ if a1 and increment_a1() then
     -- do nothing
 end if
 
-with warning = { not_used }
+with warning = { not_used, no_value, not_reached }
 -- warn here (not_used)
 integer i1
 integer i5
