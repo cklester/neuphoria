@@ -124,6 +124,7 @@ sequence pollers = {}         -- functions
 -- the task that wakes the others
 atom watcher = -1
 integer woken = 0             -- how many were woken and have not had their turn yet
+integer in_round = 0          -- the watcher looks again once all others had a turn
 integer stuck = 0             -- nothing could wake anyone any more
 
 --****
@@ -312,11 +313,7 @@ constant OFTEN = 0.0001, SELDOM = 0.002, LIVELY = 0.005
 atom lively_until = 0
 
 function pause_for_others()
-	atom now = time()
-	if woken then
-		lively_until = now + LIVELY
-	end if
-	if now < lively_until then
+	if time() < lively_until then
 		return OFTEN
 	end if
 	return SELDOM
@@ -440,12 +437,23 @@ procedure watch()
 				stuck = 1
 				wake(1)
 			end if
-			if pause = 0 and others_active() then
-				pause = pause_for_others() -- or they would never have a turn
+			if woken then
+				-- Those who were woken go before a task that only yielded. If this
+				-- looked again at a set time, it could wake the next ones first,
+				-- each time, and that task would never go on. So it takes its turn
+				-- in the same line: it looks again when all had theirs.
+				lively_until = time() + LIVELY
+				in_round = 1
+				task_schedule(task_self(), 1)
+			else
+				if pause = 0 and others_active() then
+					pause = pause_for_others() -- or they would never have a turn
+				end if
+				task_schedule(task_self(), {pause, pause})
 			end if
-			task_schedule(task_self(), {pause, pause})
 		end if
 		task_yield()
+		in_round = 0
 	end while
 end procedure
 constant WATCH = watch
@@ -458,7 +466,7 @@ procedure look_soon()
 	end if
 	-- Not before all who were woken had a turn: those whom it wakes go first, so
 	-- that a few busy ones could keep the others waiting.
-	if woken = 0 then
+	if woken = 0 and not in_round then
 		task_schedule(watcher, {0, 0})
 	end if
 end procedure

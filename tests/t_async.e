@@ -386,6 +386,33 @@ until_noted(2)
 test_equal("and the dropped one", {"lost", "dropped"}, noted)
 test_equal("on_job_error(-1)", routine_id("note_error"), on_job_error(-1))
 
+-- Jobs whose timers are due again before all others had their turn must not keep
+-- a task that only yields from going on.
+integer all_busy = 0, done = 0, turns = 0
+procedure often_due()
+	for i = 1 to 30 do
+		all_busy = all_busy or i = 3 -- before that there are gaps
+		wait_for(after(0.001))
+		atom till = time() + 0.002
+		while time() < till do
+		end while
+	end for
+	done = 1 -- and with fewer jobs too
+end procedure
+procedure only_yields()
+	while not done do
+		turns += all_busy
+		task_yield()
+	end while
+end procedure
+sequence crowd = {}
+for i = 1 to 5 do
+	crowd = append(crowd, async(routine_id("often_due")))
+end for
+crowd = append(crowd, async(routine_id("only_yields")))
+object all_done = wait_all(crowd)
+test_true(sprintf("a task that yields goes on while others are woken (%d turns)", turns), turns >= 20)
+
 t0 = time()
 while length(task_list()) > 1 and time() < t0 + 10 do
 	task_yield()

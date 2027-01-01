@@ -845,6 +845,9 @@ void task_schedule(object task, object sparams)
 		tcb[task].runs_max = repeats;   // max execution count
 		if (tcb[task].type == T_REAL_TIME) {
 			rt_delete(task);
+			// It may have up to 1000000000 left from a very short min time.
+			if (tcb[task].runs_left > repeats)
+				tcb[task].runs_left = repeats;
 		}
 		if (tcb[task].type == T_REAL_TIME ||
 			tcb[task].status == ST_SUSPENDED) {
