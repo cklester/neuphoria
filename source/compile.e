@@ -7145,8 +7145,6 @@ end procedure
 
 -- Multitasking ops
 
-boolean tasks_created
-tasks_created = FALSE
 
 procedure dll_tasking()
 	if dll_option then
@@ -7161,7 +7159,6 @@ procedure opTASK_CREATE()
 	c_stmt("@ = ctask_create(@, @);\n", {Code[pc+3], Code[pc+1], Code[pc+2]})
 	CDeRefStr("_0")
 	SetBBType(Code[pc+3], TYPE_DOUBLE, novalue, TYPE_OBJECT, 0) -- always TYPE_DOUBLE
-	tasks_created = TRUE
 	dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+3], NEW_REFERENCE )
 	pc += 4
@@ -8825,17 +8822,6 @@ procedure BackEnd(atom ignore)
 	
 	c_puts("void init_literal();\n")
 
-
-	if total_stack_size = -1 then
-		-- user didn't set the option
-		if tasks_created then
-			total_stack_size = (1016 + 8) * 1024
-		else
-			total_stack_size = (248 + 8) * 1024
-		end if
-	end if
-	c_printf("int total_stack_size = %d;\n", total_stack_size)
-	c_hputs("extern int total_stack_size;\n")
 
 	if EXTRA_CHECK then
 		c_hputs("extern long bytes_allocated;\n")

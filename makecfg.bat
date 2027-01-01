@@ -42,7 +42,6 @@ ECHO -i %EUDIR%\include >> %CONFIG%
 ECHO [translate] >> %CONFIG%
 ECHO -arch %ARCH% >> %CONFIG%
 ECHO -gcc >> %CONFIG%
-ECHO -com %EUDIR% >> %CONFIG%
 ECHO -con >> %CONFIG%
 ECHO -lib-pic %EUDIR%\bin\euso.a >> %CONFIG%
 ECHO -lib %EUDIR%\bin\eu.a >> %CONFIG%

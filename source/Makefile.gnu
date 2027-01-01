@@ -1068,7 +1068,8 @@ NEUPKG=neupkg$(EXE_EXT)
 ifeq "$(EMINGW)" "1"
 	MINGW_FLAGS=-gcc -con
 else
-	MINGW_FLAGS=
+	# or neuc adds options that only zig cc knows
+	MINGW_FLAGS=-gcc
 endif
 
 EUC_CFLAGS=-cflags "$(FE_FLAGS)"

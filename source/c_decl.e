@@ -89,12 +89,6 @@ export boolean
 export sequence generated_files = {}
 
 --**
--- Sequence to contain a boolean flag for each generated file to indicate
--- if the file is out of date or current.
-
-export sequence outdated_files = {}
-
---**
 -- Flag to determine if the source files should be kept or deleted
 -- when a compile is finished.
 
@@ -121,11 +115,6 @@ export sequence user_pic_library = ""
 -- Write all generated files to this directory.
 
 export sequence output_dir = ""
-
---**
--- Stack size (used in Watcom only).
-
-export integer total_stack_size = -1 -- default size for OPTION STACK
 
 --**
 -- first check ##EUCOMPILEDIR##, to allow the user to override and use a
@@ -1439,18 +1428,6 @@ function unique_c_name(sequence name)
 	return name
 end function
 
-export function is_file_newer(sequence f1, sequence f2)
-	object d1 = file_timestamp(f1)
-	object d2 = file_timestamp(f2)
-
-	if atom(d1) or atom(d2) then return 1 end if
-	if datetime:diff(d1, d2) < 0 then
-		return 1
-	end if
-
-	return 0
-end function
-
 --**
 -- Add a file to the generated files list that will later be used for
 -- build systems: direct, makefile, etc...
@@ -1460,10 +1437,6 @@ export procedure add_file(sequence filename, sequence eu_filename = "")
 		filename = filename[1..$-2]
 	elsif equal("h", fileext(filename)) then
 		generated_files = append(generated_files, filename)
-		if build_system_type = BUILD_DIRECT then
-			outdated_files  = append(outdated_files, 0)
-		end if
-		
 		return
 	end if
 	
@@ -1473,10 +1446,6 @@ export procedure add_file(sequence filename, sequence eu_filename = "")
 	
 	generated_files = append(generated_files, src_fname)
 	generated_files = append(generated_files, obj_fname)
-	if build_system_type = BUILD_DIRECT then
-		outdated_files  = append(outdated_files, is_file_newer(eu_filename, output_dir & src_fname))
-		outdated_files  = append(outdated_files, 0)
-	end if
 end procedure
 
 --**
@@ -1499,7 +1468,7 @@ end function
 
 --**
 -- Base name of the main source file, as build_file_name() returns it. It names
--- the .mak and .bld files, and the makefile's variables and targets.
+-- the .mak file, and the makefile's variables and targets.
 export sequence file0
 
 --**

@@ -111,7 +111,7 @@ jobs:
           cd demo/iup
           for f in check check_notepad check_people check_calculator notepad; do
             "$R/source/build/neuc${{ matrix.exe }}" -batch -silent -con -lib "$R/source/build/eu.a" \
-              -com "$R" -i "$R/include" -build-dir "$R/iup-c-$f" -o "$R/demo/iup/$f${{ matrix.exe }}" $f.neu
+              -i "$R/include" -build-dir "$R/iup-c-$f" -o "$R/demo/iup/$f${{ matrix.exe }}" $f.neu
           done
           ls -l
 

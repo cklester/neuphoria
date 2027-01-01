@@ -70,22 +70,18 @@ sequence trans_opt_def = {
 	{ "rc-file",          0, GetMsgText(LINK_RESOURCE_FILE_INTO_RESULTING_EXECUTABLE,0), { HAS_PARAMETER, "filename" } },
 	{ "gcc",              0, GetMsgText(SET_THE_COMPILER_TO_GCC,0), { } },
 	{ "zig",              0, "Set the compiler to zig cc", { } },
-	{ "com",              0, GetMsgText(SET_THE_COMPILER_DIRECTORY,0), { HAS_PARAMETER, "dir" } },
 	{ "cflags", 	      0, GetMsgText(FLAGS_TO_PASS_TO_COMPILER_OVERRIDES_INTERNAL_COMPILER_FLAGS,0), { HAS_PARAMETER, "flags" } },
 	{ "lflags", 	      0, GetMsgText(FLAGS_TO_PASS_TO_LINKER_OVERRIDES_INTERNAL_LINKER_FLAGS,0), { HAS_PARAMETER, "flags" } },
 	{ "lib",              0, GetMsgText(USE_A_NONSTANDARD_LIBRARY,0), { HAS_PARAMETER, "filename" } },
 	{ "lib-pic",          0, GetMsgText(MISSING_CMD_PARAMETER,0), { HAS_PARAMETER, "filename" } },
-	{ "stack",            0, GetMsgText(SET_THE_STACK_SIZE_WATCOM,0), { HAS_PARAMETER, "size" } },
 	{ "maxsize",          0, GetMsgText(SET_THE_NUMBER_OF_C_STATEMENTS_PER_GENERATED_FILE_BEFORE_SPLITTING,0), { HAS_PARAMETER, "size" } },
 	{ "keep",             0, GetMsgText(KEEP_THE_GENERATED_FILES,0), { } },
 	{ "nobuild",          0, GetMsgText(DO_NOT_BUILD_THE_PROJECT_NOR_WRITE_A_BUILD_FILE,0), { } },
 	{ "no-check",         0, "Do not check for errors such as a wrong subscript (a program with a try always does)", { } },
-	{ "force-build",      0, GetMsgText(FORCE_BUILDING_EVEN_IF_FILE_IS_UPTODATE,0), { } },
 	{ "makefile",         0, GetMsgText(GENERATE_A_FULL_MAKEFILE,0), { } },
 	{ "makefile-partial", 0, GetMsgText(GENERATE_A_PARTIAL_PROJECT_MAKEFILE,0), { } },
 	{ "silent",           0, GetMsgText(DO_NOT_DISPLAY_STATUS_MESSAGES,0), { } },
 	{ "verbose",	      0, GetMsgText(VERBOSE_OUTPUT,0), { } },
-	{ "no-cygwin",        0, GetMsgText(USE_THE_MNOCYGWIN_FLAG_WITH_MINGW,0), { } },
 	{ "arch",             0, GetMsgText(SPECIFY_THE_TARGET_ARCHITECTURE_X86_X86_64_ARM),   { HAS_PARAMETER, "architecture" } },
 	{ "cc-prefix",        0, GetMsgText( MSG_CC_PREFIX ), { HAS_PARAMETER, "prefix" } },
 	{ "extra-cflags",     0, GetMsgText(SPECIFY_ADDITIONAL_COMPILER_FLAGS_TO_TRANSLATOR,0), { HAS_PARAMETER, "extra_cflags"} },
@@ -160,9 +156,6 @@ end ifdef
 				compiler_type = COMPILER_GCC
 				use_zig = 1
 
-			case "com" then
-				compiler_dir = val
-
 			case "con" then
 				con_option = TRUE
 				OpDefines &= { "CONSOLE" }
@@ -204,14 +197,6 @@ end ifdef
 			
 			case "lib-pic" then
 				user_pic_library = canonical_path( val )
-
-			case "stack" then
-				sequence tmp = value(val)
-				if tmp[1] = GET_SUCCESS then
-					if tmp[2] >= 16384 then
-						total_stack_size = floor(tmp[2] / 4) * 4
-					end if
-				end if
 
 			case "debug" then
 				debug_option = TRUE
@@ -256,14 +241,8 @@ end ifdef
 					output_dir &= '/'
 				end if
 
-			case "force-build" then
-				force_build = 1
-
 			case "o" then
 				exe_name[D_NAME] = val
-			
-			case "no-cygwin" then
-				mno_cygwin = 1
 			
 			case "arch" then
 				set_target_arch( upper( val ) )
@@ -309,7 +288,9 @@ end ifdef
 			puts(2, "-web cannot make a shared library\n")
 			abort(1)
 		end if
-		check_web()
+		if not test_only then
+			check_web()
+		end if
 	elsif length( web_files ) then
 		puts(2, "-pack needs -web\n")
 		abort(1)
@@ -322,7 +303,7 @@ end ifdef
 	end if
 
 	ifdef not EUDIS then
-		if build_system_type = BUILD_DIRECT and length(output_dir) = 0 then
+		if build_system_type = BUILD_DIRECT and length(output_dir) = 0 and not test_only then
 			output_dir = temp_file("." & SLASH, "build-", "")
 			if find(output_dir[$], "/\\") = 0 then
 				output_dir &= '/'
@@ -411,7 +392,7 @@ function check_library( sequence lib, sequence hint = "" )
 	
 	if not file_exists( lib ) then
 		ShowMsg(2, USER_SUPPLIED_LIBRARY_DOES_NOT_EXIST__1, { lib & hint })
-		if force_build or build_system_type = BUILD_DIRECT then
+		if build_system_type = BUILD_DIRECT then
 			abort(1)
 		end if
 	end if

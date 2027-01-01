@@ -245,6 +245,29 @@ close(f)
 		test_equal("neuc fails when the resource file is wrong", 1, r[1])
 	end ifdef
 
+	r = translate(`-con -o flags` & EXE & ` -cflags "-O1" hello.ex`)
+	test_equal("neuc -cflags", {0, "", ""}, r)
+	r = run("." & SLASH & "flags" & EXE)
+	test_equal("the program made with -cflags runs", {0, "hello\n"}, r[1..2])
+
+	-- -test only checks, and leaves no files behind
+	write_file("wrong.ex", "puts(1, \"x\"\n")
+	delete_file("hello" & EXE)
+	r = translate("-con -test hello.ex")
+	test_equal("neuc -test, a good program", 0, r[1])
+	test_false("neuc -test makes no program", file_exists("hello" & EXE))
+	r = translate("-con -test -build-dir testdir hello.ex")
+	test_equal("neuc -test -build-dir", {0, 0}, {r[1], file_exists("testdir")})
+	r = translate("-con -test wrong.ex")
+	test_equal("neuc -test, a program with a mistake", 1, r[1])
+	test_true("neuc -test says what the mistake is", match("wrong.ex:2", r[2] & r[3]))
+
+	for i = 1 to 4 do
+		sequence old = {"-stack 100000", "-force-build", "-com .", "-no-cygwin"}
+		r = translate("-con -o broken " & old[i] & " hello.ex")
+		test_equal("neuc no longer has " & old[i], 1, r[1])
+	end for
+
 	r = translate(`-con -o broken -extra-cflags "-DNewS1=" hello.ex`)
 	test_equal("neuc fails when the C compiler does", 1, r[1])
 	r = translate(`-con -o broken -extra-lflags no_such_file.o hello.ex`)

@@ -30,7 +30,6 @@ echo -i $EUDIR/include >> $CONFIG
 echo [translate] >> $CONFIG
 echo -arch $ARCH >> $CONFIG
 echo -gcc >> $CONFIG
-echo -com $EUDIR >> $CONFIG
 echo -con >> $CONFIG
 echo -lib-pic $EUDIR/bin/euso.a >> $CONFIG
 echo -lib $EUDIR/bin/eu.a >> $CONFIG

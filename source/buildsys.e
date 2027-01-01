@@ -27,60 +27,6 @@ include msgtext.e
 include places.e
 include std/math.e as math
 
-constant
-	re_include = regex:new(`^[ ]*(public)*[ \t]*include[ \t]+([A-Za-z0-9_/.]+)`)
-
-function find_file(sequence fname)
-	sequence inc_dirs = { "." } & Include_paths()
-	for i = 1 to length(inc_dirs) do
-		if file_exists(inc_dirs[i] & "/" & fname) then
-			return inc_dirs[i] & "/" & fname
-		end if
-	end for
-
-	return 0
-end function
-
-function find_all_includes(sequence fname, sequence includes = {})
-	sequence lines = read_lines(fname)
-
-	for i = 1 to length(lines) do
-		object m = regex:matches(re_include, lines[i])
-		if sequence(m) then
-			object full_fname = find_file(m[3])
-			if sequence(full_fname) then
-				if eu:find(full_fname, includes) = 0 then
-					includes &= { full_fname }
-					includes = find_all_includes(full_fname, includes)
-				end if
-			end if
-		end if
-	end for
-
-	return includes
-end function
-
-export function quick_has_changed(sequence fname)
-	object d1 = file_timestamp(output_dir & build_file_name(filebase(fname)) & ".bld")
-
-	if atom(d1) then
-		return 1
-	end if
-
-	sequence all_files = append(find_all_includes(fname), fname)
-	for i = 1 to length(all_files) do
-		object d2 = file_timestamp(all_files[i])
-		if atom(d2) then
-			return 1
-		end if
-		if datetime:diff(d1, d2) > 0 then
-			return 1
-		end if
-	end for
-
-	return 0
-end function
-
 --****
 -- = buildsys.e
 --
@@ -143,11 +89,6 @@ constant ZIG_CFLAGS = " -Wno-error=implicit-function-declaration -Wno-error=impl
 	" -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=return-type"
 
 --**
--- Compiler directory (only used for a few compilers)
-
-export sequence compiler_dir = ""
-
---**
 -- Resulting executable names
 -- exe_name[D_NAME] is what we show to the user in error and warning messages
 -- exe_name[D_ALTNAME] is what we show to the compiler in command scripts
@@ -203,18 +144,9 @@ export sequence lflags = ""
 export sequence extra_lflags = ""
 
 --**
--- Force the build of even up-to-date source files
-
-export integer force_build = 0
-
---**
 -- Output directory was a system generated name, remove when done
 
 export integer remove_output_dir = 0
-
---**
--- Use the -mno-cygwin flag with MinGW.
-export integer mno_cygwin = 0
 
 enum SETUP_CEXE, SETUP_CFLAGS, SETUP_LEXE, SETUP_LFLAGS, SETUP_OBJ_EXT, SETUP_EXE_EXT,
 	SETUP_LFLAGS_BEGIN, SETUP_RC_COMPILER, SETUP_RUNTIME_LIBRARY
@@ -438,7 +370,8 @@ end procedure
 function setup_build()
 	sequence
 		c_exe   = "",
-		c_flags = "",
+		c_flags = "",      -- those that the C compiler cannot do without
+		c_choices = "",    -- those that -cflags replaces
 		l_exe   = "",
 		l_flags = "",
 		obj_ext = "",
@@ -566,9 +499,9 @@ function setup_build()
 			
 			-- compiling object flags
 			if debug_option then
-				c_flags &= " -g3 -gdwarf-4"
+				c_choices = " -g3 -gdwarf-4 -O2"
 			else
-				c_flags &= " -fomit-frame-pointer"
+				c_choices = " -fomit-frame-pointer -O2"
 			end if
 
 			if dll_option and not TWINDOWS then
@@ -582,19 +515,13 @@ function setup_build()
 				-- as the interpreter does it
 				-- -jump-threading-...=0: with jump threading, clang 22 can take a
 				-- sum for never negative and give 0 for floor(x + x / 2). See tests/t_clang.e.
-				c_flags &= sprintf(" -c -w -fsigned-char -O2 -ffp-contract=off -mllvm -jump-threading-threshold=0 -mllvm -jump-threading-phi-threshold=0 %s %s%s",
+				c_flags &= sprintf(" -c -w -fsigned-char -ffp-contract=off -mllvm -jump-threading-threshold=0 -mllvm -jump-threading-phi-threshold=0 %s %s%s",
 						{ m_flag, quote_argument("-I" & adjust_for_build_file(get_eucompiledir())), ZIG_CFLAGS })
 			else
-				c_flags &= sprintf(" -c -w -fsigned-char -O2 -ffp-contract=off %s %s",
+				c_flags &= sprintf(" -c -w -fsigned-char -ffp-contract=off %s %s",
 						{ m_flag, quote_argument("-I" & adjust_for_build_file(get_eucompiledir())) })
 			end if
 			
-			if TWINDOWS and mno_cygwin then
-				-- we must use this compile flag here to ensure that we load the MINGW include
-				-- files when compiling under a cygwin environment.
-				c_flags &= " -mno-cygwin"
-			end if
-
 			if build_system_type != BUILD_DIRECT then
 				l_flags = sprintf( " $(RUNTIME_LIBRARY) %s", { m_flag })
 			else
@@ -611,10 +538,6 @@ function setup_build()
 			elsif TBSD then
 				l_flags &= " -lm"
 			elsif TWINDOWS then
-				if mno_cygwin then
-					-- we must use this option to avoid linking to the cygwin dll.
-					l_flags &= " -mno-cygwin"
-				end if				
 				if not con_option then
 					-- we must use this flag to prevent a new console from appearing
 					-- when running this program from explorer (the GUI).
@@ -641,9 +564,9 @@ function setup_build()
 	end switch
 
 	if length(cflags) then
-		-- if the user supplied flags, use those instead
-		c_flags = cflags
+		c_choices = " " & cflags
 	end if
+	c_flags &= c_choices
 
 	if build_system_type = BUILD_DIRECT and not debug_option then
 		-- for places.e. This does not change the machine code. It comes first, so
@@ -852,17 +775,13 @@ procedure copy_libraries()
 	end for
 end procedure
 
-export procedure build_direct(integer link_only=0, sequence the_file0="")
-	if length(the_file0) then
-		program_name = filebase(the_file0)
-		file0 = build_file_name(program_name)
-	end if
+export procedure build_direct()
 	sequence cmd, objs = "", settings = setup_build(), cwd = current_dir()
 	integer status = 0
 
 	ensure_exename(settings[SETUP_EXE_EXT])
 
-	if not link_only and not silent then
+	if not silent then
 		ShowMsg(1, COMPILING_WITH_1, {iif(use_zig, "zig cc", "GCC")})
 		if use_zig then
 			explain_first_build()
@@ -877,8 +796,8 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 
 	-- One zig cc command compiles the C files in parallel and links them. The
 	-- names go in a response file: Windows limits a command's length. -keep
-	-- needs the object files, for linking again later.
-	integer one_command = use_zig and not link_only and not keep
+	-- keeps the object files too, which this does not leave.
+	integer one_command = use_zig and not keep
 	sequence response_file = file0 & ".rsp"
 	integer keep_files = keep
 
@@ -891,7 +810,7 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 		write_lines(response_file, link_files)
 		-- "-c" would stop before linking
 		objs = search:match_replace(" -c ", " " & settings[SETUP_CFLAGS] & " ", " ") & "@" & response_file
-	elsif not link_only then
+	else
 		for i = 1 to length(generated_files) do
 			if generated_files[i][$] = 'c' then
 				cmd = sprintf("%s %s %s", { settings[SETUP_CEXE], settings[SETUP_CFLAGS],
@@ -906,14 +825,7 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 				if not silent then
 					atom pdone = 100 * (i / length(generated_files))
 					if not verbose then
-						-- disabled until ticket:59 can be fixed
-						-- results in longer build times, but output is correct
-						if 0 and outdated_files[i] = 0 and force_build = 0 then
-							ShowMsg(1, SKIPPING__130_2_UPTODATE, { pdone, generated_files[i] })
-							continue
-						else
-							ShowMsg(1, COMPILING_130_2, { pdone, generated_files[i] })
-						end if
+						ShowMsg(1, COMPILING_130_2, { pdone, generated_files[i] })
 					else
 						ShowMsg(1, COMPILING_130_2, { pdone, cmd })
 					end if
@@ -930,18 +842,6 @@ export procedure build_direct(integer link_only=0, sequence the_file0="")
 				objs &= " " & generated_files[i]
 			end if
 		end for
-	else
-		object files = read_lines(file0 & ".bld")
-		for i = 1 to length(files) do
-			objs &= " " & filebase(files[i]) & "." & settings[SETUP_OBJ_EXT]
-		end for
-	end if
-
-	if keep and not link_only and length(link_files) then
-		write_lines(file0 & ".bld", link_files)
-	elsif keep = 0 then
-		-- Delete a .bld file that may be left over from a previous -keep invocation
-		delete_file(file0 & ".bld")
 	end if
 
 	-- For MinGW the RC file gets compiled to a .res file and then put in the normal link line

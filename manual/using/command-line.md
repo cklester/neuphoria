@@ -25,6 +25,7 @@ To use some of them every time, put them in a [configuration file].
 | `-p ending:command` | Runs a [preprocessor] on the files with this ending |
 | `-pf` | Runs the preprocessors again, even if the files have not changed |
 | `-strict` | Shows all warnings, whatever the program says about them |
+| `-test` | Only checks the program: `neu` does not run it, and `neuc` makes nothing. The exit code is 0 if it has no mistake, and 1 if it has one. Editors can use this to show mistakes while you type |
 | `-trace-lines number` | Sets how many lines `trace(3)` keeps in the file `ctrace.out`. Without it: 500 |
 | `-v`, `--version` | Shows the version |
 | `-w name` | Shows only the warnings of this kind. `-w +name` adds a kind to those shown. For the names, see [with / without warning] |
@@ -37,14 +38,11 @@ To use some of them every time, put them in a [configuration file].
 
 | Switch | What it does |
 | --- | --- |
-| `-test` | Checks the program without running it. The exit code is 0 if it has no mistake, and 1 if it has one. Editors can use this to show mistakes while you type |
 | `-coverage path` | Counts which lines of this file or folder run: see [eutest] |
 | `-coverage-db file` | Keeps the counts in this file |
 | `-coverage-erase` | Starts counting from nothing |
 | `-coverage-exclude pattern` | Leaves out the files whose names match this regular expression |
 | `--debugger file` | Uses the debugger in this library, not the one that is built in |
-
-`neuc` accepts `-test`, but makes the program all the same.
 
 ## For neuc only
 
@@ -85,14 +83,12 @@ To use some of them every time, put them in a [configuration file].
 | `-cc-prefix text` | Puts this in front of the names of GCC's programs, such as `x86_64-w64-mingw32-` |
 | `-extra-cflags options` | Gives the C compiler these options too |
 | `-extra-lflags options` | Gives the linker these options too |
-| `-cflags options` | Takes the place of all options for the C compiler, also those that it cannot do without. You most likely want `-extra-cflags` |
+| `-cflags options` | Gives the C compiler these options in place of those that `neuc` chooses, such as `-O2`. Those that it cannot do without stay. Name a level such as `-O3` too, or the program is slow |
 | `-lflags options` | Takes the place of all options for the linker, also the name of Neuphoria's library. You most likely want `-extra-lflags` |
 | `-lib file` | Uses this file as Neuphoria's library, not `eu.a` |
 | `-lib-pic file` | The same for shared libraries on macOS and Linux, in place of `euso.a` |
 | `-plat system` | Writes C for another system: `WINDOWS`, `LINUX`, `OSX`, `FREEBSD`, `NETBSD` or `OPENBSD` |
 | `-arch processor` | Writes C for another processor: `X86_64`, `ARM64`, `X86` or `ARM` |
-
-`-com`, `-stack`, `-force-build` and `-no-cygwin` are left from Euphoria 4 and are of no use now.
 
 ## Where included files are found
 

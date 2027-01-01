@@ -195,9 +195,9 @@ jobs:
           export EUDIR=$R PATH="$PWD/source/zig:$PATH"
           mkdir "$RUNNER_TEMP/dll" && cd "$RUNNER_TEMP/dll" && cp "$R"/tests/dll/*.ex .
           B=$R/source/build
-          "$B/neuc${{ matrix.exe }}" -batch -dll -con $WITH -com "$R" -i "$R/include" -o $LIB lib.ex
+          "$B/neuc${{ matrix.exe }}" -batch -dll -con $WITH -i "$R/include" -o $LIB lib.ex
           "$B/neu${{ matrix.exe }}" -batch -i "$R/include" use.ex
-          "$B/neuc${{ matrix.exe }}" -batch -con -lib "$B/eu.a" -com "$R" -i "$R/include" -o use.exe use.ex
+          "$B/neuc${{ matrix.exe }}" -batch -con -lib "$B/eu.a" -i "$R/include" -o use.exe use.ex
           ./use.exe
 
       # zig cc builds for the CPU it runs on unless told otherwise, and a

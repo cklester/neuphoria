@@ -167,7 +167,7 @@ procedure main()
 	end if
 
 
-	if TRANSLATE then
+	if TRANSLATE and not test_only then
 		InitBackEnd(1)
 	end if
 
@@ -182,16 +182,6 @@ procedure main()
 	-- sets up the internal namespaces
 	builtin_namespaces()
 
-	ifdef TRANSLATOR then
-		if keep and build_system_type = BUILD_DIRECT then
-			if 0 and not quick_has_changed(known_files[$]) then
-				build_direct(1, known_files[$])
-				Cleanup(0)
-				return
-			end if
-		end if
-	end ifdef
-
 	-- starts reading and checks for a default namespace
 	main_file()
 	
@@ -202,10 +192,13 @@ procedure main()
 	init_coverage()
 	-- we've parsed successfully
 	-- now run the appropriate back-end
-	if TRANSLATE then
+	if test_only then
+		-- that was all
+
+	elsif TRANSLATE then
 		BackEnd(0) -- translate IL to C
 
-	elsif INTERPRET and not test_only then
+	elsif INTERPRET then
 		ifdef not STDDEBUG then
 			BackEnd(0) -- execute IL using Euphoria-coded back-end
 		end ifdef
