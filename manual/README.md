@@ -51,7 +51,8 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 - [Multitasking](guides/multitasking.md)
 - [The Euphoria database](guides/database.md)
 - [The preprocessor](guides/preprocessor.md)
-- [Platforms, and calling C](guides/platforms.md)
+- [Programs for several systems](guides/platforms.md)
+- [Using C libraries](guides/c-libraries.md)
 - [Performance](guides/performance.md)
 - [Troubleshooting](guides/troubleshooting.md)
 

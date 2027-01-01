@@ -146,12 +146,9 @@ puts(1, $"{bob[NAME]} is {bob[AGE]}\n")
 - A wrong subscript, or a value of the wrong type for an `integer`, `sequence` or
   `string`, stops the program with a message, in both. A type of your own is only tested by
   `neu`: `neuc` leaves that out, as its programs should be free of such mistakes.
-- A C library is used with [open_dll], [define_c_func] and [c_func]. `neubind`
-  makes these lines from a C header.
+- To use a C library, see [Using C libraries]. `neubind` makes what you need from a C header.
 
-[c_func]: ../include/std/dll.e
 [compare]: ../include/std/search.e
-[define_c_func]: ../include/std/dll.e
-[open_dll]: ../include/std/dll.e
+[Using C libraries]: guides/c-libraries.md
 [sequence of]: language/records.md#lists-of-records
 [sort]: ../include/std/sort.e

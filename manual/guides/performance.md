@@ -146,12 +146,12 @@ Write these the way that reads best:
 
 ## If that is not enough
 
-- **Use a C library** for the part that takes the time. Each call has a small cost, so let it do much at once. See [Platforms and C libraries][platforms].
+- **Use a C library** for the part that takes the time. Each call has a small cost, so let it do much at once. See [Using C libraries][C libraries].
 - **Let it seem faster.** Show the first results while the rest is still being worked on. See [Multitasking].
 
+[C libraries]: c-libraries.md
 [maps]: ../language/values.md#maps
 [Multitasking]: multitasking.md
 [neuc]: translator.md
-[platforms]: platforms.md
 [profile]: debugging.md#profiling
 [types]: ../language/types.md#types-of-your-own
