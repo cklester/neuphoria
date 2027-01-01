@@ -10,7 +10,8 @@ function by_age(map a, map b)
     return compare(a.age, b.age)
 end function
 
-people = custom_sort(by_age, people)
+sequence people = {{"name" => "Ann", "age" => 31}, {"name" => "Bo", "age" => 27}}
+people = custom_sort(by_age, people)     -- Bo comes first now
 ```
 
 `by_age(a, b)` calls the function. `by_age` alone is the function itself.
@@ -55,9 +56,40 @@ f()
 ```
 
 `==` and `equal()` tell whether two are the same function. `? f` and `printf()` with
-`%v` show its name. Anything else, such as `f + 1`, is an error. `std/json.e` and
-`std/serialize.e` cannot write a function, because another program would not know it: keep
-its name in the file, and look up the function in a map.
+`%v` show its name. Anything else, such as `f + 1`, is an error.
+
+## Choosing a function by a word
+
+Put the functions in a map. Then a word from the user, or from a file, finds the right one:
+
+```euphoria
+include std/data.e
+
+procedure show_help()
+    puts(1, "Type help or quit\n")
+end procedure
+
+procedure leave()
+    puts(1, "Goodbye\n")
+end procedure
+
+map commands = {"help" => show_help, "quit" => leave}
+string word = "help"
+
+if has(commands, word) then
+    routine run = commands[word]
+    run()
+else
+    puts(1, "There is no such command\n")
+end if
+```
+
+Only what is in the map can be called, so a wrong word does no harm.
+
+A function cannot be written to a file, because another program would not know it. Write
+the word, and look up the function when you read it.
+
+## Built-in routines
 
 A built-in routine such as [length] is not a value. Write a small function around it:
 
@@ -78,8 +110,8 @@ and use [call_func], or [call_proc] for a procedure:
 
 ## A name that is data
 
-[routine_id] finds a routine by a text, for a name that comes from a file, from a
-user, or is put together in the program:
+A map, as above, is mostly the better way. But [routine_id] finds a routine by its name as
+a text, also one that is put together in the program:
 
 ```euphoria
 integer id = routine_id("do_" & command)
@@ -97,34 +129,6 @@ Programs for Euphoria 4 use such numbers everywhere, and still work.
 
 [c_func] and [c_proc] call the routines of C libraries. Those have ids of their own,
 which cannot be used here.
-
-## Calling Euphoria Internals
-
-A number of Euphoria routines are defined in different ways depending on the
-platform they will run on. It would be cumbersome, and at times downright
-impossible, to put such code in include files or to make the routine fully
-builtin.
-
-A solution to this is provided by `machine_func` and `machine_proc`.
-User code normally never needs to use these. Various examples are to be
-found in the standard library.
-
-These primitives are called like this:
-
-```euphoria
-machine_proc(id, argument)
-result = machine_func(id, argument)
-```
-
-`argument` is either an atom, or a sequence standing for one or more
-parameters. Since the first parameter does not need to be a constant, you may
-use some sort of dynamic calling. The circumstances where it is useful are rare.
-
-The complete list of known values for `id` is to be found in the file
-`source/execute.h`.
-
-Defining new identifiers and overriding `machine_func` or `machine_proc`
-to handle them is an easy way to extend the capabilities of the interpreter.
 
 [c_func]: ../../include/std/dll.e
 [c_proc]: ../../include/std/dll.e

@@ -17,17 +17,17 @@ What is special in Neuphoria is that an operator works on a whole sequence, as i
 | `-` | `3 - 5` | `-2` |
 | `*` | `6 * 2` | `12` |
 | `/` | `7 / 2` | `3.5` |
+| `%` | `7 % 3` | `1`: what is left after a division |
 
 Everything else is a routine:
 
 | To get | Write | Result |
 | --- | --- | --- |
 | a whole number, rounded down | `floor(7 / 2)` | `3` |
-| what is left after a division | `remainder(7, 3)` | `1` |
 | a power | `power(2, 10)` | `1024` |
 | a square root | `sqrt(9)` | `3` |
 
-`remainder(-7, 3)` is `-1`. [mod] of `std/math.e` gives `2` for these, which is what you want for things that go round, such as days of the week.
+`a % b` is the same as `remainder(a, b)`. With a negative number, `-7 % 3` is `-1`. `mod(-7, 3)` of [std/math.e][mod] gives `2`, which is what you want for things that go round, such as days of the week.
 
 ## Comparing
 
@@ -208,7 +208,7 @@ Without parentheses, the operators at the top of this list go first:
 
 1. calls of routines, subscripts
 2. `-` and `+` in front of a value, `not`
-3. `*` `/`
+3. `*` `/` `%`
 4. `+` `-`
 5. `&`
 6. `<` `>` `<=` `>=` `=` `!=` `==`
@@ -227,4 +227,4 @@ Two of these are different in many other languages, so use parentheses there:
 [mod]: ../../include/std/math.e
 [records]: records.md
 [vslice]: ../../include/std/sequence.e
-[with / without warning]: top-level.md#with--without-warning
+[with / without warning]: with.md#warnings

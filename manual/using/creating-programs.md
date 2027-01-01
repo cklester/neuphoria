@@ -117,6 +117,6 @@ See [Making programs with neuc].
 [cmd_parse]: ../../include/std/cmdline.e
 [Command line switches]: command-line.md
 [command_line]: ../../include/std/cmdline.e
-[include statement]: ../language/top-level.md#include-statement
+[include statement]: ../language/include.md
 [Making programs with neuc]: ../guides/translator.md
 [Opening programs with a double click]: ../installing.md#opening-programs-with-a-double-click

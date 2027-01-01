@@ -1,253 +1,136 @@
-# Example Programs
+# Example programs
 
-## Hello, World
+Two small programs, explained, and then where to find more.
 
-The *mandatory* 'Hello World' program is a one-liner in Euphoria.
-
-```euphoria
-puts(1, "Hello, World\n")
-```
-
-The built-in routine `puts` does the job of displaying text on a screen. It
-requires two arguments. The first argument, `1`,  directs the output to
-STDOUT or the console. The second argument, is a string of text that will be
-output.
-
-The result is:
-
-```
-Hello, World
-```
-
-## Sorting
-
-The following is an example of a more useful Euphoria program.
+## Guess the number
 
 ```euphoria
+-- guess.neu: the computer thinks of a number, and you guess it.
 include std/console.e
-sequence original_list
 
-function merge_sort(sequence x)
--- put x into ascending order using a recursive merge sort
-    integer n, mid
-    sequence merged, a, b
+integer secret = rand(100), guess = 0, tries = 0
 
-    n = length(x)
-    if n = 0 or n = 1 then
-        return x  -- trivial case
+puts(1, "I am thinking of a number from 1 to 100.\n")
+while guess != secret do
+    guess = prompt_number("Your guess: ", {1, 100})
+    tries += 1
+    if guess < secret then
+        puts(1, "It is higher.\n")
+    elsif guess > secret then
+        puts(1, "It is lower.\n")
     end if
+end while
+puts(1, $"Yes! You needed {tries} guesses.\n")
+```
 
-    mid = floor(n/2)
-    a = merge_sort(x[1..mid])       -- sort first half of x
-    b = merge_sort(x[mid+1..n])     -- sort second half of x
+- `include std/console.e` brings in `prompt_number`, which asks until it gets a number from 1 to 100.
+- `integer secret = rand(100), guess = 0, tries = 0` declares three variables. `rand(100)` is a number from 1 to 100.
+- The part between `while` and `end while` runs again as long as the guess is wrong.
+- `puts(1, ...)` writes to the screen, and `\n` ends the line.
+- `$"... {tries} ..."` puts the value of a variable into a text.
 
-    -- merge the two sorted halves into one
-    merged = {}
-    while length(a) > 0 and length(b) > 0 do
-        if compare(a[1], b[1]) < 0 then
-            merged = append(merged, a[1])
-            a = a[2..length(a)]
-        else
-            merged = append(merged, b[1])
-            b = b[2..length(b)]
+To play it, save it as `guess.neu` and type `neu guess.neu`.
+
+## Adding up what you spent
+
+This one reads a file, `spending.txt`, with a word and an amount on each line:
+
+```
+food 12.50
+books 20
+food 7.25
+
+bus 2.80
+food
+```
+
+```euphoria
+-- spending.neu: adds up what was spent, for each kind of thing.
+include std/convert.e          -- to_number
+include std/data.e             -- has
+include std/io.e               -- read_lines
+include std/sequence.e         -- split
+
+function read_spending(string file_name)
+    map total = {=>}
+    for i, line in read_lines(file_name) do
+        if length(line) = 0 then
+            continue
         end if
-    end while
-    return merged & a & b  -- merged data plus leftovers
+        sequence parts = split(line, ' ')
+        if length(parts) != 2 then
+            puts(2, $"Line {i} is not right: {line}\n")
+            continue
+        end if
+        string kind = parts[1]
+        atom amount = to_number(parts[2])
+        if not has(total, kind) then
+            total[kind] = 0
+        end if
+        total[kind] += amount
+    end for
+    return total
 end function
 
-procedure print_sorted_list()
--- generate sorted_list from original_list
-    sequence sorted_list
-
-    original_list = {19, 10, 23, 41, 84, 55, 98, 67, 76, 32}
-    sorted_list = merge_sort(original_list)
-    for i = 1 to length(sorted_list) do
-        display("Number [] was at position [:2], now at [:2]",
-                {sorted_list[i], find(sorted_list[i], original_list), i}
-            )
-    end for
-end procedure
-
-print_sorted_list()     -- this command starts the program
+map total = read_spending("spending.txt")
+atom sum = 0
+for kind => amount in total do
+    puts(1, $"{kind %-8s} {amount %8.2f}\n")
+    sum += amount
+end for
+puts(1, $"all      {sum %8.2f}\n")
 ```
 
-The above example contains a number of statements that are processed in order.
-
-- `include std/console.e`\
-  This tells Euphoria that this application needs
-  access to the public symbols declared in the file
-  'std/console.e'. This is referred to as a *library*
-  file. In our case here, the application will be using
-  the `display` routine from `console.e`.
-
-- `sequence original_list`\
-  This declares a variable that is not public but is
-  accessible from anywhere in this file. The datatype
-  for the variable is a `sequence`, which is a
-  variable-length "array," and whose symbol name is
-  `original_list`.
-
-- `function merge_sort(sequence x) ... end function`\
-  This declares and defines
-  a function routine. Functions return values when called.
-  This function must be passed a single parameter when
-  called -- a sequence.
-
-- `procedure print_sorted_list() ... end procedure`\
-  This declares and defines
-  a procedure routine. Procedures never return values when called.
-  This procedure must not be passed any parameters when
-  called.
-
-- `print_sorted_list`\
-  This calls the routine called `print_sorted_list`.
-
-The output from the program will be:
+It prints:
 
 ```
-Number 10 was at position  2, now at  1
-Number 19 was at position  1, now at  2
-Number 23 was at position  3, now at  3
-Number 32 was at position 10, now at  4
-Number 41 was at position  4, now at  5
-Number 55 was at position  6, now at  6
-Number 67 was at position  8, now at  7
-Number 76 was at position  9, now at  8
-Number 84 was at position  5, now at  9
-Number 98 was at position  7, now at 10
+Line 6 is not right: food
+food        19.75
+books       20.00
+bus          2.80
+all         42.55
 ```
 
-Note that `merge_sort` will just as easily sort any list of data items:
+- The four files that it includes are from the library. What comes from each is in the comment.
+- `read_spending` is a [function][routines]: it gets the name of a file, and returns a [map], with an amount for each kind of thing.
+- `for i, line in read_lines(file_name) do` goes through the lines, and counts them in `i`.
+- `continue` goes on with the next line. So an empty line is skipped, and so is a wrong one, after a message. `puts(2, ...)` is for messages about errors.
+- `split(line, ' ')` makes `{"food", "12.50"}` of `"food 12.50"`, and `to_number` makes a number of the second part.
+- `total[kind] += amount` adds to the amount of that kind. The first time, there is none yet, so it is set to 0 first.
+- The statements below the function are where the program starts.
+- `{amount %8.2f}` shows a number with two decimals, in a column that is 8 wide. `%-8s` does that for a text, with the blanks after it.
 
-```euphoria
-{1.5, -9, 1e6, 100}
-{"oranges", "apples", "bananas"}
-```
+## More programs
 
-This example is stored as `euphoria\tutorial\example.ex`. This is not the
-fastest way to sort in Euphoria. Go to the `euphoria\demo` directory and type
+They come with Neuphoria. Go to their folder, and run them with `neu`, such as `neu words.neu`. In the folder `demo`:
 
-```euphoria
-neu allsorts
-```
+| Program | What it does |
+| --- | --- |
+| `words.neu` | counts the words of a book, in about 20 lines |
+| `markov.neu` | writes nonsense in the style of a book |
+| `spell.neu` | corrects spelling |
+| `notes.neu` | keeps notes in a database |
+| `squares.neu` | finds squares of words |
+| `net/web_app.neu` | a small web site, with a guest book |
+| `net/live.neu` | shows the numbers of a program on a web page, live |
+| `raylib/snake.neu` | a game with a window, also for several players with their phones |
+| `langwar/lw.ex` | Language War, a space game for the terminal, from the early days of Euphoria |
 
-to compare timings on several different sorting algorithms for increasing
-numbers of objects.
+[The list of demos] has all of them, and [raylib has its own][raylib demos].
 
-For a quick tutorial example of Euphoria programming, see
-`euphoria\demo\bench\filesort.ex`.
+The folder `tutorial` has short programs for beginners. Most of them run step by step, so that you see what each line does. `neu learn.ex` is a quiz.
 
-## What to Do?
+## Things to try
 
-Now that you have installed Euphoria, here are some things you can try:
+- Let `guess.neu` say whether you were close.
+- Let the computer guess, and you say "higher" or "lower".
+- Show the largest amount first in `spending.neu`. `custom_sort` of `std/sort.e` can do that.
+- Give the name of the file as an argument: see [Creating programs].
+- Make an executable file of one of them, with `neuc -con guess.neu`.
+- Change a demo. Their sources are made to be read.
 
-### Run the Demo Programs
-
-Run each of the demo programs in the `demo` directory. You just type
-`neu <program name>`.
-An example of running the demos in a console
-
-```
-neu buzz
-```
-
-You can also double-click on a `.ex` or `.exw` file from *Windows* as file
-associations have been setup during the installation process.
-
-### Edit Sample Files
-
-You can use any plain text editor for writing Euphoria source-code.
-
-Code-editors provide a syntax highlighter. The wiki lists many editors suitable for Euphoria. Check
-the wiki for [more information about Euphoria editors](https://openeuphoria.org/wiki/view/Editors.wc).
-
-You can examine the source-code for the demonstration editor `edx` to see how editors and highlighters work.
-Notice the use of colors. You can adjust these colors along with the cursor size and many other
-"user-modifiable" parameters by editing constant declarations in `edx.ex`. Use
-*Esc q* to quit the editor or *Esc h* for help.
-
-### Benchmark
-
-Create some new benchmark tests. See `demo\bench`. Do you get the same speed ratios as we
-did in comparison with other popular languages? Report your findings on
-[the forum](http://openeuphoria.org/forum/index.wc).
-
-### Read the Manual
-
-Read the manual in `html\index.html` by double-clicking it.
-If you have a specific question, type at the console:
-
-```
-guru word
-```
-
-The `guru` program will search all the `.doc` files, example programs, and other files,
-and will present you with a *sorted* list of the most relevant chunks of text that might
-answer your enquiry.
-
-### Visit the EuForum
-
-[Euphoria Discussion Forum](http://openeuphoria.org/forum/index.wc)
-
-### Trace a Demo
-
-Try running a Euphoria program with `tracing` turned on. Add:
-
-```euphoria
-with trace
-trace(1)
-```
-
-at the beginning of any Euphoria source file.
-
-### Run the Tutorial Programs
-
-Run some of the tutorial programs in `euphoria\tutorial`. Each one starts with a
-comment that says what it shows.
-
-### Modify the Demo and Tutorial Programs
-
-Try modifying some of the demo and tutorial programs.
-
-First some *simple* modifications (takes less than a minute):
-
-#### Simple
-
-What if there were 100 C++ ships in **Language Wars** (`demo\langwar\lw.ex`)? Try other
-board sizes in `queens.ex`. Add some funny phrases to `buzz.ex`.
-
-#### Harder
-
-Then, some slightly harder ones (takes a few minutes):
-
-Write your own sorting routine in `allsorts.ex`, add it to the list of sorts it measures,
-and see how it compares. Add a comparison function to `csort.ex` that sorts the data
-a different way.
-
-#### Challenging
-
-Then a challenging one (takes an hour or more):
-
-Set up your own customized database by defining the
-fields in `mydata.ex`. Or make `animal.ex` save what it learns, so it still knows
-your animals the next time you play.
-
-#### Major
-
-Then a major project (several days or weeks):
-
-Give the enemy ships in **Language Wars** *smarter* tactics.
-
-### Write Your Own
-
-Try writing your own program in Euphoria. A program can be as simple as:
-
-```euphoria
-? 2+2
-```
-
-**Remember that after any error you can simply type:** `edx` to jump into the editor at the
-offending file and line.
-
-Once you get used to it, you'll be developing programs *much* faster in Euphoria than you
-could in Perl, Java, C/C++ or any other language that we are aware of.
+[Creating programs]: creating-programs.md#arguments
+[map]: ../language/values.md#maps
+[raylib demos]: ../../demo/raylib/README.md
+[routines]: ../language/routines.md
+[The list of demos]: ../../demo/README.md

@@ -15,7 +15,6 @@ include std/map.e
 include global.e
 include c_out.e
 include keylist.e
-include hints.e as hints
 include error.e
 include fwdref.e
 include reswords.e
@@ -263,14 +262,18 @@ function PrivateName(sequence name, symtab_index proc)
 	return FALSE
 end function
 
+export function is_defined_here(symtab_index sym)
+-- TRUE if sym is defined in this file, so that it cannot be declared again
+	return not find(SymTab[sym][S_SCOPE],
+				{SC_UNDEFINED, SC_MULTIPLY_DEFINED, SC_PREDEF})
+		and SymTab[sym][S_FILE_NO] = current_file_no
+end function
+
 export procedure DefinedYet(symtab_index sym)
 -- make sure sym has not been defined yet, except possibly as
 -- a predefined symbol, or a global in a previous file
-	if not find(SymTab[sym][S_SCOPE],
-				{SC_UNDEFINED, SC_MULTIPLY_DEFINED, SC_PREDEF}) then
-		if SymTab[sym][S_FILE_NO] = current_file_no then
-			CompileErr(GetMsgText(ATTEMPT_TO_REDEFINE_1) & hints:for_line(ThisLine, bp), {SymTab[sym][S_NAME]})
-		end if
+	if is_defined_here(sym) then
+		CompileErr(ATTEMPT_TO_REDEFINE_1, {SymTab[sym][S_NAME]})
 	end if
 end procedure
 

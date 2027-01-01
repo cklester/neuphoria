@@ -49,6 +49,7 @@ public enum
 	T_MINUSEQ,
 	T_MULTIPLYEQ,
 	T_DIVIDEEQ,
+	T_REMAINDEREQ,
 	T_LTEQ,
 	T_GTEQ,
 	T_NOTEQ,
@@ -58,6 +59,7 @@ public enum
 	T_MINUS,
 	T_MULTIPLY,
 	T_DIVIDE,
+	T_REMAINDER,
 	T_LT,
 	T_GT,
 	T_NOT,
@@ -93,7 +95,7 @@ public enum
 	$
 
 -- this list of delimiters must match the order of the corresponding T_ codes above
-constant Delimiters = "+-*/<>!&" & "=(){}[]?,.:$" -- double & single ops
+constant Delimiters = "+-*/%<>!&" & "=(){}[]?,.:$" -- double & single ops
 
 --****
 -- === Token accessors
@@ -1091,7 +1093,7 @@ procedure next_token(atom state = g_state)
 		elsif (Look = '=') and (Token[TTYPE] <= T_SINGLE_OPS) then
 			-- is a valid double op
 			-- double operators: += -= *= /= etc..
-			Token[TTYPE] -= T_DOUBLE_OPS - 3
+			Token[TTYPE] -= T_DELIMITER - T_DOUBLE_OPS
 			Token[TDATA] &= Look
 
 			scan_char(state)
@@ -1292,8 +1294,8 @@ end function
 
 public constant token_names = {
 	"T_EOF", "T_NULL", "T_SHBANG", "T_NEWLINE", "T_COMMENT", "T_NUMBER", "T_CHAR", "T_STRING",
-	"T_IDENTIFIER", "T_KEYWORD", "T_PLUSEQ", "T_MINUSEQ", "T_MULTIPLYEQ", "T_DIVIDEEQ", "T_LTEQ", 
-	"T_GTEQ", "T_NOTEQ", "T_CONCATEQ", "T_PLUS", "T_MINUS", "T_MULTIPLY", "T_DIVIDE", "T_LT", "T_GT", 
+	"T_IDENTIFIER", "T_KEYWORD", "T_PLUSEQ", "T_MINUSEQ", "T_MULTIPLYEQ", "T_DIVIDEEQ", "T_REMAINDEREQ", "T_LTEQ", 
+	"T_GTEQ", "T_NOTEQ", "T_CONCATEQ", "T_PLUS", "T_MINUS", "T_MULTIPLY", "T_DIVIDE", "T_REMAINDER", "T_LT", "T_GT", 
 	"T_NOT", "T_CONCAT", "T_EQ", "T_LPAREN", "T_RPAREN", "T_LBRACE", "T_RBRACE", "T_LBRACKET",
 	"T_RBRACKET", "T_QPRINT", "T_COMMA", "T_PERIOD", "T_COLON", "T_DOLLAR", "T_SLICE", "T_WHITE", "T_BUILTIN"
 }

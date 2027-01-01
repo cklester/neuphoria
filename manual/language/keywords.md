@@ -1,66 +1,68 @@
-# Euphoria Keywords
+# Keywords
 
-The **keywords** are part of the Euphoria language and are *reserved* for the exclusive use of the interpreter.
-You can not used them as identifiers for your own variables or routines.
+These words belong to the language. They cannot be the name of a variable, routine or type:
 
 |   |   |   |   |
 | --- | --- | --- | --- |
-| [`and`] | [`as`] | [`break`] | [`by`] |
-| [`case`] | [`constant`] | [`continue`] | [`deprecate`] |
-| [`do`] | [`else`] | [`elsedef`] | [`elsif`] |
-| [`elsifdef`] | [`end`] | [`entry`] | [`enum`] |
-| [`exit`] | [`export`] | [`fallthru`] | [`for`] |
-| [`function`] | [`global`] | [`goto`] | [`if`] |
-| [`ifdef`] | [`include`] | [`label`] | [`loop`] |
-| [`namespace`] | [`not`] | [`or`] | [`override`] |
-| [`procedure`] | [`public`] | [`retry`] | [`return`] |
-| [`routine`] | [`switch`] | [`then`] | [`to`] |
-| [`type`] | [`until`] | [`while`] | [`with`] |
-| [`without`] | [`xor`] |  |  |
+| [`and`] | [`break`] | [`by`] | [`case`] |
+| [`constant`] | [`continue`] | [`deprecate`] | [`do`] |
+| [`else`] | [`elsedef`] | [`elsif`] | [`elsifdef`] |
+| [`end`] | [`entry`] | [`enum`] | [`exit`] |
+| [`export`] | [`fallthru`] | [`for`] | [`function`] |
+| [`global`] | [`goto`] | [`if`] | [`ifdef`] |
+| [`include`] | [`label`] | [`loop`] | [`not`] |
+| [`or`] | [`override`] | [`procedure`] | [`public`] |
+| [`retry`] | [`return`] | [`switch`] | [`then`] |
+| [`to`] | [`type`] | [`until`] | [`while`] |
+| [`with`] | [`without`] | [`xor`] |  |
 
+Some other words mean something only in one place, and can be names everywhere else:
+[`as`](include.md), [`catch`](errors.md), [`finally`](errors.md), [`in`](loops.md#for), [`namespace`](scope.md#a-file-that-names-itself), [`of`](records.md#lists-of-records),
+[`record`](records.md) and [`try`](errors.md).
+
+The names of built-in types and routines, such as `string` and `length`, are not keywords either. See [Built-in routines].
+
+[Built-in routines]: builtins.md
 [`and`]: expressions.md#and-or-not
-[`as`]: top-level.md#as
-[`break`]: syntax.md#break
-[`by`]: loops.md#for
+[`break`]: branching.md#break
+[`by`]: loops.md#counting
 [`case`]: branching.md#switch
 [`constant`]: variables.md#constants
-[`continue`]: syntax.md#continue
+[`continue`]: loops.md#leaving-a-loop
 [`deprecate`]: routines.md#routines-that-should-not-be-used-any-more
-[`do`]: branching.md#switch
-[`else`]: branching.md
+[`do`]: loops.md
+[`else`]: branching.md#if
 [`elsedef`]: ifdef.md
-[`elsif`]: branching.md
+[`elsif`]: branching.md#if
 [`elsifdef`]: ifdef.md
-[`end`]: routines.md
+[`end`]: syntax.md#statements
 [`entry`]: loops.md#starting-in-the-middle
 [`enum`]: variables.md#numbered-names-enum
-[`exit`]: syntax.md#exit
+[`exit`]: loops.md#leaving-a-loop
 [`export`]: scope.md#names-from-another-file
-[`fallthru`]: syntax.md#fallthru
-[`for`]: syntax.md#for
+[`fallthru`]: branching.md#going-on-into-the-next-case
+[`for`]: loops.md#for
 [`function`]: routines.md
 [`global`]: scope.md#names-from-another-file
-[`goto`]: syntax.md#goto
-[`if`]: syntax.md#if
-[`ifdef`]: syntax.md#ifdef
-[`include`]: syntax.md#include
+[`goto`]: branching.md#goto
+[`if`]: branching.md#if
+[`ifdef`]: ifdef.md
+[`include`]: include.md
 [`label`]: branching.md#labels
-[`loop`]: syntax.md#loop
-[`namespace`]: scope.md#the-same-name-in-two-files
+[`loop`]: loops.md#loop-until
 [`not`]: expressions.md#and-or-not
 [`or`]: expressions.md#and-or-not
 [`override`]: scope.md#built-in-names
 [`procedure`]: routines.md
 [`public`]: scope.md#names-from-another-file
-[`retry`]: syntax.md#retry
-[`return`]: syntax.md#return-the-result-of-a-function
-[`routine`]: types.md
-[`switch`]: syntax.md#switch
-[`then`]: branching.md
-[`to`]: loops.md#for
+[`retry`]: loops.md#leaving-a-loop
+[`return`]: routines.md#returning-a-value
+[`switch`]: branching.md#switch
+[`then`]: branching.md#if
+[`to`]: loops.md#counting
 [`type`]: types.md#types-of-your-own
 [`until`]: loops.md#loop-until
-[`while`]: syntax.md#while
-[`with`]: top-level.md#with--without
-[`without`]: top-level.md#with--without
+[`while`]: loops.md#while
+[`with`]: with.md
+[`without`]: with.md
 [`xor`]: expressions.md#and-or-not

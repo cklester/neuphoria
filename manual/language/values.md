@@ -165,6 +165,7 @@ puts(1, $"{name %-10s} {price %8.2f}\n")
 -- Ann            2.50
 ```
 
+- So in such a value, `%` always starts a code. For what is left after a division, write `{remainder(a, b)}`.
 - To have a brace in the text, write it twice: `$"{{}}"` is `"{}"`.
 - A list needs a blank before its own brace: `$"{ {1, 2} }"` is `"{1,2}"`.
 - `repeat('-', 5)` is a list of numbers, and appears as one. With `%s` it is shown as text: `$"{repeat('-', 5) %s}"` is `"-----"`.
@@ -181,6 +182,13 @@ and both can have several lines:
 x"FF 00 7F"        -- {255, 0, 127}
 x"FF007F"          -- the same
 b"1 10 11_0100"    -- {1, 2, 52}
+```
+
+For larger numbers there are `u"`, with up to four digits for each, and `U"`, with up to eight. Underscores are only for the reader:
+
+```euphoria
+u"6566 67AE 1"     -- {#6566, #67AE, 1}
+U"6566_67AE 1"     -- {#656667AE, 1}
 ```
 
 ## Maps

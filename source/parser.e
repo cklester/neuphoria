@@ -34,12 +34,11 @@ include block.e
 include keylist.e
 include coverage.e
 include msgtext.e
-include hints.e as hints
 
 constant UNDEFINED = -999
 constant DEFAULT_SAMPLE_SIZE = 25000  -- for time profile
 constant ASSIGN_OPS = {EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
-						DIVIDE_EQUALS, CONCAT_EQUALS}
+						DIVIDE_EQUALS, REMAINDER_EQUALS, CONCAT_EQUALS}
 export constant SCOPE_TYPES = {SC_LOCAL, SC_GLOBAL, SC_PUBLIC, SC_EXPORT, SC_UNDEFINED}
 
 --*****************
@@ -269,7 +268,7 @@ function is_word( token tok, sequence word )
 	token after = next_token()
 	putback( after )
 	return not find( after[T_ID], { EQUALS, PLUS_EQUALS, MINUS_EQUALS, MULTIPLY_EQUALS,
-		DIVIDE_EQUALS, CONCAT_EQUALS, LEFT_SQUARE, LEFT_ROUND, COMMA, FIELD } )
+		DIVIDE_EQUALS, REMAINDER_EQUALS, CONCAT_EQUALS, LEFT_SQUARE, LEFT_ROUND, COMMA, FIELD } )
 end function
 
 function starts_record( token tok )
@@ -566,7 +565,10 @@ procedure putback(token t)
 		putback_forward_bp      = forward_bp
 		putback_fwd_line_number = fwd_line_number
 		
-		if last_fwd_line_number then
+		-- An unknown name has noted its own place (see keyfind), so go back to that of
+		-- the one before. Other tokens have noted nothing. One below 0 is a name that
+		-- is looked up later.
+		if last_fwd_line_number and t[T_SYM] > 0 and SymTab[t[T_SYM]][S_SCOPE] = SC_UNDEFINED then
 			ForwardLine     = last_ForwardLine
 			forward_bp      = last_forward_bp
 			fwd_line_number = last_fwd_line_number
@@ -2044,7 +2046,7 @@ procedure Factor()
 			end if
 
 		case else
-			CompileErr(GetMsgText(SYNTAX_ERROR__EXPECTED_TO_SEE_AN_EXPRESSION_NOT_1) & hints:for_sign(ThisLine, bp),
+			CompileErr(SYNTAX_ERROR__EXPECTED_TO_SEE_AN_EXPRESSION_NOT_1,
 				{LexName(id)})
 	end switch
 end procedure
@@ -2079,7 +2081,7 @@ function Term()
 
 	UFactor()
 	tok = next_token()
-	while tok[T_ID] = reserved:MULTIPLY or tok[T_ID] = reserved:DIVIDE do
+	while tok[T_ID] = reserved:MULTIPLY or tok[T_ID] = reserved:DIVIDE or tok[T_ID] = REMAINDER do
 		UFactor()
 		emit_op(tok[T_ID])
 		tok = next_token()
@@ -2621,10 +2623,7 @@ procedure Assignment(token left_var)
 		if assign_op = COLON then
 			CompileErr(SYNTAX_ERROR__UNKNOWN_NAMESPACE_1_USED, {lname})
 		else
-			sequence hint = hints:for_word(lname)
-			if length(hint) = 0 then
-				hint = hints:for_sign(ThisLine, bp)
-			end if
+			sequence hint = ""
 			if assign_op = SAME then
 				hint = "\nTo give a variable a value, write one =. (== asks whether two values are the same.)"
 			end if
@@ -4831,6 +4830,18 @@ procedure look_again(symtab_index sym)
 	putback(tok)
 end procedure
 
+procedure check_unknown_type(symtab_index type_sym)
+-- "foo a = 2" looks like a declaration of a, with a type that is not known yet.
+-- If there is an a already, the unknown word is the mistake, and not the a.
+	token tok = next_token()
+	if tok[T_ID] = VARIABLE
+	and (find( SymTab[tok[T_SYM]][S_SCOPE], {SC_PRIVATE, SC_LOOP_VAR} )
+		or (CurrentSub = TopLevelSub and is_defined_here( tok[T_SYM] ))) then
+		CompileErr( "[1] is not known here.", {SymTab[type_sym][S_NAME]} )
+	end if
+	putback( tok )
+end procedure
+
 function Global_declaration(integer type_ptr, integer scope)
 -- parse a command-level variable or constant declaration
 -- type_ptr is NULL if a list of constants (where each must be assigned to something)
@@ -4851,6 +4862,7 @@ function Global_declaration(integer type_ptr, integer scope)
 	integer is_fwd_ref = 0
 	if type_ptr > 0 and SymTab[type_ptr][S_SCOPE] = SC_UNDEFINED then
 		is_fwd_ref = 1
+		check_unknown_type( type_ptr )
 		Hide(type_ptr)
 		type_ptr = -new_forward_reference( TYPE, type_ptr )
 	end if
@@ -5147,6 +5159,7 @@ procedure Private_declaration(symtab_index type_sym)
 	symtab_index sym
 
 	if SymTab[type_sym][S_SCOPE] = SC_UNDEFINED then
+		check_unknown_type( type_sym )
 		Hide( type_sym )
 		type_sym = -new_forward_reference( TYPE, type_sym )
 	end if
@@ -6475,7 +6488,9 @@ procedure SetWith(integer on_off)
 
 		if warning_extra = TRUE then
 			if reset_flags then
-				if on_off = 0 then
+				-- with a list, start from the opposite: "with" gives only those
+				-- in it, and "without" all but those
+				if on_off = (find(tok[T_ID], {LEFT_BRACE, LEFT_ROUND}) != 0) then
 					OpWarning = no_warning_flag
 				else
 					OpWarning = all_warning_flag
@@ -6923,7 +6938,7 @@ export procedure real_parser(integer nested)
 					CompileErr(MSG_END_HAS_NO_MATCHING_1, {find_token_text(tok[T_ID])})
 				end if
 
-				CompileErr(GetMsgText(NOT_EXPECTING_TO_SEE_1_HERE) & hints:for_line(ThisLine, bp),
+				CompileErr(NOT_EXPECTING_TO_SEE_1_HERE,
 					{ match_replace(",", find_token_text(id), "") })
 
 			end if

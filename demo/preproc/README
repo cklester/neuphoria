@@ -3,7 +3,7 @@ literate.ex. It implements literate programming in Euphoria. See literate.ex
 and hello.lex for more information about literate programming. To run this
 example, at the command prompt, simply type:
 
-eui hello.lex
+neu hello.lex
 
 The second is an ASP type pre-processor for Euphoria. It will take a HTML file
 with Euphoria code intermixed in <% ... %> style tags and convert it to a 
@@ -15,7 +15,7 @@ legitimate Euphoria function that can be included from any parent program.
 
 To run this example, at the command prompt type:
 
-eui etmltest.ex
+neu etmltest.ex
 
 Now, how does Euphoria know how to process these files? Look in the 
 eu.cfg file in this directory. You will notice that there are lines

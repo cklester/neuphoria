@@ -22,8 +22,8 @@ Neuphoria is based on OpenEuphoria 4.2 (the `all-fixes` line). It is in alpha:
 you can [download a release](https://github.com/cklester/neuphoria/releases) for
 Windows, Linux and macOS, but details may still change before 1.0.
 
-Do you know Python, Lua, C or Rust? [This page](manual/newcomers.md) shows how
-things are written in Neuphoria, and what works differently.
+Do you already know how to program? [This page](manual/newcomers.md) shows how
+things are written in Neuphoria, and what may work differently from what you expect.
 
 ## Installing
 
@@ -243,7 +243,7 @@ No test is expected to fail, on any platform.
   every alphabet, and file names can have any character on Windows too, from Windows 10
   version 1903. English text works as before. A program that writes data to a file
   opened with `"w"`, or converts text itself, needs a change: see
-  [Text in any language](manual/language/text.md).
+  [Coming from Euphoria 4](manual/guides/from-euphoria.md).
 - **`string` is a new type**, for text only. `string name = "Ann"` refuses anything
   else, and `string(x)` tells text from a list of numbers. `"Hi"` still equals
   `{72,105}`, but `?` and `print` show text in quotes. Text takes far less memory.
@@ -258,11 +258,11 @@ No test is expected to fail, on any platform.
   as they did in an `if`. So `ok = length(s) and s[1] = 'a'` is safe. A program that
   needs what a function on the right side does must call it first; `with warning` shows
   such places.
+- **`a % b` is what is left after a division**, the same as `remainder(a, b)`, and `n %= b`
+  goes with it.
 - **Subscripts go after any value**: `date()[1]`, `split(line, ',')[2]`. `s[2..]` and
   `s[..3]` go as far as the end and from the start.
 - **Arguments can have names**: `draw("Hello", bold => 1)`.
-- **Error messages help newcomers.** For `elif`, `nil`, `x++`, `%`, `//` and the like of
-  other languages, the message says what to write instead.
 - **`std/json.e` is new**: it reads and writes JSON.
 - **`std/archive.e` is new**: it unpacks `.zip` and `.tar.gz` files. `std/hash.e` has
   `sha256()`; its `MD5`, which never worked, is gone.

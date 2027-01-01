@@ -62,6 +62,8 @@ constant token_name =
 	{CONTINUE, "continue"},
 	{rw:DIVIDE, "/"},
 	{DIVIDE_EQUALS,"/="},
+	{REMAINDER, "%"},
+	{REMAINDER_EQUALS, "%="},
 	{DO, "do"},
 	{DOLLAR, "$"},
 	{ELSE, "else"},
@@ -2085,6 +2087,8 @@ export procedure emit_assign_op(integer op)
 		emit_op(rw:MULTIPLY)
 	elsif op = DIVIDE_EQUALS then
 		emit_op(rw:DIVIDE)
+	elsif op = REMAINDER_EQUALS then
+		emit_op(REMAINDER)
 	elsif op = CONCAT_EQUALS then
 		emit_op(rw:CONCAT)
 	end if

@@ -1,0 +1,9 @@
+t_c_unknown_in_block.e:9
+<0074>:: Errors resolving the following references:
+	'live' (t_c_unknown_in_block.e:5) has not been declared.
+	'lifes' (t_c_unknown_in_block.e:9) has not been declared.
+
+	? lifes
+	       ^
+
+

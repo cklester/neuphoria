@@ -20,7 +20,6 @@ include std/search.e
 include std/sequence.e
 include std/text.e
 include msgtext.e
-include hints.e as hints
 include std/hash.e
 include std/convert.e
 
@@ -123,6 +122,7 @@ export procedure InitLex()
 	char_class['-'] = MINUS
 	char_class['*'] = res:MULTIPLY
 	char_class['/'] = res:DIVIDE
+	char_class['%'] = REMAINDER
 	char_class['='] = EQUALS
 	char_class['<'] = LESS
 	char_class['>'] = GREATER
@@ -522,12 +522,12 @@ function find_file(sequence fname)
 --		errbuff &= sprintf("\t%s\n", {full_path})
 	end if
 
-	if find(main_path[$], SLASH_CHARS) then
-		errbuff = main_path[1..$-1]  -- looks better
-	else
-		errbuff = main_path
+	-- the folder of the main file. Without one, it is the current folder.
+	errbuff = mainpath
+	if length(errbuff) > 1 then
+		errbuff = errbuff[1..$-1]  -- looks better
 	end if
-	if not find(errbuff, full_path) then
+	if length(errbuff) and not find(errbuff, full_path) then
 		full_path = append(full_path, errbuff)
 	end if
 
@@ -569,8 +569,9 @@ function find_file(sequence fname)
 	end if
 
 	if length(get_eudir()) > 0 then
-		if not find(get_eudir(), full_path) then
-			full_path = append(full_path, get_eudir())
+		errbuff = get_eudir() & SLASH & "include"
+		if not find(errbuff, full_path) and not find(get_eudir() & "/include", full_path) then
+			full_path = append(full_path, errbuff)
 		end if
 	end if
 
@@ -1748,15 +1749,15 @@ export function Scanner()
 			return {class, 0}  -- brackets, punctuation, eof, illegal char etc.
 
 		elsif class = ILLEGAL_CHAR then
-			if ch = '%' and length( open_values ) and open_values[$] = 0 then
-				return text_format()
-			end if
 			if ch >= 128 then
 				-- show the whole character
 				sequence found = utf8_char(ThisLine, bp - 1)
 				CompileErr(THE_CHARACTER_1_CAN_ONLY_BE_IN_TEXT, {found[1 .. 1]})
 			end if
-			CompileErr(GetMsgText(ILLEGAL_CHARACTER_IN_SOURCE) & hints:for_sign(ThisLine, bp))
+			if ch > ' ' and ch < 127 then
+				CompileErr("Neuphoria has no sign [1]", {{ch}})
+			end if
+			CompileErr(ILLEGAL_CHARACTER_IN_SOURCE)
 
 		elsif class = NEWLINE then
 			if length( open_values ) then
@@ -2071,6 +2072,16 @@ export function Scanner()
 				ungetch()
 				return {res:MULTIPLY, 0}
 			end if
+
+		elsif class = REMAINDER then
+			if length( open_values ) and open_values[$] = 0 then
+				return text_format() -- in {value %.2f}
+			end if
+			if getch() = '=' then
+				return {REMAINDER_EQUALS, 0}
+			end if
+			ungetch()
+			return {REMAINDER, 0}
 
 		elsif class = res:DIVIDE then
 			ch = getch()

@@ -1,495 +1,157 @@
-# Performance Tips
+# Making programs faster
 
-## General Tips
+Most programs are fast enough as they are. Then keep them simple, and read no further. If yours is not, do these in this order:
 
-- If your program is fast enough, forget about speeding it up.
-  Just make it simple and readable.
-- If your program is way too slow, the tips below will probably not solve
-  your problem. You should find a better overall algorithm.
-- The easiest way to gain a bit of speed is to turn off run-time
-  type-checking. Insert the line:
+1. Measure where the time goes.
+2. Use `neuc`.
+3. Find a way that takes fewer steps.
+4. Make the slow lines cheaper.
 
-  ```euphoria
-  without type_check
-  ```
+The times on this page were measured on one PC, in billionths of a second (ns). On yours they differ, but what is faster should be the same.
 
-at the top of your main `.ex` file, ahead of any `include` statements.
-You'll typically gain between 0 and 20 percent depending on the
-types you have defined, and the files that you are including.
-Most of the standard include files do some user-defined type-checking.
-A program that is completely without user-defined type-checking
-might still be speeded up slightly.
-\
-Also, be sure to remove, or comment-out, any
+## Measure first
+
+It is often not where you think. A [profile] shows which lines take the time. Usually it is a few lines, inside a loop, and only those are worth your work.
+
+To compare two ways of doing something, time them:
 
 ```euphoria
-with trace
-with profile
-with profile_time
-```
-
-statements. **with trace** (even without  any calls to [trace]), and
-**with profile** can easily slow you down
-by 10% or more. **with profile_time**
-might slow you down by 1%. Each of these options will consume extra
-memory as well.
-
-- Calculations using integer values are faster than calculations using
-  floating-point numbers
-- Declare variables as integer rather than atom where possible,
-  and as sequence rather than object where possible. This usually gains
-  you a few percent in speed.
-- In an expression involving floating-point calculations, it's usually faster
-  to write constant numbers in floating point form, e.g. when x has a
-  floating-point value, say, x = 9.9\
-  change:
-
-  ```euphoria
-  x = x * 5
-  ```
-
-to:
-
-```euphoria
-x = x * 5.0
-```
-
-This saves the interpreter from having to convert integer 5 to
-floating-point 5.0 each time.
-
-- Neuphoria does *short-circuit* evaluation of `and` and `or`. It does not work out
-  the right side once the left side has settled the answer.
-  For instance in the *if-statement*:
-
-  ```euphoria
-  if x > 20 and y = 0 then
-      ...
-  end if
-  ```
-
-The "y = 0" test will only be made when "x > 20" is true.
-\
-For maximum speed, you can order your tests. Do "x > 20" first if it is
-more likely to be false than "y = 0".
-\
-In general, with a condition "A and B", Euphoria will not evaluate the
-expression B, when A is false (zero). Similarly, with a condition like
-"A or B", B will not be evaluated when A is true (non-zero).
-\
-Simple if-statements are highly optimized.
-With the current version of the interpreter,
-nested simple if's that compare integers are usually a bit faster
-than a single short-circuit if-statement e.g.:
-
-```euphoria
-if x > 20 then
-    if y = 0 then
-       ...
-    end if
-end if
-```
-
-- The speed of access to private variables, local variables and global
-  variables is the same.
-- There is no performance penalty for defining constants versus plugging
-  in hard-coded literal numbers. The speed of:
-
-  ```euphoria
-  y = x * MAX
-  ```
-
-is exactly the same as:
-
-```euphoria
-y = x * 1000
-```
-
-where you've previously defined:
-
-```euphoria
-constant MAX = 1000
-```
-
-- There is no performance penalty for having lots of comments in your
-  program. Comments are completely ignored. They are not executed in any way.
-  It might take a few milliseconds longer for the initial load of your
-  program, but that's a very small price to pay for future maintainability,
-  and when you **bind** your program,
-  or **translate** your program to C,
-  all comments are stripped out, so the cost becomes absolute zero.
-
-## Measuring Performance
-
-In any programming language, and especially in Euphoria,
-**you really have to make measurements before
-drawing conclusions about performance**.
-
-Euphoria provides both **execution-count profiling**, as well as
-**time profiling**.
-You will often be surprised by the results of these profiles. Concentrate
-your efforts on the places in your program that are using a high percentage
-of the total time (or at least are executed a large number of times.)
-There's no point to rewriting a section of code that uses 0.01% of the total
-time. Usually there will be one place, or just a few places where code
-tweaking will make a significant difference.
-
-You can also measure the speed of code by using the [time][]() function. e.g.
-
-```euphoria
-atom t = time()
-for i = 1 to 10000 do
-    -- small chunk of code here
+atom start = time()
+for i = 1 to 1000000 do
+    -- what you want to measure
 end for
-? time() - t
+? time() - start           -- seconds
 ```
 
-You might rewrite the small chunk of code in different ways to see which way
-is faster.
+Let it run for at least half a second, because `time()` counts in thousandths of a second.
 
-## How to Speed-Up Loops
+## Use neuc
 
-**Profiling** will show you the *hot spots* in your program.
-These are usually inside loops. Look at each calculation inside the loop
-and ask yourself if it really needs to happen every time through the loop,
-or could it be done just once, prior to the loop.
+[neuc] makes a program through C, without any change to what you wrote. A test that mostly calculates with whole numbers took 0.23 seconds with `neu`, and 0.06 with `neuc`. How much you gain depends on what the program does: with large lists and texts it is less, as the work is then done by the same code in both.
 
-## Converting Multiplies to Adds in a Loop
+While you use `neu`, take out what you no longer need:
 
-Addition is faster than multiplication. Sometimes you can replace a
-multiplication by the loop variable, with an addition. Something like:
+- `with trace` made the same test take twice as long, even without a call to `trace`. `with profile` added a third.
+- Each value that goes into a variable with [a type of your own][types] is tested: 10 ns instead of 2. `without type_check` at the top of the program turns that off. `neuc` leaves these tests out anyway.
+
+## Fewer steps
+
+This gains far more than anything else. Look at what happens inside loops, and how often.
+
+### Look things up in a map
+
+`find` goes through a list from the start, and a [map][maps] goes straight to the key:
+
+| Number of texts | `find` in a list | In a map |
+| --- | --- | --- |
+| 5 | 15 ns | 7 ns |
+| 100 | 100 ns | 15 ns |
+| 10,000 | 15,000 ns | about 20 ns |
+
+So for more than a few, or if you look often, use a map:
 
 ```euphoria
-for i = 0 to 199 do
-    poke(screen_memory+i*320, 0)
+map price = {"apple" => 2, "pear" => 3}
+? price["pear"]
+```
+
+### Do it once
+
+What gives the same result each time belongs before the loop:
+
+```euphoria
+string wanted = lower(name)          -- once, and not for each person
+for person in people do
+    if lower(person) == wanted then
+```
+
+### Add at the end
+
+Adding to the end of a list or a text is quick, however long it is, because it is not copied:
+
+```euphoria
+names = append(names, name)          -- 7 ns
+text &= "ab"                         -- 10 ns
+```
+
+Joining at the front copies all of it each time, so it gets slower as the text grows. With 40,000 pieces it took 500 ns for each:
+
+```euphoria
+text = "ab" & text                   -- slow for a long text
+```
+
+To add one element at the front of a list, `prepend` is quick.
+
+If you know the length, make the list at once and fill it. That is about three times as fast as `append`:
+
+```euphoria
+sequence squares = repeat(0, 1000000)
+for i = 1 to length(squares) do
+    squares[i] = i * i
 end for
 ```
 
-becomes:
+### When a list is copied
+
+`b = a` copies nothing, however long the list is. Only if you change one of them while the other is still in use is the list copied, once. So you can pass long lists to routines freely. But avoid changing a list in a loop while something else keeps the old one each time.
+
+## Cheaper lines
+
+### Calculate with whole lists
+
+Instead of a loop, you can calculate with the whole list:
 
 ```euphoria
-x = screen_memory
-for i = 0 to 199 do
-    poke(x, 0)
-    x = x + 320
+total = price * 1.08 + shipping
+```
+
+| For each element, with fractions | `neu` | `neuc` |
+| --- | --- | --- |
+| whole lists | 2 ns | 2 ns |
+| a loop | 15 ns | 10 ns |
+
+With whole numbers, this is three times as fast in `neu`, and about the same in `neuc`.
+
+Neuphoria stores the fractions of such a result one after the other, which makes further calculations fast. You need not do anything for that, and it changes no result.
+
+### Go through a list with in
+
+```euphoria
+for x in list do                     -- 1.8 ns
+    total += x
+end for
+
+for i = 1 to length(list) do         -- 2.9 ns
+    total += list[i]
 end for
 ```
 
-## Saving Results in Variables
+### Use += and the like
 
-- It's faster to save the result of a calculation in a variable, than it is to
-  recalculate it later. Even something as simple as a subscript operation,
-  or adding `1` to a variable is worth saving.
-- When you have a sequence with multiple levels of subscripting,
-  it is faster to change code like:
+`g[a][i] += 1` finds the place only once. `g[a][i] = g[a][i] + 1` finds it twice: 4.5 ns against 6.7.
 
-  ```euphoria
-  for i = 1 to 1000 do
-     y[a][i] = y[a][i]+1
-  end for
-  ```
+### Integers
 
-to:
+Whole numbers are quicker than fractions: in `neu`, adding takes 1 ns against 4. Declare variables that hold whole numbers as `integer`.
 
-```euphoria
-ya = y[a]
-for i = 1 to 1000 do
-    ya[i] = ya[i] + 1
-end for
-y[a] = ya
-```
+## What makes no difference
 
-So you are doing two subscript operations per iteration of the loop, rather
-than four. The operations, `ya = y[a]` and `y[a] = ya` are very cheap.
-**They just copy a pointer.** They don't copy a whole sequence.
+Write these the way that reads best:
 
-- There is a slight cost when you create a new sequence using **{a,b,c}**.
-  If possible, move this operation out of a critical loop by storing it
-  in a variable before the loop, and referencing the variable inside the
-  loop.
+- a constant, or the number itself
+- `x * 5` or `x * 5.0`
+- `x * 2` or `x + x`
+- comments, empty lines and long names
+- small routines: Neuphoria puts them in the place of the call, where it can
 
-## In-lining of Routine Calls
+## If that is not enough
 
-If you have a routine that is rather small, the interpreter and translator
-will *in-line* it for you.  Your code will remain
-as readable as before.
+- **Use a C library** for the part that takes the time. Each call has a small cost, so let it do much at once. See [Using C libraries][C libraries].
+- **Let it seem faster.** Show the first results while the rest is still being worked on. See [Multitasking].
 
-## Operations on Sequences
-
-Euphoria lets you operate on a large sequence of data using a single
-statement. This saves you from writing a loop where you process one element
-at-a-time. e.g.
-
-```euphoria
-x = {1,3,5,7,9}
-y = {2,4,6,8,10}
-z = x + y
-```
-
-versus:
-
-```euphoria
-z = repeat(0, 5)  -- if necessary
-for i = 1 to 5 do
-    z[i] = x[i] + y[i]
-end for
-```
-
-In most interpreted languages, it is much faster to process a whole sequence
-(array) in one statement, than it is to perform scalar operations
-in a loop. This is because the interpreter has a large amount of overhead
-for each statement it executes.
-
-Euphoria is different. Euphoria is very lean, with little
-interpretive overhead, so operations on sequences don't always win.
-The only solution is to time it both ways. The per-element cost is usually
-lower when you process a sequence in one statement, but there are overheads
-associated with allocation and deallocation of sequences that
-may tip the scale the other way.
-
-### Lists of Fractions
-
-In Neuphoria, when a program does arithmetic on a whole sequence of 16 or
-more numbers and every result is stored as a floating-point number, it stores
-the result compactly: the numbers one after the other, instead of each in its own
-piece of memory. Further arithmetic on it is then several times faster:
-
-```euphoria
-total = price * 1.08 + shipping   -- one operation on whole sequences: fastest
-
-for i = 1 to length(price) do     -- the same, one element at a time
-    total[i] = price[i] * 1.08 + shipping[i]
-end for
-```
-
-You do not have to do anything to get this, and it never changes a result. A
-sequence that is then read one element at a time goes back to the ordinary form
-by itself. In a program translated to C it can often stay compact even then: a
-loop that only calculates with the elements reads and writes them where they are.
-
-Programs and libraries translated to C do this too.
-
-## Some Special Case Optimizations
-
-Euphoria automatically optimizes certain special cases. `x` and `y`
-below could  be variables or arbitrary expressions.
-
-```euphoria
-x + 1      -- faster than general x + y
-1 + x      -- faster than general y + x
-x * 2      -- faster than general x * y
-2 * x      -- faster than general y * x
-x / 2      -- faster than general x / y
-floor(x/y) -- where x and y are integers, is faster than x/y
-floor(x/2) -- faster than floor(x/y)
-```
-
-x below is a simple variable, y is any variable or expression:
-
-```euphoria
-x = append(x, y)   -- faster than general z = append(x, y)
-x = prepend(x, y)  -- faster than general z = prepend(x, y)
-
-x = x & y          -- where x is much larger than y,
-                   -- is faster than general z = x & y
-```
-
-These are as fast when x is an element, such as `g[n]` or `g[n][k]`:
-`g[n] = append(g[n], y)` adds to the list where it is. As with a variable, the
-list is only copied if something else holds it too.
-
-When you write a loop that "grows" a sequence, by appending or
-concatenating data onto it, the time will, in general, grow in proportion
-to the **square** of the number (N) of elements you are adding.
-However, if you can use one of the special optimized forms of `append`,
-`prepend` or concatenation listed above, the time will grow in proportion
-to just N (roughly). This could save you a **huge** amount of time
-when creating an extremely long sequence.
-
-(You could also use `repeat` to establish the maximum size
-of the sequence, and then fill in the elements in a loop, as discussed
-below.)
-
-## Assignment with Operators
-
-For greater speed, convert:
-
-```
-**left-hand-side = left-hand-side op expression**
-```
-
-to:
-
-```
-**left-hand-side op= expression**
-```
-
-For example:
-
-```euphoria
--- Instead of ...
-some_val = some_val * 3
--- Use ...
-some_val *= 3
-```
-
-whenever left-hand-side contains at least two subscripts, or at least
-one subscript and a slice. In all simpler cases the two forms run at
-the same speed (or very close to the same).
-
-## Library / Built-In Routines
-
-Some common routines are extremely fast. You probably couldn't do the job
-faster any other way, even if you used C or assembly language. Some of these
-are:
-
-### Low Level Memory Manipulation
-
-- [`mem_copy`]
-- [`mem_set`]
-
-### Sequence Manipulation
-
-- [`append`]
-- [`head`]
-- [`insert`]
-- [`remove`]
-- [`repeat`]
-- [`replace`]
-- [`splice`]
-- [`tail`]
-
-Other routines are reasonably fast, but you might be able
-to do the job faster in some cases if speed was crucial.
-
-```euphoria
-x = repeat(0,100) -- Pre-allocate all the elements first.
-for i = 1 to 100 do
-    x[i] = i
-end for
-```
-
-is somewhat faster than:
-
-```euphoria
-x = {}
-for i = 1 to 100 do
-    x = append(x, i)
-end for
-```
-
-because `append` has to allocate and reallocate
-space as `x` grows in size. With `repeat`(), the
-space for `x` is allocated once at the beginning. (`append` is smart enough
-not to allocate space with *every* append to `x`.
-It will allocate somewhat more than it needs, to reduce the number of
-reallocations.)
-
-These built-in operations are also optimize to make changes in place (where possible),
-rather than creating copies of sequences via slices.
-
-### Bitwise operations vs Arithmetic
-
-You can replace:
-
-```euphoria
-remainder(x, p)
-```
-
-with:
-
-```euphoria
-and_bits(x, p-1)
-```
-
-for greater speed when `p` is a positive power of 2. `x` must be a
-non-negative  integer that fits in 32-bits.
-
-[arctan] is faster than [arccos] or [arcsin].
-
-## Searching
-
-Euphoria's [find] is the fastest way to search for a value in a
-sequence up to about 50 elements. Beyond that, you might consider a
-[map] or other implementation of a *hash table*
-(**demo\\hash.ex**) or a *binary tree* (**demo\\tree.ex**).
-
-## Sorting
-
-In most cases you can just use the *shell sort* routine in `sort.e`.
-
-If you have a huge amount of data to sort, you might try one of the sorts
-in **demo\\allsorts.e** (e.g.
-*great sort*). If your data is too big to fit in
-memory, don't rely on Euphoria's automatic memory swapping capability.
-Instead, sort a few thousand records at a time, and write them out to a
-series of temporary files. Then merge all the sorted temporary files into
-one big sorted file.
-
-If your data consists of integers only, and they are all in a fairly
-narrow range, try the *bucket sort* in **demo\\allsorts.e**.
-
-## Taking Advantage of Cache Memory
-
-As CPU speeds increase, the gap between the speed of the on-chip cache
-memory and the speed of the main memory or DRAM (dynamic random access memory)
-becomes ever greater. You might have 256 Mb of DRAM on your computer, but the
-on-chip cache is likely to be only 8K (data) plus 8K (instructions) on a
-Pentium, or 16K (data) plus 16K (instructions) on a Pentium with MMX or a
-Pentium II/III. Most machines will also have a "level-2" cache of 256K or 512K.
-
-An algorithm that steps through a long sequence of a couple of thousand
-elements or more, many times, from beginning to end, performing one
-small operation on each element, will not make good use of the on-chip data
-cache. It might be better to go through once, applying several operations to
-each element, before moving on to the next element. The same argument holds
-when your program starts swapping, and the least-recently-used data is moved
-out to disk.
-
-These cache effects aren't as noticeable in Euphoria as they are in
-lower-level compiled languages, but they are measurable.
-
-## Using Machine Code and C
-
-Euphoria lets you call routines written in machine code. You can call C
-routines in dynamically loaded library files, and these C routines can call
-your Euphoria routines.
-You might need to call C or machine code because of something that can not be
-done directly in Euphoria, or you might do it for improved speed.
-
-To boost speed, the machine code or C routine needs to do a significant
-amount of work on each call, otherwise the overhead of setting up the
-arguments and making the call will dominate the time, and it might not
-gain you much.
-
-Many programs have some inner core operation that consumes most of the
-CPU time. If you can code this in C or machine code, while leaving the
-bulk of the program in Euphoria, you might achieve a speed comparable
-to C, without sacrificing Euphoria's safety and flexibility.
-
-## Using The Euphoria To C Translator
-
-The Euphoria To C Translator is included in the installation package.
-It will translate any Euphoria program into a set of C source files that you
-can compile using a C compiler.
-
-The executable file that you get using the Translator should run the same,
-but faster than when you use the interpreter. The speed-up can be anywhere
-from a few percent to a factor of 5 or more.
-
-[`append`]: ../../include/std/sequence.e
-[`head`]: ../../include/std/sequence.e
-[`insert`]: ../../include/std/sequence.e
-[`mem_copy`]: ../../include/std/machine.e
-[`mem_set`]: ../../include/std/machine.e
-[`remove`]: ../../include/std/sequence.e
-[`repeat`]: ../../include/std/sequence.e
-[`replace`]: ../../include/std/sequence.e
-[`splice`]: ../../include/std/sequence.e
-[`tail`]: ../../include/std/sequence.e
-[arccos]: ../../include/std/math.e
-[arcsin]: ../../include/std/math.e
-[arctan]: ../../include/std/math.e
-[find]: ../../include/std/search.e
-[map]: ../../include/std/map.e
-[time]: ../../include/std/datetime.e
-[trace]: debugging.md#trace-directives-with-without
+[C libraries]: c-libraries.md
+[maps]: ../language/values.md#maps
+[Multitasking]: multitasking.md
+[neuc]: translator.md
+[profile]: debugging.md#profiling
+[types]: ../language/types.md#types-of-your-own

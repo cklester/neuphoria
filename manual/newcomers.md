@@ -1,7 +1,6 @@
-# Coming from Python, Lua, C or Rust
+# If you already know how to program
 
-This page is for those who know another language. It shows how things are written in
-Neuphoria, and the few that work differently from what you expect.
+This page shows how things are written in Neuphoria, and the few that may work differently from what you expect.
 
 ```euphoria
 include std/sequence.e
@@ -31,7 +30,7 @@ end for
 2. **The first element is number 1**, and the last is `s[$]`. A slice `s[2..4]` has the
    elements 2, 3 and 4, and `for i = 1 to 3` does 1, 2 and 3.
 3. **`/` always gives the exact quotient**: `7 / 2` is `3.5`. For a whole number, use
-   `floor(7 / 2)`, and for what is left `remainder(7, 2)`.
+   `floor(7 / 2)`, and for what is left `7 % 2`.
 4. **`+` does not join texts or lists, `&` does.** `+` adds element by element:
    `{1, 2} + 10` is `{11, 12}`. `s & x` puts the elements of `x` after those of `s`, and
    `append(s, x)` adds `x` as one element.
@@ -48,36 +47,37 @@ end for
 
 ## How it is written
 
-| You know | Neuphoria |
+| To do this | Write |
 | --- | --- |
-| `-- a comment`, `//`, `#` | `-- a comment`, or `/* ... */` |
-| `x = 5`, `let x = 5`, `int x = 5` | `integer x = 5` the first time, then `x = 6` |
-| `x++` | `x += 1` |
-| `True`, `true` | `1`, or `TRUE` from `std/types.e` |
-| `None`, `nil`, `NULL` | there is none: use a value that cannot be meant otherwise, such as `0` or `{}` |
-| `elif`, `elseif`, `else if` | `elsif` |
-| `&&`, `\|\|`, `!` | `and`, `or`, `not` |
-| `a % b` | `remainder(a, b)`, or `mod(a, b)` from `std/math.e` |
-| `a // b` | `floor(a / b)` |
-| `a ** b`, `a ^ b` | `power(a, b)` |
-| `len(s)`, `#s` | `length(s)` |
-| `s[-1]` | `s[$]` |
-| `s[1:]`, `s[:3]` | `s[2..]`, `s[..3]` |
-| `for x in list:` | `for x in list do ... end for` |
-| `for i, x in enumerate(list)` | `for i, x in list do ... end for` |
-| `for k, v in d.items()` | `for k => v in m do ... end for` |
-| `break`, `continue` | `exit`, `continue` |
-| `{"a": 1}`, `{a = 1}` | `{"a" => 1}`, and `{=>}` for an empty one |
-| `k in d` | `has(m, k)` from `std/data.e` |
-| `f"{name} is {age}"` | `$"{name} is {age}"` |
-| `f(size=5)` | `f(size => 5)` |
-| `print(x)` | `? x` for any value, `puts(1, text & "\n")` for a text |
-| `def f(x):`, `fn f(x)` | `function f(object x) ... end function`, or `procedure` if it returns nothing |
-| `a, b = f()` | `{a, b} = f()` |
-| `raise`, `except` | `throw(x)`, `try ... catch e ... end try` |
-| `import json` | `include std/json.e` |
-| a function as a value | its name: `custom_sort(by_age, people)`. `f(x)` calls what is in the variable `f` |
-| a struct or a class | `record person ... end record`, see below |
+| a comment | `-- to the end of the line`, or `/* ... */` |
+| declare a variable, with its type | `integer x = 5` the first time, then `x = 6` |
+| add 1 | `x += 1` |
+| a fixed value | `constant MAX = 100` |
+| true and false | `1` and `0`, or `TRUE` and `FALSE` from `std/types.e` |
+| no value | there is none: use one that cannot be meant otherwise, such as `0` or `{}` |
+| choose | `if ... then ... elsif ... then ... else ... end if`. `elsif` is one word |
+| combine conditions | `and`, `or`, `not` |
+| what is left after a division | `a % b`, or `mod(a, b)` from `std/math.e` if numbers can be negative |
+| divide to a whole number | `floor(a / b)` |
+| a power | `power(a, b)` |
+| the number of elements | `length(s)` |
+| a part of a list or a text | `s[2..4]`, `s[2..]`, `s[..3]` |
+| count | `for i = 1 to 10 do ... end for` |
+| go through a list | `for x in list do`, or `for i, x in list do` with the place too |
+| go through a map | `for k => v in m do` |
+| leave a loop, or go to its next round | `exit`, `continue` |
+| a map | `{"a" => 1}`, and `{=>}` for an empty one |
+| ask whether a map has a key | `has(m, k)` from `std/data.e` |
+| put values into a text | `$"{name} is {age}"` |
+| show something | `? x` for any value, `puts(1, text & "\n")` for a text |
+| a routine that returns something | `function f(object x) ... end function` |
+| one that does not | `procedure p(object x) ... end procedure` |
+| give an argument by its name | `f(size => 5)` |
+| take the result apart | `{a, b} = f()` |
+| pass a function | its name: `custom_sort(by_age, people)`. `f(x)` calls what is in the variable `f` |
+| raise an error, and catch it | `throw(x)`, `try ... catch e ... end try` |
+| use the library or another file | `include std/json.e` |
+| something with fields | `record person ... end record`, see below |
 
 ## Types
 
@@ -137,21 +137,18 @@ bob[AGE] += 1
 puts(1, $"{bob[NAME]} is {bob[AGE]}\n")
 ```
 
-## For those from C and Rust
+## Memory, programs and C
 
-- Memory is managed for you. There is nothing to free, and no borrowing or pointers, except to
-  talk to a C library.
+- Memory is managed for you. There is nothing to free, and there are no pointers, except to talk to a
+  C library.
 - `neu program.ex` runs a program at once. `neuc program.ex` makes a program of it that
   others can run without Neuphoria.
 - A wrong subscript, or a value of the wrong type for an `integer`, `sequence` or
   `string`, stops the program with a message, in both. A type of your own is only tested by
   `neu`: `neuc` leaves that out, as its programs should be free of such mistakes.
-- A C library is used with [open_dll], [define_c_func] and [c_func]. `neubind`
-  makes these lines from a C header.
+- To use a C library, see [Using C libraries]. `neubind` makes what you need from a C header.
 
-[c_func]: ../include/std/dll.e
 [compare]: ../include/std/search.e
-[define_c_func]: ../include/std/dll.e
-[open_dll]: ../include/std/dll.e
+[Using C libraries]: guides/c-libraries.md
 [sequence of]: language/records.md#lists-of-records
 [sort]: ../include/std/sort.e

@@ -330,6 +330,7 @@ end function
 --
 -- Description:
 -- computes the remainder of the division of two objects using truncated division.
+-- ##a % b## is a shorter way to write it.
 --
 -- Parameters:
 --		# ##dividend## : any Euphoria object.
