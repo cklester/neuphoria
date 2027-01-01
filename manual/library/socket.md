@@ -744,7 +744,7 @@ Sends a packet.
 **Parameters:**
 
 - `sock`: a socket of the type [`SOCK_DGRAM`]
-- `data`: the bytes, at most 65507. Keep it below about 1400 if you can: larger packets go
+- `data`: the bytes, at most 65507, or 9216 on macOS. Keep it below about 1400 if you can: larger packets go
   in parts, and are lost if one of them is.
 - `address`: the address to send it to, which can have a colon and the port at its end
 - `port`: the port
