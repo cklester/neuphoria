@@ -6351,6 +6351,7 @@ export procedure InitGlobals()
 	OpTypeCheck = TRUE
 
 	OpDefines &= {
+		"NEUPHORIA", -- Euphoria 4 has the EU words too
 	    sprintf("EU%d", { version_major() }),
 		sprintf("EU%d_%d", { version_major(), version_minor() }),
 		sprintf("EU%d_%d_%d", { version_major(), version_minor(), version_patch() })

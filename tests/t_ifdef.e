@@ -1,5 +1,11 @@
 include std/unittest.e
 
+ifdef NEUPHORIA then
+	test_pass("this is Neuphoria")
+elsedef
+	test_fail("this is Neuphoria")
+end ifdef
+
 with define ABC
 with define DEF
 

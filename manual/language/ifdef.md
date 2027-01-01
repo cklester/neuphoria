@@ -79,9 +79,19 @@ Words are made like other names, and usually written in capitals.
 | `BITS64`, `BITS32` | addresses have this many bits |
 | `LONG64`, `LONG32` | a `long` in C has this many bits. On Windows it is always 32 |
 
-### Version
+### Neuphoria or Euphoria
 
-`EU4`, `EU4_2` and the like are for programs that also run in Euphoria 4.
+`NEUPHORIA` is defined in every version of Neuphoria after 1.0.0-alpha.8, by `neu` and by `neuc`. With it, a program can run in Euphoria 4 too:
+
+```euphoria
+ifdef NEUPHORIA then
+    puts(1, "This is Neuphoria\n")
+elsedef
+    puts(1, "This is Euphoria\n")
+end ifdef
+```
+
+`EU4` and `EU4_2` are defined in both.
 
 ### For the library
 
