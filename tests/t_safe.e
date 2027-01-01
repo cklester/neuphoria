@@ -83,7 +83,7 @@ export constant
 atom ptr = machine_func( M_ALLOC, 4 )
 register_block( ptr, PAGE_READ_WRITE )
 unregister_block( ptr )
-free( ptr )
+machine_proc( M_FREE, ptr )
 
 test_true( "safe address 0 len", safe_address( 1, 0, A_READ ) ) 
 edges_only = 1
@@ -149,7 +149,35 @@ test_equal( "safe mem_copy", peek(addr & 1024 ), peek( target & 1024) )
 mem_set( target, 0, 1024 )
 test_equal( "safe mem_set", repeat( 0, 1024 ), peek( target & 1024) )
 
+-- the routines for 8 bytes, longs and pointers
+poke8( addr, {1, -2} )
+test_equal( "safe peek8s", {1, -2}, peek8s( {addr, 2} ) )
+test_equal( "safe peek8u", 1, peek8u( addr ) )
+poke_long( addr, {3, -4} )
+test_equal( "safe peek_longs", {3, -4}, peek_longs( {addr, 2} ) )
+test_equal( "safe peek_longu", 3, peek_longu( addr ) )
+poke_pointer( addr, {addr, 0} )
+test_equal( "safe peek_pointer", {addr, 0}, peek_pointer( {addr, 2} ) )
+poke_c( addr, {C_DOUBLE}, {1.5, 2.5} )
+test_equal( "safe peek_c", {1.5, 2.5}, peek_c( addr, {C_DOUBLE, 2} ) )
+
+integer caught = 0
+atom last = addr + 1020     -- 4 bytes are left
+try poke8( last, 1 ) catch e caught += 1 end try
+try ? peek8s( last ) catch e caught += 1 end try
+try poke_pointer( last, 1 ) catch e caught += 1 end try
+try ? peek_pointer( {last - 8, 2} ) catch e caught += 1 end try
+try poke_c( last, C_DOUBLE, 1 ) catch e caught += 1 end try
+try ? peek_c( last - 8, {C_DOUBLE, 2} ) catch e caught += 1 end try
+test_equal( "past the end of the memory", 6, caught )
+
 free( addr )
+caught = 0
+try free( addr ) catch e caught += 1 end try
+addr = allocate_protect( {1,2,3,4}, 1, PAGE_READ )
+free_code( addr, 4 )
+try free_code( addr, 4 ) catch e caught += 1 end try
+test_equal( "memory that is freed twice", 2, caught )
 
 function safe_call()
 	return 0

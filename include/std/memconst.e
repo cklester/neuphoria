@@ -1,44 +1,36 @@
 --****
 -- # Names for the protection of memory
+--
+-- These say what may be done with memory from [`allocate_protect`]. `std/machine.e` includes this
+-- file, so your program does not need to.
 namespace memconst
 
 --****
--- ## Microsoft Windows Memory Protection Constants
+-- ## The names of Windows
 --
--- These constant names are taken right from Microsoft's Memory Protection constants.
+-- These are the names that Microsoft uses. They exist on all systems, and do the same there, but
+-- their numbers are different. The names in [the next part](#names-for-every-system) say more
+-- clearly what they are for.
 
 ifdef WINDOWS then
-	--**
-	-- You may run the data in this page
-	public constant PAGE_EXECUTE = #10
-
-	--**
-	-- You may read or run the data
-	public constant PAGE_EXECUTE_READ = #20
-
-	--**
-	-- You may run, read or write in this page
-	public constant PAGE_EXECUTE_READWRITE = #40
-
-	--**
-	-- You may run or write in this page
-	public constant PAGE_EXECUTE_WRITECOPY = #80
-
-	--**
-	-- You may write to this page.
-	public constant PAGE_WRITECOPY = #08
-
-	--**
-	-- You may read or write in this page.
-	public constant PAGE_READWRITE = #04
-
-	--**
-	-- You may only read data in this page
-	public constant PAGE_READONLY = #02
-
-	--**
-	-- You have no access to this page
-	public constant PAGE_NOACCESS = #01
+public constant
+	--** Nothing may be done with it
+	PAGE_NOACCESS = #01,
+	--** Read
+	PAGE_READONLY = #02,
+	--** Read and write
+	PAGE_READWRITE = #04,
+	--** Read, and write to a copy
+	PAGE_WRITECOPY = #08,
+	--** Execute
+	PAGE_EXECUTE = #10,
+	--** Read and execute
+	PAGE_EXECUTE_READ = #20,
+	--** Read, write and execute
+	PAGE_EXECUTE_READWRITE = #40,
+	--** Read, execute, and write to a copy
+	PAGE_EXECUTE_WRITECOPY = #80,
+	$
 
 elsedef
                                                                                  
@@ -60,56 +52,28 @@ elsedef
 end ifdef
 
 --****
--- ## Standard Library Memory Protection Constants
+-- ## Names for every system
 --
--- Memory Protection Constants are the same constants names and meaning
--- across all platforms yet possibly of different numeric value.
--- They are only necessary for [`allocate_protect`]
---
--- The constant names are created like this:  You have four aspects of protection
--- READ, WRITE, EXECUTE and COPY.
--- You take the word PAGE and you concatonate an underscore and the aspect
--- in the order above.  For example: PAGE_WRITE_EXECUTE
--- The sole exception to this nomenclature is when you will have no acesss to the page the
--- constant is called PAGE_NONE.
+-- "Write to a copy" is for memory that more than one program uses: when your program writes to it,
+-- it gets its own copy. On Windows, [`allocate_protect`] cannot do this, and returns 0. On other
+-- systems it is the same as to write.
 
---**
--- You have no access to this page.
-public constant PAGE_NONE = PAGE_NOACCESS
-
---**
--- You may read or run the data
--- An alias to PAGE_EXECUTE_READ
-public constant PAGE_READ_EXECUTE = PAGE_EXECUTE_READ
-
---**
--- You may read or write to this page
--- An alias to PAGE_READWRITE
-public constant PAGE_READ_WRITE = PAGE_READWRITE
-
---**
--- You may only read to this page
--- An alias to PAGE_READONLY
-public constant PAGE_READ = PAGE_READONLY
-
---**
--- You may run, read or write in this page
--- An alias to PAGE_EXECUTE_READWRITE
-public constant PAGE_READ_WRITE_EXECUTE = PAGE_EXECUTE_READWRITE
-
---**
--- You may run or write to this page.  Data
--- will copied for use with other processes when
--- you first write to it.
-public constant PAGE_WRITE_EXECUTE_COPY = PAGE_EXECUTE_WRITECOPY 
-
---**
--- You may write to this page.  Data
--- will copied for use with other processes when
--- you first write to it.
-public constant PAGE_WRITE_COPY = PAGE_WRITECOPY
-
-
+public constant
+	--** Nothing may be done with it
+	PAGE_NONE = PAGE_NOACCESS,
+	--** Read
+	PAGE_READ = PAGE_READONLY,
+	--** Read and write
+	PAGE_READ_WRITE = PAGE_READWRITE,
+	--** Read, and write to a copy
+	PAGE_WRITE_COPY = PAGE_WRITECOPY,
+	--** Read and execute
+	PAGE_READ_EXECUTE = PAGE_EXECUTE_READ,
+	--** Read, write and execute
+	PAGE_READ_WRITE_EXECUTE = PAGE_EXECUTE_READWRITE,
+	--** Read, execute, and write to a copy
+	PAGE_WRITE_EXECUTE_COPY = PAGE_EXECUTE_WRITECOPY,
+	$
 
 --**
 -- @nodoc@
@@ -176,15 +140,8 @@ end function
 --**
 -- @nodoc@
 export type valid_wordsize( object i )
-	return find(i, {1,2,4})
+	return find(i, {1,2,4,8})
 end type
-
---**
--- @nodoc@
-export integer DEP_really_works = 0
---**
--- @nodoc@
-export integer use_DEP = 1
 
 --**
 -- @nodoc@
@@ -207,9 +164,3 @@ public enum A_READ = 1, A_WRITE = 2, A_EXECUTE = 3
 export constant
         M_ALLOC = 16,
         M_FREE = 17
-
---**
--- @nodoc@
-export atom kernel_dll, memDLL_id, 
-	VirtualAlloc_rid, VirtualLock_rid, VirtualUnlock_rid,
-	VirtualProtect_rid, GetLastError_rid, GetSystemInfo_rid

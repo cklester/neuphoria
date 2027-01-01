@@ -12,7 +12,19 @@ test_equal( "poke_wstring with null pointer", 0,       poke_wstring( 0, 10, "foo
 test_equal( "poke_wstring with small buffer", 0,       poke_wstring( ptr, 3, "foo" ) )
 test_equal( "poke_wstring",                   ptr + 6, poke_wstring( ptr, 256, "foo" ) )
 test_equal( "peek_wstring",                   "foo",   peek_wstring( ptr ) )
+
+-- texts that are not ASCII
+test_equal( "poke_string, UTF-8", 5, poke_string( ptr, 6, "caf\u00E9" ) - ptr )
+test_equal( "poke_string, the bytes", {99, 97, 102, 195, 169, 0}, peek( {ptr, 6} ) )
+test_equal( "poke_string, room for the characters but not the bytes", 0, poke_string( ptr, 5, "caf\u00E9" ) )
+test_equal( "poke_wstring, two numbers for a large one", 6, poke_wstring( ptr, 8, {'a', #1F600} ) - ptr )
+test_equal( "peek_wstring, a large one", {'a', #1F600}, peek_wstring( ptr ) )
+test_equal( "poke_wstring, one byte too small", 0, poke_wstring( ptr, 7, "foo" ) )
 free( ptr )
+
+ifdef WINDOWS then
+	test_equal( "PAGE_SIZE", 4096, PAGE_SIZE )
+end ifdef
 
 test_true( "allocate_wstring", allocate_wstring( "foo", 1 ) )
 
@@ -22,11 +34,6 @@ ptr = allocate_data( 5 )
 test_true( "allocate_data", allocate_data( 5 ) )
 free( ptr )
 
-DEP_on( 1 )
-test_equal( "is_using_DEP", 1, is_using_DEP() )
-
-test_true( "is_DEP_supported", integer( is_DEP_supported() ) )
-
 ptr = allocate_protect( {1,2,3}, 2, PAGE_EXECUTE )
 test_true( "allocate_protect wordsize 2", ptr )
 free_code( ptr, 6 )
@@ -34,6 +41,19 @@ free_code( ptr, 6 )
 ptr = allocate_protect( {1,2,3}, 4, PAGE_EXECUTE )
 test_true( "allocate_protect wordsize 4", ptr )
 free_code( ptr, 12 )
+
+ptr = allocate_protect( {1,-1}, 8, PAGE_READ )
+test_equal( "allocate_protect wordsize 8", {1,-1}, peek8s( {ptr, 2} ) )
+free_code( ptr, 2, 8 )
+
+-- more than 32 bits: it was cut off to a small number of bytes
+integer refused = 0
+try
+	ptr = allocate( power( 2, 46 ) )
+catch e
+	refused = 1
+end try
+test_true( "allocate: too much", refused )
 
 -- call() into machine code that just returns
 sequence ret_code = {}

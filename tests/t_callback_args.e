@@ -50,4 +50,11 @@ end for
 test_equal("fractions made before the call-back keep their values", want, kept)
 test_equal("and so do those made after it", want - 0.25, other)
 
+-- a number that is not a routine is an error, not a crash
+integer not_routines = 0
+try ? call_back( -1 ) catch e not_routines += 1 end try
+try ? call_back( -1, {C_INT}, C_INT ) catch e not_routines += 1 end try
+try ? call_back( 99_999_999 ) catch e not_routines += 1 end try
+test_equal( "call_back of a number that is not a routine", 3, not_routines )
+
 test_report()

@@ -1,10 +1,10 @@
 --****
--- # Safe machine level access
+-- # Memory with checks: std/machine.e uses this if SAFE is defined
 namespace safe
 
 atom allocation_num = 0
 
-constant C_POINTER = #03000001
+constant C_POINTER = #03000001, C_LONG = #01000008
 function address_space()
 	if sizeof( C_POINTER ) = 4 then
 		return power(2, 32) - 1
@@ -422,6 +422,56 @@ override function peek4u(object x)
 end function
 
 
+-- x is an address, or {address, how many}, of numbers of size bytes each
+procedure check_numbers(object x, integer size, sequence name)
+	atom a
+
+	if atom(x) then
+		a = x
+	else
+		a = x[1]
+		size *= x[2]
+	end if
+	if size and not safe_address(a, size, A_READ) then
+		die("BAD " & name & bad_address(a))
+	end if
+end procedure
+
+--**
+-- @nodoc@
+override function peek8s(object x)
+	check_numbers( x, 8, "PEEK8S" )
+	return eu:peek8s(x)
+end function
+
+--**
+-- @nodoc@
+override function peek8u(object x)
+	check_numbers( x, 8, "PEEK8U" )
+	return eu:peek8u(x)
+end function
+
+--**
+-- @nodoc@
+override function peek_longs(object x)
+	check_numbers( x, sizeof( C_LONG ), "PEEK_LONGS" )
+	return eu:peek_longs(x)
+end function
+
+--**
+-- @nodoc@
+override function peek_longu(object x)
+	check_numbers( x, sizeof( C_LONG ), "PEEK_LONGU" )
+	return eu:peek_longu(x)
+end function
+
+--**
+-- @nodoc@
+override function peek_pointer(object x)
+	check_numbers( x, sizeof( C_POINTER ), "PEEK_POINTER" )
+	return eu:peek_pointer(x)
+end function
+
 --**
 -- @nodoc@
 override function peek_string(object x)
@@ -506,6 +556,48 @@ override procedure poke4(atom a, object v)
 	else
 		die("BAD POKE4" & bad_address(a))
 	end if
+end procedure
+
+--**
+-- @nodoc@
+override procedure poke8(atom a, object v)
+	integer len = 8
+
+	if sequence(v) then
+		len *= length(v)
+	end if
+	if not safe_address(a, len, A_WRITE) then
+		die("BAD POKE8" & bad_address(a))
+	end if
+	eu:poke8(a, v)
+end procedure
+
+--**
+-- @nodoc@
+override procedure poke_long(atom a, object v)
+	integer len = sizeof( C_LONG )
+
+	if sequence(v) then
+		len *= length(v)
+	end if
+	if not safe_address(a, len, A_WRITE) then
+		die("BAD POKE_LONG" & bad_address(a))
+	end if
+	eu:poke_long(a, v)
+end procedure
+
+--**
+-- @nodoc@
+override procedure poke_pointer(atom a, object v)
+	integer len = sizeof( C_POINTER )
+
+	if sequence(v) then
+		len *= length(v)
+	end if
+	if not safe_address(a, len, A_WRITE) then
+		die("BAD POKE_POINTER" & bad_address(a))
+	end if
+	eu:poke_pointer(a, v)
 end procedure
 
 --**
@@ -752,13 +844,9 @@ export procedure deallocate(atom a)
 			end if
 			ifdef DATA_EXECUTE then
 				ifdef WINDOWS then
-					if dep_works() then
-						eu:c_func( VirtualFree_rid, { ia, 0, MEM_RELEASE } )
-					else
-						eu:machine_proc(M_FREE, ia)
-					end if
+					eu:c_func( VirtualFree_rid, { ia, 0, MEM_RELEASE } )
 				elsedef
-					eu:c_func( MUNMAP, { ia, n } )		
+					eu:c_func( MUNMAP, { ia, n + 2 * BORDER_SPACE } )
 				end ifdef
 			elsedef
 				if safe_address_list[i][BLOCK_PROT] != PAGE_READ_WRITE then
@@ -772,24 +860,9 @@ export procedure deallocate(atom a)
 			return
 		end if
 	end for
-	if bordered_address( a ) then
-		die("ATTEMPT TO FREE USING AN ILLEGAL ADDRESS!")
-	end if
+	die("ATTEMPT TO FREE MEMORY THAT WAS NOT ALLOCATED, OR FREED BEFORE!" & bad_address(a))
 end procedure
 FREE_RID = routine_id("deallocate")
-
--- **
--- @devdoc@
--- Returns 1 if the DEP executing data only memory would cause an exception
---**
--- @nodoc@
-export function dep_works()
-	ifdef WINDOWS then
-		return DEP_really_works		
-	elsedef
-		return 1
-	end ifdef
-end function
 
 --**
 -- @nodoc@
@@ -813,19 +886,15 @@ public procedure free_code( atom addr, integer size, valid_wordsize wordsize = 1
 				show_block(safe_address_list[i])
 			end if
 			safe_address_list = remove( safe_address_list, i )
-			exit
-		end if
-	end for
-
-	ifdef WINDOWS then
-		if dep_works() then
-			c_func( VirtualFree_rid, 
-				{ addr-BORDER_SPACE, 0, MEM_RELEASE } )
+			ifdef WINDOWS then
+				c_func( VirtualFree_rid, { addr-BORDER_SPACE, 0, MEM_RELEASE } )
+			elsedef
+				c_func( MUNMAP, { addr - BORDER_SPACE, n + 2 * BORDER_SPACE } )
+			end ifdef
 			return
 		end if
-	elsedef
-		c_func( MUNMAP, { addr - BORDER_SPACE, size * wordsize } )
-	end ifdef
+	end for
+	die("ATTEMPT TO FREE MEMORY THAT WAS NOT ALLOCATED, OR FREED BEFORE!" & bad_address(addr))
 end procedure
 
 -- Shawn's custom stuff:

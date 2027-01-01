@@ -1,5 +1,24 @@
 --****
 -- # C libraries
+--
+-- Calls routines in a C library: a `.dll` file on Windows, `.so` on Linux, `.dylib` on macOS.
+--
+-- Open the library, say what the routine looks like, and call it:
+--
+-- ```
+-- include std/dll.e
+--
+-- atom c = open_dll({"msvcrt.dll", "libc.so.6", "libSystem.dylib"})
+-- constant strlen = define_c_func(c, "strlen", {C_STRING}, C_SIZE_T)
+-- ? c_func(strlen, {"Hello"})     -- 5
+-- ```
+--
+-- [Using C libraries](../guides/c-libraries.md) explains all this, with texts, lists, structs,
+-- memory and functions that C calls. It also shows the program `neubind`, which does this work for
+-- a whole library.
+--
+-- **Take care with the types.** C does not check them. If one is wrong, the program gets wrong
+-- results, or ends without a message.
 namespace dll
 
 include std/error.e
@@ -7,65 +26,72 @@ include std/machine.e
 include std/types.e
 
 --****
--- ## C Type Constants
+-- ## Types
 --
--- These C type constants are used when defining external C functions in a shared
--- library file.
---
--- Example 1:
--- See [`define_c_proc`]
---
--- See Also:
--- [`define_c_proc`], [`define_c_func`], [`define_c_var`]
+-- For the arguments and the results of a routine, and for [`peek_c`] and [`poke_c`]. To describe a
+-- struct, see [Structs and memory](#structs-and-memory).
 
 with define NO_CHANDLE
 
 public constant
-	--** `char`, 8 bits
+	--** `char`, `signed char`: 1 byte
 	C_CHAR    = #01000001,
-	--** `byte`, 8 bits
+	--** The same as `C_CHAR`. The `BYTE` of Windows is `C_UCHAR`
 	C_BYTE    = #01000001,
-	--** `unsigned char`, 8 bits
+	--** `unsigned char`, `BYTE`: 1 byte, never negative
 	C_UCHAR   = #02000001,
-	--** `ubyte`, 8 bits
+	--** The same as `C_UCHAR`
 	C_UBYTE   = #02000001,
-	--** `short`, 16 bits
+	--** `short`: 2 bytes
 	C_SHORT   = #01000002,
-	--** `word`, 16 bits
+	--** The same as `C_SHORT`. The `WORD` of Windows is `C_USHORT`
 	C_WORD   = #01000002,
-	--** `unsigned short`, 16 bits
+	--** `unsigned short`, `WORD`: 2 bytes, never negative
 	C_USHORT  = #02000002,
-	--** `int`, 32 bits
+	--** `int`: 4 bytes
 	C_INT     = #01000004,
-	--** `bool`, 32 bits
+	--** `BOOL` of Windows: 4 bytes. The `bool` of C is `C_BOOL8`
 	C_BOOL    = C_INT,
-	--** `unsigned int`, 32 bits
+	--** `unsigned int`: 4 bytes, never negative
 	C_UINT    = #02000004,
-	--** `long`, 32 bits except on 64-bit Unix, where it is 64-bits
+	--** `long`: 4 bytes on Windows, 8 on other systems
 	C_LONG    = #01000008,
-	--** `unsigned long`, 32 bits except on 64-bit Unix, where it is 64-bits
+	--** `unsigned long`: as `C_LONG`, never negative
 	C_ULONG   = #02000008,
-	--** A pointer, an address or a handle. On a 64-bit system it is a signed
-	-- number, so a handle that is all ones, such as INVALID_HANDLE_VALUE of
-	-- Windows, is -1. It always is an integer, never rounded.
+	--** `float`: 4 bytes
+	C_FLOAT   = #03000004,
+	--** `double`: 8 bytes
+	C_DOUBLE  = #03000008,
+	--** `bool`: 1 byte
+	C_BOOL8  = #05000001,
+	--** `const char *`, a text. You pass a text, or an address, and get a text, or 0 for
+	-- `NULL`. C gets a copy in UTF-8, which exists only during the call. If you have to free
+	-- what a routine returns, use `C_POINTER`
+	C_STRING = #05000002,
+	--** Any pointer, and a handle such as `HWND`: 8 bytes. It can be negative, see
+	-- [Pointers and handles](../guides/c-libraries.md#pointers-and-handles)
 	C_POINTER = #03000001,
-	--** `long long`, 64 bits
+	--** `long long`: 8 bytes
 	C_LONGLONG  = #03000002,
-	--** `unsigned long long`, 64 bits
+	--** `unsigned long long`: 8 bytes, never negative
 	C_ULONGLONG  = #03000010,
-	--** Not a type: marks where a variadic C function's variable arguments
-	-- start, in the argument list given to [`define_c_func`] or [`define_c_proc`]
+	--** `DWORD` of Windows: 4 bytes, never negative
+	C_DWORD   = C_UINT,
+	--** The same as `C_LONGLONG`
+	C_DWORDLONG  = C_LONGLONG,
+	--** Not a type. It stands where the three dots are in `printf(const char *, ...)`.
+	-- See [`define_c_func`]
 	C_VARARGS = #04000000,
 	$
 ifdef BITS32 then
 public constant
-	--** Signed integer sizeof pointer
+	--** `LONG_PTR`, `LPARAM`: 8 bytes
 	C_LONG_PTR = C_LONG,
-	--** size_t: the size of a pointer
+	--** `size_t`: 8 bytes, never negative
 	C_SIZE_T  = C_ULONG,
-	--** ptrdiff_t, ssize_t, intptr_t: a signed integer the size of a pointer
+	--** `ssize_t`, `ptrdiff_t`: 8 bytes
 	C_SSIZE_T = C_LONG,
-	--** uintptr_t: an unsigned integer the size of a pointer
+	--** `uintptr_t`, `WPARAM`: 8 bytes, never negative
 	C_UINTPTR = C_ULONG
 elsedef
 public constant
@@ -84,58 +110,48 @@ public constant
 end ifdef
 end ifdef
 public constant
-	--** intptr_t: a signed integer the size of a pointer
+	--** `intptr_t`: 8 bytes
 	C_INTPTR = C_SSIZE_T,
-	--** int8_t
+	--** `int8_t`
 	C_INT8   = C_CHAR,
-	--** uint8_t
+	--** `uint8_t`
 	C_UINT8  = C_UCHAR,
-	--** int16_t
+	--** `int16_t`
 	C_INT16  = C_SHORT,
-	--** uint16_t
+	--** `uint16_t`
 	C_UINT16 = C_USHORT,
-	--** int32_t
+	--** `int32_t`
 	C_INT32  = C_INT,
-	--** uint32_t
+	--** `uint32_t`
 	C_UINT32 = C_UINT,
-	--** int64_t
+	--** `int64_t`
 	C_INT64  = C_LONGLONG,
-	--** uint64_t
+	--** `uint64_t`
 	C_UINT64 = C_ULONGLONG,
-	--** C99 `bool` (`_Bool`), one byte. (`C_BOOL` is the 32-bit
-	-- Windows `BOOL`.) Needs Neuphoria's libffi FFI (64-bit targets).
-	C_BOOL8  = #05000001,
-	--** `char *` for text. An argument may be a sequence, which is passed
-	-- as a temporary null-terminated copy for the length of the call, or an
-	-- address. A result is returned as a sequence (or 0 for `NULL`); use
-	-- `C_POINTER` instead when the caller must free the string. Needs
-	-- Neuphoria's libffi FFI (64-bit targets).
-	C_STRING = #05000002,
-	$
-public constant
-	--** `dword`, 32 bits
-	C_DWORD   = C_UINT,
-	--** `float`, 32 bits
-	C_FLOAT   = #03000004,
-	--** `double`, 64 bits
-	C_DOUBLE  = #03000008,
-	--** `dwordlong`, 64 bits
-	C_DWORDLONG  = C_LONGLONG,
 	$
 	
 --****
 -- Built-in: function sizeof( atom data_type )
+-- Tells how many bytes a C type takes in memory.
 --
 -- Parameters:
--- - `data_type` A C data type constant
+-- - `data_type`: one of these types, or a struct from [`define_c_struct`]
 --
--- Returns the size, in bytes of the specified data type.
+-- Returns:
+-- An **integer**. It is 0 for a number that is not a type.
+--
+-- Example:
+-- ```
+-- ? sizeof(C_INT)         -- 4
+-- ? sizeof(C_DOUBLE)      -- 8
+-- ? sizeof(C_POINTER)     -- 8
+-- ```
 
 --****
--- ## Constants
+-- ## NULL
 
 --**
--- C's NULL pointer
+-- The address 0, for an argument that may be left out.
 
 public constant NULL = 0
 
@@ -144,67 +160,38 @@ constant M_OPEN_DLL  = 50,
 		 M_DEFINE_VAR = 56
 
 --****
--- ## Routines
+-- ## Opening and calling
 
 --**
--- Opens a Windows dynamic link library (`.dll`) file, or a Unix shared library
--- (`.so`) file.
+-- Opens a library.
 --
 -- Parameters:
--- - `file_name`: a sequence, the name of the shared library to open or a sequence of filename's
---   to try to open.
+-- - `file_name`: the name of the file, or a sequence of names to try one after the other
 --
 -- Returns:
--- An atom, actually a 32-bit address. 0 is returned if the `.dll` can not be found.
---
--- Errors:
--- The length of `file_name` (or any filename contained therein) should not exceed
--- 1_024 characters.
+-- An **atom**, which stands for the library in the other routines, or 0 if it cannot be opened.
 --
 -- Comments:
--- `file_name` can be a relative or an absolute file name. A name without a folder is
--- looked for in these places, in this order:
+-- It looks for a name without a folder in these places, in this order:
 --
 -- 1. the C libraries of the project's packages, in `neu_packages/.libraries`, if the
---    interpreter runs a program that belongs to a project (see [include statement](../language/include.md))
+--    interpreter runs a program that belongs to a project (see
+--    [include statement](../language/include.md))
 -- 2. the folder of the program file: the one that the translator made, or the interpreter
 -- 3. where the system looks for libraries
 --
--- `file_name` can be a list of file names to try. On different Linux platforms especially,
--- the filename will not always be the same. For instance, you may wish to try opening
--- `libmylib.so, libmylib.so.1, libmylib.so.1.0, libmylib.so.1.0.0.` If given a sequence of
--- file names to try, the first successful library loaded will be returned. If no library
--- could be loaded then zero will be returned after exhausting the entire list of file names.
+-- A library can be opened more than once. It is closed when the program ends.
 --
--- The value returned by `open_dll` can be passed to `define_c_proc`, `define_c_func`,
--- or `define_c_var`.
---
--- You can open the same `.dll` or `.so` file multiple times. No extra memory is used and you will
--- get the same number returned each time.
---
--- Neuphoria will close the `.dll` or `.so` for you automatically at the end of execution.
---
--- Example 1:
+-- Example:
 -- ```
--- atom user32
--- user32 = open_dll("user32.dll")
--- if user32 = 0 then
---    puts(1, "Couldn't open user32.dll!\n")
--- end if
--- ```
---
--- Example 2:
--- ```
--- atom mysql_lib
--- mysql_lib = open_dll({"libmysqlclient.so", "libmysqlclient.so.15",
---                      "libmysqlclient.so.15.0"})
--- if mysql_lib = 0 then
---   puts(1, "Couldn't find the mysql client library\n")
+-- atom lib = open_dll({"sqlite3.dll", "libsqlite3.so.0", "libsqlite3.dylib"})
+-- if lib = 0 then
+--     puts(2, "The library sqlite3 is missing.\n")
 -- end if
 -- ```
 --
 -- See Also:
--- [`define_c_func`], [`define_c_proc`], [`define_c_var`], [`c_func`], [`c_proc`]
+-- [`define_c_func`], [`define_c_proc`], [`define_c_var`]
 
 public function open_dll(sequence file_name)
 	if length(file_name) > 0 and types:all_characters(file_name) then
@@ -224,102 +211,45 @@ public function open_dll(sequence file_name)
 end function
 
 --**
--- Gets the address of a symbol in a shared library or in RAM.
+-- Finds a variable of a library.
 --
 -- Parameters:
--- - `lib`: an atom, the address of a Unix `.so` or Windows `.dll`, as returned by `open_dll`.
--- - `variable_name`: a sequence, the name of a public C variable defined within the library.
+-- - `lib`: the library, from [`open_dll`]
+-- - `variable_name`: the name of the variable
 --
 -- Returns:
--- An atom, the memory address of `variable_name`.
+-- An **atom**, the address of the variable, or -1 if the library has no such name.
 --
 -- Comments:
--- Once you have the address of a C variable, and you know its type, you can use `peek`
--- and `poke` to read or write the value of the variable. You can in the same way obtain
--- the address of a C function and pass it to any external routine that requires a callback address.
---
--- Example 1:
--- see `.../euphoria/demo/linux/mylib.ex`
---
--- See Also:
--- [`c_proc`], [`define_c_func`], [`c_func`], [`open_dll`]
+-- Use [`peek_c`] and [`poke_c`] to read and change it. This also finds the address of a routine,
+-- for a C routine that wants one.
 
 public function define_c_var(atom lib, sequence variable_name)
 	return machine_func(M_DEFINE_VAR, {lib, variable_name})
 end function
 
 --**
--- Defines the characteristics of either a C function, or a machine-code routine that you
--- wish to call as a procedure from your Neuphoria program.
+-- Says what a C routine without a result (`void`) looks like, so that [`c_proc`] can call it.
 --
 -- Parameters:
--- - `lib`: an object, either an entry point returned as an atom by [`open_dll`], or `""` to denote a routine the RAM address is known.
--- - `routine_name`: an object, either the name of a procedure in a shared object or the machine address of the procedure.
--- - `argtypes`: a sequence of type constants.
+-- - `lib`: the library, from [`open_dll`]
+-- - `routine_name`: the name of the routine in the library
+-- - `arg_types`: the [types](#types) of its arguments, in order, or `{}`
 --
 -- Returns:
--- A small integer, known as a routine id, will be returned.
---
--- Errors:
--- The length of `name` should not exceed 1_024 characters.
+-- An **integer**, a number for [`c_proc`], or -1 if the library has no such routine.
 --
 -- Comments:
--- Use the returned routine id as the first argument to [`c_proc`] when
--- you wish to call the routine from Euphoria.
+-- Everything else is as for [`define_c_func`]. You can also use this for a routine with a result
+-- that you do not need.
 --
--- A returned value of `-1` indicates that the procedure could not be found or linked to.
---
--- On Windows you can add
--- a `'+'` character as a prefix to the procedure name. This tells Neuphoria that the function
--- uses the cdecl calling convention. By default, Neuphoria assumes that C routines accept
--- the stdcall convention.
---
--- When defining a machine code routine, `lib` must be the empty sequence, `""` or `{}`, and `routine_name`
--- indicates the address of the machine code routine. You can poke the bytes of machine code
--- into a block of memory reserved using `allocate`. On Windows the machine code routine is
--- normally expected to follow the stdcall calling convention, but if you wish to use the
--- cdecl convention instead you can code `{'+', address}` instead of address.
---
--- `argtypes` is made of type constants, which describe the C types of arguments to the procedure. They may be used to define machine code parameters as well.
---
--- The C function that you define could be one created by the Neuphoria To C Translator, in
--- which case you can pass Neuphoria data to it, and receive Neuphoria data back. A list of
--- Neuphoria types is shown above.
---
--- You can pass any C integer type or pointer type. You can also pass a Neuphoria atom as
--- a C double or float.
---
--- Parameter types which use 4 bytes or less are all passed the same way, so it is not
--- necessary to be exact.
---
--- Currently, there is no way to pass a C structure by value. You can only pass a pointer
--- to a structure. However, you can pass a 64 bit integer by pretending to pass two C_LONG instead.
--- When calling the routine, pass low doubleword first, then high doubleword.
---
--- The C function can return a value but it will be ignored. If you want to use the value
--- returned by the C function, you must instead define it with [`define_c_func`] and call it
--- with [`c_func`].
---
--- Example 1:
+-- Example:
 -- ```
--- atom user32
--- integer ShowWindow
---
--- -- open user32.dll - it contains the ShowWindow C function
--- user32 = open_dll("user32.dll")
---
--- -- It has 2 parameters that are both C int.
--- ShowWindow = define_c_proc(user32, "ShowWindow", {C_INT, C_INT})
--- -- If ShowWindow used the cdecl convention,
--- -- we would have coded "+ShowWindow" here
---
--- if ShowWindow = -1 then
---     puts(1, "ShowWindow not found!\n")
--- end if
+-- -- void Sleep(DWORD milliseconds);
+-- atom kernel32 = open_dll("kernel32.dll")
+-- constant Sleep = define_c_proc(kernel32, "Sleep", {C_DWORD})
+-- c_proc(Sleep, {100})
 -- ```
---
--- See Also:
--- [`c_proc`], [`define_c_func`], [`c_func`], [`open_dll`]
 
 -- The argument for M_DEFINE_C. C_VARARGS is taken out of the type list and
 -- the number of fixed arguments before it is passed as a fifth element, which
@@ -346,113 +276,52 @@ public function define_c_proc(object lib, object routine_name,
 end function
 
 --**
--- Defines the characteristics of either a C function, or a machine-code routine that returns
--- a value.
+-- Says what a C routine with a result looks like, so that [`c_func`] can call it.
 --
 -- Parameters:
--- - `lib`: an object, either an entry point returned as an atom by [`open_dll`], or `""` to denote a routine the RAM address is known.
--- - `routine_name`: an object, either the name of a procedure in a shared object or the machine address of the procedure.
--- - `argtypes`: a sequence of type constants.
--- - `return_type`: an atom, indicating what type the function will return.
+-- - `lib`: the library, from [`open_dll`]
+-- - `routine_name`: the name of the routine in the library
+-- - `arg_types`: the [types](#types) of its arguments, in order, or `{}`
+-- - `return_type`: the type of its result
 --
 -- Returns:
--- A small integer, known as a routine id, will be returned.
---
--- Errors:
--- The length of `name` should not exceed 1_024 characters.
+-- An **integer**, a number for [`c_func`], or -1 if the library has no such routine.
 --
 -- Comments:
--- Use the returned routine id as the first argument to [`c_proc`] when
--- you wish to call the routine from Euphoria.
+-- - For a list, put the type of its elements in braces: `{C_DOUBLE}` is for
+--   `const double *numbers`. The argument is then a sequence, or an address. C gets a copy, which
+--   exists only during the call. If C has to change the list or keep it, use memory from
+--   [`allocate`].
+-- - For a routine with any number of arguments, such as `printf`, put `C_VARARGS` where the three
+--   dots are. After it come the types of the arguments for this call. `C_VARARGS` itself is no
+--   argument.
+-- - For machine code, or for an address that a library gave you, `lib` is `""` and `routine_name`
+--   is the address.
+-- - A `+` before the name, or `{'+', address}`, is allowed for old programs. It does nothing.
 --
--- A returned value of `-1` indicates that the procedure could not be found or linked to.
---
--- On Windows you can add a
--- `'+'` character as a prefix to the function name. This indicates to Neuphoria that the
--- function uses the cdecl calling convention. By default, Neuphoria assumes that C routines
--- accept the stdcall convention.
---
--- When defining a machine code routine, `x1` must be the empty sequence ( `""` or `{}`), and `x2`
--- indicates the address of the machine code routine. You can poke the bytes of machine code
--- into a block of memory reserved using `allocate`. On Windows the machine code routine is
--- normally expected to follow the stdcall calling convention, but if you wish to use the
--- cdecl convention instead, you can code `{'+', address}` instead of address for `x2`.
---
--- You can pass or return any C integer type or pointer type. You can also pass a Neuphoria
--- atom as a C double or float, and get a C double or float returned to you as a Neuphoria atom.
---
--- Parameter types which use 4 bytes or less are all passed the same way, so it is not
--- necessary to be exact when choosing a 4-byte parameter type. However the distinction
--- between signed and unsigned may be important when you specify the return type of a function.
---
--- Currently, there is no way to pass a C structure by value or get a C structure as a return
--- result. You can only pass a pointer to a structure and get a pointer to a structure as a
--- result. However, you can pass a 64 bit integer as two `C_LONG` instead. On calling the routine, pass low doubleword first, then high doubleword.
---
--- If the C function is variadic (it is declared with `...`, like `printf`), put
--- `C_VARARGS` in `argtypes` where the variable arguments start, followed by the
--- types of the arguments you will pass there. `C_VARARGS` is a marker, not an
--- argument, so `c_func` takes one argument fewer than `argtypes` has entries.
--- Some calling conventions pass variable arguments differently from fixed ones
--- (64-bit ARM on macOS passes them all on the stack), and a `C_FLOAT` passed
--- there is promoted to a double, as C does.
---
+-- Example:
 -- ```
--- -- int snprintf(char *s, size_t n, const char *format, ...)
--- snprintf = define_c_func(libc, "snprintf",
---                          {C_POINTER, C_SIZE_T, C_POINTER, C_VARARGS, C_DOUBLE}, C_INT)
+-- atom c = open_dll({"msvcrt.dll", "libc.so.6", "libSystem.dylib"})
+--
+-- -- int abs(int number);
+-- constant abs_c = define_c_func(c, "abs", {C_INT}, C_INT)
+-- ? c_func(abs_c, {-5})                            -- 5
+-- ? define_c_func(c, "no_such_routine", {}, C_INT)     -- -1
 -- ```
 --
--- If the C function takes an array, put its element type in braces: `{C_DOUBLE}` is a
--- list of `double`, for a `const double *` parameter. The argument is then a sequence,
--- or the address of an array in memory (`0` for `NULL`). The elements can be numbers of
--- any type, or structs (see [`define_c_struct`]). C does not get the length of the list, so
--- most such functions have a parameter for it. (Needs a 64-bit target.)
---
 -- ```
--- -- double average(const double *numbers, int count)
--- average = define_c_func(lib, "average", {{C_DOUBLE}, C_INT}, C_DOUBLE)
--- ? c_func(average, {prices, length(prices)})
--- ```
+-- include std/machine.e
+-- atom c = open_dll({"msvcrt.dll", "libc.so.6", "libSystem.dylib"})
 --
--- C gets a copy, which exists only until the function returns. If C is to change the list,
--- or to keep it, allocate memory, pass its address, and use [`poke_c`] and [`peek_c`].
---
--- If you are not interested in using the value returned by the C function, you should
--- instead define it with [`define_c_proc`] and call it with [`c_proc`].
---
--- If you use euiw to call a cdecl C routine that returns a floating-point value, it might not
--- work. This is because the Watcom C compiler (used to build `euiw`) has a non-standard way of
--- handling cdecl floating-point return values.
---
--- Passing floating-point values to a machine code routine will be faster if you use
--- `c_func` rather than `call` to call the routine, since you will not have to use
--- `atom_to_float64` and `poke` to get the floating-point values into memory.
---
--- Example 1:
--- ```
--- atom user32
--- integer LoadIcon
---
--- -- open user32.dll - it contains the LoadIconA C function
--- user32 = open_dll("user32.dll")
---
--- -- It takes a C pointer and a C int as parameters.
--- -- It returns a C int as a result.
--- LoadIcon = define_c_func(user32, "LoadIconA",
---                          {C_POINTER, C_INT}, C_INT)
--- -- We use "LoadIconA" here because we know that LoadIconA
--- -- needs the stdcall convention, as do
--- -- all standard .dll routines in the WINDOWS API.
--- -- To specify the cdecl convention, we would have used "+LoadIconA".
---
--- if LoadIcon = -1 then
---     puts(1, "LoadIconA could not be found!\n")
--- end if
+-- -- int sprintf(char *result, const char *format, ...);
+-- constant sprintf_c = define_c_func(c, "sprintf", {C_POINTER, C_STRING, C_VARARGS, C_DOUBLE}, C_INT)
+-- atom a = allocate(100, 1)
+-- ? c_func(sprintf_c, {a, "%.3f", 2.5})     -- 5
+-- ? peek_string(a)                          -- "2.500"
 -- ```
 --
 -- See Also:
--- `demo\callmach.ex`, [`c_func`], [`define_c_proc`], [`c_proc`], [`open_dll`]
+-- [`define_c_proc`], [`define_c_struct`]
 
 public function define_c_func(object lib, object routine_name,
 							  sequence arg_types, atom return_type)
@@ -464,171 +333,79 @@ end function
 
 --****
 -- Built-in: function c_func(integer rid, sequence args={})
---
--- Calls a C function, machine code function, translated Neuphoria function, or compiled Neuphoria function by routine id.
+-- Calls a C routine, and returns its result.
 --
 -- Parameters:
--- - `rid`: an integer, the routine_id of the external function being called.
--- - `args`: a sequence, the list of parameters to pass to the function
+-- - `rid`: the routine, a number from [`define_c_func`]
+-- - `args`: the arguments, in a sequence. The default is none.
 --
 -- Returns:
--- An object, whose type and meaning was defined on calling [`define_c_func`].
+-- An **object**: a number, a text for `C_STRING`, or a sequence for a struct.
 --
 -- Errors:
--- If `rid` is not a valid routine id, or the arguments do not match the prototype of
--- the routine being called, an error occurs.
+-- It is an error if `rid` is -1, if there are too few or too many arguments, or if one has the
+-- wrong kind, such as a text for `C_INT`.
 --
 -- Comments:
--- `rid` must have been returned by [`define_c_func`], **not** by [`routine_id`]. The
--- type checks are different, and you would get a machine level exception in the best case.
---
--- If the function does not take any arguments then `args` should be `{}`.
---
--- If you pass an argument value which contains a fractional part, where the C function expects
--- a C integer type, the argument will be rounded towards zero. For example: `5.9` will be passed as `5` and `-5.9` will be passed as `-5`.
---
--- The function could be part of a `.dll` or `.so` created by the Neuphoria To C Translator. In this case,
--- a Neuphoria atom or sequence could be returned. C and machine code functions can only return
--- integers, or more generally, atoms (IEEE floating-point numbers).
---
--- Example 1:
--- ```
---  atom user32, hwnd, ps, hdc
--- integer BeginPaint
---
--- -- open user32.dll - it contains the BeginPaint C function
--- user32 = open_dll("user32.dll")
---
--- -- the C function BeginPaint takes a C int argument and
--- -- a C pointer, and returns a C int as a result:
--- BeginPaint = define_c_func(user32, "BeginPaint",
---                            {C_INT, C_POINTER}, C_INT)
---
--- -- call BeginPaint, passing hwnd and ps as the arguments,
--- -- hdc is assigned the result:
--- hdc = c_func(BeginPaint, {hwnd, ps})
--- ```
+-- For a type without a point, such as `C_INT`, what comes after the point is lost: 5.9 becomes 5.
 --
 -- See Also:
--- [`c_proc`], [`define_c_proc`], [`open_dll`], [Platform-Specific Issues](../guides/platforms.md)
+-- [`c_proc`], [`define_c_func`]
 
 --****
 -- Built-in: procedure c_proc(integer rid, sequence args={})
---
--- Calls a C void function, machine code function, translated Neuphoria procedure, or compiled Neuphoria procedure by routine id.
+-- Calls a C routine, without a result.
 --
 -- Parameters:
--- - `rid`: an integer, the routine_id of the external function being called.
--- - `args`: a sequence, the list of parameters to pass to the function
+-- - `rid`: the routine, a number from [`define_c_proc`]
+-- - `args`: the arguments, in a sequence. The default is none.
 --
--- Errors:
--- If `rid` is not a valid routine id, or the arguments do not match the prototype of
--- the routine being called, an error occurs.
---
--- Comments:
--- `rid` must have been returned by [`define_c_proc`], **not** by [`routine_id`]. The
--- type checks are different, and you would get a machine level exception in the best case.
---
--- If the procedure does not take any arguments then `args` should be `{}`.
---
--- If you pass an argument value which contains a fractional part, where the C void function expects
--- a C integer type, the argument will be rounded towards zero. For example: `5.9` will be passed as `5` and `-5.9` will be passed as `-5`.
---
--- Example 1:
--- ```
--- atom user32, hwnd, rect
--- integer GetClientRect
---
--- -- open user32.dll - it contains the GetClientRect C function
--- user32 = open_dll("user32.dll")
---
--- -- GetClientRect is a VOID C function that takes a C int
--- -- and a C pointer as its arguments:
--- GetClientRect = define_c_proc(user32, "GetClientRect",
---                               {C_INT, C_POINTER})
---
--- -- pass hwnd and rect as the arguments
--- c_proc(GetClientRect, {hwnd, rect})
--- ```
---
--- See Also:
--- [`c_func`], [`define_c_func`], [`open_dll`], [Platform-Specific Issues](../guides/platforms.md)
+-- See [`c_func`] for the errors.
 
 constant M_CALL_BACK = 52
 
 --**
--- Gets a machine address for a Neuphoria procedure.
+-- Makes an address that C can call, for a function or procedure of yours.
 --
 -- Parameters:
--- - `id`: an object, either the function or procedure (its name, or the id that [`routine_id`] returned), or a pair `{'+', id}`.
--- - `arg_types`: optional, a sequence of the C types of the routine's
---   arguments, one per parameter. Without it, every argument is a
---   pointer-size integer (the classic call-back).
--- - `return_type`: optional, the C type the routine returns, used with
---   `arg_types`. The default is `C_POINTER`; `0` means the C side
---   expects `void`, and then `id` may be a procedure.
+-- - `id`: the function or procedure: its name, or a number from [`routine_id`]
+-- - `arg_types`: the [types](#types) of the arguments that C gives it, in order
+-- - `return_type`: the type of the result that C expects. With 0, for `void`, `id` can be a
+--   procedure. The default is `C_POINTER`.
 --
 -- Returns:
--- An atom, the address of the machine code of the routine. It can be
--- used by Windows, an external C routine in a Windows `.dll`,  or Unix
--- shared library (`.so`), as a "call-back" address for calling your
--- Neuphoria routine.
---
--- Errors:
--- The length of `name` should not exceed 1_024 characters.
+-- An **atom**, the address. Pass it to C as a `C_POINTER`.
 --
 -- Comments:
--- **Typed call-backs** (Neuphoria's libffi FFI, on 64-bit targets): with
--- `arg_types`, the C caller may pass any C type, `C_FLOAT`,
--- `C_DOUBLE` and structs made by [`define_c_struct`] included, and any
--- number of arguments. Each argument reaches your routine as an atom, or a
--- sequence for a struct. The same routine and types always give the same
--- address. A call-back must be called on the thread that runs your
--- program; a call from another thread stops the program with a message.
+-- - Without `arg_types`, all arguments and the result are whole numbers of 8 bytes, and `id`
+--   must be a function. That is enough for handles and integers, but not for a `float`, a `double`
+--   or a struct.
+-- - C may call it only from the thread in which your program runs. A call from another thread stops
+--   the program with a message.
+-- - The same function with the same types always gives the same address.
+-- - `{'+', id}` is allowed for old programs, and is the same as `id`.
 --
+-- Example:
 -- ```
--- -- void (*cursor_pos)(GLFWwindow *window, double x, double y)
--- procedure on_cursor(atom window, atom x, atom y)
---     printf(1, "%g, %g\n", {x, y})
--- end procedure
--- atom cb = call_back(on_cursor, {C_POINTER, C_DOUBLE, C_DOUBLE}, 0)
+-- include std/machine.e
+-- atom c = open_dll({"msvcrt.dll", "libc.so.6", "libSystem.dylib"})
+--
+-- -- void qsort(void *list, size_t count, size_t size,
+-- --            int (*compare)(const void *, const void *));
+-- constant qsort = define_c_proc(c, "qsort", {C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER})
+--
+-- function by_size(atom a, atom b)     -- two addresses of elements
+--     return peek4s(a) - peek4s(b)
+-- end function
+--
+-- atom list = allocate(3 * 4, 1)
+-- poke4(list, {30, 10, 20})
+-- c_proc(qsort, {list, 3, 4, call_back(by_size, {C_POINTER, C_POINTER}, C_INT)})
+-- ? peek4s({list, 3})                  -- {10,20,30}
 -- ```
---
--- With the libffi FFI, the classic form also takes any number of
--- arguments, and the convention (`{'+', id}`) makes no difference.
---
--- By default, your routine will work with the stdcall convention. On
--- Windows you can specify its id as `{'+', id}`, in which case it will
--- work with the cdecl calling convention instead. On Unix
--- platforms, you should only use simple IDs, as there is just one standard
--- cdecl calling convention.
---
--- You can set up as many call-back functions as you like, but they must all be Neuphoria
--- functions (or types) with `0` to `9` arguments. If your routine has nothing to return
--- (it should really be a procedure), just return `0` (say), and the calling C routine can
--- ignore the result.
---
--- When your routine is called, the argument values will all be 32-bit unsigned (positive)
--- values. You should declare each parameter of your routine as atom, unless you want to
--- impose tighter checking. Your routine must return a 32-bit integer value.
---
--- You can also use a call-back address to specify a Neuphoria routine as an exception
--- handler in the Linux or FreeBSD `signal` function. For example, you might want to catch
--- the SIGTERM signal, and do a graceful shutdown. Some Web hosts send a SIGTERM to a CGI
--- process that has used too much CPU time.
---
--- A call-back routine that uses the cdecl convention and returns a floating-point result,
--- might not work with euiw. This is because the Watcom C compiler (used to build `euiw`) has
--- a non-standard way of handling cdecl floating-point return values.
---
--- Example 1:
--- See: `.../euphoria/demo/win32/window.exw`
---
--- Example 2:
--- See: `.../euphoria/demo/linux/qsort.ex`
 --
 -- See Also:
--- [Functions as values](../guides/functions-as-values.md), [`routine_id`]
+-- [When C calls you](../guides/c-libraries.md#when-c-calls-you)
 
 public function call_back(object id, object arg_types = 0, atom return_type = C_POINTER)
 	if sequence(arg_types) then
@@ -638,25 +415,20 @@ public function call_back(object id, object arg_types = 0, atom return_type = C_
 end function
 
 --****
--- ## C Structs and Typed Memory
+-- ## Structs and memory
 --
--- Neuphoria's libffi FFI (on 64-bit targets) passes C structs by value. A
--- struct type made by [`define_c_struct`] can be an argument or return type
--- of [`define_c_func`], [`define_c_proc`] and [`call_back`], a member of
--- another struct, and the type given to [`sizeof`], [`peek_c`] and
--- [`poke_c`]. A struct value is a sequence of its members' values; an
--- array member's value is a sequence too.
+-- A struct is made with [`define_c_struct`]. Then it is a type like the others: for arguments,
+-- results, [`sizeof`], [`peek_c`], [`poke_c`], and for a member of another struct. Its value is a
+-- sequence of the values of its members. An array in it is a sequence too.
 --
--- Example 1:
 -- ```
--- -- typedef struct { float x, y; } Vector2;
--- -- typedef struct { unsigned char r, g, b, a; } Color;
--- -- void DrawCircleV(Vector2 center, float radius, Color color);
--- constant Vector2 = define_c_struct({{"x", C_FLOAT}, {"y", C_FLOAT}})
--- constant Color = define_c_struct({C_UCHAR, C_UCHAR, C_UCHAR, C_UCHAR})
--- constant DrawCircleV = define_c_proc(raylib, "DrawCircleV",
---                                      {Vector2, C_FLOAT, Color})
--- c_proc(DrawCircleV, {{400, 300}, 50, {255, 0, 0, 255}})
+-- atom c = open_dll({"msvcrt.dll", "libc.so.6", "libSystem.dylib"})
+--
+-- -- typedef struct { int quot, rem; } div_t;
+-- -- div_t div(int number, int divisor);
+-- constant div_t = define_c_struct({{"quot", C_INT}, {"rem", C_INT}})
+-- constant div = define_c_func(c, "div", {C_INT, C_INT}, div_t)
+-- ? c_func(div, {17, 5})     -- {3,2}
 -- ```
 
 constant M_CALL_BACK_TYPED = 107,
@@ -671,36 +443,44 @@ sequence struct_member_names = {}
 sequence struct_member_types = {}
 sequence struct_member_counts = {}
 
+ifdef SAFE then
+	procedure check_c_memory(atom addr, atom c_type, integer count, integer action)
+		if not machine:safe_address(addr, count * eu:sizeof(c_type), action) then
+			error:crash("BAD PEEK_C OR POKE_C ADDRESS!!!! %d (#%x)", {addr, addr})
+		end if
+	end procedure
+end ifdef
+
 --**
--- Defines a C struct type.
+-- Describes a struct of C.
 --
 -- Parameters:
--- - `members`: a sequence with one entry per member, in order. An
---   entry is a type (a C type constant or another struct type),
---   `{type, count}` for an array of `count` elements, or either form
---   with a name in front: `{"name", type}` or `{"name", type, count}`.
+-- - `members`: its members, in order. Each is one of these:
+--   - a type
+--   - `{"name", type}`
+--   - `{type, count}` for an array
+--   - `{"name", type, count}` for an array with a name
 --
 -- Returns:
--- An atom, the new struct type, laid out as a C compiler lays it out
--- on this platform.
+-- An **atom**, the new type.
 --
 -- Comments:
--- Names are optional; they let [`c_struct_get`], [`c_struct_set`] and
--- [`c_struct_offset`] find a member by name as well as by number.
--- `C_STRING` cannot be a struct member; use
--- `C_POINTER` for a `char *` member.
+-- - The members are placed in memory as C does it on this system.
+-- - With names, [`c_struct_get`], [`c_struct_set`] and [`c_struct_offset`] can find a member by its
+--   name.
+-- - A member cannot be a `C_STRING`. Use `C_POINTER` for a `char *`.
 --
--- Example 1:
+-- Example:
 -- ```
--- -- typedef struct { float m[16]; } Matrix;
--- constant Matrix = define_c_struct({{"m", C_FLOAT, 16}})
--- -- typedef struct { Vector3 position, target, up; float fovy; int projection; } Camera3D;
--- constant Camera3D = define_c_struct({{"position", Vector3}, {"target", Vector3},
---                     {"up", Vector3}, {"fovy", C_FLOAT}, {"projection", C_INT}})
+-- -- typedef struct { float x, y; } Point;
+-- -- typedef struct { Point corner; char name[8]; int count; } Shape;
+-- constant Point = define_c_struct({{"x", C_FLOAT}, {"y", C_FLOAT}})
+-- constant Shape = define_c_struct({{"corner", Point}, {"name", C_CHAR, 8}, {"count", C_INT}})
+-- ? sizeof(Shape)     -- 20
 -- ```
 --
 -- See Also:
--- [`c_type_info`], [`peek_c`], [`poke_c`], [`c_struct_get`]
+-- [`peek_c`], [`poke_c`]
 
 public function define_c_struct(sequence members)
 	sequence names = repeat(0, length(members))
@@ -739,74 +519,96 @@ public function define_c_struct(sequence members)
 end function
 
 --**
--- Describes a C type's layout.
+-- Tells how a type is placed in memory.
 --
 -- Parameters:
--- - `c_type`: a C type constant or a struct type
+-- - `c_type`: a [type](#types), or a struct from [`define_c_struct`]
 --
 -- Returns:
--- A sequence, `{size, alignment, offsets}`: the size and alignment
--- in bytes, and for a struct type the byte offset of each member (an
--- empty sequence for any other type).
+-- A **sequence**, `{size, alignment, offsets}`, all in bytes. The address of such a value must be a
+-- multiple of the alignment. `offsets` tells where each member of a struct begins. It is `{}` for
+-- any other type.
 --
--- See Also:
--- [`define_c_struct`], [`sizeof`]
+-- Example:
+-- ```
+-- constant Item = define_c_struct({C_CHAR, C_DOUBLE, {C_INT, 3}})
+-- ? c_type_info(Item)         -- {32,8,{0,8,16}}
+-- ? c_type_info(C_DOUBLE)     -- {8,8,{}}
+-- ```
 
 public function c_type_info(atom c_type)
 	return machine_func(M_C_TYPE_INFO, c_type)
 end function
 
 --**
--- Reads a value of a C type from memory.
+-- Reads a value from memory.
 --
 -- Parameters:
--- - `addr`: the address to read
--- - `c_type`: a C type constant or a struct type, or `{type, count}`
---   for a list
+-- - `addr`: the address
+-- - `c_type`: its [type](#types), a struct from [`define_c_struct`], or `{type, count}` for a list
 --
 -- Returns:
--- An object: an atom, or for a struct type a sequence of its members.
--- `C_STRING` reads a `char *` at `addr` and returns the text it
--- points to. For `{type, count}`, a sequence of the `count` values
--- that are one after the other from `addr` on. This is much faster than
--- reading them one at a time.
+-- An **object**: a number, or a sequence for a struct or a list. For `C_STRING`, there is an address
+-- in the memory, and you get the text at that address.
 --
--- Example 1:
+-- Example:
 -- ```
--- -- void squares(double *result, int count);
--- atom mem = allocate(1000 * sizeof(C_DOUBLE), 1)
--- c_proc(squares, {mem, 1000})
--- sequence s = peek_c(mem, {C_DOUBLE, 1000})
+-- include std/machine.e
+--
+-- atom a = allocate(3 * sizeof(C_DOUBLE), 1)
+-- poke_c(a, {C_DOUBLE}, {1.5, 2, 4})
+-- ? peek_c(a, C_DOUBLE)          -- 1.5
+-- ? peek_c(a, {C_DOUBLE, 3})     -- {1.5,2,4}
 -- ```
 --
 -- See Also:
--- [`poke_c`], [`define_c_struct`]
+-- [`poke_c`], [`c_struct_get`]
 
 public function peek_c(atom addr, object c_type)
+	ifdef SAFE then
+		if atom(c_type) then
+			check_c_memory(addr, c_type, 1, machine:A_READ)
+		elsif length(c_type) = 2 then
+			check_c_memory(addr, c_type[1], c_type[2], machine:A_READ)
+		end if
+	end ifdef
 	return machine_func(M_PEEK_C, {addr, c_type})
 end function
 
 --**
--- Writes a value of a C type to memory.
+-- Writes a value to memory.
 --
 -- Parameters:
--- - `addr`: the address to write
--- - `c_type`: a C type constant or a struct type, or `{type}` for a list
--- - `value`: an atom, or for a struct type a sequence of its members. For
---   `{type}`, a sequence of any number of such values, which are written
---   one after the other from `addr` on.
+-- - `addr`: the address
+-- - `c_type`: its [type](#types), a struct from [`define_c_struct`], or `{type}` for a list
+-- - `value`: a number, or a sequence for a struct or a list
 --
 -- Comments:
--- A struct is written whole, padding included (as zeros). A `C_STRING`
--- member or value must be an address here (see [`allocate_string`]).
+-- - For `C_STRING`, give an address, such as one from [`allocate_string`].
+-- - With `{type, most}`, it is an error if the list has more than `most` elements. Use this if the
+--   list comes from somewhere else, and there is room for only so many.
 --
--- With `{type, most}` it is an error if the list has more than `most`
--- elements, so `most` can be the number there is room for.
+-- Example:
+-- ```
+-- include std/machine.e
+--
+-- constant Point = define_c_struct({{"x", C_FLOAT}, {"y", C_FLOAT}})
+-- atom a = allocate(sizeof(Point), 1)
+-- poke_c(a, Point, {1.5, -2})
+-- ? peek_c(a, Point)     -- {1.5,-2}
+-- ```
 --
 -- See Also:
--- [`peek_c`], [`define_c_struct`]
+-- [`peek_c`], [`c_struct_set`]
 
 public procedure poke_c(atom addr, object c_type, object value)
+	ifdef SAFE then
+		if atom(c_type) then
+			check_c_memory(addr, c_type, 1, machine:A_WRITE)
+		elsif length(c_type) and sequence(value) then
+			check_c_memory(addr, c_type[1], length(value), machine:A_WRITE)
+		end if
+	end ifdef
 	machine_proc(M_POKE_C, {addr, c_type, value})
 end procedure
 
@@ -833,14 +635,20 @@ function member_number(integer si, object member)
 end function
 
 --**
--- Gives the byte offset of a struct member.
+-- Tells where a member of a struct begins.
 --
 -- Parameters:
--- - `struct_type`: a type made by [`define_c_struct`]
--- - `member`: the member's number, or its name
+-- - `struct_type`: a struct from [`define_c_struct`]
+-- - `member`: the name of the member, or its number
 --
--- See Also:
--- [`c_struct_get`], [`c_struct_set`], [`c_type_info`]
+-- Returns:
+-- An **integer**, how many bytes after the beginning of the struct.
+--
+-- Example:
+-- ```
+-- constant Item = define_c_struct({{"kind", C_CHAR}, {"price", C_DOUBLE}})
+-- ? c_struct_offset(Item, "price")     -- 8
+-- ```
 
 public function c_struct_offset(atom struct_type, object member)
 	integer si = struct_index(struct_type)
@@ -852,19 +660,23 @@ end function
 -- Reads one member of a struct in memory.
 --
 -- Parameters:
--- - `addr`: the struct's address
--- - `struct_type`: a type made by [`define_c_struct`]
--- - `member`: the member's number, or its name
+-- - `addr`: the address of the struct
+-- - `struct_type`: a struct from [`define_c_struct`]
+-- - `member`: the name of the member, or its number
 --
 -- Returns:
--- An object: the member's value (a sequence for an array or struct member).
+-- An **object**, its value: a number, or a sequence if it is an array or a struct.
 --
--- Example 1:
+-- Example:
 -- ```
--- atom cam = allocate(sizeof(Camera3D))
--- poke_c(cam, Camera3D, {{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, 0})
--- c_proc(UpdateCamera, {cam, CAMERA_ORBITAL})
--- sequence position = c_struct_get(cam, Camera3D, "position")
+-- include std/machine.e
+--
+-- constant Item = define_c_struct({{"kind", C_CHAR}, {"price", C_DOUBLE}})
+-- atom a = allocate(sizeof(Item), 1)
+-- poke_c(a, Item, {7, 9.95})
+-- c_struct_set(a, Item, "price", 12.5)
+-- ? c_struct_get(a, Item, "price")     -- 12.5
+-- ? peek_c(a, Item)                    -- {7,12.5}
 -- ```
 --
 -- See Also:
@@ -884,18 +696,14 @@ public function c_struct_get(atom addr, atom struct_type, object member)
 end function
 
 --**
--- Writes one member of a struct in memory.
+-- Changes one member of a struct in memory. See [`c_struct_get`].
 --
 -- Parameters:
--- - `addr`: the struct's address
--- - `struct_type`: a type made by [`define_c_struct`]
--- - `member`: the member's number, or its name
--- - `value`: the member's new value (a sequence for an array or struct
---   member; an array's elements past the end of a shorter sequence are
---   left as they are)
---
--- See Also:
--- [`c_struct_get`], [`poke_c`]
+-- - `addr`: the address of the struct
+-- - `struct_type`: a struct from [`define_c_struct`]
+-- - `member`: the name of the member, or its number
+-- - `value`: the new value: a number, or a sequence if it is an array or a struct. With a sequence
+--   that is shorter than the array, the rest of the array stays as it is.
 
 public procedure c_struct_set(atom addr, atom struct_type, object member, object value)
 	integer si = struct_index(struct_type)
@@ -913,22 +721,3 @@ public procedure c_struct_set(atom addr, atom struct_type, object member, object
 	end if
 	poke_c(at, {t, count}, value)
 end procedure
-
-ifdef EU4_0 then
-	--**
-	-- @nodoc@
-	public function sizeof(integer x)
-		switch x with fallthru do
-			case C_CHAR, C_BYTE, C_UCHAR, C_UBYTE then
-				return 1
-			case C_SHORT, C_WORD, C_USHORT then
-				return 2
-			-- In 4.0 everything is x86-32
-			case C_INT, C_LONG, C_ULONG then
-			case C_SIZE_T, C_POINTER, C_FLOAT then
-				return 4
-			case C_DOUBLE, C_DWORDLONG, C_LONGLONG then
-				return 8
-		end switch
-	end function
-end ifdef

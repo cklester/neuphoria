@@ -107,5 +107,4 @@ All of these run in Neuphoria and in Euphoria 4.x.
 | `tree.ex` | Counts words with a binary tree. |
 | `unix/` | Calls C from Euphoria, and Euphoria from C, on Linux and macOS. |
 | `where.ex` | Finds a file on the `PATH`. |
-| `dep.exw` | Tests Data Execution Prevention on Windows. |
 | `win32/` | Windows programs that open their own windows. |

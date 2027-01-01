@@ -894,11 +894,10 @@ object SetBColor(object x)
 static object user_allocate(object x)
 /* x is number of bytes to allocate */
 {
-	int nbytes;
 	char *addr;
 
-	nbytes = get_int(x);
-	addr = SysMalloc(nbytes);
+	/* not get_int(): more than 2 GB would become another, smaller number */
+	addr = SysMalloc(get_pos_int("allocate", x));
 
 	return make_pointer((uintptr_t)addr);
 }
@@ -2676,9 +2675,11 @@ object CallBack(object x)
 #endif
 	/* Check routine_id value and get the number of arguments */
 #ifdef ERUNTIME
+	if (routine_id < 0 || routine_id >= routine_count())
+		RTFatal("call_back: bad routine id\n");
 	num_args = rt00[routine_id].num_args;
 #else
-	if (routine_id >= e_routine_next)
+	if (routine_id < 0 || routine_id >= e_routine_next)
 		RTFatal("call_back: bad routine id\n");
 	routine = e_routine[routine_id];
 
@@ -2872,6 +2873,8 @@ object CallBackTyped(object x)
 	routine_id = routine_number("call_back", id);
 
 #ifdef ERUNTIME
+	if (routine_id < 0 || routine_id >= routine_count())
+		RTFatal("call_back: bad routine id\n");
 	num_args = rt00[routine_id].num_args;
 	is_proc = 0; /* translated code does not record it; return type 0 covers a procedure */
 	return neu_ffi_call_back((uintptr_t)routine_id, num_args, is_proc,

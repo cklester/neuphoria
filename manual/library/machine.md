@@ -9,140 +9,109 @@ Its namespace is `machine`.
 
 With it you also have [`std/memconst.e`].
 
-### Machine level access summary
+Neuphoria takes care of the memory for your variables. You need this file only to exchange
+data with a C library, or to run machine code. [Using C libraries](../guides/c-libraries.md)
+shows how that goes.
 
-**Warning:** Some of these routines require a knowledge of
-machine-level programming. You could crash your system!
-
-These routines, along with [`peek`], [`poke`] and [`call`], let you access all
-of the features of your computer.  You can read and write to any allowed memory
-location, and you can create and execute machine code subroutines.
-
-If you are manipulating 32-bit addresses or values, remember to use
-variables declared as atom. The integer type only goes up to 31 bits.
-
-If you choose to call `machine_proc` or `machine_func` directly (to save
-a bit of overhead) you *must* pass valid arguments or Neuphoria could crash.
-
-Some example programs to look at:
-
-- `demo/callmach.ex`: calling a machine language routine
-
-- [Safe Mode](#safe-mode): [`register_block`](#register_block), [`unregister_block`](#unregister_block)
-- [Data Execute Mode and Data Execute Protection](#data-execute-mode-and-data-execute-protection)
-- [Type Sorted Function List](#type-sorted-function-list)
-- [Memory Allocation](#memory-allocation): [`allocate`](#allocate), [`allocate_data`](#allocate_data), [`allocate_pointer_array`](#allocate_pointer_array), [`free_pointer_array`](#free_pointer_array), [`allocate_string_pointer_array`](#allocate_string_pointer_array), [`allocate_wstring`](#allocate_wstring)
-- [Reading from Memory](#reading-from-memory): [`peek`](#peek), [`peeks`](#peeks), [`peek2s`](#peek2s), [`peek2u`](#peek2u), [`peek4s`](#peek4s), [`peek8s`](#peek8s), [`peek_longs`](#peek_longs), [`peek4u`](#peek4u), [`peek8u`](#peek8u), [`peek_longu`](#peek_longu), [`peek_string`](#peek_string), [`peek_pointer`](#peek_pointer), [`peek_wstring`](#peek_wstring)
-- [Writing to Memory](#writing-to-memory): [`poke`](#poke), [`poke2`](#poke2), [`poke4`](#poke4), [`poke8`](#poke8), [`poke_long`](#poke_long), [`poke_pointer`](#poke_pointer), [`poke_string`](#poke_string), [`poke_wstring`](#poke_wstring)
-- [Memory Manipulation](#memory-manipulation): [`mem_copy`](#mem_copy), [`mem_set`](#mem_set)
-- [Calling Into Memory](#calling-into-memory): [`call`](#call)
-- [Allocating and Writing to memory](#allocating-and-writing-to-memory): [`allocate_code`](#allocate_code), [`allocate_string`](#allocate_string), [`allocate_protect`](#allocate_protect)
-- [Memory Disposal](#memory-disposal): [`free`](#free), [`free_code`](#free_code)
-- [Automatic Resource Management](#automatic-resource-management): [`delete_routine`](#delete_routine), [`delete`](#delete)
-- [Types and Constants](#types-and-constants): [`std_library_address`](#std_library_address), [`valid_memory_protection_constant`](#valid_memory_protection_constant), [`machine_addr`](#machine_addr), [`safe_address`](#safe_address)
-- [Indirect Routine Calling](#indirect-routine-calling): [`routine_id`](#routine_id), [`call_func`](#call_func), [`call_proc`](#call_proc)
-- [Accessing Neuphoria Internals](#accessing-neuphoria-internals): [`machine_func`](#machine_func), [`machine_proc`](#machine_proc)
-
-## Safe Mode
-
-### Safe Mode Summary
-
-During the development of your application, you can define the word `SAFE` to cause
-`machine.e` to use alternative memory functions. These functions are slower but
-help in the debugging stages. In general, `SAFE` mode should not be enabled during
-production phases but only for development phases.
-
-To define the word `SAFE` run your application with the `-D SAFE` command line
-option, or add to the top of your main file:
+Get memory, write to it, read it, and free it:
 
 ```euphoria
-with define safe
+include std/machine.e
+
+atom a = allocate(8)      -- the address of 8 bytes
+poke4(a, {10, -1})        -- two numbers of 4 bytes
+? peek4s({a, 2})          -- {10,-1}
+? peek({a, 8})            -- {10,0,0,0,255,255,255,255}
+free(a)
 ```
 
-before the first appearance of
-`include std/machine.e`
+There is a pair of routines for each size of number:
 
-The implementation of the Machine Level Access routines used are controlled
-with the define word `SAFE`.
-The use of `SAFE` switches the routines included here to use debugging versions
-which will allow you to catch all kinds of bugs that might otherwise not
-always crash your program where in the line your program is written.
-There may be bugs that are invisible until you port the program they are in to
-another platform.  There has been no measuring for how much of a speed penalty
-there is using `SAFE`.
+| Bytes | In C | Read | Read, never negative | Write |
+| --- | --- | --- | --- | --- |
+| 1 | `char` | [`peeks`] | [`peek`] | [`poke`] |
+| 2 | `short` | [`peek2s`] | [`peek2u`] | [`poke2`] |
+| 4 | `int` | [`peek4s`] | [`peek4u`] | [`poke4`] |
+| 8 | `long long` | [`peek8s`] | [`peek8u`] | [`poke8`] |
+| 4 on Windows, otherwise 8 | `long` | [`peek_longs`] | [`peek_longu`] | [`poke_long`] |
+| 8 | any pointer | [`peek_pointer`] | | [`poke_pointer`] |
+| any | a text, in UTF-8 | [`peek_string`] | | [`poke_string`], [`allocate_string`] |
+| any | a text, in UTF-16 | [`peek_wstring`] | | [`poke_wstring`], [`allocate_wstring`] |
 
-You can take advantage of `SAFE` debugging by:
+For a `float`, a `double`, a struct or a list of them, use [`peek_c`] and [`poke_c`].
 
-- If necessary, call [`register_block`] to add additional
-  "external" blocks of memory to the safe_address_list. These are blocks
-  of memory that are safe to use but which you did not acquire
-  through Neuphoria's [`allocate`], [`allocate_data`], [`allocate_code`] or [`allocate_protect`],
-  [`allocate_string`], [`allocate_wstring`]. Call
-  [`unregister_block`] when you want to prevent further access to
-  an external block.  When `SAFE` is not enabled these functions will do nothing
-  and will be converted into nothing by the inline code in the front-end.
-- You will be notified if memory that you haven't allocated is accessed,
-  or if memory is freed twice, or if memory is used in the wrong way.  Your
-  application will can be ready for D.E.P. enabled systems even if the system you
-  test on doesn't have D.E.P..
-- If a bug is caught, you will hear some "beep" sounds.
-  Press Enter to clear the screen and see the error message.
-  There will be a descriptive crash message and a traceback in ex.err
-  so you can find the statement that is making the illegal memory access.
+**Take care.** If you use an address that is wrong, or memory that is too small or was freed,
+the program stops with `A machine-level exception occurred`, just ends, or goes on with wrong
+data. [Safe mode](#safe-mode) helps to find such mistakes.
+
+Keep an address in an `atom`.
+
+- [Safe mode](#safe-mode): [`register_block`](#register_block), [`unregister_block`](#unregister_block)
+- [Memory that may be executed](#memory-that-may-be-executed)
+- [Getting memory](#getting-memory): [`allocate`](#allocate), [`allocate_data`](#allocate_data), [`allocate_pointer_array`](#allocate_pointer_array), [`free_pointer_array`](#free_pointer_array), [`allocate_string_pointer_array`](#allocate_string_pointer_array), [`allocate_string`](#allocate_string), [`allocate_wstring`](#allocate_wstring)
+- [Reading](#reading): [`peek`](#peek), [`peeks`](#peeks), [`peek2s`](#peek2s), [`peek2u`](#peek2u), [`peek4s`](#peek4s), [`peek8s`](#peek8s), [`peek_longs`](#peek_longs), [`peek4u`](#peek4u), [`peek8u`](#peek8u), [`peek_longu`](#peek_longu), [`peek_string`](#peek_string), [`peek_pointer`](#peek_pointer), [`peek_wstring`](#peek_wstring)
+- [Writing](#writing): [`poke`](#poke), [`poke2`](#poke2), [`poke4`](#poke4), [`poke8`](#poke8), [`poke_long`](#poke_long), [`poke_pointer`](#poke_pointer), [`poke_string`](#poke_string), [`poke_wstring`](#poke_wstring)
+- [Copying and filling](#copying-and-filling): [`mem_copy`](#mem_copy), [`mem_set`](#mem_set)
+- [Machine code](#machine-code): [`call`](#call), [`allocate_code`](#allocate_code), [`allocate_protect`](#allocate_protect)
+- [Freeing memory](#freeing-memory): [`free`](#free), [`free_code`](#free_code)
+- [Cleaning up automatically](#cleaning-up-automatically): [`delete_routine`](#delete_routine), [`delete`](#delete)
+- [Types and constants](#types-and-constants): [`std_library_address`](#std_library_address), [`valid_memory_protection_constant`](#valid_memory_protection_constant), [`machine_addr`](#machine_addr), [`safe_address`](#safe_address)
+- [Calling a routine by its name](#calling-a-routine-by-its-name): [`routine_id`](#routine_id), [`call_func`](#call_func), [`call_proc`](#call_proc)
+- [Inside Neuphoria](#inside-neuphoria): [`machine_func`](#machine_func), [`machine_proc`](#machine_proc)
+
+## Safe mode
+
+With the word `SAFE` defined, the routines of this file check every address before they use it.
+The program is slower then, so use it only to find a mistake. Start the program with
+`neu -D SAFE program.ex`, or put this at the top of its main file:
+
+```euphoria
+with define SAFE
+include std/machine.e
+```
+
+The program stops with a message that says what is wrong, and where, if it:
+
+- reads or writes just before or after the memory that it got
+- writes to memory that is only for reading, or calls code in memory that is not for that
+- frees memory twice, or frees an address that it did not get from [`allocate`] and the like
+- has written outside its memory in another way, such as by a C routine. This is found after
+  the next call of a C routine, and when the memory is freed.
+
+On Windows, other addresses are not checked, such as those in memory that was freed. Set
+[`edges_only`](#edges_only) to 0 for that.
 
 ### check_calls
 
-Define block checking policy.
-
-```euphoria
-include std/machine.e
+```text
 public integer check_calls
 ```
 
-If this integer is 1, (the default), check all blocks for edge corruption after each
-[Executable Memory], [`call`], [`c_proc`] or [`c_func`].
-To save time, your program can turn off this checking by setting check_calls to 0.
+With 1, the normal value, all memory is checked after each [`c_func`], [`c_proc`] and [`call`]
+in safe mode. Set it to 0 if that takes too long.
 
 ### edges_only
 
-```euphoria
-include std/machine.e
+```text
 public integer edges_only
 ```
 
-Determine whether to flag accesses to remote memory areas.
+What safe mode does with an address that is not in memory that it knows:
 
-If this integer is 1 (the default under Windows), only check for references to the
-leader or trailer areas just outside each registered block, and don't complain about
-addresses that are far out of bounds (it's probably a legitimate block from another source)
-
-For a stronger check, set this to 0 if your program will never read/write an
-unregistered block of memory.
-
-On Windows people often use unregistered blocks.  Please do not be one of them.
+- 1: nothing, unless it is within 40 bytes of such memory. This is the normal value on Windows,
+  where many programs use memory that belongs to the system.
+- 0: it is an error. This is the normal value on other systems. Tell safe mode about memory that
+  you got from a C library with [`register_block`].
 
 ### check_all_blocks
 
-```euphoria
-include std/machine.e
-check_all_blocks()
+```text
+public procedure check_all_blocks()
 ```
 
-Scans the list of registered blocks for any corruption.
-
-safe.e maintains a list of acquired memory blocks. Those gained through
-`allocate` are automatically included. Any other block,
-for debugging purposes, must be registered by [`register_block`]
-and unregistered by [`unregister_block`].
-
-The list is scanned and, if any block shows signs of corruption, it is
-displayed on the screen and the program terminates. Otherwise, nothing
-happens.
-
-Unless `SAFE` is defined, this routine does nothing. It is there to make switching
-between debugged and normal version of your program easier.
-
-**See also:** [`register_block`], [`unregister_block`]
+In safe mode, checks whether something was written just before or after any of the memory that
+the program got. If so, it shows the bytes there and stops the program. Otherwise, and without
+safe mode, it does nothing.
 
 #### register_block
 
@@ -150,47 +119,33 @@ between debugged and normal version of your program easier.
 procedure register_block(machine_addr block_addr, positive_int block_len, valid_memory_protection_constant memory_protection = PAGE_READ_WRITE)
 ```
 
-Adds a block of memory to the list of safe blocks maintained
-by safe.e (the debug version of memory.e). The block starts at address a.
-The length of the block is i bytes.
+Tells safe mode about memory that did not come from this file.
 
 **Parameters:**
 
-- `block_addr`: an atom, the start address of the block
-- `block_len`: an integer, the size of the block.
-- `protection`: a constant integer, of the memory
-  protection constants found in machine.e, that describes
-  what access we have to the memory.
+- `block_addr`: its address
+- `block_len`: how many bytes it has
+- `memory_protection`: what may be done with it, one of the
+  [names for the protection of memory](memconst.md#names-for-every-system)
 
-In memory.e, this procedure does nothing. It is there to simplify
-switching between the normal and debug version of the library.
-
-This routine is only meant to be used for debugging purposes. safe.e
-tracks the blocks of memory that your program is allowed to
-[`peek`], [`poke`], [`mem_copy`] etc. These are normally just the
-blocks that you have allocated using Neuphoria's [`allocate`]
-routine, and which you have not yet freed using
-Neuphoria's [`free`]. In some cases, you may acquire
-additional, external, blocks of memory, perhaps as a result of calling a
-C routine.
-
-If you are debugging your program using `safe.e`, you must register these
-external blocks of memory or `safe.e` will prevent you from accessing them.
-When you are finished using an external block you can unregister it using
-`unregister_block`.
+Without safe mode this does nothing. With it, and with [`edges_only`](#edges_only) 0, the program
+may use only memory from [`allocate`] and the like, and what you register.
 
 **Example:**
 
 ```euphoria
- atom addr
+include std/dll.e
+atom c = open_dll({"msvcrt.dll", "libc.so.6", "libSystem.dylib"})
+constant malloc = define_c_func(c, "malloc", {C_SIZE_T}, C_POINTER)
 
-addr = c_func(x, {})
-register_block(addr, 5)
-poke(addr, "ABCDE")
-unregister_block(addr)
+atom a = c_func(malloc, {16})     -- memory from C
+register_block(a, 16)
+poke4(a, {1, 2, 3, 4})
+? peek4s({a, 4})                  -- {1,2,3,4}
+unregister_block(a)
 ```
 
-**See also:** [`unregister_block`], [Safe Mode]
+**See also:** [`unregister_block`]
 
 #### unregister_block
 
@@ -198,149 +153,25 @@ unregister_block(addr)
 procedure unregister_block(machine_addr block_addr)
 ```
 
-removes a block of memory from the list of safe blocks maintained by safe.e
-(the debug version of memory.e).
+Tells safe mode that the program may no longer use this memory.
 
 **Parameters:**
 
-- `block_addr`: an atom, the start address of the block
+- `block_addr`: the address that was given to [`register_block`]
 
-In memory.e, this procedure does nothing. It is there to simplify
-switching between the normal and debug version of the library.
+Without safe mode this does nothing.
 
-This routine is only meant to be used for debugging purposes. Use it to
-unregister blocks of memory that you have previously registered using
-[`register_block`]. By unregistering a block, you remove it from the
-list of safe blocks maintained by safe.e. This prevents your program from
-performing any further reads or writes of memory within the block.
+## Memory that may be executed
 
-See [`register_block`] for further comments and an example.
+The system does not run machine code that is in ordinary memory, because that is how many
+attacks work. The program stops. So put machine code in memory from [`allocate_code`] or
+[`allocate_protect`].
 
-**See also:** [`register_block`], [Safe Mode]
+For an old program that puts machine code in memory from [`allocate`], define the word
+`DATA_EXECUTE`: `neu -D DATA_EXECUTE program.ex`. Then all memory from [`allocate`] may be
+executed. This also makes an attack easier, so it is better to change the program.
 
-## Data Execute Mode and Data Execute Protection
-
-`Data Execute Mode` makes data that will be returned from [`allocate`] executable.  On some
-systems you will not be allowed to run code in memory returned from [`allocate`] unless this mode has been enabled.   This restriction is called Data Execute Protection or D.E.P..  When writing software you should use [`allocate_code`] or [`allocate_protect`] to get memory for execution.  This is more efficient and more secure than using `Data Execute mode`.  Because many hacker exploits of software use data buffers and then trick software into running this data, Data Execute Protection stops an entire class of exploits.
-
-If you get a Data Execute Protection Exception from running software, it means that D.E.P. could have thwarted an attack!  Your application crashes and your computer wasn't infected.  However, many people will decide that they want to disable D.E.P. because they know that they call memory returned by [`allocate`] or perhaps they are simply careless.
-
-It is better to change these applications to use [`allocate_code`] for executable memory but you can disable D.E.P. for the Interpreter in your Control Panel in Windows but if you do that all of your Interpreted Neuphoria applications would no longer benefit from D.E.P..  It exposes you a lot less to use only disable D.E.P. on the command line on a per-application basis.  Using `-D DATA_EXECUTE` or
-
-```euphoria
-with define DATA_EXECUTE
-```
-
-To enable `Data Execute mode` define the word `DATA_EXECUTE` using
-the `-D DATA_EXECUTE` command line option.
-
-## Type Sorted Function List
-
-### Executable Memory
-
-Executable Memory is the way to run code on the stack in a completely portable way.
-
-Use the following Routines:
-Use [`allocate_code`] to allocate some executable machine-code,
-[`call`] to call the code,
-and [`free_code`] to free the machine-code.
-
-### Using Data Bytes
-
-In C, bytes are called 'char' or 'BOOL' or 'boolean'.  They sometimes are used for very small numbers but mostly, they are used in C-strings.
-See [Using Strings].
-
-Use [`allocate_data`] to allocate data and return an address.
-Use [`poke`] to save atoms or sequences to at an address.
-Use [`peeks`] or [`peek`] to read from an address.
-Use [`mem_set`] and [`mem_copy`] to set and copy sections of memory.
-Use [`free`] to free or use [`delete`] if you enabled `cleanup` in [`allocate_data`].
-
-### Using Data Words
-
-Words are 16-bit integers and are big enough to hold most integers in common use as far as whole numbers go.  So they often are used to hold numbers.  In C, they are declared as WORD or short.
-
-Use [`allocate_data`] to allocate data and return its address.
-Use [`poke2`] to write to the data at an address.
-Use [`peek2u`] or [`peek2s`] to read from an address.
-Use [`free`] to free or use [`delete`] if you enabled `cleanup` in [`allocate_data`].
-
-### Using Data Double Words
-
-Double words are 32-bit integers.  In C, they are typically declared as int, or long
-(on Windows and other 32-bit architectures), or DWORD.  They
-are big enough to hold pointers to other values in memory on 32-bit architectures.
-
-Use [`allocate_data`] to allocate data and return its address.
-Use [`poke4`] to write to the data at an address.
-Use [`peek4u`] or [`peek4s`] to read from an address.
-Use [`free`] to free or use [`delete`] if you enabled `cleanup` in [`allocate_data`].
-
-### Using Data Quad Words
-
-Quad words are 64-bit integers.  In C, they are typically declared as long long int,
-or long int (on 64-bit architectures other than Windows).  They
-are big enough to hold pointers to other values in memory on 64-bit architectures.
-
-Be careful:
-Recall that atoms in EUPHORIA (32 bit) have 15 digits of accuracy.
-Integral Values whose absolute value exceeds 2<sup>53</sup> might not be representable exactly.
-
-Use [`allocate_data`] to allocate data and return its address.
-Use [`poke8`] to write to the data at an address.
-Use [`peek8u`] or [`peek8s`] to read from an address.
-Use [`free`] to free or use [`delete`] if you enabled `cleanup` in [`allocate_data`].
-
-### Using Pointers
-
-A Neuphoria atom should be used to store pointer values.  On 32-bit architectures,
-pointers may be larger than a Neuphoria integer.  On 64-bit architectures, a
-Neuphoria integer is large enough to hold pointer values, since current 64-bit
-architectures use only a 48-bit memory space
-
-To portably peek and poke pointers, you should use [`peek_pointer`] and
-[`poke_pointer`].  These routines automatically detect the architecture
-and use the correct size for a pointer.
-
-### Using Long Integers
-
-When interfacing with C code, some data will be defined as `long` or `long int`.
-This data type can be tricky to use in a portable manner, due to the way that different
-architectures and operating systems define it.
-
-On all 32-bit architectures on which Neuphoria runs, a `long int` is defined as 32-bits.
-On 64-bit Windows, a `long int` is also 32-bits.  However, on other 64-bit operating
-systems, a `long int` is defined as 64-bits.
-
-To portably peek and poke `long int` data, you should use [`peek_longs`], [`peek_longu`]
-and [`poke_long`].  You can also use `sizeof( C_LONG )` to determine the size (in bytes)
-of a native `long int`.
-
-### Using Strings
-
-You can create legal ANSI and 16-bit UNICODE Strings with these routines.  In C, strings are often declared
-as some pointer to a character:  char * or wchar *.
-
-Microsoft Windows uses 8-bit ANSI and 16-bit UNICODE in its routines.
-
-Use [`allocate_string`] or [`allocate_wstring`] to allocate a string pointer.
-Use [`peek_string`], [`peek_wstring`], [`peek4u`], to read from memory byte strings, word strings and double word strings respectively.
-Use [`poke`], [`poke2`], or [`poke4`] to write to memory byte strings, word strings and double word strings.
-Use [`free`] to free or use [`delete`] if you enabled `cleanup` in [`allocate_data`].
-
-### Using Pointer Arrays
-
-Use [`allocate_string_pointer_array`] to allocate a string array from a sequence of strings.  Use [`allocate_pointer_array`] to allocate and then write to an array for pointers .
-Use [`free_pointer_array`] to deallocate or use [`delete`] if you enabled `cleanup` in [`allocate_data`].
-
-### Using non-Memory Objects
-
-Call the `new` routine belonging to the module and you normally don't need to
-free it.  You may use `delete` to call its destructors explicitly.  It will be freed
-automatically when the variable becomes unused.  For creating new objects
-you can associate a destructor with `delete_routine`.
-
-## Memory Allocation
+## Getting memory
 
 ### allocate
 
@@ -348,10 +179,38 @@ you can associate a destructor with `delete_routine`.
 function allocate(memory:positive_int n, types:boolean cleanup = 0)
 ```
 
-This does the same as [`allocate_data`] but allows the DATA_EXECUTE defined word
-to cause it to return executable memory.
+Gets memory.
 
-**See also:** [`allocate_data`], [`allocate_code`], [`free`]
+**Parameters:**
+
+- `n`: how many bytes, at least 1
+- `cleanup`: 1 to free the memory when nothing uses the address any more. With 0, the default,
+  call [`free`] yourself.
+
+**Returns:** An **atom**, the address of the first byte. What is in the memory is not known.
+
+**Errors:** The program stops if there is not enough memory.
+
+- With `cleanup`, keep the address itself in a variable as long as the memory is used. It must
+  be an `atom` or an `object`: with an `integer` the memory is never freed. An address that you
+  computed from it, such as `a + 4`, does not count.
+- All memory is given back to the system when the program ends.
+- For a struct or a type of C, [`sizeof`] gives the number of bytes.
+
+**Example:**
+
+```euphoria
+include std/dll.e
+
+atom a = allocate(100)
+mem_set(a, 0, 100)
+? peek({a, 3})     -- {0,0,0}
+free(a)
+
+atom b = allocate(4 * sizeof(C_DOUBLE), 1)     -- freed automatically
+```
+
+**See also:** [`free`], [`allocate_string`], [`allocate_code`]
 
 ### allocate_data
 
@@ -359,45 +218,8 @@ to cause it to return executable memory.
 function allocate_data(memory:positive_int n, types:boolean cleanup = 0)
 ```
 
-Allocate a contiguous block of data memory.
-
-**Parameters:**
-
-- `n`: a positive integer, the size of the requested block.
-- `cleanup`: an integer, if non-zero, then the returned pointer will be
-  automatically freed when its reference count drops to zero, or
-  when passed as a parameter to [`delete`].
-
-**Returns:** An atom, the address of the allocated memory or 0 if the memory
-can't be allocated. **NOTE** you must use either an atom or object to
-receive the returned value as sometimes the returned memory address is
-too larger for an integer to hold.
-
-- Since `allocate` acquires memory from the system, it is your responsiblity to
-  return that memory when your application is done with it. There are two ways to
-  do that - automatically or manually.
-  - *Automatically* - If the `cleanup` parameter is non-zero, then the memory
-    is returned when the variable that receives the address goes out of scope **and**
-    is not referenced by anything else. Alternatively you can force it be released by
-    calling the [`delete`] function.
-  - *Manually* - If the `cleanup` parameter is zero, then you must call the
-    [`free`] function at some point in your program to release the memory back to the system.
-- When your program terminates, the operating system will reclaim
-  all memory that your applicaiton acquired anyway.
-- An address returned by this function shouldn't be passed to [`call`].
-  For that purpose you should use [`allocate_code`] instead.
-- The address returned will be at least 8-byte aligned.
-
-**Example:**
-
-```euphoria
-buffer = allocate(100)
-for i = 0 to 99 do
-    poke(buffer+i, 0)
-end for
-```
-
-**See also:** [Using Data Bytes], [Using Data Words], [Using Data Double Words], [Using Strings], [`allocate_code`], [`free`]
+The same as [`allocate`], but the memory can never be executed, also with the word
+`DATA_EXECUTE`.
 
 ### allocate_pointer_array
 
@@ -405,25 +227,25 @@ end for
 function allocate_pointer_array(sequence pointers, types:boolean cleanup = 0)
 ```
 
-Allocate a NULL terminated pointer array.
+Writes a list of addresses to new memory, with a 0 after the last one. Many C routines want this.
 
 **Parameters:**
 
-- `pointers`: a sequence of pointers to add to the pointer array.
-- `cleanup`: an integer, if non-zero, then the returned pointer will be
-  automatically freed when its reference count drops to zero, or
-  when passed as a parameter to [`delete`]
+- `pointers`: the addresses
+- `cleanup`: 1 to free the list, and the memory at each address in it, when nothing uses the
+  address of the list any more. With 0, the default, call [`free_pointer_array`].
 
-This function adds the NULL terminator.
+**Returns:** An **atom**, the address of the list.
 
 **Example:**
 
 ```euphoria
-atom pa
-pa = allocate_pointer_array({ allocate_string("1"), allocate_string("2") })
+atom list = allocate_pointer_array({allocate_string("one"), allocate_string("two")})
+? peek_string(peek_pointer(list + ADDRESS_LENGTH))     -- "two"
+free_pointer_array(list)
 ```
 
-**See also:** [Using Pointer Arrays], [`allocate_string_pointer_array`], [`free_pointer_array`]
+**See also:** [`allocate_string_pointer_array`]
 
 ### free_pointer_array
 
@@ -431,17 +253,14 @@ pa = allocate_pointer_array({ allocate_string("1"), allocate_string("2") })
 procedure free_pointer_array(atom pointers_array)
 ```
 
-Free a NULL terminated pointers array.
+Frees a list of addresses, and the memory at each address in it.
 
 **Parameters:**
 
-- `pointers_array`: memory address of where the NULL terminated array exists at.
+- `pointers_array`: the address of the list. It ends at the first 0.
 
-This is for NULL terminated lists, such as allocated by [`allocate_pointer_array`].
-Do not call `free_pointer_array` for a pointer that was allocated to be cleaned
-up automatically.  Instead, use [`delete`].
-
-**See also:** [`allocate_pointer_array`], [`allocate_string_pointer_array`]
+Use it for a list from [`allocate_pointer_array`] or [`allocate_string_pointer_array`], without
+`cleanup`. With it, use [`delete`].
 
 ### allocate_string_pointer_array
 
@@ -449,1168 +268,24 @@ up automatically.  Instead, use [`delete`].
 function allocate_string_pointer_array(object string_list, types:boolean cleanup = 0)
 ```
 
-Allocate a C-style null-terminated array of strings in memory
+Writes a list of texts to new memory, as C wants it for `char *list[]`: a list of addresses
+with a 0 after the last one.
 
 **Parameters:**
 
-- `string_list`: sequence of strings to store in RAM.
-- `cleanup`: an integer, if non-zero, then the returned pointer will be
-  automatically freed when its reference count drops to zero, or
-  when passed as a parameter to [`delete`]
+- `string_list`: the texts
+- `cleanup`: 1 to free everything when nothing uses the address of the list any more. With 0,
+  the default, call [`free_pointer_array`].
 
-**Returns:** An atom, the address of the memory block where the string pointer
-array was stored.
+**Returns:** An **atom**, the address of the list.
 
 **Example:**
 
 ```euphoria
-atom p = allocate_string_pointer_array({ "One", "Two", "Three" })
--- Same as C: char *p = { "One", "Two", "Three", NULL };
+atom list = allocate_string_pointer_array({"One", "Two", "Three"})
+? peek_string(peek_pointer(list))     -- "One"
+free_pointer_array(list)
 ```
-
-**See also:** [Using Pointer Arrays], [`free_pointer_array`]
-
-### allocate_wstring
-
-```euphoria
-function allocate_wstring(sequence s, types:boolean cleanup = 0)
-```
-
-Create a C-style null-terminated wchar_t string in memory
-
-**Parameters:**
-
-- `s`: a unicode (utf16) string
-
-**Returns:** An atom, the address of the allocated string, or 0 on failure.
-
-**See also:** [Using Strings], [`allocate_string`]
-
-## Reading from Memory
-
-### peek
-
-```euphoria
-function peek(object addr_n_length)
-```
-
-Fetches a byte, or some bytes, from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one byte at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` bytes at `addr`
-
-**Returns:** An object, either an integer if the input was a single address,
-or a sequence of integers if a sequence was passed. In both cases,
-integers returned are bytes, in the range 0..255.
-
-**Errors:** [`Peeking`][`peek`] in memory you don't own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a EUPHORIA error.
-
-When supplying a {address, count} sequence, the count must not be negative.
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several bytes at once using the second form of `peek`
-than it is to read one byte at a time in a loop. The returned sequence has
-the length you asked for on input.
-
-Remember that `peek` takes just one argument, which in the second form
-is actually a 2-element sequence.
-
-**Example:**
-
-```euphoria
--- The following are equivalent:
--- first way
-s = {peek(100), peek(101), peek(102), peek(103)}
-
--- second way
-s = peek({100, 4})
-```
-
-**See also:** [Using Data Bytes], [`poke`], [`peeks`], [`peek4u`], [`allocate`], [`free`],
-[`peek2u`]
-
-### peeks
-
-```euphoria
-function peeks(object addr_n_length)
-```
-
-Fetches a byte, or some bytes, from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one byte at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` bytes at `addr`
-
-**Returns:** An object, either an integer if the input was a single address,
-or a sequence of integers if a sequence was passed. In both cases,
-integers returned are bytes, in the range -128..127.
-
-**Errors:** [`Peeking`][`peek`] in memory you do not own may be blocked by the OS, and cause
-a machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a {address, count} sequence, the count must not be negative.
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several bytes at once using the second form of `peek`
-than it is to read one byte at a time in a loop. The returned sequence has
-the length you asked for on input.
-
-Remember that `peeks` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-**Example:**
-
-```euphoria
--- The following are equivalent:
--- first way
-s = {peeks(100), peek(101), peek(102), peek(103)}
-
--- second way
-s = peeks({100, 4})
-```
-
-**See also:** [Using Data Bytes], [`poke`], [`peek4s`], [`allocate`], [`free`],
-[`peek2s`], [`peek`]
-
-### peek2s
-
-```euphoria
-function peek2s(object addr_n_length)
-```
-
-Fetches a *signed* word, or some *signed* words  , from an address
-in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one word at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` words at `addr`
-
-**Returns:** An object, either an integer if the input was a single address,
-or a sequence of integers if a sequence was passed. In both cases,
-integers returned are double words, in the range -32768..32767.
-
-**Errors:** Peeking in memory you don't own may be blocked by the OS, and cause
-a machine exception. If you use the define safe these routines will catch these problems with a EUPHORIA error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several words at once using the second form of `peek`
-than it is to read one word at a time in a loop. The returned sequence has
-the length you asked for on input.
-
-Remember that `peek2s` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-The only difference between `peek2s` and `peek2u` is how words
-with the highest bit set are returned. `peek2s` assumes them to be
-negative, while `peek2u` just assumes them to be large and positive.
-
-**Example:**
-
-```euphoria
--- The following are equivalent:
--- first way
-s = {peek2s(100), peek2s(102), peek2s(104), peek2s(106)}
-
--- second way
-s = peek2s({100, 4})
-```
-
-**See also:** [Using Data Words], [`poke2`], [`peeks`], [`peek4s`], [`allocate`], [`free`]
-[`peek2u`]
-
-### peek2u
-
-```euphoria
-function peek2u(object addr_n_length)
-```
-
-Fetches an *unsigned* word, or some *unsigned* words, from an address
-in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one double word at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` double words at `addr`
-
-**Returns:** An object, either an integer if the input was a single address,
-or a sequence of integers if a sequence was passed. In both cases,
-integers returned are words, in the range 0..65535.
-
-**Errors:** Peeking in memory you do not own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several words at once using the second form of `peek`
-than it is to read one word at a time in a loop. The returned sequence has
-the length you asked for on input.
-
-Remember that `peek2u` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-The only difference between `peek2s` and `peek2u` is how words
-with the highest bit set are returned. `peek2s` assumes them to be
-negative, while `peek2u` just assumes them to be large and positive.
-
-**Example:**
-
-```euphoria
--- The following are equivalent:
--- first way
-Get 4 2-byte numbers starting address 100.
-s = {peek2u(100), peek2u(102), peek2u(104), peek2u(106)}
-
--- second way
-Get 4 2-byte numbers starting address 100.
-s = peek2u({100, 4})
-```
-
-**See also:** [Using Data Words], [`poke2`], [`peek`], [`peek2s`], [`allocate`], [`free`]
-[`peek4u`]
-
-### peek4s
-
-```euphoria
-function peek4s(object addr_n_length)
-```
-
-Fetches a *signed* double words, or some *signed* double words,
-from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one double word at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` double words at `addr`
-
-**Returns:** An object, either an atom if the input was a single address, or a
-sequence of atoms if a sequence was passed. In both cases, atoms returned
-are double words, in the range -(2<sup>31</sup>)..2<sup>31</sup>-1.
-
-**Errors:** Peeking in memory you don't own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-On 32-bit machines, the information provided by peek8 will be an approximation due to the
-way numbers are stored.  If you want to peek in a lossless way use [`peek4u`] or [`peek4s`]
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several double words at once using the second form
-of `peek` than it is to read one double word at a time in a loop. The
-returned sequence has the length you asked for on input.
-
-Remember that `peek4s` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-The only difference between `peek4s` and [`peek4u`] is how double
-words with the highest bit set are returned. `peek4s` assumes them to
-be negative, while [`peek4u`] just assumes them to be large and positive.
-
-**Example:**
-
-```euphoria
--- The following are equivalent:
--- first way
-s = {peek4s(100), peek4s(104), peek4s(108), peek4s(112)}
-
--- second way
-s = peek4s({100, 4})
-```
-
-**See also:** [Using Data Double Words], [`poke4`], [`peeks`], [`peek4u`], [`allocate`], [`free`],
-[`peek2s`]
-
-### peek8s
-
-```euphoria
-function peek8s(object addr_n_length)
-```
-
-Fetches a *signed* quad words, or some *signed* quad words,
-from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one double word at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` quad words at `addr`
-
-**Returns:** An object, either an atom if the input was a single address, or a
-sequence of atoms if a sequence was passed. In both cases, atoms returned
-are quad words, in the range -power(2,63)..power(2,63)-1.
-
-**Errors:** Peeking in memory you don't own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-On 32-bit machines, the information provided by peek8s will be an approximation due to the
-limitations on atoms.  If you want to peek in a lossless way use [`peek4u`] or [`peek4s`]
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several quad words at once using the second form
-of `peek` than it is to read one quad word at a time in a loop. The
-returned sequence has the length you asked for on input.
-
-Remember that `peek8s` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-The only difference between `peek8s` and [`peek8u`] is how quad
-words with the highest bit set are returned. `peek4s` assumes them to
-be negative, while [`peek4u`] just assumes them to be large and positive.
-
-**Example:**
-
-```euphoria
--- The following are equivalent:
--- first way
-s = {peek8s(100), peek8s(108), peek8s(116), peek8s(124)}
-
--- second way
-s = peek8s({100, 4})
-```
-
-**See also:** [Using Data Double Words], [`poke4`], [`peeks`], [`peek4u`], [`allocate`], [`free`],
-[`peek2s`]
-
-### peek_longs
-
-```euphoria
-function peek_longs(object addr_n_length)
-```
-
-Fetches a *signed* integer, or some *signed* integers,
-from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one double word at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` double words at `addr`
-
-**Returns:** An object, either an atom if the input was a single address, or a
-sequence of atoms if a sequence was passed. In both cases, atoms returned
-are based on the native size of a "long int."  On Windows and all other 32-bit
-architectures, the number will be in the range -power(2,31)..power(2,31)-1.
-On other 64-bit architectures, the number will be in the range of
--power(2,63)..power(2,63)-1.
-
-**Errors:** Peeking in memory you do not own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several double words at once using the second form
-of `peek` than it is to read one double word at a time in a loop. The
-returned sequence has the length you asked for on input.
-
-Remember that `peek_longs` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-The only difference between `peek_long` and [`peek_longu`] is how
-integers with the highest bit set are returned. `peek_longs` assumes them to
-be negative, while [`peek_longu`] just assumes them to be large and positive.
-
-**Example:**
-
-```euphoria
--- The following are equivalent (on a 32-bit architecture, or Windows):
--- first way
-s = {peek_longs(100), peek_longs(104), peek_longs(108), peek_longs(112)}
-
--- second way
-s = peek_longs({100, 4})
-```
-
-**See also:** [Using Data Double Words], [`poke4`], [`peek`], [`peek4s`], [`allocate`], [`free`], [`peek2u`],
-[`peek2s`], [`peek8u`], [`peek8s`], [`peek_longu`], [`poke_long`]
-
-### peek4u
-
-```euphoria
-function peek4u(object addr_n_length)
-```
-
-Fetches an *unsigned* double word, or some *unsigned* double words,
-from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one double word at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` double words at `addr`
-
-**Returns:** An object, either an atom if the input was a single address, or
-a sequence of atoms if a sequence was passed. In both cases, atoms
-returned are double words, in the range 0..2<sup>32</sup>-1.
-
-**Errors:** Peeking in memory you do not own may be blocked by the OS, and cause
-a machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several double words at once using the second form
-of `peek` than it is to read one double word at a time in a loop. The
-returned sequence has the length you asked for on input.
-
-Remember that `peek4u` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-The only difference between `peek4s` and `peek4u` is how double
-words with the highest bit set are returned. `peek4s` assumes them
-to be negative, while `peek4u` just assumes them to be large and
-positive.
-
-**Example:**
-
-```euphoria
--- The following are equivalent:
--- first way
-s = {peek4u(100), peek4u(104), peek4u(108), peek4u(112)}
-
--- second way
-s = peek4u({100, 4})
-```
-
-**See also:** [Using Data Double Words], [`poke4`], [`peek`], [`peek4s`], [`allocate`], [`free`], [`peek2u`]
-
-### peek8u
-
-```euphoria
-function peek8u(object addr_n_length)
-```
-
-Fetches an *unsigned* quad word, or some *unsigned* quad words,
-from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one double word at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` double words at `addr`
-
-**Returns:** An object, either an atom if the input was a single address, or
-a sequence of atoms if a sequence was passed. In both cases, atoms
-returned are quad words, in the range 0..power(2,64)-1.
-
-**Errors:** Peeking in memory you do not own may be blocked by the OS, and cause
-a machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-On 32-bit machines, the information provided by peek8u will be an approximation due to the
-limitations on atoms.  If you want to peek in a lossless way use [`peek4u`] or [`peek4s`]
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several quad words at once using the second form
-of `peek` than it is to read one quad word at a time in a loop. The
-returned sequence has the length you asked for on input.
-
-Remember that `peek8u` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-The only difference between `peek8s` and `peek8u` is how quad
-words with the highest bit set are returned. `peek8s` assumes them
-to be negative, while `peek8u` just assumes them to be large and
-positive.
-
-**Example:**
-
-```euphoria
--- The following are equivalent:
---first way
-s = {peek8u(100), peek8u(108), peek8u(116), peek8u(124)}
-
--- second way
-s = peek8u({100, 4})
-```
-
-**See also:** [Using Data Double Words], [`poke4`], [`peek`], [`peek4s`], [`allocate`], [`free`], [`peek2u`]
-
-### peek_longu
-
-```euphoria
-function peek_longu(object addr_n_length)
-```
-
-Fetches an *unsigned* integer, or some *unsigned* integers,
-from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one double word at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` double words at `addr`
-
-**Returns:** An object, either an atom if the input was a single address, or a
-sequence of atoms if a sequence was passed. In both cases, atoms returned
-are based on the native size of a "long int."  On Windows and all other 32-bit
-architectures, the number will be in the range 0..power(2,32)-1.
-On other 64-bit architectures, the number will be in the range of
-0..power(2,64)-1.
-
-**Errors:** Peeking in memory you do not own may be blocked by the OS, and cause
-a machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-Since addresses are 32-bit numbers on 32-bit architectures, they can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-therefore be declared as atoms.
-
-It is faster to read several integers at once using the second form
-of `peek` than it is to read one integer at a time in a loop. The
-returned sequence has the length you asked for on input.
-
-Remember that `peek_longu` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-The only difference between `peek_longs` and `peek_longu` is how double
-words with the highest bit set are returned. `peek4s` assumes them
-to be negative, while `peek_longu` just assumes them to be large and
-positive.
-
-**Example:**
-
-```euphoria
--- The following are equivalent (on a 32-bit architecture, or Windows):
--- first way
-s = {peek_longu(100), peek4u(104), peek4u(108), peek4u(112)}
-
--- second way
-s = peek_longu({100, 4})
-```
-
-**See also:** [Using Data Double Words], [`poke4`], [`peek`], [`peek4s`], [`allocate`], [`free`], [`peek2u`],
-[`peek2s`], [`peek8u`], [`peek8s`], [`peek_longs`], [`poke_long`]
-
-### peek_string
-
-```euphoria
-function peek_string(atom addr)
-```
-
-Reads an ASCII string in RAM, starting from a supplied address.
-
-**Parameters:**
-
-- `addr`: an atom, the address at which to start reading.
-
-**Returns:** A sequence, of bytes, the string that could be read.
-
-**Errors:** Further, peeking in memory that does not belong to your process is something the operating
-system could prevent, and you'd crash with a machine level exception.
-
-An ASCII string is any sequence of bytes and ends with a 0 byte.
-If you `peek_string` at some place where there is no string, you will get a sequence of garbage.
-
-**See also:** [Using Strings], [`peek`], [`peek_wstring`], [`allocate_string`]
-
-### peek_pointer
-
-```euphoria
-function peek_pointer(object addr_n_length)
-```
-
-Fetches a pointer, or some pointers, from an address in memory.
-
-**Parameters:**
-
-- `addr_n_length`: an object, either of
-  - an atom `addr`, to fetch one pointer at `addr`, or
-  - a pair `{addr, len}`, to fetch `len` pointers at `addr`
-
-**Returns:** An object, either an atom if the input was a single address, or a
-sequence of atoms if a sequence was passed. On 64-bit architectures a
-pointer is a signed integer: negative if its highest bit is set. On 32-bit
-architectures it is in the range 0..power(2,32)-1.
-
-**Errors:** On 64-bit architectures it is an error if the memory holds something that is no
-pointer and does not fit an integer. Use [`peek8s`] or [`peek8u`] for other numbers.
-
-Peeking in memory you do not own may be blocked by the OS, and cause
-a machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-When supplying a `{address, count}` sequence, the count must not be negative.
-
-On 32-bit architectures an address can be larger than the largest
-value of type integer (31-bits). Variables that hold an address should
-be declared as atoms in programs that also run there.
-
-See [Pointers and Handles](../guides/c-libraries.md#pointers-and-handles).
-
-It is faster to read several pointers at once using the second form
-of `peek_pointer` than it is to read one integer at a time in a loop. The
-returned sequence has the length you asked for on input.
-
-Remember that `peek_pointer` takes just one argument, which in the second
-form is actually a 2-element sequence.
-
-**Example:**
-
-```euphoria
--- The following are equivalent (on a 32-bit architecture):
--- first way
-s = {peek_longu(100), peek4u(104), peek4u(108), peek4u(112)}
-
--- second way
-s = peek_pointer({100, 4})
-```
-
-**See also:** Using Data Double Words, [`poke4`], [`peek`], [`peek4s`], [`allocate`], [`free`], [`peek2u`],
-[`peek2s`], [`peek8u`], [`peek8s`], [`peek_longs`], [`poke_long`]
-
-### peek_wstring
-
-```euphoria
-function peek_wstring(atom addr)
-```
-
-Returns a unicode (utf16) string that are stored at machine address a.
-
-**Parameters:**
-
-- `addr`: an atom, the address of the string in memory
-
-**Returns:** The string, at the memory position.  The terminator is the null word (two bytes equal to 0).
-
-**See also:** [Using Strings], [`peek_string`]
-
-## Writing to Memory
-
-### poke
-
-```euphoria
-procedure poke(atom addr, object x)
-```
-
-Stores one or more bytes, starting at a memory location.
-
-**Parameters:**
-
-- `addr`: an atom, the address at which to store
-- `x`: an object, either a byte or a non empty sequence of bytes.
-
-**Errors:** Poking in memory you do not own may be blocked by the OS, and cause a
-machine exception. The `-D SAFE` option will make `poke` catch this sort of issues.
-
-The lower 8-bits of each byte value (such as `remainder(x, 256)`) is actually
-stored in memory.
-
-It is faster to write several bytes at once by poking a sequence of values,
-than it is to write one byte at a time in a loop.
-
-Writing to the screen memory with `poke` can be much faster than using
-`puts` or `printf`, but the programming is more difficult. In most cases
-the speed is not needed. For example, the Neuphoria editor, `ed`, never uses
-`poke`.
-
-**Example 1:**
-
-```euphoria
- a = allocate(100)   -- allocate 100 bytes in memory
-
--- poke one byte at a time:
-poke(a, 97)
-poke(a+1, 98)
-poke(a+2, 99)
-
--- poke 3 bytes at once:
-poke(a, {97, 98, 99})
-```
-
-**Example 2:** `demo/callmach.ex`
-
-**See also:** [Using Data Bytes], [`peek`], [`peeks`], [`poke4`], [`allocate`], [`free`], [`poke2`],
-[`mem_copy`], [`mem_set`]
-
-### poke2
-
-```euphoria
-procedure poke2(atom addr, object x)
-```
-
-Stores one or more words, starting at a memory location.
-
-**Parameters:**
-
-- `addr`: an atom, the address at which to store
-- `x`: an object, either a word or a non empty sequence of words.
-
-**Errors:** Poking in memory you do not own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-There is no point in having `poke2s` or `poke2u`. For example, both 32768
-and -32768 are stored as `#F000` when stored as words. It is up to whoever
-reads the value to figure it out.
-
-It is faster to write several words at once by poking a sequence of
-values, than it is to write one words at a time in a loop.
-
-Writing to the screen memory with `poke2` can be much faster than using
-`puts` or `printf`, but the programming is more difficult. In most cases
-the speed is not needed. For example, the Neuphoria editor, ed, never uses
-`poke2`.
-
-The 2-byte values to be stored can be negative or positive. You can read
-them back with either `peek2s` or `peek2u`. Actually, only
-`remainder(`x`,65536)` is being stored.
-
-**Example:**
-
-```euphoria
- a = allocate(100)   -- allocate 100 bytes in memory
-
--- poke one 2-byte value at a time:
-poke2(a, 12345)
-poke2(a+2, #FF00)
-poke2(a+4, -12345)
-
--- poke 3 2-byte values at once:
-poke2(a, {12345, #FF00, -12345})
-```
-
-**See also:** [Using Data Words], [`peek2s`], [`peek2u`], [`poke`], [`poke4`], [`allocate`], [`free`]
-
-### poke4
-
-```euphoria
-procedure poke4(atom addr, object x)
-```
-
-Stores one or more double words, starting at a memory location.
-
-**Parameters:**
-
-- `addr`: an atom, the address at which to store
-- `x`: an object, either a double word or a non empty sequence of
-  double words.
-
-**Errors:** Poking in memory you do not own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-There is no point in having `poke4s` or `poke4u`. For example, both
-+2<sup>31</sup> and -(2<sup>31</sup>) are stored as `#F0000000`. It is up to whoever
-reads the value to figure it out.
-
-It is faster to write several double words at once by poking a sequence
-of values, than it is to write one double words at a time in a loop.
-
-Writing to the screen memory with `poke4` can be much faster than using
-`puts` or `printf`, but the programming is more difficult. In most cases
-the speed is not needed. For example, the Neuphoria editor, ed, never uses
-`poke4`.
-
-The 4-byte values to be stored can be negative or positive. You can read
-them back with either `peek4s` or `peek4u`. However, the results
-are unpredictable if you want to store values with a fractional part or a
-magnitude greater than 2<sup>32</sup>, even though Neuphoria represents them
-all as atoms.
-
-**Example:**
-
-```euphoria
- a = allocate(100)   -- allocate 100 bytes in memory
-
--- poke one 4-byte value at a time:
-poke4(a, 9712345)
-poke4(a+4, #FF00FF00)
-poke4(a+8, -12345)
-
--- poke 3 4-byte values at once:
-poke4(a, {9712345, #FF00FF00, -12345})
-```
-
-**See also:** [Using Data Double Words], [`peek4s`], [`peek4u`], [`poke`], [`poke2`], [`allocate`], [`free`], [`call`]
-
-### poke8
-
-```euphoria
-procedure poke8(atom addr, object x)
-```
-
-Stores one or more quad words, starting at a memory location.
-
-**Parameters:**
-
-- `addr`: an atom, the address at which to store
-- `x`: an object, either a quad word or a non empty sequence of
-  double words.
-
-**Errors:** Poking in memory you do not own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-On 32-bit machines, the number you supply to poke8 will already be an approximate value
-before it can reach the memory.  If you want to poke exact values way use [`poke4`] or [`poke4`]
-
-There is no point in having `poke8s` or `poke8u`. For example, both
-+power(2,63) and -power(2,63) are stored as `#F000000000000000`. It is up to whoever
-reads the value to figure it out.
-
-It is faster to write several quad words at once by poking a sequence
-of values, than it is to write one quad words at a time in a loop.
-
-The 8-byte values to be stored can be negative or positive. You can read
-them back with either `peek8s` or `peek8u`. However, the results
-are unpredictable if you want to store values with a fractional part or a
-magnitude greater than 2<sup>64</sup>, even though Neuphoria represents them
-all as atoms.
-
-**Example:**
-
-```euphoria
- a = allocate(100)   -- allocate 100 bytes in memory
-
--- poke one 8-byte value at a time:
-poke8(a, 9712345)
-poke8(a+8, #FF00FF00)
-poke8(a+16, -12345)
-
--- poke 3 8-byte values at once:
-poke8(a, {9712345, #FF00FF00, -12345})
-```
-
-**See also:** [Using Data Quad Words], [`peek4s`], [`peek4u`], [`poke`], [`poke2`], [`allocate`], [`free`], [`call`]
-
-### poke_long
-
-```euphoria
-procedure poke_long(atom addr, object x)
-```
-
-Stores one or more integers, starting at a memory location.
-
-**Parameters:**
-
-- `addr`: an atom, the address at which to store
-- `x`: an object, either an integer or a non empty sequence of
-  double words.
-
-**Errors:** Poking in memory you do not own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-There is no point in having `poke_longs` or `poke_longu`. For example, both
-+power(2,31) and -power(2,31) are stored as `#F0000000` on a 32-bit
-architecture. It is up to whoever reads the value to figure it out.
-
-On all Windows and other 32-bit operating systems, the `poke_long`
-uses 4-byte integers.  On 64-bit architectures using operating systems
-other than Windows, `poke_long` uses 8-byte integers.
-
-It is faster to write several integers at once by poking a sequence
-of values, than it is to write one double words at a time in a loop.
-
-The 4-byte (or 8-byte) values to be stored can be negative or positive. You can read
-them back with either `peek_longs` or `peek_longu`. However, the results
-are unpredictable if you want to store values with a fractional part or a
-magnitude greater than the size of a native `long int`, even though Neuphoria represents them
-all as atoms.
-
-**Example:**
-
-```euphoria
- a = allocate(100)   -- allocate 100 bytes in memory
-
--- poke one 4-byte value at a time (on Windows or other 32-bit operating system):
-poke_long(a, 9712345)
-poke_long(a+4, #FF00FF00)
-poke_long(a+8, -12345)
-
--- poke 3 long int values at once:
-poke_long(a, {9712345, #FF00FF00, -12345})
-```
-
-**See also:** [Using Data Double Words], [`peek4s`], [`peek4u`], [`poke`], [`poke2`], [`allocate`], [`free`], [`call`]
-
-### poke_pointer
-
-```euphoria
-procedure poke_pointer(atom addr, object x)
-```
-
-Stores one or more pointers, starting at a memory location.
-
-**Parameters:**
-
-- `addr`: an atom, the address at which to store
-- `x`: an object, either an integer or a non empty sequence of
-  pointers.
-
-**Errors:** Poking in memory you do not own may be blocked by the OS, and cause a
-machine exception. If you use the define safe these routines will catch these problems with a Neuphoria error.
-
-On all  32-bit operating systems, the `poke_pointer`
-uses 4-byte integers.  On 64-bit architectures using operating systems,
-`poke_pointer` uses 8-byte integers.
-
-It is faster to write several pointers at once by poking a sequence
-of values, than it is to write one double words at a time in a loop.
-
-You can read the pointers back with [`peek_pointer`].
-
-On 64-bit architectures a number that is too large for an integer is an error,
-because it has been rounded and is not the pointer any more. See
-[Pointers and Handles](../guides/c-libraries.md#pointers-and-handles).
-
-**Example:**
-
-```euphoria
- a = allocate(100)   -- allocate 100 bytes in memory
-
--- poke one 4-byte value at a time (on a 32-bit operating system):
-poke_pointer(a, 9712345)
-poke_pointer(a+4, #FF00FF00)
-poke_pointer(a+8, -12345)
-
--- poke 3 long int values at once:
-poke_pointer(a, {9712345, #FF00FF00, -12345})
-```
-
-**See also:** [Using Data Double Words], [`peek4s`], [`peek4u`], [`peek8u`], [`peek8s`], [`peek_pointer`] [`poke`], [`poke2`], [`allocate`], [`free`], [`call`]
-
-### poke_string
-
-```euphoria
-function poke_string(atom buffaddr, integer buffsize, sequence s)
-```
-
-Stores a C-style null-terminated ANSI string in memory
-
-**Parameters:**
-
-- `buffaddr`: an atom, the RAM address to to the string at.
-- `buffsize`: an integer, the number of bytes available, starting from `buffaddr`.
-- `s`: a sequence, the string to store at address `buffaddr`.
-
-- This does not allocate an RAM. You must supply the preallocated area.
-- This can only be used on ANSI strings. It cannot be used for double-byte strings.
-- If `s` is not a string, nothing is stored and a zero is returned.
-
-**Returns:** An atom. If this is zero, then nothing was stored, otherwise it is the
-address of the first byte after the stored string.
-
-**Example:**
-
-```euphoria
- atom title
-
-title = allocate(1000)
-if poke_string(title, 1000, "The Wizard of Oz") then
-    -- successful
-else
-    -- failed
-end if
-```
-
-**See also:** [Using Strings], [`allocate`], [`allocate_string`]
-
-### poke_wstring
-
-```euphoria
-function poke_wstring(atom buffaddr, integer buffsize, sequence s)
-```
-
-Stores a C-style null-terminated Double-Byte string in memory.
-
-**Parameters:**
-
-- `buffaddr`: an atom, the RAM address to to the string at.
-- `buffsize`: an integer, the number of bytes available, starting from `buffaddr`.
-- `s`: a sequence, the string to store at address `buffaddr`.
-
-- This does not allocate an RAM. You must supply the preallocated area.
-- This uses two bytes per string character. **Note** that `buffsize`
-  is the number of *bytes* available in the buffer and not the number
-  of *characters* available.
-- If `s` is not a double-byte string, nothing is stored and a zero is returned.
-
-**Returns:** An atom. If this is zero, then nothing was stored, otherwise it is the
-address of the first byte after the stored string.
-
-**Example:**
-
-```euphoria
- atom title
-
-title = allocate(1000)
-if poke_wstring(title, 1000, "The Wizard of Oz") then
-    -- successful
-else
-    -- failed
-end if
-```
-
-**See also:** [Using Strings], [`allocate`], [`allocate_wstring`]
-
-## Memory Manipulation
-
-### mem_copy
-
-```euphoria
-procedure mem_copy(atom destination, atom origin, integer len)
-```
-
-Copies a block of memory from an address to another.
-
-**Parameters:**
-
-- `destination`: an atom, the address at which data is to be copied
-- `origin`: an atom, the address from which data is to be copied
-- `len`: an integer, how many bytes are to be copied.
-
-The bytes of memory will be copied correctly even if the block of memory
-at `destination` overlaps with the block of memory at `origin`.
-
-mem_copy(destination, origin, len) is equivalent to: poke(destination,
-peek({origin, len})) but is much faster.
-
-**Example:**
-
-```euphoria
-dest = allocate(50)
-src = allocate(100)
-poke(src, {1,2,3,4,5,6,7,8,9})
-mem_copy(dest, src, 9)
-```
-
-**See also:** [Using Data Bytes], [`mem_set`], [`peek`], [`poke`], [`allocate`], [`free`]
-
-### mem_set
-
-```euphoria
-procedure mem_set(atom destination, integer byte_value, integer how_many))
-```
-
-Sets a contiguous range of memory locations to a single value.
-
-**Parameters:**
-
-- `destination`: an atom, the address starting the range to set.
-- `byte_value`: an integer, the value to copy at all addresses in the range.
-- `how_many`: an integer, how many bytes are to be set.
-
-The low order 8 bits of `byte_value` are actually stored in each byte.
-mem_set(destination, byte_value, how_many) is equivalent to:
-poke(destination, repeat(byte_value, how_many)) but is much faster.
-
-**Example:**
-
-```euphoria
-destination = allocate(1000)
-mem_set(destination, ' ', 1000)
--- 1000 consecutive bytes in memory will be set to 32
--- (the ASCII code for ' ')
-```
-
-**See also:** [Using Data Bytes], [`peek`], [`poke`], [`allocate`], [`free`], [`mem_copy`]
-
-## Calling Into Memory
-
-### call
-
-```euphoria
-procedure call(atom addr)
-```
-
-Calls a machine language routine which was stored in memory prior.
-
-**Parameters:**
-
-- `addr`: an atom, the address at which to transfer execution control.
-
-The machine code routine must execute a RET instruction #C3 to return
-control to Neuphoria.
-The routine should save and restore any registers that it uses.
-
-You can allocate a block of memory for the routine and then poke in the
-bytes of machine code using `allocate_code`. You might allocate other blocks of memory for data
-and parameters that the machine code can operate on using `allocate`. The addresses of these
-blocks could be part of the machine code.
-
-If your machine code uses the stack, use `c_proc` instead of `call`.
-
-**Example:** `demo/callmach.ex`
-
-**See also:** [Executable Memory], [`allocate_code`], [`free_code`], [`c_proc`], [`define_c_proc`]
-
-## Allocating and Writing to memory
-
-### allocate_code
-
-```euphoria
-function allocate_code(object data, memconst:valid_wordsize wordsize = 1)
-```
-
-Allocates and copies data into executable memory.
-
-**Parameters:**
-
-- `a_sequence_of_machine_code`: is the machine code to
-  be put into memory to be later called with [`call`]
-- the `word length` : of the said code.  You can specify your
-  code as 1-byte, 2-byte or 4-byte chunks if you wish.  If your machine code is byte
-  code specify 1.  The default is 1.
-
-**Returns:** An **address**,
-The function returns the address in memory of the code, that can be
-safely executed whether DEP is enabled or not or 0 if it fails.  On the
-other hand, if you try to execute a code address returned by [`allocate`]
-with DEP enabled the program will receive a machine exception.
-
-Use this for the machine code you want to run in memory.  The copying is
-done for you and when the routine returns the memory may not be readable
-or writeable but it is guaranteed to be executable.  If you want to also
-write to this memory **after the machine code has been copied** you should
-use [`allocate_protect`] instead and you should read about having memory
-executable and writeable at the same time is a bad idea.  You mustn't use
-`free` on memory returned from this function.  You may instead
-use `free_code` but since you will probably need the code throughout
-the life of your program's process this normally is not necessary.
-If you want to put only data in the memory to be read and written use [`allocate`].
-
-**See also:** [Executable Memory], [`allocate`], [`free_code`], [`allocate_protect`]
 
 ### allocate_string
 
@@ -1618,42 +293,634 @@ If you want to put only data in the memory to be read and written use [`allocate
 function allocate_string(sequence s, types:boolean cleanup = 0)
 ```
 
-Allocate a C-style null-terminated string in memory
+Writes a text to new memory, as C wants it: in UTF-8, with a 0 after the last byte.
 
 **Parameters:**
 
-- `s`: a sequence, the string to store in RAM.
-- `cleanup`: an integer, if non-zero, then the returned pointer will be
-  automatically freed when its reference count drops to zero, or
-  when passed as a parameter to [`delete`].
+- `s`: the text
+- `cleanup`: 1 to free the memory when nothing uses the address any more. With 0, the default,
+  call [`free`].
 
-**Returns:** An atom, the address of the memory block where the string was
-stored, or 0 on failure.
+**Returns:** An **atom**, the address of the text.
 
-The text is stored as UTF-8, in which a character other than those of ASCII takes
-two to four bytes. `length(`[`utf8_encode`]`(s))` of `std/unicode.e` says how many
-there are. [`peek_string`] reads the text again. For the UTF-16 of the "W" functions
-of Windows use `allocate_wstring`.
-
-To store bytes that are not text, use [`allocate_data`] and [`poke`].
-
-There is no `allocate_string_low` function. However, you could easily
-craft one by adapting the code for `allocate_string`.
-
-Since `allocate_string` allocates memory, you are responsible to
-[`free`] the block when done with it if `cleanup` is zero.
-If `cleanup` is non-zero, then the memory can be freed by calling
-[`delete`], or when the pointer's reference count drops to zero.
+- For a C routine that only reads the text, this is not needed: give its argument the type
+  `C_STRING`, and pass the text itself. See [`define_c_func`].
+- For bytes that are not a text, use [`allocate`] and [`poke`].
 
 **Example:**
 
 ```euphoria
- atom title
-
-title = allocate_string("The Wizard of Oz")
+atom title = allocate_string("Café")
+? peek_string(title)     -- "Café"
+? peek({title, 6})       -- {67,97,102,195,169,0}
+free(title)
 ```
 
-**See also:** [Using Strings], [`allocate`], [`allocate_wstring`]
+**See also:** [`peek_string`], [`allocate_wstring`]
+
+### allocate_wstring
+
+```euphoria
+function allocate_wstring(sequence s, types:boolean cleanup = 0)
+```
+
+Writes a text to new memory in UTF-16, with a 0 after it, as the routines of Windows that end
+in `W` want it.
+
+**Parameters:**
+
+- `s`: the text
+- `cleanup`: 1 to free the memory when nothing uses the address any more. With 0, the default,
+  call [`free`].
+
+**Returns:** An **atom**, the address of the text.
+
+**Example:**
+
+```euphoria
+atom title = allocate_wstring("Café")
+? peek_wstring(title)     -- "Café"
+? peek2u({title, 5})      -- {67,97,102,233,0}
+free(title)
+```
+
+**See also:** [`peek_wstring`], [`allocate_string`]
+
+## Reading
+
+All routines whose names start with `peek` work the same way, except those for a text. Give an
+address for one number, or `{address, how many}` for a list:
+
+```euphoria
+atom a = allocate(4, 1)
+poke(a, {1, 2, 3, 4})
+? peek(a)          -- 1
+? peek(a + 1)      -- 2
+? peek({a, 4})     -- {1,2,3,4}
+```
+
+One call for a list is much faster than a loop with a call for each number.
+
+### peek
+
+```euphoria
+function peek(object addr_n_length)
+```
+
+Reads bytes, as numbers from 0 to 255.
+
+**Parameters:**
+
+- `addr_n_length`: an address, or `{address, how many}`
+
+**Returns:** An **integer**, or a **sequence** if you gave a number of bytes.
+
+**Example:**
+
+```euphoria
+atom a = allocate(3, 1)
+poke(a, {10, 20, -1})
+? peek(a)          -- 10
+? peek({a, 3})     -- {10,20,255}
+```
+
+**See also:** [`peeks`], [`poke`]
+
+### peeks
+
+```euphoria
+function peeks(object addr_n_length)
+```
+
+Reads bytes, as numbers from -128 to 127. See [`peek`].
+
+**Example:**
+
+```euphoria
+atom a = allocate(3, 1)
+poke(a, {10, 20, -1})
+? peeks({a, 3})     -- {10,20,-1}
+```
+
+### peek2s
+
+```euphoria
+function peek2s(object addr_n_length)
+```
+
+Reads numbers of 2 bytes, as numbers from -32768 to 32767.
+
+**Parameters:**
+
+- `addr_n_length`: an address, or `{address, how many}`. How many numbers, not bytes.
+
+**Returns:** An **integer**, or a **sequence**.
+
+**Example:**
+
+```euphoria
+atom a = allocate(4, 1)
+poke2(a, {300, -1})
+? peek2s(a)          -- 300
+? peek2s(a + 2)      -- -1
+? peek2s({a, 2})     -- {300,-1}
+```
+
+**See also:** [`peek2u`], [`poke2`]
+
+### peek2u
+
+```euphoria
+function peek2u(object addr_n_length)
+```
+
+Reads numbers of 2 bytes, as numbers from 0 to 65535. See [`peek2s`].
+
+**Example:**
+
+```euphoria
+atom a = allocate(4, 1)
+poke2(a, {300, -1})
+? peek2u({a, 2})     -- {300,65535}
+```
+
+### peek4s
+
+```euphoria
+function peek4s(object addr_n_length)
+```
+
+Reads numbers of 4 bytes, as numbers from -2147483648 to 2147483647.
+
+**Parameters:**
+
+- `addr_n_length`: an address, or `{address, how many}`. How many numbers, not bytes.
+
+**Returns:** An **integer**, or a **sequence**.
+
+**Example:**
+
+```euphoria
+atom a = allocate(8, 1)
+poke4(a, {1_000_000, -1})
+? peek4s(a)          -- 1000000
+? peek4s(a + 4)      -- -1
+? peek4s({a, 2})     -- {1000000,-1}
+```
+
+**See also:** [`peek4u`], [`poke4`]
+
+### peek8s
+
+```euphoria
+function peek8s(object addr_n_length)
+```
+
+Reads numbers of 8 bytes, which can be negative.
+
+**Parameters:**
+
+- `addr_n_length`: an address, or `{address, how many}`. How many numbers, not bytes.
+
+**Returns:** An **atom**, or a **sequence**. A number that is too large for an
+[integer](../language/values.md) is rounded to about 15 digits.
+
+**Example:**
+
+```euphoria
+atom a = allocate(16, 1)
+poke8(a, {5_000_000_000, -1})
+? peek8s({a, 2})     -- {5000000000,-1}
+```
+
+**See also:** [`peek8u`], [`poke8`]
+
+### peek_longs
+
+```euphoria
+function peek_longs(object addr_n_length)
+```
+
+Reads numbers of the C type `long`, which can be negative. They have 4 bytes on Windows, and 8
+on other systems.
+
+**Parameters:**
+
+- `addr_n_length`: an address, or `{address, how many}`. How many numbers, not bytes.
+
+**Returns:** An **atom**, or a **sequence**.
+
+**Example:**
+
+```euphoria
+include std/dll.e
+
+atom a = allocate(2 * sizeof(C_LONG), 1)
+poke_long(a, {100, -1})
+? peek_longs({a, 2})     -- {100,-1}
+```
+
+**See also:** [`peek_longu`], [`poke_long`]
+
+### peek4u
+
+```euphoria
+function peek4u(object addr_n_length)
+```
+
+Reads numbers of 4 bytes, as numbers from 0 to 4294967295. See [`peek4s`].
+
+**Example:**
+
+```euphoria
+atom a = allocate(8, 1)
+poke4(a, {1_000_000, -1})
+? peek4u({a, 2})     -- {1000000,4294967295}
+```
+
+### peek8u
+
+```euphoria
+function peek8u(object addr_n_length)
+```
+
+Reads numbers of 8 bytes, which are never negative. See [`peek8s`].
+
+### peek_longu
+
+```euphoria
+function peek_longu(object addr_n_length)
+```
+
+Reads numbers of the C type `unsigned long`, which are never negative. See [`peek_longs`].
+
+### peek_string
+
+```euphoria
+function peek_string(atom addr)
+```
+
+Reads a text in UTF-8, up to the first 0.
+
+**Parameters:**
+
+- `addr`: the address of the text
+
+**Returns:** A **sequence**, the text.
+
+**Example:**
+
+```euphoria
+atom a = allocate_string("Café", 1)
+? peek_string(a)     -- "Café"
+```
+
+**See also:** [`allocate_string`], [`peek_wstring`]
+
+### peek_pointer
+
+```euphoria
+function peek_pointer(object addr_n_length)
+```
+
+Reads addresses, or handles.
+
+**Parameters:**
+
+- `addr_n_length`: an address, or `{address, how many}`
+
+**Returns:** An **integer**, or a **sequence**. A handle can be negative, see
+[Pointers and handles](../guides/c-libraries.md#pointers-and-handles).
+
+**Errors:** It is an error if what is in the memory does not fit in an integer, because then it is not an
+address. Use [`peek8s`] for other numbers.
+
+**Example:**
+
+```euphoria
+atom list = allocate_string_pointer_array({"One", "Two"}, 1)
+sequence addresses = peek_pointer({list, 2})
+? peek_string(addresses[2])     -- "Two"
+```
+
+**See also:** [`poke_pointer`], [`ADDRESS_LENGTH`](#address_length)
+
+### peek_wstring
+
+```euphoria
+function peek_wstring(atom addr)
+```
+
+Reads a text in UTF-16, up to the first 0.
+
+**Parameters:**
+
+- `addr`: the address of the text
+
+**Returns:** A **sequence**, the text.
+
+**See also:** [`allocate_wstring`], [`peek_string`]
+
+## Writing
+
+All routines whose names start with `poke` work the same way, except those for a text. Give an
+address, and a number or a list of numbers:
+
+```euphoria
+atom a = allocate(8, 1)
+poke2(a, 500)               -- one number, in 2 bytes
+poke2(a + 2, {1, 2, 3})     -- three numbers, in 6 bytes
+```
+
+- One call with a list is much faster than a loop.
+- A number that is too large loses its high part, so `poke(a, 300)` writes 44. What comes after
+  the point is lost too.
+- Negative numbers are fine. Whether they are negative again when you read them depends on the
+  routine: [`peeks`] gives -1 where [`peek`] gives 255.
+
+### poke
+
+```euphoria
+procedure poke(atom addr, object x)
+```
+
+Writes bytes.
+
+**Parameters:**
+
+- `addr`: the address
+- `x`: a number, or a sequence of numbers
+
+**Example:**
+
+```euphoria
+atom a = allocate(4, 1)
+poke(a, 97)
+poke(a + 1, {98, 99, -1})
+? peek({a, 4})     -- {97,98,99,255}
+```
+
+**See also:** [`peek`], [`poke_string`], [`mem_set`], [`mem_copy`]
+
+### poke2
+
+```euphoria
+procedure poke2(atom addr, object x)
+```
+
+Writes numbers of 2 bytes.
+
+**Parameters:**
+
+- `addr`: the address
+- `x`: a number, or a sequence of numbers
+
+**Example:**
+
+```euphoria
+atom a = allocate(6, 1)
+poke2(a, {12345, 0xFF00, -1})
+? peek2u({a, 3})     -- {12345,65280,65535}
+```
+
+**See also:** [`peek2s`], [`peek2u`]
+
+### poke4
+
+```euphoria
+procedure poke4(atom addr, object x)
+```
+
+Writes numbers of 4 bytes.
+
+**Parameters:**
+
+- `addr`: the address
+- `x`: a number, or a sequence of numbers
+
+**Example:**
+
+```euphoria
+atom a = allocate(12, 1)
+poke4(a, {9_712_345, 0xFF00FF00, -1})
+? peek4s({a, 3})     -- {9712345,-16711936,-1}
+```
+
+**See also:** [`peek4s`], [`peek4u`]
+
+### poke8
+
+```euphoria
+procedure poke8(atom addr, object x)
+```
+
+Writes numbers of 8 bytes.
+
+**Parameters:**
+
+- `addr`: the address
+- `x`: a number, or a sequence of numbers
+
+**See also:** [`peek8s`], [`peek8u`]
+
+### poke_long
+
+```euphoria
+procedure poke_long(atom addr, object x)
+```
+
+Writes numbers of the C type `long` or `unsigned long`. They have 4 bytes on Windows, and 8 on
+other systems.
+
+**Parameters:**
+
+- `addr`: the address
+- `x`: a number, or a sequence of numbers
+
+**See also:** [`peek_longs`], [`peek_longu`]
+
+### poke_pointer
+
+```euphoria
+procedure poke_pointer(atom addr, object x)
+```
+
+Writes addresses, or handles.
+
+**Parameters:**
+
+- `addr`: the address to write to
+- `x`: an address, or a sequence of addresses
+
+**Errors:** It is an error if a number does not fit in an integer, because then it has been rounded and is
+not the address any more.
+
+**Example:**
+
+```euphoria
+atom text = allocate_string("Hello", 1)
+atom a = allocate(ADDRESS_LENGTH, 1)
+poke_pointer(a, text)
+? peek_string(peek_pointer(a))     -- "Hello"
+```
+
+**See also:** [`peek_pointer`], [`allocate_pointer_array`]
+
+### poke_string
+
+```euphoria
+function poke_string(atom buffaddr, integer buffsize, sequence s)
+```
+
+Writes a text to memory that you have already, in UTF-8, with a 0 after it.
+
+**Parameters:**
+
+- `buffaddr`: the address
+- `buffsize`: how many bytes there are at that address. This includes the one for the 0.
+- `s`: the text
+
+**Returns:** An **atom**, the address of the 0 after the text. It is 0 if nothing was written, because the
+text does not fit or is not a text.
+
+**Example:**
+
+```euphoria
+atom a = allocate(20, 1)
+? poke_string(a, 20, "Café") - a                        -- 5
+? poke_string(a, 20, "This text is much too long")      -- 0
+? peek_string(a)                                        -- "Café"
+```
+
+**See also:** [`allocate_string`], [`poke_wstring`]
+
+### poke_wstring
+
+```euphoria
+function poke_wstring(atom buffaddr, integer buffsize, sequence s)
+```
+
+Writes a text to memory that you have already, in UTF-16, with a 0 after it.
+
+**Parameters:**
+
+- `buffaddr`: the address
+- `buffsize`: how many bytes, not characters, there are at that address. This includes the two
+  for the 0.
+- `s`: the text
+
+**Returns:** An **atom**, the address of the 0 after the text. It is 0 if nothing was written, because the
+text does not fit.
+
+**Example:**
+
+```euphoria
+atom a = allocate(20, 1)
+? poke_wstring(a, 20, "Café") - a     -- 8
+? peek_wstring(a)                     -- "Café"
+```
+
+**See also:** [`allocate_wstring`], [`poke_string`]
+
+## Copying and filling
+
+### mem_copy
+
+```euphoria
+procedure mem_copy(atom destination, atom origin, integer len)
+```
+
+Copies bytes from one place in memory to another. The two may overlap.
+
+**Parameters:**
+
+- `destination`: the address to copy to
+- `origin`: the address to copy from
+- `len`: how many bytes
+
+**Example:**
+
+```euphoria
+atom a = allocate_string("Hello", 1)
+atom b = allocate(6, 1)
+mem_copy(b, a, 6)
+? peek_string(b)     -- "Hello"
+```
+
+### mem_set
+
+```euphoria
+procedure mem_set(atom destination, integer byte_value, integer how_many))
+```
+
+Writes the same byte many times.
+
+**Parameters:**
+
+- `destination`: the address of the first one
+- `byte_value`: the byte
+- `how_many`: how many bytes
+
+**Example:**
+
+```euphoria
+atom a = allocate(5, 1)
+mem_set(a, '*', 5)
+? peek({a, 5})     -- {42,42,42,42,42}
+```
+
+## Machine code
+
+Machine code is for one kind of processor only. `demo/callmach.ex` has examples with arguments
+and results, for Windows and for Linux.
+
+### call
+
+```euphoria
+procedure call(atom addr)
+```
+
+Runs machine code that is in memory.
+
+**Parameters:**
+
+- `addr`: the address of the code
+
+- The code must be in memory from [`allocate_code`] or [`allocate_protect`].
+- It must end with the instruction that returns, and leave the registers that a C routine may
+  not change as they were.
+- For code with arguments or a result, use [`define_c_func`] and [`c_func`]. Any C library is
+  easier than machine code.
+
+**Example:**
+
+```euphoria
+ifdef X86_64 then
+    atom code = allocate_code({#C3})     -- ret: it only returns
+    call(code)
+    free_code(code, 1)
+end ifdef
+```
+
+### allocate_code
+
+```euphoria
+function allocate_code(object data, memconst:valid_wordsize wordsize = 1)
+```
+
+Puts machine code in new memory that may be executed.
+
+**Parameters:**
+
+- `data`: the code, a sequence of numbers
+- `wordsize`: how many bytes each number has: 1, the default, 2, 4 or 8
+
+**Returns:** An **atom**, the address of the code, or 0 if it failed.
+
+It may not be possible to read or write this memory. Free it with [`free_code`], not with
+[`free`].
+
+**See also:** [`call`], [`define_c_func`], [`allocate_protect`]
 
 ### allocate_protect
 
@@ -1661,38 +928,31 @@ title = allocate_string("The Wizard of Oz")
 function allocate_protect(object data, memconst:valid_wordsize wordsize = 1, valid_memory_protection_constant protection)
 ```
 
-Allocates and copies data into memory and gives it protection using
-[Standard Library Memory Protection Constants] or
-[Microsoft Windows Memory Protection Constants].  The user may only pass in one of these
-constants.  If you only wish to execute a sequence as machine code use `allocate_code`.
-If you only want to read and write data into memory use `allocate`.
-
-See ["MSDN: Microsoft's Memory Protection Constants"](http://msdn.microsoft.com/en-us/library/aa366786(VS.85).aspx)
+Gets memory, and sets what may be done with it.
 
 **Parameters:**
 
-- `data`: is the machine code to be put into memory.
-- `wordsize`: is the size each element of data will take in
-  memory.  Are they 1-byte, 2-bytes, 4-bytes or 8-bytes long?  Specify here.  The default is 1.
-- `protection`: is the particular Windows protection.
+- `data`: a sequence of numbers to put in it, or only how many numbers there must be room for
+- `wordsize`: how many bytes each number has: 1, the default, 2, 4 or 8
+- `protection`: one of the [names for the protection of memory](memconst.md#names-for-every-system)
 
-**Returns:** An **address**,
-The function returns the address to the required memory
-or 0 if it fails.  This function is guaranteed to return memory on
-the 8 byte boundary.  It also guarantees that the memory returned with
-at least the protection given (but you may get more).
+**Returns:** An **atom**, the address, or 0 if it failed.
 
-If you want to call `allocate_protect( data, PAGE_READWRITE )`, you can use
-[`allocate`] instead.  It is more efficient and simpler.
+- The system can protect only whole pages, of [`PAGE_SIZE`](#page_size) bytes. Each call takes at
+  least one, so for data use [`allocate`].
+- Free it with [`free_code`], not with [`free`].
 
-If you want to call `allocate_protect( data, PAGE_EXECUTE )`, you can use
-[`allocate_code`] instead.  It is simpler.
+**Example:**
 
-You must not use [`free`] on memory returned from this function, instead use [`free_code`].
+```euphoria
+atom a = allocate_protect({1, 2, 3}, 1, PAGE_READ)
+? peek({a, 3})      -- {1,2,3}
+free_code(a, 3)
+```
 
-**See also:** [Executable Memory]
+**See also:** [`allocate_code`]
 
-## Memory Disposal
+## Freeing memory
 
 ### free
 
@@ -1700,27 +960,16 @@ You must not use [`free`] on memory returned from this function, instead use [`f
 procedure free(object addr)
 ```
 
-Frees up a previously allocated block of memory.
+Frees memory from [`allocate`], [`allocate_data`], [`allocate_string`] or [`allocate_wstring`].
 
 **Parameters:**
 
-- `addr`, either a single atom or a sequence of atoms; these are addresses of a blocks to free.
+- `addr`: the address, or a sequence of addresses. A 0 does nothing.
 
-- Use `free` to return blocks of memory the during execution. This will reduce the chance of
-  running out of memory or getting into excessive virtual memory swapping to disk.
-- Do not reference a block of memory that has been freed.
-- When your program terminates, all allocated memory will be returned to the system.
-- `addr` must have been allocated previously using [`allocate`]. You
-  cannot use it to relinquish part of a block. Instead, you have to allocate
-  a block of the new size, copy useful contents from old block there and
-  then `free` the old block.
-- If the memory was allocated and automatic cleanup
-  was specified, then do not call `free` directly.  Instead, use [`delete`].
-- An `addr` of zero is simply ignored.
-
-**Example:** `demo/callmach.ex`
-
-**See also:** [Using Data Bytes], [Using Data Words], [Using Data Double Words], [Using Strings], [`allocate_data`], [`free_code`]
+- Do not use the memory afterwards, and do not free it twice. [Safe mode](#safe-mode) finds both.
+- Do not free memory that you got with `cleanup`. To free that early, use [`delete`].
+- For memory from [`allocate_code`] and [`allocate_protect`], use [`free_code`]. For memory from
+  a C library, use the routine that the library has for it.
 
 ### free_code
 
@@ -1728,25 +977,22 @@ Frees up a previously allocated block of memory.
 procedure free_code(atom addr, integer size, valid_wordsize wordsize = 1)
 ```
 
-Frees up allocated code memory.
+Frees memory from [`allocate_code`] or [`allocate_protect`].
 
 **Parameters:**
 
-- `addr`: must be an address returned by [`allocate_code`] or [`allocate_protect`].  Do **not** pass memory returned from [`allocate`] here!
-- `size`: is the length of the sequence passed to `alllocate_code` or the size you specified when you called `allocate_protect`.
-- `wordsize`: valid_wordsize  default = 1
+- `addr`: the address
+- `size`: how many numbers are in it: the length of the sequence
+- `wordsize`: how many bytes each number has, the same as when you got the memory
 
-Chances are you will not need to call this function because code allocations are typically public scope operations that you want to have available until your process exits.
+## Cleaning up automatically
 
-**See also:** [Executable Memory], [`allocate_code`], [`free`]
+A value can have a procedure that runs when nothing uses the value any more, such as when the
+variables with it get another value, or the routine ends. Use it to free or close what the value
+stands for.
 
-## Automatic Resource Management
-
-Neuphoria objects are automatically garbage collected when they are no
-longer referenced anywhere.  Neuphoria also provides the ability to manage
-resources associated with euphoria objects.  These resources could be open file
-handles, allocated memory, or other euphoria objects.  There are two built-in
-routines for managing these external resources.
+To run code at the end of a block instead, see
+[`finally`](../language/errors.md).
 
 ### delete_routine
 
@@ -1754,27 +1000,38 @@ routines for managing these external resources.
 function delete_routine( object x, integer rid )
 ```
 
-Associates a routine for cleaning up after a Neuphoria object.
+Gives a value a procedure that cleans up after it.
 
-`delete_routine` associates a euphoria object with a routine meant
-to clean up any allocated resources.  It always returns an atom
-(double) or a sequence, depending on what was passed (integers are
-promoted to atoms).
+**Parameters:**
 
-The routine specified by `delete_routine` should be a procedure that
-takes a single parameter, being the object to be cleaned up after.
-Objects are cleaned up under one of two circumstances.  The first is
-if it's called as a parameter to `delete`.  After the call, the
-association with the delete routine is removed.
+- `x`: the value
+- `rid`: the procedure: its name, or a number from [`routine_id`]. It gets the value as its only
+  argument.
 
-The second way for the delete routine to be called is when its
-reference count is reduced to 0.  Before its memory is freed, the
-delete routine is called. A default delete will be used if the cleanup
-parameter to one of the [`allocate`] routines is true.
+**Returns:** An **object**, the same value, with the procedure.
 
-`delete_routine` may be called multiple times for the same object.
-In this case, the routines are called in reverse order compared to
-how they were associated.
+- Use what it returns, not `x` itself.
+- The procedure runs when nothing uses the value any more, when you call [`delete`], and at the
+  latest when the program ends.
+- Keep a number in an `atom` or an `object`. An `integer` variable loses the procedure, which
+  then never runs.
+- It belongs to this value. What you compute from it, such as `x + 1`, does not have it.
+- A value can have more than one. The last one that was added runs first.
+
+**Example:**
+
+```euphoria
+procedure gone(object x)
+    printf(1, "%v is gone\n", {x})
+end procedure
+
+atom a = delete_routine(7, gone)
+atom b = a
+a = 0     -- nothing happens: b has the value too
+b = 0     -- now it says: 7 is gone
+```
+
+**See also:** [`delete`], [`allocate`]
 
 ### delete
 
@@ -1782,18 +1039,16 @@ how they were associated.
 procedure delete( object x )
 ```
 
-Calls the cleanup routines associated with the object, and removes the
-association with those routines.
+Runs the procedures that [`delete_routine`] gave to a value, now.
 
-The cleanup routines associated with the object are called in reverse
-order than they were added.  If the object is an integer, or if no
-cleanup routines are associated with the object, then nothing happens.
+**Parameters:**
 
-After the cleanup routines are called, the value of the object is
-unchanged, though the cleanup routine will no longer be associated
-with the object.
+- `x`: the value. If it has no such procedure, nothing happens.
 
-## Types and Constants
+The value itself does not change, and it has no procedure any more. After this for an address
+from [`allocate`] with `cleanup`, the memory is freed, so do not use it.
+
+## Types and constants
 
 ### std_library_address
 
@@ -1801,16 +1056,10 @@ with the object.
 type std_library_address(object addr)
 ```
 
-An address returned from `allocate` or `allocate_protect`
-or `allocate_code` or the value 0.
+An address from this file, or 0.
 
-**Returns:** An integer,
-The type will return 1 if the parameter, an address, was returned
-from one of these Machine Level functions (and has not yet been freed)
-
-This type is equivalent to atom unless SAFE is defined.
-Only values that satisfy this type may be passed into
-free or free_code.
+Without [safe mode](#safe-mode) any atom is one. With it, only an address that one of the
+routines here returned, and that is not freed yet.
 
 ### valid_memory_protection_constant
 
@@ -1818,7 +1067,7 @@ free or free_code.
 type valid_memory_protection_constant(object a)
 ```
 
-protection constants type
+One of the [names for the protection of memory](memconst.md).
 
 ### machine_addr
 
@@ -1826,7 +1075,7 @@ protection constants type
 type machine_addr(object a)
 ```
 
-a 32-bit non-null machine address
+An address: a whole number larger than 0, and not larger than an address can be.
 
 ### safe_address
 
@@ -1834,41 +1083,37 @@ a 32-bit non-null machine address
 function safe_address(machine_addr start, natural len, positive_int action)
 ```
 
-action is some bitwise-or combination of the following constants:
-A_READ, A_WRITE and A_EXECUTE.
+Tells whether a part of the memory may be used. This is for [safe mode](#safe-mode) only.
 
-**Returns:** When [Safe Mode] is turned on, this
-returns true iff it is ok to perform action all addresses from start to start+len-1.
+**Parameters:**
 
-When [Safe Mode] is not turned on, this always returns true.
+- `start`: the address of the first byte
+- `len`: how many bytes
+- `action`: what you want to do: `A_READ`, `A_WRITE` or `A_EXECUTE`
 
-This is used mostly inside the safe library itself to check whenever
-you call Machine Level Access Functions or Procedures.  It should only be used
-for debugging purposes.
+**Returns:** An **integer**, 1 if it may be used, or 0. Without safe mode it is always 1.
 
 ### ADDRESS_LENGTH
 
-```euphoria
-include std/machine.e
-namespace machine
+```text
 public constant ADDRESS_LENGTH
 ```
 
-The number of bytes required to hold a pointer.
+How many bytes an address takes in memory: 8.
 
 ### PAGE_SIZE
 
-```euphoria
-include std/machine.e
-namespace machine
+```text
 public constant PAGE_SIZE
 ```
 
-The operating system's memory page length in bytes.
+How many bytes a page of memory has, which is the smallest part that the system can protect:
+4096 on most computers, and 16384 on a Mac with Apple's own processor.
 
-## Indirect Routine Calling
+## Calling a routine by its name
 
--- === Accessing Neuphoria coded routines
+Mostly you do not need these. A function is a value: put its name without parentheses in a
+variable, and call the variable. See [Functions as values](../guides/functions-as-values.md).
 
 ### routine_id
 
@@ -1876,55 +1121,21 @@ The operating system's memory page length in bytes.
 function routine_id(sequence routine_name)
 ```
 
-Returns an integer id number for a user-defined procedure or function, given its name as text.
+Finds a function or procedure by a name that the program has as text.
 
 **Parameters:**
 
-- `routine_name`: a string, the name of the procedure or function.
+- `routine_name`: the name
 
-**Returns:** An integer, known as a routine id, -1  if the named routine can't be found, else zero or more.
+**Returns:** An **integer**, a number that [`call_func`], [`call_proc`] and others take, or -1 if there is no
+such routine.
 
-**Errors:** `routine_name` should not exceed 1,024 characters.
+- The routine must be one that could be called at that place, and it must come earlier in the
+  file. Built-in routines cannot be found.
+- Use this for a name from a file, or one that somebody typed. Otherwise write the name of the
+  function itself: then a wrong name is found before the program starts.
 
-Use it for a name that your program gets as data, such as from a file. Otherwise the
-function's own name, without quotes or parentheses, does the same and more: a wrong name is
-found before the program starts, and the function may come later in the file. See
-[Functions as values](../guides/functions-as-values.md).
-
-The id number can be passed to [`call_proc`] or [`call_func`], to indirectly call
-the routine named by `routine_name`. This id depends on the internal process of
-parsing your code, not on `routine_name`.
-
-The routine named `routine_name` must be visible (that is callable) at the place where
-`routine_id` is used to get the id number. If it is not, -1 is returned.
-
-Indirect calls to the routine can appear earlier in the program than the definition of the routine,
-but the id number can only be obtained in code that comes after the definition
-of the routine.
-
-Once obtained, a valid routine id can be used at any place in the program to call
-a routine indirectly via [`call_proc`] or [`call_func`], including at places where
-the routine is no longer in scope.
-
-Note that C routines, callable by Neuphoria, also have ids, but they cannot be used where
-routine ids are, because of the different type checking and other technical issues.
-
-**See also:** [`define_c_proc`] and [`define_c_func`]
-
-**Example 1:**
-
-```euphoria
- procedure foo()
-    puts(1, "Hello World\n")
-end procedure
-
-integer foo_num
-foo_num = routine_id("foo")
-
-call_proc(foo_num, {})  -- same as calling foo()
-```
-
-**Example 2:**
+**Example:**
 
 ```euphoria
 function do_north()
@@ -1935,7 +1146,7 @@ function do_look()
     return "It is dark"
 end function
 
--- what the player types decides which function runs
+sequence command = "look"     -- what the player typed
 integer id = routine_id("do_" & command)
 if id = -1 then
     puts(1, "I do not know how to do that\n")
@@ -1944,41 +1155,37 @@ else
 end if
 ```
 
-**See also:** [`call_proc`], [`call_func`], [`call_back`], [`define_c_func`], [`define_c_proc`],
-[`task_create`], [Platform-Specific Issues](../guides/platforms.md), [Indirect Routine Calling]
-
 ### call_func
 
 ```euphoria
 function call_func(routine id, sequence args={})
 ```
 
-Calls a user-defined function with its arguments in a sequence.
+Calls a function, with its arguments in a sequence.
 
 **Parameters:**
 
-- `id`: the function to call: its name, a variable with a function in it, or an id
-  from [`routine_id`]
-- `args`: a sequence, the parameters to pass to the function.
+- `id`: the function: its name, a variable with a function in it, or a number from [`routine_id`]
+- `args`: the arguments. The default is none.
 
-**Returns:** The **value**, the called function returns.
+**Returns:** An **object**, what the function returns.
 
-**Errors:** If `id` is negative or otherwise unknown, an error occurs.
+- If you know how many arguments there are, `f(a, b)` is shorter and faster, with the function in
+  the variable `f`.
+- Give all arguments. Default values are not used.
 
-If the length of `args` is not the number of parameters the function takes, an error occurs.
+**Example:**
 
-If the number of arguments is known when you write the program, `f(a, b)` is shorter
-and faster, with the function in the variable `f`. See [Functions as values](../guides/functions-as-values.md).
+```euphoria
+function volume(atom width, atom height, atom depth)
+    return width * height * depth
+end function
 
-`args` must be a sequence of argument values of length n, where n is the number of
-arguments required by the called function. Defaulted parameters currently cannot be
-synthesized while making a indirect call.
+sequence box = {5, 4, 2}
+? call_func(volume, box)     -- 40
+```
 
-If the function with id `id` does not take any arguments then `args` should be `{}`.
-
-**Example:** Take a look at the sample program called `demo/csort.ex`
-
-**See also:** [`call_proc`], [`routine_id`], [`c_func`]
+**See also:** [`call_proc`], [`routine_id`]
 
 ### call_proc
 
@@ -1986,48 +1193,28 @@ If the function with id `id` does not take any arguments then `args` should be `
 procedure call_proc(routine id, sequence args={})
 ```
 
-Calls a user-defined procedure with its arguments in a sequence.
+Calls a procedure, with its arguments in a sequence. See [`call_func`].
 
 **Parameters:**
 
-- `id`: the procedure to call: its name, a variable with a procedure in it, or an id
-  from [`routine_id`]
-- `args`: a sequence, the parameters to pass to the function.
-
-**Errors:** If `id` is negative or otherwise unknown, an error occurs.
-
-If the length of `args` is not the number of parameters the function takes, an error occurs.
-
-If the number of arguments is known when you write the program, `f(a, b)` is shorter
-and faster, with the function in the variable `f`. See [Functions as values](../guides/functions-as-values.md).
-
-`args` must be a sequence of argument values of length n, where n is the number of
-arguments required by the called procedure. Defaulted parameters currently cannot be
-synthesized while making a indirect call.
-
-If the procedure with id `id` does not take any arguments then `args` should be `{}`.
+- `id`: the procedure: its name, a variable with a procedure in it, or a number from
+  [`routine_id`]
+- `args`: the arguments. The default is none.
 
 **Example:**
 
 ```euphoria
-routine f
-
-procedure x()
-    call_proc(f, {1, "Hello World\n"}) -- the same as f(1, "Hello World\n")
+procedure show(sequence name, integer age)
+    printf(1, "%s is %d\n", {name, age})
 end procedure
 
-procedure foo(integer a, sequence s)
-    puts(a, s)
-end procedure
-
-f = foo
-
-x()
+call_proc(show, {"Ann", 31})     -- it prints: Ann is 31
 ```
 
-**See also:** [`call_func`], [`routine_id`], [`c_proc`]
+## Inside Neuphoria
 
-## Accessing Neuphoria Internals
+The library uses these two to ask the interpreter for something. Your program does not need
+them: use the routines of the library. A wrong call can end the program.
 
 ### machine_func
 
@@ -2035,18 +1222,14 @@ x()
 function machine_func(integer machine_id, object args={})
 ```
 
-Performs a machine-specific operation that returns a value.
+Asks the interpreter for something that has a result.
 
-**Returns:** Depends on the called internal facility.
+**Parameters:**
 
-This function us mainly used by the standard library files to implement machine dependent
-operations such as graphics and sound effects. This routine should normally be called
-indirectly via one of the library routines in a Neuphoria include file.
-User programs normally do not need to call `machine_func`.
+- `machine_id`: the number of the request
+- `args`: what the request needs
 
-A direct call might cause a machine exception if done incorrectly.
-
-**See also:** [`machine_proc`]
+**Returns:** An **object**, the result.
 
 ### machine_proc
 
@@ -2054,28 +1237,8 @@ A direct call might cause a machine exception if done incorrectly.
 procedure machine_proc(integer machine_id, object args={})
 ```
 
-Perform a machine-specific operation that does not return a value.
+Asks the interpreter for something that has no result. See [`machine_func`].
 
-This procedure us mainly used by the standard library files to implement machine dependent
-operations such as graphics and sound effects. This routine should normally be called
-indirectly via one of the library routines in a Neuphoria include file.
-User programs normally do not need to call `machine_proc`.
-
-A direct call might cause a machine exception if done incorrectly.
-
-**See also:** [`machine_func`]
-
-[Executable Memory]: #executable-memory
-[Indirect Routine Calling]: #indirect-routine-calling
-[Microsoft Windows Memory Protection Constants]: memconst.md#microsoft-windows-memory-protection-constants
-[Safe Mode]: #safe-mode
-[Standard Library Memory Protection Constants]: memconst.md#standard-library-memory-protection-constants
-[Using Data Bytes]: #using-data-bytes
-[Using Data Double Words]: #using-data-double-words
-[Using Data Quad Words]: #using-data-quad-words
-[Using Data Words]: #using-data-words
-[Using Pointer Arrays]: #using-pointer-arrays
-[Using Strings]: #using-strings
 [`allocate_code`]: #allocate_code
 [`allocate_data`]: #allocate_data
 [`allocate_pointer_array`]: #allocate_pointer_array
@@ -2086,18 +1249,16 @@ A direct call might cause a machine exception if done incorrectly.
 [`allocate`]: #allocate
 [`c_func`]: dll.md#c_func
 [`c_proc`]: dll.md#c_proc
-[`call_back`]: dll.md#call_back
 [`call_func`]: #call_func
 [`call_proc`]: #call_proc
 [`call`]: #call
 [`define_c_func`]: dll.md#define_c_func
-[`define_c_proc`]: dll.md#define_c_proc
+[`delete_routine`]: #delete_routine
 [`delete`]: #delete
 [`free_code`]: #free_code
 [`free_pointer_array`]: #free_pointer_array
 [`free`]: #free
 [`machine_func`]: #machine_func
-[`machine_proc`]: #machine_proc
 [`mem_copy`]: #mem_copy
 [`mem_set`]: #mem_set
 [`peek2s`]: #peek2s
@@ -2106,6 +1267,7 @@ A direct call might cause a machine exception if done incorrectly.
 [`peek4u`]: #peek4u
 [`peek8s`]: #peek8s
 [`peek8u`]: #peek8u
+[`peek_c`]: dll.md#peek_c
 [`peek_longs`]: #peek_longs
 [`peek_longu`]: #peek_longu
 [`peek_pointer`]: #peek_pointer
@@ -2116,12 +1278,14 @@ A direct call might cause a machine exception if done incorrectly.
 [`poke2`]: #poke2
 [`poke4`]: #poke4
 [`poke8`]: #poke8
+[`poke_c`]: dll.md#poke_c
 [`poke_long`]: #poke_long
 [`poke_pointer`]: #poke_pointer
+[`poke_string`]: #poke_string
+[`poke_wstring`]: #poke_wstring
 [`poke`]: #poke
 [`register_block`]: #register_block
 [`routine_id`]: #routine_id
+[`sizeof`]: dll.md#sizeof
 [`std/memconst.e`]: memconst.md
-[`task_create`]: task.md#task_create
 [`unregister_block`]: #unregister_block
-[`utf8_encode`]: unicode.md#utf8_encode

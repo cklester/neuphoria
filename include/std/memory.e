@@ -1,7 +1,5 @@
 --****
--- # Memory management, low level
---
--- ## Usage Notes
+-- # Memory without checks: std/machine.e uses this, or std/safe.e if SAFE is defined
 
 namespace memory
 
@@ -68,14 +66,11 @@ end type
 export procedure deallocate(atom addr)
 	ifdef DATA_EXECUTE then
 		ifdef WINDOWS then
-			if dep_works() then
-				c_func( VirtualFree_rid, { addr, 0, MEM_RELEASE } )
-				return
-			end if
+			c_func( VirtualFree_rid, { addr, 0, MEM_RELEASE } )
 		elsedef
 			c_func( MUNMAP, { addr, 1 } )
-			return
 		end ifdef
+		return
 	end ifdef
    	machine_proc( memconst:M_FREE, addr)
 end procedure
@@ -95,7 +90,7 @@ without warning strict
 
 --**
 -- @nodoc@
-public procedure register_block(atom block_addr, atom block_len, integer protection )	-- Only implemented in safe.e
+public procedure register_block(atom block_addr, atom block_len, integer memory_protection = PAGE_READ_WRITE )	-- Only implemented in safe.e
 
 end procedure
 
@@ -160,33 +155,15 @@ with warning
 
 --**
 -- @nodoc@
--- Returns 1 if the DEP executing data only memory would cause an exception
---**
--- @nodoc@
-export function dep_works()
-
-	ifdef WINDOWS then
-		return (DEP_really_works and use_DEP)
-	end ifdef
-
-	return 1
-end function
-
---**
--- @nodoc@
 export atom VirtualFree_rid
 
 
 --**
 -- @nodoc@
-public procedure free_code( atom addr, integer size, valid_wordsize wordsize = 1 )	ifdef WINDOWS then
-
-		if dep_works() then
-			-- the size must be 0, or nothing is released
-			c_func(VirtualFree_rid, { addr, 0, MEM_RELEASE })
-		else
-			machine_proc( memconst:M_FREE, addr)
-		end if
+public procedure free_code( atom addr, integer size, valid_wordsize wordsize = 1 )
+	ifdef WINDOWS then
+		-- the size must be 0, or nothing is released
+		c_func(VirtualFree_rid, { addr, 0, MEM_RELEASE })
 	elsedef
 		c_func( MUNMAP, { addr, size * wordsize } )
 	end ifdef

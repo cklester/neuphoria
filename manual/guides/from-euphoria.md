@@ -157,6 +157,15 @@ The same happened with `1`, `on`, `y`, `true`, `ok` and `+`, and with `0`, `off`
 - `parse_url` takes only a text that is an address as a whole, and finds the query in `http://x.com?a=1` too.
 - `std/net/dns.e` has no `DNS_QUERY_...`, `NS_...` and `ADDR_...` any more. No routine used them.
 
+## Memory
+
+- `is_DEP_supported`, `is_using_DEP` and `DEP_on` are gone. Memory from `allocate_code` and
+  `allocate_protect` may always be executed, and there was no use in turning that off.
+- `poke_string` writes UTF-8, as `allocate_string` does, so `é` takes two bytes.
+- `PAGE_SIZE` is the size of a page on Windows too: 4096. It was 65536.
+- In [safe mode](../library/machine.md#safe-mode), freeing memory twice is an error, and so is
+  freeing an address that did not come from `allocate` or its relatives.
+
 ## EDS databases
 
 Records keep their elements as they are. An old database has bytes where accented text was:

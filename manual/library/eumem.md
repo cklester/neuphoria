@@ -7,7 +7,25 @@ include std/eumem.e
 
 Its namespace is `eumem`.
 
-One use is to emulate PBR, such as Neuphoria's map and stack types.
+If you give a sequence to a routine, the routine can change only its own copy. With this file,
+you keep the sequence in one place, and pass around its number. Everybody who has the number sees
+the same sequence, and can change it. The maps and stacks of the library work this way.
+
+```euphoria
+include std/eumem.e
+
+procedure add_point(atom player)
+    ram_space[player][2] += 1
+end procedure
+
+atom ann = malloc({"Ann", 0})
+add_point(ann)
+add_point(ann)
+? ram_space[ann]     -- {"Ann",2}
+```
+
+This is not the memory of `std/machine.e`, and C cannot use it. Both files have a `free`: write
+`eumem:free` if your program includes both.
 
 ## ram_space
 
@@ -15,8 +33,8 @@ One use is to emulate PBR, such as Neuphoria's map and stack types.
 sequence ram_space
 ```
 
-The (pseudo) RAM heap space. Use [`malloc`] to gain ownership to a heap location
-and [`free`] to release it back to the system.
+All the values that are shared. `ram_space[n]` is the one with the number `n`, to read and to
+change.
 
 ## malloc
 
@@ -24,28 +42,19 @@ and [`free`] to release it back to the system.
 function malloc(object mem_struct_p = 1, integer cleanup_p = 1)
 ```
 
-Allocates a block of (pseudo) memory.
+Gets a place for a value.
 
 **Parameters:**
 
-- `mem_struct_p`: The initial structure (sequence) to occupy the allocated
-  block. If this is an integer, a sequence of zero this long is used. The default
-  is the number one, meaning that the default initial structure is `{0}`
-- `cleanup_p`: Identifies whether the memory should be released automatically
-  when the reference count for the handle for the allocated block drops to
-  zero, or when passed to `delete`.  If zero, then the block must be freed
-  using the [`free`] procedure.
+- `mem_struct_p`: the value to put there, a sequence. With a number, it is a sequence of that
+  many zeros. The default is `{0}`.
+- `cleanup_p`: 1, the default, to free the place when nothing uses its number any more. With 0,
+  call [`free`](#free).
 
-**Returns:** A **handle**, to the acquired block. Once you acquire the handle you can use it as needed.
-Note that if `cleanup_p` is one, then the variable holding the
-handle must be capable of storing an atom (do not use an integer) as a double floating point value.
+**Returns:** An **atom**, the number of the place in [`ram_space`].
 
-**Example:**
-
-```euphoria
-my_spot = malloc()
-ram_space[my_spot] = my_data
-```
+Keep the number in an `atom` or an `object`, not in an `integer`: that would never free the
+place.
 
 ## free
 
@@ -53,25 +62,13 @@ ram_space[my_spot] = my_data
 procedure free(atom mem_p)
 ```
 
-Deallocates a block of (pseudo) memory.
+Frees a place from [`malloc`], so that it can be used for another value.
 
 **Parameters:**
 
-- `mem_p`: The handle to a previously acquired [`ram_space`] location.
+- `mem_p`: the number of the place
 
-This allows the location to be used by other parts of your application. You
-should no longer access this location again because it could be acquired by
-some other process in your application.  This routine should only be called
-if you passed zero as `cleanup_p` to [`malloc`].
-
-**Example:**
-
-```euphoria
-my_spot = malloc(1,0)
-ram_space[my_spot] = my_data
-    -- . . . do some processing  . . .
-free(my_spot)
-```
+Use this only if `cleanup_p` was 0. Otherwise use [`delete`], or let it happen by itself.
 
 ## valid
 
@@ -79,33 +76,24 @@ free(my_spot)
 function valid(object mem_p, object mem_struct_p = 1)
 ```
 
-Validates a block of (pseudo) memory.
+Tells whether a number is that of a place with a sequence of the right length.
 
 **Parameters:**
 
-- `mem_p`: The handle to a previously acquired [`ram_space`] location.
-- `mem_struct_p`: If an integer, this is the length of the sequence that
-  should be occupying the `ram_space` location pointed to by `mem_p`.
+- `mem_p`: the number
+- `mem_struct_p`: the length. With a sequence, only the number is checked, not what is there.
 
-**Returns:** An integer:
-- 0 if either the `mem_p` is invalid or if the sequence at that location is
-  the wrong length.
-- 1 if the handle and contents are okay.
-
-This can only check the length of the contents at the location. Nothing else
-is checked at that location.
+**Returns:** An **integer**, 1 or 0.
 
 **Example:**
 
 ```euphoria
-my_spot = malloc()
-ram_space[my_spot] = my_data
-. . . do some processing  . .
-if valid(my_spot, length(my_data)) then
-    free(my_spot)
-end if
+atom a = malloc({10, 20, 30})
+? valid(a, 3)       -- 1
+? valid(a, 4)       -- 0
+? valid(999, 3)     -- 0
 ```
 
-[`free`]: #free
+[`delete`]: machine.md#delete
 [`malloc`]: #malloc
 [`ram_space`]: #ram_space
