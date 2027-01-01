@@ -2150,27 +2150,41 @@ static void set_library_folder(object x)
 	MakeCString(library_folder, x, size);
 }
 
+/* The program file's full path, whatever it was started as (a name that is found
+   through PATH, a symbolic link), or NULL if the system does not say */
+char *program_file(void)
+{
+	static char file[4096];
+	static int asked = 0;
+	if (!asked) {
+		asked = 1;
+#if defined(_WIN32)
+		DWORD n = GetModuleFileNameA(NULL, file, sizeof(file));
+		if (n == 0 || n >= sizeof(file))
+			file[0] = 0;
+#elif defined(__APPLE__)
+		char given[4096];
+		uint32_t n = sizeof(given);
+		if (_NSGetExecutablePath(given, &n) != 0 || realpath(given, file) == NULL)
+			file[0] = 0;
+#else
+		ssize_t n = readlink("/proc/self/exe", file, sizeof(file) - 1);
+		file[n > 0 ? n : 0] = 0;
+#endif
+	}
+	return file[0] ? file : NULL;
+}
+
 /* The folder of the program file, with a slash at its end, or NULL */
 static char *program_folder(void)
 {
 	static char folder[4096];
 	static int asked = 0;
-	char *end;
 	if (!asked) {
+		char *end, *file = program_file();
 		asked = 1;
-#if defined(_WIN32)
-		DWORD n = GetModuleFileNameA(NULL, folder, sizeof(folder));
-		if (n == 0 || n >= sizeof(folder))
-			folder[0] = 0;
-#elif defined(__APPLE__)
-		char given[4096];
-		uint32_t n = sizeof(given);
-		if (_NSGetExecutablePath(given, &n) != 0 || realpath(given, folder) == NULL)
-			folder[0] = 0;
-#else
-		ssize_t n = readlink("/proc/self/exe", folder, sizeof(folder) - 1);
-		folder[n > 0 ? n : 0] = 0;
-#endif
+		if (file != NULL)
+			strcpy(folder, file);
 		for (end = folder + strlen(folder); end > folder && end[-1] != '/' && end[-1] != '\\'; end--)
 			;
 		*end = 0;

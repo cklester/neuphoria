@@ -7671,17 +7671,12 @@ object Command_Line()
 		}
 #ifdef __unix
 		{
-			char * buff;
-			ssize_t len;
-			// We try to get the actual path of the executable on *nix
-			// systems using readlink()
-			buff = EMalloc( 2049 );
-			len = readlink( "/proc/self/exe\0", buff, 2048 );
-			if( len != -1 ){
-				buff[len] = 0;
-				result->base[1] = NewString( buff );
+			// the first word is what the user typed, which can be just a name
+			char *file = program_file();
+			if( file != NULL ){
+				DeRef( result->base[1] );
+				result->base[1] = NewString( file );
 			}
-			EFree( buff );
 		}
 #endif
 		return MAKE_SEQ(result);

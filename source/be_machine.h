@@ -85,6 +85,7 @@ void noecho(int wait);
 void blank_lines(int line, int n);
 void RestoreConfig();
 char *name_ext(char *s);
+char *program_file(void);
 void echo_wait();
 void original_tty();
 object memory_copy(object d, object s, object n);

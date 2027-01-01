@@ -130,6 +130,22 @@ expect_ok "a program made by neuc" ./check
 translate -dll -o lib.so lib.ex
 expect_ok "a shared library made by neuc" "$bin/neu" -batch use.ex
 
+# By name, as with bin in PATH, and through links, as Homebrew has them: each has to
+# find the eu.cfg next to the real file.
+mkdir "$try/links"
+ln -s "$bin/neu" "$bin/neuc" "$bin/neupkg" "$try/links/"
+by_name=(/bin/sh -c 'PATH=$1:$PATH; shift; exec "$@"' sh)   # FOLDER COMMAND...
+for folder in "$bin" "$try/links"; do
+	how="by name"
+	[ "$folder" = "$bin" ] || how="by name, through a link"
+	expect_ok "neu $how" "${by_name[@]}" "$folder" neu -batch check.ex
+	rm -rf "$try/elsewhere/check" "$try/elsewhere/ok"
+	run "${by_name[@]}" "$folder" neuc -batch check.ex > "$try/neuc.log" 2>&1 || { cat "$try/neuc.log"; fail "neuc $how failed"; }
+	expect_ok "a program made by neuc $how" ./check
+	run "${by_name[@]}" "$folder" neupkg new ok > "$try/neupkg.log" 2>&1 || { cat "$try/neupkg.log"; fail "neupkg $how failed"; }
+	echo "tried neupkg $how: ok"
+done
+
 echo '#define FIVE 5' > "$try/elsewhere/small.h"
 run "$bin/neu" -batch "$bin/neubind.neu" -o small.e small.h > "$try/neubind.log" 2>&1 < /dev/null && grep -q 'FIVE = 5' "$try/elsewhere/small.e" ||
 	{ cat "$try/neubind.log"; fail "neubind failed"; }
