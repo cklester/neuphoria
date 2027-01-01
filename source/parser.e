@@ -566,7 +566,9 @@ procedure putback(token t)
 		putback_forward_bp      = forward_bp
 		putback_fwd_line_number = fwd_line_number
 		
-		if last_fwd_line_number then
+		-- An unknown name has noted its own place (see keyfind), so go back to that of
+		-- the one before. Other tokens have noted nothing.
+		if last_fwd_line_number and SymTab[t[T_SYM]][S_SCOPE] = SC_UNDEFINED then
 			ForwardLine     = last_ForwardLine
 			forward_bp      = last_forward_bp
 			fwd_line_number = last_fwd_line_number
