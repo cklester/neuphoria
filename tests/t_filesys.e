@@ -421,5 +421,10 @@ for i = 1 to 3 do
 	delete_file(made[i])
 end for
 
+-- a / works on every system, also for folders that are made on the way
+test_equal("create_directory with /", 1, create_directory("filesys_a/b/c/"))
+test_equal("create_directory with / made it", FILETYPE_DIRECTORY, file_type("filesys_a/b/c"))
+test_equal("remove_directory with /", 1, remove_directory("filesys_a", 1))
+
 test_report()
 

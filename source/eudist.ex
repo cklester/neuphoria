@@ -20,6 +20,8 @@
 --
 -- replacement for Euphoria's bind routine
 
+without warning += {builtin_chosen}
+
 include std/cmdline.e
 include std/get.e
 include std/io.e
@@ -49,7 +51,7 @@ function stringifier(object s)
 	return s
 end function
 function slashifier(sequence s, object null = 0)
-	if length( s) and s[$] != SLASH then
+	if length( s) and not find( s[$], SLASH & "/" ) then
 		s &= SLASH
 	end if
 	return s
@@ -68,11 +70,7 @@ function findFile( sequence fName, integer showWarning = verbose )
     
     for i = 1 to length( Place ) do
 		if sequence( dir( Place[i] & fName ) ) then
-			ifdef WINDOWS then
-				return upper( Place[i] & fName )
-			elsedef
-				return Place[i] & fName
-			end ifdef
+			return Place[i] & fName
 		end if
     end for
     
@@ -113,6 +111,15 @@ function getIncludeName( sequence data )
 	end if
 
 	sequence nameSpace = ""
+	data = trim( data )
+	-- a name in quotes may have spaces
+	if length( data ) and data[1] = '"' then
+		at = find( '"', data, 2 )
+		if at = 0 then
+			return {"","",""}
+		end if
+		return {data[2..at-1],data[at+1..$],includeType}
+	end if
 	-- remove data after space
 	at = find( ' ', data )
 	if at then
@@ -125,10 +132,15 @@ end function
 
 
 -----------------------------------------------------------------------------
-function includable(sequence name)
+function includable(sequence name, sequence fromPath)
     --return not find(name, excludedIncludes)
-    name = findFile(name,0)
-    return not find(canonical_path(name), excludedIncludes)
+    sequence nearby = findFile(slashifier(fromPath) & name, 0)
+    if length(fromPath) and file_exists(nearby) then
+        name = nearby
+    else
+        name = findFile(name,0)
+    end if
+    return not find(canonical_path(name,,CORRECT), excludedIncludes)
 end function
 
 -- strips out the leading slash / drive
@@ -173,8 +185,14 @@ function parseFile( sequence fName, sequence fromPath = "" )
 	if length( fromPath ) then
 		sequence tryName = findFile( slashifier( fromPath ) & fName )
 		if file_exists( tryName ) then
-			includePath = fromPath
 			includeFile = slashifier( fromPath ) & fName
+			includePath = fromPath
+			for i = length( includeFile ) to 1 by -1 do
+				if find( includeFile[i], `\/` ) then
+					includePath = includeFile[1..i]
+					exit
+				end if
+			end for
 			fName = includeFile
 		end if
 	end if
@@ -218,7 +236,7 @@ function parseFile( sequence fName, sequence fromPath = "" )
 		includeType = includeName[3]
 		nameSpace = includeName[2]
 		includeName = includeName[1]
-		if length( includeName ) and includable(includeName) then
+		if length( includeName ) and includable(includeName, includePath) then
 
 			-- already part of the file?
 			newIncludeName = includeName
@@ -267,7 +285,7 @@ function getListOfFiles(sequence inDir, integer recursive = 0)
 	for i = 1 to length(s) do
 		if not find('d', s[i][D_ATTRIBUTES]) then
 			--z &= {inDir & SLAH & s[i][D_NAME]}
-			z &= {canonical_path(inDir & SLASH & s[i][D_NAME])}
+			z &= {canonical_path(inDir & SLASH & s[i][D_NAME],,CORRECT)}
 		elsif recursive and not find(s[i][D_NAME], {".",".."}) then
 			z &= getListOfFiles(inDir & SLASH & s[i][D_NAME],recursive)
 		end if
@@ -277,14 +295,14 @@ end function
 
 -----------------------------------------------------------------------------
 constant cmd_params = {
-	{ "c", "", "config file", { NO_CASE, HAS_PARAMETER, MULTIPLE, "eu.cfg" } },
-	{ "", "clear", { NO_CASE } },
-	{ "d", 0, "Output dir", { HAS_CASE, HAS_PARAMETER, OPTIONAL, ONCE, "dir" } },
+	{ "c", "", "Configuration file", { NO_CASE, HAS_PARAMETER, MULTIPLE, "eu.cfg" } },
+	{ 0, "clear", "Empty the output directory first", { NO_CASE } },
+	{ "d", 0, "Output directory (default: eudist)", { HAS_CASE, HAS_PARAMETER, OPTIONAL, ONCE, "dir" } },
 	{ "e", "exclude-file", "Exclude file", { NO_CASE, HAS_PARAMETER, OPTIONAL, MULTIPLE, "filename" } },
 	{ "ed", "exclude-directory", "Exclude directory", { NO_CASE, HAS_PARAMETER, OPTIONAL, MULTIPLE, "dir" } },
 	{ "edr", "exclude-directory-recursively", "Exclude directory recursively", { NO_CASE, HAS_PARAMETER, OPTIONAL, MULTIPLE, "dir" } },
-	{ "i", "include", "include dir", { NO_CASE, HAS_PARAMETER, MULTIPLE, "dir" } },
-	{ "v", "verbose", "verbose output", { NO_CASE } },
+	{ "i", "include", "Include directory", { NO_CASE, HAS_PARAMETER, MULTIPLE, "dir" } },
+	{ "v", "verbose", "Show each file", { NO_CASE } },
 	$
 }
 
@@ -308,7 +326,7 @@ end procedure
 procedure run()
 
 	
-    puts(1, "Euphoria distribution helper v1.0\n")
+    puts(1, "Distribution helper v1.1\n")
 	sequence default_dir = current_dir() & SLASH & "eudist"
 	sequence start_dir   = current_dir() & SLASH
 	
@@ -317,10 +335,10 @@ procedure run()
     object 
 		inFileName    = map:get( params, cmdline:EXTRAS, {} ),
 		configFiles   = map:get( params, "c", {} ),
-		excludeDirRec = map:get( params, "edr"),
-		excludeDirs   = map:get( params, "ed"),
-		excludeFiles  = map:get( params, "e"),
-		verbose       = map:get( params, "verbose", 0 )
+		excludeDirRec = map:get( params, "exclude-directory-recursively", {} ),
+		excludeDirs   = map:get( params, "exclude-directory", {} ),
+		excludeFiles  = map:get( params, "exclude-file", {} )
+	verbose = map:get( params, "verbose", 0 )
 
 	outputDir = map:get(params, "d")
 	
@@ -333,8 +351,26 @@ procedure run()
 		outputDir = start_dir & outputDir
 	end if
 	
-	outputDir = slashifier( outputDir )
+	outputDir = slashifier( canonical_path( outputDir ) )
 	
+	-- these names are as seen from here, and the next lines go to the program's folder
+	for i = 1 to length(excludeFiles) do
+		excludedIncludes = append(excludedIncludes, canonical_path(excludeFiles[i],,CORRECT))
+	end for
+	for i = 1 to length(excludeDirs) do
+		excludedIncludes &= getListOfFiles(canonical_path(excludeDirs[i]))
+	end for
+	for i = 1 to length(excludeDirRec) do
+		excludedIncludes &= getListOfFiles(canonical_path(excludeDirRec[i]),1)
+	end for
+	for i = 1 to length(configFiles) do
+		configFiles[i] = canonical_path(configFiles[i])
+	end for
+	sequence includeDirs = map:get( params, "include", {} )
+	for i = 1 to length(includeDirs) do
+		includeDirs[i] = canonical_path(includeDirs[i])
+	end for
+
 	-- get input file
 	if length( inFileName ) < 1 then
 		puts(2, "You must specify at least a single file\n" )
@@ -347,7 +383,7 @@ procedure run()
 		
 	end if
 
-    Place &= apply(stringifier(map:get(params, "include")), routine_id("slashifier"))
+    Place &= apply(includeDirs, routine_id("slashifier"))
     
 	sequence default_config_file = slashifier( pathname( inFileName[1] ) ) & "eu.cfg"
 	if file_exists( default_config_file ) then
@@ -369,20 +405,10 @@ procedure run()
 	end if
 	Place &= { "" }
 
-	if sequence(excludeFiles) and length(excludeFiles) then
-		for i = 1 to length(excludeFiles) do
-			excludedIncludes = append(excludedIncludes, canonical_path(excludeFiles[i+1]))
-		end for
-	end if
-	if sequence(excludeDirs) and length(excludeDirs) then
-		for i = 1 to length(excludeDirs) do
-			excludedIncludes &= getListOfFiles(excludeDirs[i+1])
-		end for
-	end if
-	if sequence(excludeDirs) and length(excludeDirs) then
-		for i = 1 to length(excludeFiles) do
-			excludedIncludes &= getListOfFiles(excludeDirRec[i+1],1)
-		end for
+	-- it would empty the program's files before it reads them
+	if eu:match( lower( outputDir ), lower( slashifier( pathname( canonical_path( inFileName[1] ) ) ) ) ) = 1 then
+		puts(2, "The program is in the output directory. Choose another one with -d\n" )
+		abort( 1 )
 	end if
 	
 	if not file_exists( outputDir ) then

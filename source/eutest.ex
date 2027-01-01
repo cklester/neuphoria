@@ -44,11 +44,11 @@ constant cmdopts = {
 	{ "eui",              0, "Interpreter command", { HAS_PARAMETER, "command" } },
 	{ "eubin",            0, "Euphoria binary directory", { HAS_PARAMETER, "directory" } },
 	{ "euc",              0, "Translator command", { HAS_PARAMETER, "command" } },
-	{ "trans",            0, "Translate using default translator", { } },
+	{ "trans",            0, "Translate the tests too, with the neuc beside neu", { } },
 	{ "cc",               0, "C compiler (wat or gcc)", { HAS_PARAMETER, "compiler name" } },
 	{ "lib",              0, "Runtime library path", { HAS_PARAMETER, "library" } },
 	{ "i",                0, "Include directory", { MULTIPLE, HAS_PARAMETER, "directory" }},
-	{ "d",                0, "Define a preprocessor word", { MULTIPLE, HAS_PARAMETER, "word" }},
+	{ "d",                0, "Define a word for ifdef", { MULTIPLE, HAS_PARAMETER, "word" }},
 	{ "testopt",          0, "Option for tester", { HAS_PARAMETER, "test-opt"} },
 	{ "retest",           0, "Option to run the tests again on all that failed on the last run",
 								{ } },
@@ -72,7 +72,7 @@ constant cmdopts = {
 	                         { } },
 	{ "coverage-pp",      0, "Coverage post-processor (eucoverage?)", { HAS_PARAMETER, "filename"} },
 	{ "coverage-exclude", 0, "Pattern for files to exclude from coverage", { MULTIPLE, HAS_PARAMETER, "pattern"}},
-	{ HEADER,                "Deprecated options (will be removed in 1.1.0)" },
+	{ HEADER,                "Older names of -eui and -euc" },
 	{ "exe",              0, "Interpreter path", { HAS_PARAMETER, "command" } },
 	{ "ec",               0, "Translator path",  { HAS_PARAMETER, "command" } },
 	{ HEADER,                "Miscellaneous" },
@@ -1336,13 +1336,27 @@ procedure do_process_log( sequence cmds, sequence output_class)
 	call_proc(output_class[DOCUMENT_CLOSE], {})
 end procedure
 
+-- A program from the same folder as the interpreter that runs this, or as this if
+-- it is translated. If it is not there, the system looks for it in the PATH.
+function beside(sequence name)
+	sequence folder = dirname(command_line()[1])
+	if length(folder) and file_exists(folder & SLASH & name & dexe) then
+		sequence path = canonical_path(folder & SLASH & name & dexe)
+		if eu:find(' ', path) then
+			return `"` & path & `"`
+		end if
+		return path
+	end if
+	return name & dexe
+end function
+
 procedure platform_init()
 	if equal( executable, "" ) then
-		executable = "neu"
+		executable = beside("neu")
 	end if
 	
 	if equal(translator, "-") then
-		translator = "neuc" & dexe
+		translator = beside("neuc")
 	end if	
 
 	-- Check for various executable names to see if we need -CON or not
