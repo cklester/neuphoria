@@ -309,7 +309,7 @@ public function insertion_sort(sequence s, object e = "",  object compfunc = -1,
 		return merge(insertion_sort(s,,compfunc, userdata), insertion_sort(e,,compfunc, userdata), compfunc, userdata)
 	end if
 
-	if compfunc == -1 then
+	if equal(compfunc, -1) then
 		
 		for j = 2 to length(s) label "outer" do
 			key = s[j]
