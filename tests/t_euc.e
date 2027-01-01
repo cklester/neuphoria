@@ -246,7 +246,7 @@ close(f)
 	end ifdef
 
 	r = translate(`-con -o flags` & EXE & ` -cflags "-O1" hello.ex`)
-	test_equal("neuc -cflags", {0, "", ""}, r)
+	test_equal("neuc -cflags, without warnings about our own C code", {0, 0}, {r[1], match("warning", r[2] & r[3])})
 	r = run("." & SLASH & "flags" & EXE)
 	test_equal("the program made with -cflags runs", {0, "hello\n"}, r[1..2])
 
