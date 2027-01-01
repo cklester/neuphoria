@@ -104,7 +104,7 @@ For `include name.e`, Neuphoria looks in these places, and takes the first file 
 
 [configuration file]: ../configuration.md
 [eutest]: ../tools/eutest.md
-[ifdef statement]: ../language/branching.md#ifdef-statement
+[ifdef statement]: ../language/ifdef.md
 [Making programs with neuc]: ../guides/translator.md
 [packages]: packages.md
 [preprocessor]: ../guides/preprocessor.md

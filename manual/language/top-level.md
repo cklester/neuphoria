@@ -414,10 +414,10 @@ is 30.
 [command_line]: ../../include/std/cmdline.e
 [Debugging and Profiling]: ../guides/debugging.md
 [Example Programs]: ../using/examples.md
-[for statement]: loops.md#for-statement
+[for statement]: loops.md#for
 [function]: routines.md
-[if statement]: branching.md#if-statement
-[ifdef statement]: branching.md#ifdef-statement
+[if statement]: branching.md#if
+[ifdef statement]: ifdef.md
 [indirect_includes]: #indirect-includes
 [inline]: #with--without-inline
 [Performance Tips]: ../guides/performance.md
@@ -430,4 +430,4 @@ is 30.
 [trace]: ../guides/debugging.md#trace-directives-with-without
 [type_check]: types.md#turning-the-checks-off
 [Using namespaces]: scope.md#the-same-name-in-two-files
-[while statement]: loops.md#while-statement
+[while statement]: loops.md#while

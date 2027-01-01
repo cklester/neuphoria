@@ -361,47 +361,47 @@ STRICTWARN ==: 'strict'
 
 See Also: [with / without]
 
-[break statement]: flow-control.md#break-statement
+[break statement]: branching.md#break
 [BREAKSTMT]: #break
 [CALL]: #call-a-procedure-or-function
 [CONSTDECLARE]: #declare-a-constant
-[continue statement]: flow-control.md#continue-statement
+[continue statement]: loops.md#leaving-a-loop
 [CONTINUESTMT]: #continue
 [ENUMDECLARE]: #declare-an-enumerated-value
-[exit statement]: flow-control.md#exit-statement
+[exit statement]: loops.md#leaving-a-loop
 [EXITSTMT]: #exit
 [FALLTHRUSTMT]: #fallthru
-[for statement]: loops.md#for-statement
+[for statement]: loops.md#for
 [FORSTMT]: #for
 [FUNCDECLARE]: #declare-a-function
 [functions]: routines.md
-[goto statement]: flow-control.md#goto-statement
+[goto statement]: branching.md#goto
 [GOTOSTMT]: #goto
-[if statement]: branching.md#if-statement
-[ifdef statement]: branching.md#ifdef-statement
+[if statement]: branching.md#if
+[ifdef statement]: ifdef.md
 [IFDEFSTMT]: #ifdef
 [IFSTMT]: #if
 [include statement]: top-level.md#include-statement
 [INCLUDESTMT]: #include
-[loop until statement]: loops.md#loop-until-statement
+[loop until statement]: loops.md#loop-until
 [LOOPSTMT]: #loop
 [NAMESPACE]: scope.md#the-same-name-in-two-files
 [PROCDECLARE]: #declare-a-procedure
 [procedures]: routines.md
-[retry statement]: flow-control.md#retry-statement
+[retry statement]: loops.md#leaving-a-loop
 [RETRYSTMT]: #retry
 [RETURN]: #return-the-result-of-a-function
 [SLICING]: #sequence-slice
 [Slicing of Sequences]: expressions.md#a-part-of-a-sequence
-[switch statement]: branching.md#switch-statement
+[switch statement]: branching.md#switch
 [SWITCHSTMT]: #switch
-[try statement]: flow-control.md#try-statement
+[try statement]: errors.md
 [TRYSTMT]: #try
 [TYPEDECLARE]: #declare-a-user-defined-type
 [types]: types.md#types-of-your-own
 [Using namespaces]: scope.md#the-same-name-in-two-files
 [VARDECLARE]: #declare-a-variable
-[while statement]: loops.md#while-statement
+[while statement]: loops.md#while
 [WHILESTMT]: #while
 [with / without]: top-level.md#with--without
 [WITHSTMT]: #with-options

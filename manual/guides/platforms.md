@@ -667,4 +667,4 @@ comparison function.
 [sockets]: ../../include/std/socket.e
 [Translator]: translator.md
 [type_check]: ../language/types.md#turning-the-checks-off
-[which platform you are currently running on]: ../language/branching.md#platform-definitions
+[which platform you are currently running on]: ../language/ifdef.md#system

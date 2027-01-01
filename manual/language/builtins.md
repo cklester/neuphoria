@@ -127,7 +127,7 @@ identifier with a new declaration.
 [`task_status`]: ../../include/std/task.e
 [`task_suspend`]: ../../include/std/task.e
 [`task_yield`]: ../../include/std/task.e
-[`throw`]: flow-control.md#throw
+[`throw`]: errors.md#causing-one-throw
 [`time`]: ../../include/std/datetime.e
 [`trace`]: ../guides/debugging.md#trace-directives-with-without
 [`xor_bits`]: ../../include/std/math.e

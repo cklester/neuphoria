@@ -30,9 +30,10 @@ still describe Euphoria 4. What is different in Neuphoria is in the
 - [Records](language/records.md): values with named parts
 - [Procedures and functions](language/routines.md)
 - [Scope](language/scope.md): where a name is known, `public`, namespaces
-- [Branching](language/branching.md): `if`, `switch`, `ifdef`
-- [Loops](language/loops.md): `while`, `loop until`, `for`
-- [Flow control](language/flow-control.md): `exit`, `break`, `continue`, `try`, `throw`
+- [Branching](language/branching.md): `if`, `switch`, `break`, labels, `goto`
+- [Loops](language/loops.md): `for`, `while`, `loop until`, `exit`, `continue`
+- [Errors](language/errors.md): `try`, `catch`, `finally`, `throw`
+- [Code for some cases only](language/ifdef.md): `ifdef`
 - [Special top-level statements](language/top-level.md): `include`, `with`, `without`
 - [Text in any language](language/text.md)
 - [Keywords](language/keywords.md)

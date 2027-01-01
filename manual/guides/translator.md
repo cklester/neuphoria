@@ -342,5 +342,5 @@ neuc -plat LINUX -makefile hello.neu
 [Programs in a browser]: web.md
 [routine_id]: ../../include/std/machine.e
 [Trace File]: debugging.md#trace-file
-[try statement]: ../language/flow-control.md#try-statement
+[try statement]: ../language/errors.md
 [Windows on a scaled screen]: #windows-on-a-scaled-screen

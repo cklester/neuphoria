@@ -108,7 +108,7 @@ settings are in `eu.cfg`, and older programs end in `.ex`.
 You may use Neuphoria for anything, also for programs that you sell. [Licensing](licensing.md) has
 the details.
 
-[ifdef statement]: language/branching.md#ifdef-statement
+[ifdef statement]: language/ifdef.md
 [records]: language/records.md
-[try statement]: language/flow-control.md#try-statement
+[try statement]: language/errors.md
 [user-defined types]: language/types.md#types-of-your-own

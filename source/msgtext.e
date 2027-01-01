@@ -641,7 +641,7 @@ constant StdErrMsgs = {
     { NEGATIVE_REF_COUNT_FOR_1                     , "negative ref count for [1]" },
     { NONSTANDARD_LIBRARY                          , "Use a non-standard library when building a shared object" },
     { NOT_AN_IL_FILE                               , "not an IL file!" },
-    { NOT_EXPECTING_ANYTHING_ON_SAME_LINE_AS_ELSDEF, "Not expecting anything on same line as 'elsdef'" },
+    { NOT_EXPECTING_ANYTHING_ON_SAME_LINE_AS_ELSDEF, "Not expecting anything on the same line as 'elsedef'" },
     { NOT_EXPECTING_ELSE                           , "Not expecting 'else'" },
     { NOT_EXPECTING_ELSIF                          , "Not expecting 'elsif'" },
     { NOT_EXPECTING_TO_SEE_1_HERE                  , "Not expecting to see '[1]' here" },
