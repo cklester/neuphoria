@@ -4,11 +4,9 @@
  * changed when changing the patch version,
  * minor version or major version:
  * 1. /source/version_info.rc and neuversion.e, for Neuphoria's own version
- * 2. /packaging/win32/euphoria.iss
- * 3. /packaging/win32/euphoria-ow.iss
- * 4. /tests/t_condcmp.e
- * 5. /source/version.h
- * 6. /docs/release/ (Release notes)
+ * 2. /tests/t_condcmp.e
+ * 3. /source/version.h
+ * 4. /docs/release/ (Release notes)
 */
 
 #define MAJ_VER 4

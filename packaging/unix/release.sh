@@ -59,7 +59,7 @@ export COPYFILE_DISABLE=1   # or macOS tar adds a ._ file for each file
 (cd "$root" && git ls-files -z bin demo include manual tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
 cp "$build"/{neu,neuc,neupkg,eu.a,euso.a} "$stage/bin/"
 # eutest runs tests
-cp "$root"/source/{eutest.ex,lcssp.e} "$stage/bin/"
+cp "$root"/source/eutest.ex "$stage/bin/"
 cp "$root/packaging/unix/README.txt" "$stage/"
 bash "$root/packaging/licences.sh" "$stage"
 add_zig "$stage"

@@ -27,7 +27,6 @@ bin/eutest
 bin/eutest.exe
 bin/mkver
 bin/mkver.exe
-packaging/win32/euphoria-.*exe
 source/config.gnu
 source/config.wat
 source/eu.cfg
@@ -54,9 +53,3 @@ regex:
 .*/build-.*
 .*\.hash
 .*\.sym
-^packaging/debian/euphoria/.*
-^packaging/debian/.*deb
-^packaging/debian/.*dsc
-^packaging/debian/.*changes
-^packaging/debian/.*gz
-^packaging/osx/euphoria-.*

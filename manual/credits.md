@@ -3,6 +3,9 @@
 Neuphoria is a modernized Euphoria, made by C. K. Lester. It began in 2026 with the source of
 OpenEuphoria 4.2, and most of its ideas are still those of Euphoria.
 
+[Claude](https://claude.com/), the AI by Anthropic, in its versions 5.5 and 5.6, helps with the
+development. Its contributions are significant, and came with great speed.
+
 ## Euphoria
 
 Robert Craig created Euphoria in 1993, and developed it with Junko Miura at Rapid Deployment

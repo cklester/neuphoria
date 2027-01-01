@@ -25,6 +25,10 @@ them ask that their licence goes along with the program. The easy way is to put 
 | [Unicode](https://www.unicode.org/) data | Letters of every language | Unicode License V3 |
 | [yyjson](https://github.com/ibireme/yyjson) | JSON | MIT |
 
+`hash()` has a function by Paul Hsieh. His
+[licence](https://www.azillionmonkeys.com/qed/license-derivative.html) allows it in any program,
+and you need not name him.
+
 The same parts are in `neu` and `neuc`. A program that you give away as source has none of
 them.
 
@@ -48,6 +52,4 @@ which are in that folder. You need not give Zig to others with your program.
 
 - `words_enable.txt`, the list of English words of some demos, may be used freely with the
   notice in [words_enable_licence.txt](../demo/words_enable_licence.txt).
-- `lcssp.e`, a part of the test tool eutest, is by James Jonathan Cook, under the GNU Lesser General
-  Public License, version 3 or later. It is not in the programs that you make.
 - A demo that gets data from a website is bound by the terms of that site.

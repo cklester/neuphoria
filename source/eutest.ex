@@ -30,7 +30,6 @@ include std/map.e
 include std/cmdline.e
 include std/eds.e
 include std/regex.e
-include lcssp.e
 include std/pretty.e
 include std/types.e
 
@@ -84,14 +83,45 @@ constant cmdopts = {
 
 enum DIFF_NORMAL, DIFF_ADDED, DIFF_MISSING
 
+-- Finds the longest row of elements that two sequences both have. It slides one
+-- sequence along the other, and counts the equal neighbours at each place.
+-- Returns {length, end in a, end in b}; the length is 0 if they share nothing.
+function longest_shared(sequence a, sequence b)
+    sequence best = {0, 0, 0}
+    for shift = 1 - length(b) to length(a) - 1 do
+        -- here a[i + shift] is next to b[i]
+        integer first = 1, last = length(b)
+        if shift < 0 then
+            first = 1 - shift
+        end if
+        if last > length(a) - shift then
+            last = length(a) - shift
+        end if
+        if last - first + 1 > best[1] then
+            integer count = 0
+            for i = first to last do
+                if equal(a[i + shift], b[i]) then
+                    count += 1
+                    if count > best[1] then
+                        best = {count, i + shift, i}
+                    end if
+                else
+                    count = 0
+                end if
+            end for
+        end if
+    end for
+    return best
+end function
+
 function split_diff(sequence control, sequence outcome)
     if length(control) = 0 and length(outcome) = 0 then
         return ""
     end if    
     
-    sequence data = LCSubstr_fast(control, outcome)
+    sequence data = longest_shared(control, outcome)
     
-    if equal(data, {}) then
+    if data[1] = 0 then
         -- handle terminating condition
         return {{control, DIFF_MISSING}, {outcome, DIFF_ADDED}}
     end if
