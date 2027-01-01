@@ -97,7 +97,7 @@ Some routines need no `include`: see [Built-in routines](../language/builtins.md
 | [`std/net/webclient.e`](net-webclient.md) | Web client: HTTPS and WebSockets |
 | [`std/net/server.e`](net-server.md) | Web server |
 | [`std/net/url.e`](net-url.md) | URLs |
-| [`std/net/dns.e`](net-dns.md) | DNS |
+| [`std/net/dns.e`](net-dns.md) | Names of computers |
 | [`std/net/common.e`](net-common.md) | Internet addresses |
 | [`std/socket.e`](socket.md) | Sockets |
 

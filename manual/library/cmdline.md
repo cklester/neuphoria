@@ -278,9 +278,7 @@ one.
 A parameter of two letters that begins with `-`, such as `-5`, has to be written with `=`:
 `--count=-5`.
 
-After `=` or `:`, the words `1`, `on`, `yes`, `y`, `true`, `ok` and `+` become the number 1, and `0`,
-`off`, `no`, `n`, `false` and `-` become 0. After a space they stay texts. If the program needs a text,
-it has to look for both.
+What the user typed is always a text, `-n=5` too. To make a number of it, use [`to_number`].
 
 In a file for `@name`, each line is one word. Lines that begin with `#` are skipped. For a word that
 begins with `#`, put the line between double quotes. A line between single quotes is taken apart at
@@ -373,3 +371,4 @@ Takes a command apart into words.
 [`show_help`]: #show_help
 [`system_exec`]: os.md#system_exec
 [`system`]: os.md#system
+[`to_number`]: convert.md#to_number

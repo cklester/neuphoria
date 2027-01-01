@@ -1,5 +1,7 @@
 --****
 -- # Internet addresses
+--
+-- Takes the address of a computer, such as `"127.0.0.1:8080"`, and that of a page apart.
 namespace common
 
 include std/get.e
@@ -9,54 +11,62 @@ include std/sequence.e as seq
 constant
 	DEFAULT_PORT = 80,
 	re_ip = regex:new("""^(\d{1,2}|1\d\d|2[0-4]\d|25[0-5])\.(\d{1,2}|1\d\d|2[0-4]\d|25[0-5])\.(\d{1,2}|1\d\d|2[0-4]\d|25[0-5])\.(\d{1,2}|1\d\d|2[0-4]\d|25[0-5])(\:[0-9]+)?$"""),
-	re_http_url = regex:new("""(http|https|ftp|ftps|gopher|gophers)://([^/]+)(/[^?]+)?(\?.*)?""", regex:CASELESS),
-	re_mail_url = regex:new("""(mailto):(([^@]+)@([^?]+))(\?.*)?""")
+	re_http_url = regex:new("""^(http|https|ftp|ftps|gopher|gophers)://([^/?]+)(/[^?]*)?(\?.*)?$""", regex:CASELESS),
+	re_mail_url = regex:new("""^(mailto):(([^@]+)@([^?]+))(\?.*)?$""", regex:CASELESS)
 
 --****
--- ## IP Address Handling
+-- ## Addresses of computers
+--
+-- These are for IPv4, as all of [`std/socket.e`] is.
 
 --**
--- Checks if x is an IP address in the form (#.#.#.#[:#])
+-- Tells whether a text is the address of a computer: four numbers from 0 to 255 with dots
+-- between them, and perhaps a colon and a port.
 --
 -- Parameters:
--- - `address`: the address to check
+-- - `address`: the text
 --
 -- Returns:
--- An integer, 1 if x is an inetaddr, 0 if it is not
+-- 1 if it is one, or 0.
 --
--- Comments:
--- Some ip validation algorithms do not allow 0.0.0.0. We do here because
--- many times you will want to bind to 0.0.0.0. However, you cannot connect
--- to 0.0.0.0 of course.
+-- `0.0.0.0` counts too. A server takes it to mean every address that the computer has. The
+-- size of the port is not looked at.
 --
--- With sockets, normally binding to 0.0.0.0 means bind to all interfaces
--- that the computer has.
+-- Example:
+-- ```
+-- ? is_inetaddr("127.0.0.1")       -- 1
+-- ? is_inetaddr("127.0.0.1:8080")  -- 1
+-- ? is_inetaddr("300.0.0.1")       -- 0
+-- ? is_inetaddr("localhost")       -- 0
+-- ```
+--
+-- See Also:
+-- [`host_by_name`]
 
 public function is_inetaddr(sequence address)
 	return regex:is_match(re_ip, address)
 end function
 
 --**
--- Converts a text "address:port" into {"address", port} format.
+-- Takes an address and its port apart.
 --
 -- Parameters:
--- - `address`: ip address to connect, optionally with :PORT at the end
--- - `port`: optional, if not specified you may include :PORT in
---   the address parameter otherwise the default port 80 is used.
---
--- Comments:
--- If `port` is supplied, it overrides any ":PORT" value in the input
--- address.
+-- - `address`: the address, which can have a colon and a port at its end
+-- - `port`: the port. If you give one from 0 to 65535, it counts, and not the one in `address`.
 --
 -- Returns:
--- A sequence, of two elements: "address" and integer port number.
+-- `{address, port}`. The port is 80 if there is none, or none that can be used. The address
+-- itself is not checked.
 --
--- Example 1:
+-- Example:
 -- ```
--- addr = parse_ip_address("11.1.1.1") --> {"11.1.1.1", 80} -- default port
--- addr = parse_ip_address("11.1.1.1:110") --> {"11.1.1.1", 110}
--- addr = parse_ip_address("11.1.1.1", 345) --> {"11.1.1.1", 345}
+-- ? parse_ip_address("11.1.1.1")           -- {"11.1.1.1", 80}
+-- ? parse_ip_address("11.1.1.1:110")       -- {"11.1.1.1", 110}
+-- ? parse_ip_address("11.1.1.1:110", 345)  -- {"11.1.1.1", 345}
 -- ```
+--
+-- See Also:
+-- [`is_inetaddr`]
 
 public function parse_ip_address(sequence address, integer port = -1)
 	address = seq:split(address, ':')
@@ -88,54 +98,70 @@ public function parse_ip_address(sequence address, integer port = -1)
 end function
 
 --****
--- ## URL Parsing
+-- ## Addresses of pages
+--
+-- [`parse`] of `std/net/url.e` does more: it takes a port, a user name and a password apart
+-- too, and knows any protocol.
+--
+-- What [`parse_url`] returns. The part at 3 is the computer or the whole mail address, depending
+-- on the protocol.
 
 public constant
-	URL_ENTIRE        = 1,
-	URL_PROTOCOL      = 2,
-	URL_HTTP_DOMAIN   = 3,
-	URL_HTTP_PATH     = 4,
-	URL_HTTP_QUERY    = 5,
-	URL_MAIL_ADDRESS  = 3,
-	URL_MAIL_USER     = 4,
-	URL_MAIL_DOMAIN   = 5,
-	URL_MAIL_QUERY    = 6
+	--** The whole address
+	URL_ENTIRE = 1,
+	--** The protocol, without the colon
+	URL_PROTOCOL = 2,
+	--** The computer, with its port if there is one
+	URL_HTTP_DOMAIN = 3,
+	--** The path, from its slash on
+	URL_HTTP_PATH = 4,
+	--** The query, from its question mark on
+	URL_HTTP_QUERY = 5,
+	--** With `mailto:`, the mail address
+	URL_MAIL_ADDRESS = 3,
+	--** With `mailto:`, what is before the `@`
+	URL_MAIL_USER = 4,
+	--** With `mailto:`, what is after the `@`
+	URL_MAIL_DOMAIN = 5,
+	--** With `mailto:`, the query, from its question mark on
+	URL_MAIL_QUERY = 6
 
 --**
--- Parse a common URL. Currently supported URLs are http(s), ftp(s), gopher(s) and mailto.
+-- Takes the address of a page, or of mail, apart.
 --
 -- Parameters:
--- - `url`: url to be parsed
+-- - `url`: the address. It has to start with `http:`, `https:`, `ftp:`, `ftps:`, `gopher:`,
+--   `gophers:` or `mailto:`.
 --
 -- Returns:
--- A sequence, containing the URL details. You should use the `URL_` constants
--- to access the values of the returned sequence. You should first check the
--- protocol ([`URL_PROTOCOL`]) that was returned as the data contained in the
--- return value can be of different lengths.
+-- A sequence of texts, or -1 if it is no such address.
 --
--- On a parse error, -1 will be returned.
+-- - For `mailto:`, six: the whole, the protocol, the mail address, the user, the computer and the
+--   query.
+-- - For the others, five: the whole, the protocol, the computer with its port, the path and the
+--   query. The path is `"/"` if there is none.
 --
--- Example 1:
+-- A query starts with its question mark. It is empty if there is none.
+--
+-- Example:
 -- ```
--- object url_data = parse_url("http://john.com/index.html?name=jeff")
--- -- url_data = {
--- --     "http://john.com/index.html?name=jeff", -- URL_ENTIRE
--- --     "http",          -- URL_PROTOCOL
--- --     "john.com",      -- URL_DOMAIN
--- --     "/index.html",   -- URL_PATH
--- --     "?name=jeff"     -- URL_QUERY
--- -- }
+-- sequence page = parse_url("http://john.com/index.html?name=jeff")
+-- ? page[URL_PROTOCOL]      -- "http"
+-- ? page[URL_HTTP_DOMAIN]   -- "john.com"
+-- ? page[URL_HTTP_PATH]     -- "/index.html"
+-- ? page[URL_HTTP_QUERY]    -- "?name=jeff"
 --
--- url_data = parse_url("mailto:john@mail.doe.com?subject=Hello%20John%20Doe")
--- -- url_data = {
--- --   "mailto:john@mail.doe.com?subject=Hello%20John%20Doe",
--- --   "mailto",
--- --   "john@mail.doe.com",
--- --   "john",
--- --   "mail.doe.com",
--- --   "?subject=Hello%20John%20Doe"
--- -- }
+-- sequence mail = parse_url("mailto:john@mail.doe.com?subject=Hello")
+-- ? mail[URL_MAIL_ADDRESS]  -- "john@mail.doe.com"
+-- ? mail[URL_MAIL_USER]     -- "john"
+-- ? mail[URL_MAIL_DOMAIN]   -- "mail.doe.com"
+-- ? mail[URL_MAIL_QUERY]    -- "?subject=Hello"
+--
+-- ? parse_url("john.com")   -- -1
 -- ```
+--
+-- See Also:
+-- [`parse`]
 
 public function parse_url(sequence url)
 	object m
@@ -144,6 +170,8 @@ public function parse_url(sequence url)
 	if sequence(m) then
 		if length(m) < URL_HTTP_PATH then
 			m &= { "/" }
+		elsif length(m[URL_HTTP_PATH]) = 0 then
+			m[URL_HTTP_PATH] = "/"
 		end if
 		if length(m) < URL_HTTP_QUERY then
 			m &= { "" }

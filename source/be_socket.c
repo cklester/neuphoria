@@ -44,7 +44,7 @@ static int NOT_USHORT_VALUE(object x) {
 	} else if IS_ATOM(x) {
 		double TMP_d;
 		TMP_d = DBL_PTR(x)->dbl;
-		return !((0.0 <= TMP_d) && (TMP_d <= 65335.0));
+		return !((0.0 <= TMP_d) && (TMP_d <= 65535.0));
 	} else {
 		/* sequence? */
 		return 1;
@@ -1351,7 +1351,7 @@ object eusock_getservbyport(object x)
 	
 	port = ATOM_TO_ATOM_INT((base = SEQ_PTR_U(x)->base)[1]);
 	if (NOT_USHORT_VALUE(port))
-		RTFatal("first argument to service_by_port must be an integer from 0 to 65335.");
+		RTFatal("first argument to service_by_port must be an integer from 0 to 65535.");
 
 	if (IS_SEQUENCE(base[2]))
 	{
@@ -1427,7 +1427,7 @@ object eusock_build_hostent(struct hostent *ent)
 	count = 0;
 	while (ent->h_addr_list[count] != 0)
 	{
-		addr.s_addr = * (u_long *) ent->h_addr_list[count];
+		memcpy(&addr, ent->h_addr_list[count], sizeof(addr));
 		ips_s->base[count+1] = NewString(inet_ntoa(addr));
 		count += 1;
 	}
@@ -1490,6 +1490,7 @@ object eusock_gethostbyaddr(object x)
 	address = NewCString(SEQ_PTR_U(x)->base[1]);
 
 	addr.s_addr = inet_addr(address);
+	EFree(address);
 	if (addr.s_addr == INADDR_NONE)
 	{
 		return ERR_FAULT;
@@ -1497,8 +1498,6 @@ object eusock_gethostbyaddr(object x)
 
 	// ent is static data, do not release
 	ent = gethostbyaddr((char *) &addr, 4, AF_INET);
-
-	EFree(address);
 
 	return eusock_build_hostent(ent);
 }
@@ -1629,10 +1628,9 @@ object eusock_shutdown(object x)
 object eusock_connect(object x)
 {
 	SOCKET s;
-	struct sockaddr_in *addr;
+	struct sockaddr_in addr;
 	int result;
 
-	s1_ptr address_s;
 	object he_port;
 	char *address;
 
@@ -1643,26 +1641,25 @@ object eusock_connect(object x)
 	he_port = ATOM_TO_ATOM_INT(SEQ_PTR_U(x)->base[3]);
 	if (!IS_ATOM_INT(he_port) ||
 		he_port >= 0x10000 || he_port < 0)
-		RTFatal("third argument to connect must be an integer between 0 and 65335");
+		RTFatal("third argument to connect must be an integer between 0 and 65535");
 
 	eusock_ensure_init();
 	
 	s    = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
-	addr = (struct sockaddr_in *)get_pos_int("connect", SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKADDR]);
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons(INT_VAL(he_port));
 
-	addr->sin_port = htons(INT_VAL(he_port));
-
-	address_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	address = NewCString(SEQ_PTR_U(x)->base[2]);
 
-	addr->sin_addr.s_addr = inet_addr(address);
+	addr.sin_addr.s_addr = inet_addr(address);
 	EFree(address);
-	if (addr->sin_addr.s_addr == INADDR_NONE)
+	if (addr.sin_addr.s_addr == INADDR_NONE)
 	{
 		return ERR_FAULT;
 	}
 
-	result = connect(s, (struct sockaddr const *)addr, sizeof(SOCKADDR));
+	result = connect(s, (struct sockaddr const *)&addr, sizeof(addr));
 
 	if (result == SOCKET_ERROR)
 	{
@@ -2124,6 +2121,14 @@ object eusock_sendto(object x)
 	addr.sin_family = AF_INET;
 	addr.sin_port   = htons(port);
     addr.sin_addr.s_addr = inet_addr(ip);
+	/* INADDR_NONE is also the address of everyone on the network: what is no
+	   address must not go there */
+	if (addr.sin_addr.s_addr == INADDR_NONE && strcmp(ip, "255.255.255.255") != 0)
+	{
+		EFree(buf);
+		EFree(ip);
+		return ERR_FAULT;
+	}
 
 	eusock_ensure_init();
 	result = sendto(s, buf, buf_s->length, flags, (struct sockaddr*) &addr, sizeof(addr));
@@ -2145,7 +2150,6 @@ object eusock_recvfrom(object x)
 	struct sockaddr_in addr;
 	intptr_t flags, result;
 	socklen_t addr_size;
-	char buf[BUFF_SIZE];
 
 	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
 		RTFatal("first argument to recvfrom must be a socket");
@@ -2157,20 +2161,18 @@ object eusock_recvfrom(object x)
     addr_size = sizeof(addr);
 
 	eusock_ensure_init();
-	result = recvfrom(s, buf, BUFF_SIZE - 1, flags, (struct sockaddr *) &addr, &addr_size);
+	/* no packet is larger than PIECE, and an empty one is a packet too */
+	result = recvfrom(s, piece, PIECE, flags, (struct sockaddr *) &addr, &addr_size);
 
-	if (result > 0) {
+	if (result >= 0) {
         s1_ptr r;
-		buf[result] = 0;
 
         r = NewS1(3);
         r->base[1] = NewString(inet_ntoa(addr.sin_addr));
         r->base[2] = ntohs(addr.sin_port);
-        r->base[3] = NewSequence(buf, result);
+        r->base[3] = NewSequence(piece, result);
 
         return MAKE_SEQ(r);
-	} else if (result == 0) {
-		return ATOM_0;
 	} else {
 		return eusock_geterror();
 	}
@@ -2189,11 +2191,10 @@ object eusock_recvfrom(object x)
 object eusock_bind(object x)
 {
 	SOCKET s;
-	s1_ptr address_s;
 	char *address;
 	intptr_t port, result;
 
-	struct sockaddr_in *service;
+	struct sockaddr_in service;
 
 	eusock_ensure_init();
 
@@ -2206,16 +2207,15 @@ object eusock_bind(object x)
 		RTFatal("third argument to bind must be an integer");
 
 	s       = ATOM_INT_VAL(SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKET]);
-	service = (struct sockaddr_in *)get_pos_int("bind", SEQ_PTR_U(SEQ_PTR_U(x)->base[1])->base[SOCK_SOCKADDR]);
-
-	address_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	address = NewCString(SEQ_PTR_U(x)->base[2]);
 
-	service->sin_addr.s_addr = inet_addr(address);
-	service->sin_port        = htons(port);
+	memset(&service, 0, sizeof(service));
+	service.sin_family      = AF_INET;
+	service.sin_addr.s_addr = inet_addr(address);
+	service.sin_port        = htons(port);
 
 	eusock_ensure_init();
-	result = bind(s, (struct sockaddr const *)service, sizeof(SOCKADDR));
+	result = bind(s, (struct sockaddr const *)&service, sizeof(service));
 
 	EFree(address);
 

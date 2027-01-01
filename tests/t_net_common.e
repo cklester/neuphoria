@@ -50,4 +50,13 @@ test_equal("parse_url (mailto) constant values #1", "?subject=Hello%20John%20Doe
 
 test_equal("parse_url invalid", -1, parse_url("john.com"))
 
+test_equal("parse_url, server only", {"http://john.com", "http", "john.com", "/", ""}, parse_url("http://john.com"))
+test_equal("parse_url, query after a slash", {"http://john.com/?a=1", "http", "john.com", "/", "?a=1"},
+	parse_url("http://john.com/?a=1"))
+test_equal("parse_url, query after the server", {"http://john.com?a=b/c", "http", "john.com", "/", "?a=b/c"},
+	parse_url("http://john.com?a=b/c"))
+test_equal("parse_url, other text before it", -1, parse_url("see http://john.com/"))
+test_equal("parse_url, mail without a query", {"mailto:a@b.c", "mailto", "a@b.c", "a", "b.c", ""},
+	parse_url("mailto:a@b.c"))
+
 test_report()

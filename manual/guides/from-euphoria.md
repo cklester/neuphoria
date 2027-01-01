@@ -149,6 +149,14 @@ number if they came after `=` or `:`, but not after a space: `-o=yes` gave 1 and
 The same happened with `1`, `on`, `y`, `true`, `ok` and `+`, and with `0`, `off`, `n`, `false` and
 `-`. A program that looks for 1 or 0 there has to look for the words now.
 
+## Internet
+
+- `receive_from` gets a whole packet, and not only its first 1023 bytes. An empty packet is `{address, port, ""}`, and not 0.
+- `send_to` returns an error if the address is not one. It used to send to everyone on the network.
+- `parse_querystring` takes `a=b=c` as `a` with the value `b=c`, and keeps names without `=`. `decode` leaves a `%` that no two hexadecimal digits follow.
+- `parse_url` takes only a text that is an address as a whole, and finds the query in `http://x.com?a=1` too.
+- `std/net/dns.e` has no `DNS_QUERY_...`, `NS_...` and `ADDR_...` any more. No routine used them.
+
 ## EDS databases
 
 Records keep their elements as they are. An old database has bytes where accented text was:

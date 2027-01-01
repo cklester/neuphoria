@@ -1,5 +1,56 @@
 --****
 -- # Sockets
+--
+-- A socket is an end of a connection to another program, on this computer or any other. This
+-- file gives you the system's own sockets. For web pages there are easier ways: the
+-- [web client](net-webclient.md) and the [web server](net-server.md).
+--
+-- There are two kinds:
+--
+-- - With **TCP** ([`SOCK_STREAM`]), two programs are connected. What one sends arrives complete and
+--   in order, but not in the same pieces: two calls of [`send`] can arrive as one, and one as two.
+-- - With **UDP** ([`SOCK_DGRAM`]), a program sends single packets to an address, without a
+--   connection. A packet arrives whole or not at all.
+--
+-- A client connects to a server, which waits for it at a port:
+--
+-- ```
+-- include std/socket.e
+--
+-- -- the server
+-- socket server = create(AF_INET, SOCK_STREAM, 0)
+-- if bind(server, "127.0.0.1", 5000) != OK or listen(server, 10) != OK then
+--     printf(2, "The port cannot be used: error %d\n", error_code())
+--     abort(1)
+-- end if
+-- sequence visitor = accept(server)  -- waits for a client
+-- send(visitor[1], "Hello!\n")
+-- sockets:close(visitor[1])
+-- sockets:close(server)
+-- ```
+--
+-- ```
+-- include std/socket.e
+--
+-- -- the client
+-- socket s = create(AF_INET, SOCK_STREAM, 0)
+-- if connect(s, "127.0.0.1", 5000) = OK then
+--     object text = receive(s)
+--     while sequence(text) do
+--         puts(1, text)
+--         text = receive(s)
+--     end while
+-- end if
+-- sockets:close(s)
+-- ```
+--
+-- - Write [`sockets:close`](#close), with the name of the file's namespace. `close` alone is the
+--   built-in routine for files.
+-- - What you send and receive is bytes. Use [`utf8_encode`] and [`utf8_decode`] for text in any
+--   language.
+-- - Addresses are numbers such as `"127.0.0.1"`, for IPv4. [`host_by_name`] finds the one of a name.
+-- - Most of these routines wait, and stop all tasks meanwhile. See [`set_blocking`] and [`poll`]
+--   for a program that talks to many others.
 namespace sockets
 
 include std/machine.e
@@ -34,389 +85,226 @@ enum
 constant M_SOCK_INFO = 4
 
 --****
--- ## Error Information
+-- ## Errors
+--
+-- A routine that fails returns one of these numbers, which are all negative. An error that is not
+-- here is the system's own number for it with its sign changed.
 
 --**
--- Gets the error code.
+-- Gives the error of the last routine of this file that failed.
 --
 -- Returns:
--- Integer [`OK`] on no error, otherwise any one of the `ERR_` constants to
--- follow.
+-- One of the `ERR_...` constants. Call it at once after the routine that failed. One that
+-- works does not set it back to [`OK`].
+--
+-- Most often you do not need it, because the routine returned the same number.
 
 public function error_code()
 	return machine_func(M_SOCK_ERROR_CODE, {})
 end function
 
 
---**
--- No error occurred.
-
-public constant OK = 0
-
---**
--- Permission has been denied. This can happen when using a send_to call on a broadcast
--- address without setting the socket option SO_BROADCAST. Another, possibly more common,
--- reason is you have tried to bind an address that is already exclusively bound by
--- another application.
---
--- May occur on a Unix Domain Socket when the socket directory or file could not be
--- accessed due to security.
-
-public constant ERR_ACCESS = -1
-
---**
--- Address is already in use.
-
-public constant ERR_ADDRINUSE = -2
-
---**
--- The specified address is not a valid local IP address on this computer.
-
-public constant ERR_ADDRNOTAVAIL = -3
-
---**
--- Address family not supported by the protocol family.
-
-public constant ERR_AFNOSUPPORT = -4
-
---**
--- Kernel resources to complete the request are temporarly unavailable.
-
-public constant ERR_AGAIN = -5
-
---**
--- Operation is already in progress.
-
-public constant ERR_ALREADY = -6
-
---**
--- Software has caused a connection to be aborted.
-
-public constant ERR_CONNABORTED = -7
-
---**
--- Connection was refused.
-
-public constant ERR_CONNREFUSED = -8
-
---**
--- An incomming connection was supplied however it was terminated by the remote peer.
-
-public constant ERR_CONNRESET           = -9
-
---**
--- Destination address required.
-
-public constant ERR_DESTADDRREQ = -10
-
---**
--- Address creation has failed internally.
-
-public constant ERR_FAULT = -11
-
---**
--- No route to the host specified could be found.
-
-public constant ERR_HOSTUNREACH = -12
-
---**
--- A blocking call is inprogress.
-
-public constant ERR_INPROGRESS = -13
-
---**
--- A blocking call was cancelled or interrupted.
-
-public constant ERR_INTR = -14
-
---**
--- An invalid sequence of command calls were made, for instance trying to `accept`
--- before an actual `listen` was called.
-
-public constant ERR_INVAL = -15
-
---**
--- An I/O error occurred while making the directory entry or allocating the
--- inode. (Unix Domain Socket).
-
-public constant ERR_IO = -16
-
---**
--- Socket is already connected.
-
-public constant ERR_ISCONN = -17
-
---**
--- An empty pathname was specified. (Unix Domain Socket).
-
-public constant ERR_ISDIR = -18
-
---**
--- Too many symbolic links were encountered. (Unix Domain Socket).
-
-public constant ERR_LOOP = -19
-
---**
--- The queue is not empty upon routine call.
-
-public constant ERR_MFILE = -20
-
---**
--- Message is too long for buffer size. This would indicate an internal error to
--- Neuphoria as Neuphoria sets a dynamic buffer size.
-
-public constant ERR_MSGSIZE = -21
-
---**
--- Component of the path name exceeded 255 characters or the entire path
--- exceeded 1023 characters. (Unix Domain Socket).
-
-public constant ERR_NAMETOOLONG = -22
-
---**
--- The network subsystem is down or has failed
-
-public constant ERR_NETDOWN = -23
-
---**
--- Network has dropped it's connection on reset.
-
-public constant ERR_NETRESET = -24
-
---**
--- Network is unreachable.
-
-public constant ERR_NETUNREACH = -25
-
---**
--- Not a file. (Unix Domain Sockets).
-
-public constant ERR_NFILE = -26
-
---**
--- No buffer space is available.
-
-public constant ERR_NOBUFS = -27
-
---**
--- Named socket does not exist. (Unix Domain Socket).
-
-public constant ERR_NOENT = -28
-
---**
--- Socket is not connected.
-
-public constant ERR_NOTCONN = -29
-
---**
--- Component of the path prefix is not a directory. (Unix Domain Socket).
-
-public constant ERR_NOTDIR = -30
-
---**
--- Socket system is not initialized (Windows only)
-
-public constant ERR_NOTINITIALISED = -31
-
---**
--- The descriptor is not a socket.
-
-public constant ERR_NOTSOCK = -32
-
---**
--- Operation is not supported on this type of socket.
-
-public constant ERR_OPNOTSUPP = -33
-
---**
--- Protocol not supported.
-
-public constant ERR_PROTONOSUPPORT = -34
-
---**
--- Protocol is the wrong type for the socket.
-
-public constant ERR_PROTOTYPE = -35
-
---**
--- The name would reside on a read-only file system. (Unix Domain Socket).
-
-public constant ERR_ROFS = -36
-
---**
--- The socket has been shutdown. Possibly a send/receive call after a shutdown took
--- place.
-
-public constant ERR_SHUTDOWN = -37
-
---**
--- Socket type is not supported.
-
-public constant ERR_SOCKTNOSUPPORT = -38
-
---**
--- Connection has timed out.
-
-public constant ERR_TIMEDOUT = -39
-
---**
--- The operation would block on a socket marked as non-blocking.
-
-public constant ERR_WOULDBLOCK = -40
-
---**
--- What was to be sent has an element that is not a byte, 0 to 255.
-
-public constant ERR_NOT_BYTES = -41
-
 --****
--- ## Socket Backend Constants
---
--- These values are used by the Neuphoria backend to pass information to this
--- library. The TYPE constants are used to identify to the [`info`] function
--- which family of constants are being retrieved (AF protocols, socket types,
--- and socket options, respectively).
+-- ### The errors
 
 public constant
-	--** When a particular constant was not defined by C,
-	-- the backend returns this value
+	--** There was no error
+	OK = 0,
+	--** You may not do this: use a port that is kept for the system or taken by another program, or send to everyone without `SO_BROADCAST`
+	ERR_ACCESS = -1,
+	--** The address and port are in use
+	ERR_ADDRINUSE = -2,
+	--** This computer does not have that address
+	ERR_ADDRNOTAVAIL = -3,
+	--** The address is not of the family of the socket
+	ERR_AFNOSUPPORT = -4,
+	--** There is nothing now: try again later
+	ERR_AGAIN = -5,
+	--** The socket is connecting already
+	ERR_ALREADY = -6,
+	--** The system ended the connection
+	ERR_CONNABORTED = -7,
+	--** Nothing listens at that port
+	ERR_CONNREFUSED = -8,
+	--** The other end broke the connection off
+	ERR_CONNRESET = -9,
+	--** An address to send to is missing
+	ERR_DESTADDRREQ = -10,
+	--** The address is not an address
+	ERR_FAULT = -11,
+	--** There is no way to that computer
+	ERR_HOSTUNREACH = -12,
+	--** The socket is still connecting
+	ERR_INPROGRESS = -13,
+	--** The wait was interrupted
+	ERR_INTR = -14,
+	--** The call is not right here, such as [`accept`] before [`listen`]
+	ERR_INVAL = -15,
+	--** Reading or writing failed (Unix sockets)
+	ERR_IO = -16,
+	--** The socket is connected already
+	ERR_ISCONN = -17,
+	--** The path is a folder, or empty (Unix sockets)
+	ERR_ISDIR = -18,
+	--** The path has too many links (Unix sockets)
+	ERR_LOOP = -19,
+	--** The program has too many sockets or files open
+	ERR_MFILE = -20,
+	--** The packet is too large
+	ERR_MSGSIZE = -21,
+	--** The path is too long (Unix sockets)
+	ERR_NAMETOOLONG = -22,
+	--** The network is down
+	ERR_NETDOWN = -23,
+	--** The network ended the connection
+	ERR_NETRESET = -24,
+	--** There is no way to that network
+	ERR_NETUNREACH = -25,
+	--** The system has too many files open
+	ERR_NFILE = -26,
+	--** The system has no room for more
+	ERR_NOBUFS = -27,
+	--** The path does not exist (Unix sockets)
+	ERR_NOENT = -28,
+	--** The socket is not connected
+	ERR_NOTCONN = -29,
+	--** A part of the path is not a folder (Unix sockets)
+	ERR_NOTDIR = -30,
+	--** The system's sockets were not started (Windows)
+	ERR_NOTINITIALISED = -31,
+	--** This is not a socket, or it was closed
+	ERR_NOTSOCK = -32,
+	--** This kind of socket cannot do that, or not with these flags
+	ERR_OPNOTSUPP = -33,
+	--** The system does not have that protocol
+	ERR_PROTONOSUPPORT = -34,
+	--** The protocol does not fit the type of the socket
+	ERR_PROTOTYPE = -35,
+	--** The disk can only be read (Unix sockets)
+	ERR_ROFS = -36,
+	--** That direction was shut down
+	ERR_SHUTDOWN = -37,
+	--** The system does not have that type of socket
+	ERR_SOCKTNOSUPPORT = -38,
+	--** There was no answer in time
+	ERR_TIMEDOUT = -39,
+	--** There is nothing now: try again later
+	ERR_WOULDBLOCK = -40,
+	--** What was to be sent has an element that is not a byte, 0 to 255
+	ERR_NOT_BYTES = -41
+
+--****
+-- ## Numbers of the system
+--
+-- Each system has its own numbers for kinds of sockets and for options. [`info`] asks for
+-- them, and the constants further down have them. You need the ones in this section only to call
+-- [`info`] yourself.
+
+public constant
+	--** The system does not have this
 	ESOCK_UNDEFINED_VALUE	= -9999,
-	--** If the backend doesn't recognize the flag in question
+	--** There is no such entry
 	ESOCK_UNKNOWN_FLAG	    = -9998,
+	--** Asks for the families of addresses, `AF_...`
 	ESOCK_TYPE_AF		    = 1,
+	--** Asks for the types of sockets, `SOCK_...`
 	ESOCK_TYPE_TYPE		    = 2,
+	--** Asks for the options, `SO_...`
 	ESOCK_TYPE_OPTION	    = 3
 
 --****
--- ## Socket Type Neuphoria Constants
+-- ### Places in the lists of info
 --
--- These values are used to retrieve the known values for `family` and
--- `sock_type` parameters of the [`create`] function from the Neuphoria
--- backend. (The reason for doing it this way is to retrieve the values defined
--- in C, instead of duplicating them here.) These constants are guarranteed
--- to never change, and to be the same value across platforms.
+-- Where a number is in what [`info`] returns. These are the same on every system.
 
 public constant
-	--**
-	-- Address family is unspecified
+	--** Any family
 	EAF_UNSPEC = 6,
-	--**
-	-- Local communications
+	--** Programs on the same computer, at a path
 	EAF_UNIX = 1,
-	--**
-	-- IPv4 Internet protocols
+	--** IPv4
 	EAF_INET = 2,
-	--**
-	-- IPv6 Internet protocols
+	--** IPv6
 	EAF_INET6 = 3,
-	--**
-	-- Appletalk
+	--** AppleTalk, of old Macs
 	EAF_APPLETALK = 4,
-	--**
-	-- Bluetooth (currently Windows-only)
+	--** Bluetooth, on Windows
 	EAF_BTH = 5,
-	--**
-	-- Provides sequenced, reliable, two-way, connection-based byte streams.
-	-- An out-of-band data transmission mechanism may be supported.
+	--** A connection, over which bytes arrive complete and in order: TCP
 	ESOCK_STREAM = 1,
-	--**
-	-- Supports datagrams (connectionless, unreliable messages of a
-	-- fixed maximum length).
+	--** Single packets, which can be lost: UDP
 	ESOCK_DGRAM = 2,
-	--**
-	-- Provides raw network protocol access.
+	--** Packets as the network has them, which only an administrator may use
 	ESOCK_RAW = 3,
-	--**
-	-- Provides a reliable datagram layer that does not guarantee ordering.
+	--** Packets that are not lost, in any order
 	ESOCK_RDM = 4,
-	--**
-	-- Obsolete and should not be used in new programs
+	--** Packets that arrive in order, over a connection
 	ESOCK_SEQPACKET = 5
 
 --****
--- ## Socket Type Constants
+-- ## Kinds of sockets
 --
--- These values are passed as the `family` and `sock_type` parameters of
--- the [`create`] function. They are OS-dependent.
+-- For [`create`]. Only `AF_INET` can be used with the rest of this file, because all its addresses
+-- are IPv4. A kind that the system does not have is -9999.
 sequence sockinfo = info(ESOCK_TYPE_AF)
 public constant
-	--**
-	-- Address family is unspecified
+	--** Any family
 	AF_UNSPEC = sockinfo[EAF_UNSPEC],
-	--**
-	-- Local communications
+	--** Programs on the same computer, at a path
 	AF_UNIX = sockinfo[EAF_UNIX],
-	--**
-	-- IPv4 Internet protocols
+	--** IPv4
 	AF_INET = sockinfo[EAF_INET],
-	--**
-	-- IPv6 Internet protocols
+	--** IPv6
 	AF_INET6 = sockinfo[EAF_INET6],
-	--**
-	-- Appletalk
+	--** AppleTalk, of old Macs
 	AF_APPLETALK = sockinfo[EAF_APPLETALK],
-	--**
-	-- Bluetooth (currently Windows-only)
+	--** Bluetooth, on Windows
 	AF_BTH = sockinfo[EAF_BTH]
 
 sockinfo = info(ESOCK_TYPE_TYPE)
 public constant
-	--**
-	-- Provides sequenced, reliable, two-way, connection-based byte streams.
-	-- An out-of-band data transmission mechanism may be supported.
+	--** A connection, over which bytes arrive complete and in order: TCP
 	SOCK_STREAM = sockinfo[ESOCK_STREAM],
-	--**
-	-- Supports datagrams (connectionless, unreliable messages of a
-	-- fixed maximum length).
+	--** Single packets, which can be lost: UDP
 	SOCK_DGRAM = sockinfo[ESOCK_DGRAM],
-	--**
-	-- Provides raw network protocol access.
+	--** Packets as the network has them, which only an administrator may use
 	SOCK_RAW = sockinfo[ESOCK_RAW],
-	--**
-	-- Provides a reliable datagram layer that does not guarantee ordering.
+	--** Packets that are not lost, in any order
 	SOCK_RDM = sockinfo[ESOCK_RDM],
-	--**
-	-- Obsolete and should not be used in new programs
+	--** Packets that arrive in order, over a connection
 	SOCK_SEQPACKET = sockinfo[ESOCK_SEQPACKET]
 
 --****
--- ## Select Accessor Constants
+-- ## What select returns
 --
--- Use with the result of [`select`].
+-- Use these with each element that [`select`] returns.
 
 public enum
-	--**
-	-- The socket
+	--** The socket
 	SELECT_SOCKET,
 
-	--**
-	-- Boolean (1/0) value indicating the readability.
+	--** 1 if there is something to receive or accept, or the other end has closed
 	SELECT_IS_READABLE,
 
-	--**
-	-- Boolean (1/0) value indicating the writeability.
+	--** 1 if there is room to send
 	SELECT_IS_WRITABLE,
 
-	--**
-	-- Boolean (1/0) value indicating the error state.
+	--** 1 if there is an error
 	SELECT_IS_ERROR
 
 --****
--- ## Shutdown Options
+-- ## Ways to shut down
 --
--- Pass one of the following to the `method` parameter of [`shutdown`].
+-- For [`shutdown`].
 
 public constant
-	--**
-	-- Shutdown the send operations.
+	--** Nothing more will be sent from here
 	SD_SEND = 1,
 
-	--**
-	-- Shutdown the receive operations.
+	--** Nothing more will be received here
 	SD_RECEIVE = 0,
 
-	--**
-	-- Shutdown both send and receive operations.
+	--** Both
 	SD_BOTH = 2
 
 constant
@@ -494,21 +382,14 @@ constant
 	ESO_RXQ_OVFL = 59
 
 --****
--- ## Socket Options
+-- ## Options
 --
--- Pass to the `optname` parameter of the functions [`get_option`]
--- and [`set_option`].
---
--- These options are highly OS specific and are normally not needed for most
--- socket communication. They are provided here for your convenience. If you should
--- need to set socket options, please refer to your OS reference material.
---
--- There may be other values that your OS defines and some defined here are not
--- supported on all operating systems.
+-- For [`get_option`] and [`set_option`]. Few programs need any. What they do is in the
+-- description of `setsockopt` of your system. One that your system does not have is -9999.
 sockinfo = info(ESOCK_TYPE_OPTION)
 
 --****
--- ### Socket Options In Common
+-- ### On every system
 public constant
 	SOL_SOCKET = sockinfo[ESOL_SOCKET],
 	SO_DEBUG = sockinfo[ESO_DEBUG],
@@ -529,16 +410,18 @@ public constant
 	SO_OOBINLINE = sockinfo[ESO_OOBINLINE]
 
 --****
--- ### Options for TCP
+-- ### For TCP
 --
--- `set_option(sock, IPPROTO_TCP, TCP_NODELAY, 1)` sends small pieces at once
--- instead of waiting for more to go with them.
+-- `set_option(s, IPPROTO_TCP, TCP_NODELAY, 1)` sends small pieces at once. Otherwise the system
+-- can wait for more to go with them.
 public constant
 	IPPROTO_TCP = 6,
 	TCP_NODELAY = 1
 
 --****
--- ### Windows Socket Options
+-- ### Mostly on Windows
+--
+-- `SO_REUSEPORT` is the exception: Windows does not have it, and the others do.
 public constant
 	SO_USELOOPBACK = sockinfo[ESO_USELOOPBACK],
 	SO_DONTLINGER = sockinfo[ESO_DONTLINGER],
@@ -558,7 +441,7 @@ public constant
 	SO_SYNCHRONOUS_NONALERT = sockinfo[ESO_SYNCHRONOUS_NONALERT]
 
 --****
--- ### LINUX Socket Options
+-- ### On Linux
 public constant
 	SO_SNDBUFFORCE = sockinfo[ESO_SNDBUFFORCE],
 	SO_RCVBUFFORCE = sockinfo[ESO_RCVBUFFORCE],
@@ -569,7 +452,9 @@ public constant
 	SO_PEERCRED = sockinfo[ESO_PEERCRED]
 
 --****
--- ### - Security levels - as per NRL IPv6 - do not actually do anything
+-- ### Security on Linux
+--
+-- The first three do nothing.
 public constant
 	SO_SECURITY_AUTHENTICATION = sockinfo[ESO_SECURITY_AUTHENTICATION],
 	SO_SECURITY_ENCRYPTION_TRANSPORT = sockinfo[ESO_SECURITY_ENCRYPTION_TRANSPORT],
@@ -577,7 +462,7 @@ public constant
 	SO_BINDTODEVICE = sockinfo[ESO_BINDTODEVICE]
 
 --****
--- ### LINUX Socket Filtering Options
+-- ### Filters and more on Linux
 public constant
 	SO_ATTACH_FILTER = sockinfo[ESO_ATTACH_FILTER],
 	SO_DETACH_FILTER = sockinfo[ESO_DETACH_FILTER],
@@ -596,106 +481,52 @@ public constant
 	SO_RXQ_OVFL = sockinfo[ESO_RXQ_OVFL]
 
 --****
--- ## Send Flags
+-- ## Flags
 --
--- Pass to the `flags` parameter of [`send`] and [`receive`]
+-- For [`send`], [`receive`], [`send_to`] and [`receive_from`]. Add several together.
+--
+-- They have the numbers of Linux. Only `MSG_OOB`, `MSG_PEEK` and `MSG_DONTROUTE` are the same
+-- everywhere. Do not use the others on Windows or macOS, where the number can mean something else
+-- or is an error.
 
 public constant
-	--**
-	-- Sends out-of-band data on sockets that support this notion (e.g., of
-	-- type [`SOCK_STREAM`]); the underlying protocol must also support
-	-- out-of-band data.
-
+	--** Sends or gets urgent data
 	MSG_OOB = #1,
-
-	--**
-	-- This flag causes the receive operation to return data from the
-	-- beginning of the receive queue without removing that data from the
-	-- queue.  Thus, a subsequent receive call will return the same data.
-
+	--** Gets data and leaves it there, so that the next call gets it again
 	MSG_PEEK = #2,
-
-	--**
-	-- Do not use a gateway to send out the packet, only send to hosts on
-	-- directly connected networks.  This is usually used only by diagnostic
-	-- or routing programs.  This is only defined for protocol families that
-	-- route; packet sockets do not.
-
+	--** Sends only to computers on the same network
 	MSG_DONTROUTE = #4,
-
+	--** Is the same number
 	MSG_TRYHARD = #4,
-
-	--**
-	-- Indicates that some control data were discarded due to lack of space in
-	-- the buffer for ancillary data.
-
+	--** Says that control data was cut
 	MSG_CTRUNC = #8,
-
+	--** Is for the system's own use
 	MSG_PROXY = #10,
-
-	--**
-	-- Indicates that the trailing portion of a datagram was discarded because
-	-- the datagram was larger than the buffer supplied.
-
+	--** Says that a packet was cut
 	MSG_TRUNC = #20,
-
-	--**
-	-- Enables non-blocking operation; if the operation would block, EAGAIN
-	-- or EWOULDBLOCK is returned.
-
+	--** Does not wait: returns [`ERR_AGAIN`] or [`ERR_WOULDBLOCK`] instead. [`set_blocking`] works everywhere
 	MSG_DONTWAIT = #40,
-
-	--**
-	-- Terminates a record (when this notion is supported, as for sockets of
-	-- type [`SOCK_SEQPACKET`]).
-
+	--** Ends a record, with `SOCK_SEQPACKET`
 	MSG_EOR = #80,
-
-	--**
-	-- This flag requests that the operation block until the full request is
-	-- satisfied.  However, the call may still return less data than requested
-	-- if a signal is caught, an error or disconnect occurs, or the next data
-	-- to be received is of a different type than that returned.
-
+	--** Waits until as much has arrived as was asked for
 	MSG_WAITALL = #100,
-
+	--** Is for the system's own use
 	MSG_FIN = #200,
-
+	--** Is for the system's own use
 	MSG_SYN = #400,
-
-	--**
-	-- Tell the link layer that forward progress happened: you got a
-	-- successful reply from the other side.  If the link layer doesn't get
-	-- this it will regularly reprobe the neighbor (e.g., via a unicast ARP).
-	-- Only valid on [`SOCK_DGRAM`] and [`SOCK_RAW`] sockets and currently only
-	-- implemented for IPv4 and IPv6.
-
+	--** Tells the system that the other end answers
 	MSG_CONFIRM = #800,
-
+	--** Is for the system's own use
 	MSG_RST = #1000,
-
-	--**
-	-- Indicates that no data was received but an extended error from the
-	-- socket error queue.
-
+	--** Gets errors that the system has kept
 	MSG_ERRQUEUE = #2000,
-
-	--**
-	-- Requests not to send SIGPIPE on errors on stream oriented sockets when
-	-- the other end breaks the connection. The EPIPE error is still
-	-- returned.
-
+	--** Does not stop the program when the other end has left: [`send`] returns an error
 	MSG_NOSIGNAL = #4000,
-
-	--**
-	-- The caller has more data to send. This flag is used with TCP sockets
-	-- to obtain the same effect as the TCP_CORK socket option, with the
-	-- difference that this flag can be set on a per-call basis.
-
+	--** Says that more follows at once, so that the system can send it together
 	MSG_MORE = #8000
 
 --****
--- ## Server and Client Sides
+-- ## For servers and clients
 
 -- **
 -- @devdoc@
@@ -716,7 +547,11 @@ export enum
 	SOCKET_SOCKADDR_IN
 
 --**
--- Socket type
+-- Is the type of a socket.
+--
+-- Returns:
+-- 1 for a sequence of two atoms, which is what [`create`] returns. It does not tell whether
+-- the socket is open.
 
 public type socket(object o)
 	if not sequence(o) then 
@@ -752,40 +587,29 @@ end procedure
 integer delete_socket_rid = routine_id("delete_socket")
 
 --**
--- Creates a new socket.
+-- Makes a socket.
 --
 -- Parameters:
--- - `family`: an integer
--- - `sock_type`: an integer, the type of socket to create
--- - `protocol`: an integer, the communication protocol being used
---
--- `family` options:
---
--- - [`AF_UNIX`]
--- - [`AF_INET`]
--- - [`AF_INET6`]
--- - [`AF_APPLETALK`]
--- - [`AF_BTH`]
---
--- `sock_type` options:
---
--- - [`SOCK_STREAM`]
--- - [`SOCK_DGRAM`]
--- - [`SOCK_RAW`]
--- - [`SOCK_RDM`]
--- - [`SOCK_SEQPACKET`]
+-- - `family`: [`AF_INET`]
+-- - `sock_type`: [`SOCK_STREAM`] for TCP, or [`SOCK_DGRAM`] for UDP
+-- - `protocol`: 0
 --
 -- Returns:
--- An object, an atom, representing an integer code on failure, else a sequence representing a valid socket id.
+-- The socket, or an atom, which is an error.
 --
--- Comments:
--- On Windows you must have Windows Sockets version 2.2 or greater installed.  This means at
--- least Windows 2000 Professional or Windows 2000 Server.
+-- Close it when you need it no more, with `sockets:close`.
 --
--- Example 1:
+-- Example:
 -- ```
--- socket = create(AF_INET, SOCK_STREAM, 0)
+-- object s = create(AF_INET, SOCK_STREAM, 0)
+-- if atom(s) then
+--     printf(2, "There is no socket: error %d\n", s)
+--     abort(1)
+-- end if
 -- ```
+--
+-- See Also:
+-- [`connect`], [`bind`], [`close`](#close)
 
 public function create(integer family, integer sock_type, integer protocol)
 	object o = machine_func(M_SOCK_SOCKET, { family, sock_type, protocol })
@@ -800,65 +624,81 @@ end function
 -- Closes a socket.
 --
 -- Parameters:
--- - `sock`: the socket to close
+-- - `sock`: the socket
 --
 -- Returns:
--- An integer, 0 on success and -1 on error.
+-- 0, or an error.
 --
--- Comments:
--- It may take several minutes for the OS to declare the socket as closed.
+-- Write `sockets:close(s)`: without `sockets:` it is the built-in routine for files.
+--
+-- What was sent still arrives. On Linux and macOS, a server that has closed its socket may have
+-- to wait a minute or so before it can [`bind`] to the same port again, unless it sets
+-- `SO_REUSEADDR` before.
+--
+-- Example:
+-- ```
+-- socket s = create(AF_INET, SOCK_STREAM, 0)
+-- ? sockets:close(s)  -- 0
+-- ```
+--
+-- See Also:
+-- [`create`], [`shutdown`]
 
 public function close(socket sock)
 	return machine_func(M_SOCK_CLOSE, { sock })
 end function
 
 --**
--- Partially or fully close a socket.
+-- Ends a connection in one direction or in both. The socket stays open until you close it.
 --
 -- Parameters:
--- - `sock`: the socket to shutdown
--- - `method`: the way used to close the socket
+-- - `sock`: the socket
+-- - `method`: [`SD_SEND`], [`SD_RECEIVE`] or [`SD_BOTH`]
 --
 -- Returns:
--- An integer, 0 on success and -1 on error.
+-- 0, or an error, such as [`ERR_NOTCONN`].
 --
--- Comments:
--- Three constants are defined that can be sent to `method`:
+-- With `SD_SEND` you say that you have sent everything. The other end then gets 0 from
+-- [`receive`] after the last byte, and can still answer.
 --
--- - [`SD_SEND`] -- shutdown the send operations.
--- - [`SD_RECEIVE`] -- shutdown the receive operations.
--- - [`SD_BOTH`] -- shutdown both send and receive operations.
---
--- It may take several minutes for the OS to declare the socket as closed.
+-- See Also:
+-- [`close`](#close)
 
 public function shutdown(socket sock, atom method=SD_BOTH)
 	return machine_func(M_SOCK_SHUTDOWN, { sock, method })
 end function
 
 --**
--- Determines the read, write and error status of one or more sockets.
+-- Tells which sockets have something to do, and can wait for it. [`poll`] does the same, is easier
+-- to use, and takes any number of sockets.
 --
 -- Parameters:
--- - `sockets_read`: either one socket or a sequence of sockets to check for reading.
--- - `sockets_write`: either one socket or a sequence of sockets to check for writing.
--- - `sockets_err`: either one socket or a sequence of sockets to check for errors.
--- - `timeout`: maximum time to wait to determine a sockets status, seconds part
--- - `timeout_micro`: maximum time to wait to determine a sockets status, microsecond part
+-- - `sockets_read`: a socket, or a sequence of them, to look at for something to receive or accept
+-- - `sockets_write`: the same, for room to send
+-- - `sockets_err`: the same, for errors
+-- - `timeout`: how many seconds to wait at most. With 0 it only looks.
+-- - `timeout_micro`: millionths of a second to wait besides
 --
 -- Returns:
--- A sequence, of the same size of all unique sockets containing
--- `{ socket, read_status, write_status, error_status }` for each socket passed
--- 2 to the function.
--- Note that the sockets returned are not guaranteed to be in any particular order.
+-- A sequence with an element for each different socket, `{socket, readable, writable, error}`.
+-- The last three are 1 or 0. The order is not that in which you gave them. An atom is an error.
 --
--- Comments:
--- Using select, you can check to see if a socket has data waiting and
--- is read to be read, if a socket can be written to and if a socket has
--- an error status.
+-- It takes at most 64 sockets on Windows, and 1024 elsewhere. Give `{}` for a list that you do
+-- not need. Windows gives an error if all three are empty.
 --
--- `select` allows for fine-grained control over your sockets; it allows you
--- to specify that a given socket only be checked for reading or for only
--- reading and writing, etc.
+-- Example:
+-- ```
+-- socket a = create(AF_INET, SOCK_DGRAM, 0), b = create(AF_INET, SOCK_DGRAM, 0)
+-- sequence found = select({a, b}, {}, {}, 5)
+-- for s in found do
+--     if s[SELECT_IS_READABLE] then
+--         object text = receive(s[SELECT_SOCKET])
+--     end if
+-- end for
+-- ```
+--
+-- See Also:
+-- [`poll`]
 
 
 public function select(object sockets_read, object sockets_write,
@@ -892,26 +732,43 @@ public function select(object sockets_read, object sockets_write,
 end function
 
 --**
--- Sends TCP data to a socket connected remotely.
+-- Sends bytes over a connection.
 --
 -- Parameters:
--- - `sock`: the socket to send data to
--- - `data`: a sequence of atoms, what to send
--- - `flags`: flags (see [Send Flags])
--- - `from`: an integer, the index in `data` to start at. See below.
+-- - `sock`: the socket
+-- - `data`: the bytes
+-- - `flags`: a sum of [flags](#flags), most often 0
+-- - `from`: the index in `data` to start at. See below.
 --
 -- Returns:
--- An integer, the number of characters sent, or a negative number for an
+-- How many bytes were sent, or a negative number, which is an error. It waits until the system has
+-- taken them all.
 --
--- Errors:
--- see [`error_code`].
+-- Without `from`, an element that is not a byte stops the program. On Linux, so does sending to
+-- somebody who has left, unless `flags` is [`MSG_NOSIGNAL`].
 --
--- Comments:
--- With `from`, a socket that does not block ([`set_blocking`]) can send a
--- long text in pieces: it sends as much as the system takes now, which may be
--- nothing, and returns how much that was. Then the other end having left
--- never stops the program, and an element that is not a byte is an error,
--- [`ERR_NOT_BYTES`].
+-- With `from`, even 1, neither does: you get [`ERR_NOT_BYTES`] or another error. This is also the way
+-- for a socket that never waits ([`set_blocking`]). It sends as much as there is room for,
+-- perhaps nothing, and returns how much that was. Later you go on from there.
+--
+-- Example:
+-- ```
+-- socket s = create(AF_INET, SOCK_STREAM, 0)
+-- sequence text = repeat('a', 1000000)
+-- connect(s, "127.0.0.1", 5000)
+--
+-- integer next = 1
+-- while next <= length(text) do
+--     integer sent = send(s, text, 0, next)
+--     if sent < 0 then
+--         exit -- the connection is over
+--     end if
+--     next += sent
+-- end while
+-- ```
+--
+-- See Also:
+-- [`receive`], [`send_to`]
 
 public function send(socket sock, sequence data, atom flags=0, integer from=0)
 	if from then
@@ -921,51 +778,64 @@ public function send(socket sock, sequence data, atom flags=0, integer from=0)
 end function
 
 --**
--- Receives data from a bound socket.
+-- Gets what has arrived over a connection.
 --
 -- Parameters:
--- - `sock`: the socket to get data from
--- - `flags`: flags (see [Send Flags])
--- - `most`: an integer, the most bytes to get at once, up to 65536
+-- - `sock`: the socket
+-- - `flags`: a sum of [flags](#flags), most often 0
+-- - `most`: the most bytes to get at once, up to 65536
 --
 -- Returns:
--- A sequence, either a full string of data on success, or an atom indicating
--- the error code. 0 means that the other end has closed the connection.
+-- A sequence of bytes, 0 if the other end has closed the connection, or a negative number, which
+-- is an error.
 --
--- Comments:
--- This function will not return until data is actually received on the socket,
--- unless the flags parameter contains [`MSG_DONTWAIT`].
+-- It waits until something has arrived, and returns that, even if it is a single byte. So go on
+-- until you have all that you expect. To wait for a limited time, call [`poll`] before.
 --
--- [`MSG_DONTWAIT`] only works on Linux kernels 2.4 and above. To be cross-platform
--- you should use [`select`] to determine if a socket is readable, i.e. has data
--- waiting.
+-- Example:
+-- ```
+-- socket s = create(AF_INET, SOCK_STREAM, 0)
+-- connect(s, "127.0.0.1", 5000)
+--
+-- sequence all = ""
+-- object piece = receive(s)
+-- while sequence(piece) do
+--     all &= piece
+--     piece = receive(s)
+-- end while
+-- ```
+--
+-- See Also:
+-- [`send`], [`poll`], [`receive_from`]
 
 public function receive(socket sock, atom flags=0, integer most=1023)
 	return machine_func(M_SOCK_RECV, { sock, flags, most })
 end function
 
 --**
--- Tells whether a socket makes the program wait.
+-- Says whether the routines wait for a socket.
 --
 -- Parameters:
 -- - `sock`: the socket
--- - `on`: an integer, 0 for a socket that never waits, and 1 for one that
---   does, as every new socket
+-- - `on`: 1 to wait, as with every new socket, or 0 never to
 --
 -- Returns:
--- An integer, 0 on success and an error code if not.
+-- 0, or an error.
 --
--- Comments:
--- When a socket that does not block has nothing to give, [`receive`] and
--- [`accept`] return [`ERR_WOULDBLOCK`] or [`ERR_AGAIN`] at once. Use
--- [`poll`] to learn when to try again.
+-- When a socket that never waits has nothing to give, [`receive`] and [`accept`] return
+-- [`ERR_WOULDBLOCK`] or [`ERR_AGAIN`] at once. [`poll`] tells when to try again.
+--
+-- See Also:
+-- [`poll`], [`send`]
 
 public function set_blocking(socket sock, integer on)
 	return machine_func(M_SOCK_BLOCKING, { sock, on })
 end function
 
---**
--- What to wait for with [`poll`], and what it found
+--****
+-- ### What poll looks for
+--
+-- Give these to [`poll`], which also returns them.
 
 public constant
 	--** There is something to receive or accept, or the other end has closed
@@ -980,80 +850,68 @@ public constant
 --
 -- Parameters:
 -- - `sockets`: a sequence of sockets
--- - `wanted`: a sequence as long, with `POLL_READ`, `POLL_WRITE` or
---   their sum for each socket
--- - `seconds`: an atom, the most seconds to wait. 0 only looks.
+-- - `wanted`: a sequence as long, with `POLL_READ`, `POLL_WRITE` or their sum for each socket
+-- - `seconds`: how long to wait at most. It can be a fraction. With 0 it only looks.
 --
 -- Returns:
--- A sequence of pairs in a row, `{index, found, index, found, ...}`:
--- the index of a socket in `sockets`, and a sum of `POLL_...` values. It is
--- empty if the time was up. An atom is an error code.
+-- A sequence `{index, found, index, found, ...}`: the index of a socket in `sockets`, and a sum of
+-- `POLL_...` values. It is empty if the time was up. An atom is an error.
 --
--- Comments:
--- [`select`] does the same for a few sockets, but at most 64 on Windows and
--- 1024 elsewhere. This has no limit.
---
--- Example 1:
+-- Example:
 -- ```
+-- socket a = create(AF_INET, SOCK_DGRAM, 0), b = create(AF_INET, SOCK_DGRAM, 0)
 -- sequence found = poll({a, b}, {POLL_READ, POLL_READ}, 0.5)
 -- for i = 1 to length(found) by 2 do
---     -- socket number found[i] is ready
+--     printf(1, "socket %d has something\n", found[i])
 -- end for
 -- ```
+--
+-- See Also:
+-- [`set_blocking`], [`select`]
 
 public function poll(sequence sockets, sequence wanted, atom seconds)
 	return machine_func(M_SOCK_POLL, { sockets, wanted, floor(seconds * 1000 + 0.999) })
 end function
 
 --**
--- Gets options for a socket.
+-- Gives an option of a socket.
 --
 -- Parameters:
 -- - `sock`: the socket
--- - `level`: an integer, the option level
--- - `optname`: requested option (See [Socket Options])
+-- - `level`: [`SOL_SOCKET`], or [`IPPROTO_TCP`] for [`TCP_NODELAY`]
+-- - `optname`: one of the [options](#options)
 --
 -- Returns:
--- An object, either:
+-- Its value, or a negative number, which is an error. One that is on can have another value than 1.
 --
--- - On error, {"ERROR",error_code}.
--- - On success, either an atom or a sequence containing the option value, depending on the option.
+-- Only options that are a single integer can be used. `SO_LINGER` is not one, nor are
+-- `SO_SNDTIMEO` and `SO_RCVTIMEO` on other systems than Windows.
 --
--- Comments:
--- Primarily for use in multicast or more advanced socket
--- applications.  `Level` is the option level, and `option_name` is the
--- option for which values are being sought. `Level` is usually
--- [`SOL_SOCKET`].
---
--- Returns:
--- - On error, an atom indicating the error code.
--- - On success, either an atom or
--- a sequence containing the option value.
+-- Example:
+-- ```
+-- socket s = create(AF_INET, SOCK_STREAM, 0)
+-- ? get_option(s, SOL_SOCKET, SO_KEEPALIVE)     -- 0
+-- ? set_option(s, SOL_SOCKET, SO_KEEPALIVE, 1)  -- 1
+-- ```
 --
 -- See Also:
--- [`get_option`]
+-- [`set_option`]
 
 public function get_option(socket sock, integer level, integer optname)
 	return machine_func(M_SOCK_GETSOCKOPT, { sock, level, optname })
 end function
 
 --**
--- Sets options for a socket.
+-- Changes an option of a socket.
 --
 -- Parameters:
--- - `sock`: an atom, the socket id
--- - `level`: an integer, the option level
--- - `optname`: requested option (See [Socket Options])
--- - `val`: an object, the new value for the option
+-- - `sock`: the socket
+-- - `level`: [`SOL_SOCKET`], or [`IPPROTO_TCP`] for [`TCP_NODELAY`]
+-- - `optname`: one of the [options](#options)
+-- - `val`: an integer, the new value. 1 turns an option on, and 0 off.
 --
 -- Returns:
--- An integer, 0 on success, -1 on error.
---
--- Comments:
--- Primarily for use in multicast or more advanced socket
--- applications.  `Level` is the option level, and `option_name` is the
--- option for which values are being set.  `Level` is usually
--- [`SOL_SOCKET`].
+-- The new value, or a negative number, which is an error. So 1 means that the option is on now.
 --
 -- See Also:
 -- [`get_option`]
@@ -1063,23 +921,22 @@ public function set_option(socket sock, integer level, integer optname, object v
 end function
 
 --**
--- Gets the address and the port that a socket has on this computer.
+-- Gives the address and the port that a socket has on this computer.
 --
 -- Parameters:
 -- - `sock`: the socket
 --
 -- Returns:
--- A sequence, `{address, port}`, or an atom, an error code.
+-- `{address, port}`, or an atom, which is an error.
 --
--- Comments:
--- When you [`bind`] a socket to port 0, the system picks a free port. This tells
--- which one it is.
+-- When you [`bind`] a socket to port 0, the system picks a free one. This tells which.
 --
--- A socket has no address before [`bind`], [`connect`] or [`send_to`]. Then
--- this gives an error on Windows, and `{"0.0.0.0", 0}` elsewhere.
+-- A socket has no address before [`bind`], [`connect`] or [`send_to`]. Then this is an error on
+-- Windows, and `{"0.0.0.0", 0}` elsewhere.
 --
--- Example 1:
+-- Example:
 -- ```
+-- socket server = create(AF_INET, SOCK_STREAM, 0)
 -- if bind(server, "127.0.0.1", 0) = OK then
 --     sequence here = local_address(server)
 --     printf(1, "listening on port %d\n", here[2])
@@ -1094,30 +951,38 @@ public function local_address(socket sock)
 end function
 
 --****
--- ## Client Side Only
+-- ## For clients
 
 --**
--- Establishes an outgoing connection to a remote computer. Only works with TCP sockets.
+-- Connects to a server.
 --
 -- Parameters:
 -- - `sock`: the socket
--- - `address`: ip address to connect, optionally with :PORT at the end
--- - `port`: port number
+-- - `address`: the address, which can have a colon and the port at its end
+-- - `port`: the port. If it is missing in both places, it is 80.
 --
 -- Returns:
--- An integer, 0 for success and non-zero on failure.  See the `ERR_*` constants
--- for supported values.
+-- 0, or an error: [`ERR_CONNREFUSED`] if nothing listens at that port, [`ERR_TIMEDOUT`] if nobody
+-- answers, or [`ERR_FAULT`] if `address` is not an address. For a name, ask [`host_by_name`].
 --
--- Comments:
--- `address` can contain a port number. If it does not, it has to be supplied
--- to the `port` parameter.
+-- On macOS a socket that has failed to connect cannot try again: make a new one.
 --
--- Example 1:
+-- Example:
 -- ```
--- success = connect(sock, "11.1.1.1") -- uses default port 80
--- success = connect(sock, "11.1.1.1:110") -- uses port 110
--- success = connect(sock, "11.1.1.1", 345) -- uses port 345
+-- include std/socket.e
+-- include std/net/dns.e
+--
+-- object found = host_by_name("example.com")
+-- if sequence(found) then
+--     socket s = create(AF_INET, SOCK_STREAM, 0)
+--     if connect(s, found[HOST_IPS][1], 80) = OK then
+--         puts(1, "connected\n")
+--     end if
+-- end if
 -- ```
+--
+-- See Also:
+-- [`create`], [`send`], [`receive`]
 
 public function connect(socket sock, sequence address, integer port=-1)
 	object sock_data = common:parse_ip_address(address, port)
@@ -1126,30 +991,34 @@ public function connect(socket sock, sequence address, integer port=-1)
 end function
 
 --****
--- ## Server Side Only
+-- ## For servers
 
 --**
--- Joins a socket to a specific local internet address and port so
--- later calls only need to provide the socket.
+-- Gives a socket an address and a port on this computer. A server needs that, and so does a
+-- program that waits for UDP packets.
 --
 -- Parameters:
 -- - `sock`: the socket
--- - `address`: the address to bind the socket to
--- - `port`: optional, if not specified you must include :PORT in
---   the address parameter.
+-- - `address`: an address of this computer, which can have a colon and the port at its end
+-- - `port`: the port. If it is missing in both places, it is 80. With 0 the system picks a free one.
 --
 -- Returns:
--- An integer, 0 on success and -1 on failure.
+-- 0, or an error: [`ERR_ADDRINUSE`] if another program has the port, [`ERR_ACCESS`] if you may not
+-- use it, or [`ERR_ADDRNOTAVAIL`] if this computer does not have the address.
 --
--- Example 1:
+-- - With `"127.0.0.1"`, only programs on this computer can reach the server.
+-- - With `"0.0.0.0"`, others can too. The system's firewall may ask first.
+--
+-- Example:
 -- ```
--- -- Bind to all interfaces on the default port 80.
--- success = bind(socket, "0.0.0.0")
--- -- Bind to all interfaces on port 8080.
--- success = bind(socket, "0.0.0.0:8080")
--- -- Bind only to the 243.17.33.19 interface on port 345.
--- success = bind(socket, "243.17.33.19", 345)
+-- socket s = create(AF_INET, SOCK_STREAM, 0)
+-- if bind(s, "127.0.0.1", 8080) = ERR_ADDRINUSE then
+--     puts(2, "Another program uses port 8080\n")
+-- end if
 -- ```
+--
+-- See Also:
+-- [`listen`], [`local_address`]
 
 public function bind(socket sock, sequence address, integer port=-1)
 	object sock_data = common:parse_ip_address(address, port)
@@ -1158,67 +1027,74 @@ public function bind(socket sock, sequence address, integer port=-1)
 end function
 
 --**
--- Starts monitoring a connection. Only works with TCP sockets.
+-- Lets a server's socket take connections. Call it once, after [`bind`]. It is for TCP only.
 --
 -- Parameters:
 -- - `sock`: the socket
--- - `backlog`: the number of connection requests that
---   can be kept waiting before the OS refuses to hear any more.
+-- - `backlog`: how many clients may wait for [`accept`] before the system turns others away
 --
 -- Returns:
--- An integer, 0 on success and an error code on failure.
+-- 0, or an error.
 --
--- Comments:
--- Once the socket is created and bound, this will indicate to the
--- operating system that you are ready to being listening for connections.
---
--- The value of `backlog` is strongly dependent on both the hardware
--- and the amount of time it takes the program to process each
--- connection request.
---
--- This function must be executed after [`bind`].
+-- See Also:
+-- [`accept`]
 
 public function listen(socket sock, integer backlog)
 	return machine_func(M_SOCK_LISTEN, { sock, backlog })
 end function
 
 --**
--- Produces a new socket for an incoming connection.
+-- Takes the next connection to a server.
 --
 -- Parameters:
--- - `sock`: the server socket
+-- - `sock`: the server's socket, after [`listen`]
 --
 -- Returns:
--- - On error, an atom.
--- - On success, a sequence: `{socket client, sequence client_ip_address}`.
+-- `{socket, address}`: a new socket for this client, and the client's address as a text. An atom is
+-- an error.
 --
--- Comments:
--- Using this function allows communication to occur on a
--- "side channel" while the main server socket remains available
--- for new connections.
+-- It waits until somebody connects. The server's own socket goes on listening. Close the client's
+-- socket when you are done with it.
 --
--- `accept` must be called after `bind` and `listen`.
+-- See Also:
+-- [`listen`], [`receive`], [`send`]
 
 public function accept(socket sock)
 	return machine_func(M_SOCK_ACCEPT, { sock })
 end function
 
 --****
--- ## UDP Only
+-- ## UDP
 
 --**
--- Sends a UDP packet to a given socket.
+-- Sends a packet.
 --
 -- Parameters:
--- - `sock`: the server socket
--- - `data`: the data to be sent
--- - `ip`: the ip where the data is to be sent to (ip:port)
---   is acceptable
--- - `port`: the port where the data is to be sent on (if not supplied with the ip)
--- - `flags`: flags (see [Send Flags])
+-- - `sock`: a socket of the type [`SOCK_DGRAM`]
+-- - `data`: the bytes, at most 65507. Keep it below about 1400 if you can: larger packets go
+--   in parts, and are lost if one of them is.
+-- - `address`: the address to send it to, which can have a colon and the port at its end
+-- - `port`: the port
+-- - `flags`: a sum of [flags](#flags), most often 0
 --
 -- Returns:
--- An `integer` status code.
+-- How many bytes were sent, or a negative number, which is an error: [`ERR_MSGSIZE`] if there
+-- are too many, or [`ERR_FAULT`] if `address` is not an address.
+--
+-- That it was sent does not mean that it arrives.
+--
+-- To send to everyone on the local network, use the address `"255.255.255.255"`. First turn
+-- `SO_BROADCAST` on, with [`set_option`].
+--
+-- Example:
+-- ```
+-- socket a = create(AF_INET, SOCK_DGRAM, 0), b = create(AF_INET, SOCK_DGRAM, 0)
+-- bind(a, "127.0.0.1", 0)
+-- sequence here = local_address(a)
+-- ? send_to(b, "hello", here[1], here[2])  -- 5
+-- sequence packet = receive_from(a)
+-- ? packet[3]                              -- "hello"
+-- ```
 --
 -- See Also:
 -- [`receive_from`]
@@ -1231,20 +1107,20 @@ public function send_to(socket sock, sequence data, sequence address, integer po
 end function
 
 --**
--- Receives a UDP packet from a given socket.
+-- Waits for a packet.
 --
 -- Parameters:
--- - `sock`: the server socket
--- - `flags`: flags (see [Send Flags])
+-- - `sock`: a socket of the type [`SOCK_DGRAM`], after [`bind`]
+-- - `flags`: a sum of [flags](#flags), most often 0
 --
 -- Returns:
--- A `sequence` containing { client_ip, client_port, data } or an `atom` error code.
+-- `{address, port, data}`: who sent it, and the bytes, which can be none. An atom is an error.
 --
--- Comments:
--- To answer, give the address and the port to [`send_to`].
+-- To answer, give the address and the port to [`send_to`]. To wait for a limited time, call
+-- [`poll`] before.
 --
 -- See Also:
--- [`send_to`]
+-- [`send_to`], [`poll`]
 
 public function receive_from(socket sock, atom flags=0)
     return machine_func(M_SOCK_RECVFROM, { sock, flags })
@@ -1258,7 +1134,6 @@ end function
 -- programs on a local network can find one another without knowing an address. Use
 -- one from `239.0.0.0` up for a program of your own.
 --
--- Example 1:
 -- ```
 -- -- hear what is sent to the group
 -- socket s = create(AF_INET, SOCK_DGRAM, 0)
@@ -1361,23 +1236,22 @@ public function set_multicast_interface(socket sock, sequence interface)
 end function
 
 --****
--- ## Information
+-- ## Services and numbers
 
 --**
--- Gets service information by name.
+-- Gives the port that a service most often has.
 --
 -- Parameters:
--- - `name`: service name.
--- - `protocol`: protocol. Default is not to search by protocol.
+-- - `name`: the name of the service, such as `"http"`
+-- - `protocol`: `"tcp"` or `"udp"`, or 0 for either
 --
 -- Returns:
--- A sequence, containing `{ official protocol name, protocol, port number }` or
--- an atom indicating the error code.
+-- `{name, protocol, port}`, or an atom if the system does not know it. Look with `sequence(...)`,
+-- because the atom can be any number. A small Linux system may have no list of services at all.
 --
--- Example 1:
+-- Example:
 -- ```
--- object result = getservbyname("http")
--- -- result = { "http", "tcp", 80 }
+-- ? service_by_name("http", "tcp")  -- such as {"http", "tcp", 80}
 -- ```
 --
 -- See Also:
@@ -1388,20 +1262,18 @@ public function service_by_name(sequence name, object protocol=0)
 end function
 
 --**
--- Gets service information by port number.
+-- Gives the service that most often has a port.
 --
 -- Parameters:
--- - `port`: port number.
--- - `protocol`: protocol. Default is not to search by protocol.
+-- - `port`: the number of the port
+-- - `protocol`: `"tcp"` or `"udp"`, or 0 for either
 --
 -- Returns:
--- A sequence, containing `{ official protocol name, protocol, port number }` or
--- an atom indicating the error code.
+-- The same as [`service_by_name`].
 --
--- Example 1:
+-- Example:
 -- ```
--- object result = getservbyport(80)
--- -- result = { "http", "tcp", 80 }
+-- ? service_by_port(80, "tcp")  -- such as {"http", "tcp", 80}
 -- ```
 --
 -- See Also:
@@ -1412,25 +1284,19 @@ public function service_by_port(integer port, object protocol=0)
 end function
 
 --**
--- Gets constant definitions from the backend.
+-- Gives the numbers that this system has for kinds of sockets and for options. The constants of this
+-- file have them already.
 --
 -- Parameters:
--- - `type`: The type of information requested.
+-- - `Type`: [`ESOCK_TYPE_AF`], [`ESOCK_TYPE_TYPE`] or [`ESOCK_TYPE_OPTION`]
 --
 -- Returns:
--- A sequence, containing the list of definitions from the backend.
--- The resulting list can be indexed into using the Neuphoria constants.
--- Or an atom indicating an error.
+-- A sequence of numbers, with -9999 for what the system does not have, or -1 for another `Type`.
 --
--- Example 1:
+-- Example:
 -- ```
--- object result = info(ESOCK_TYPE_AF)
--- -- result = { AF_UNIX, AF_INET, AF_INET6, AF_APPLETALK, AF_BTH, AF_UNSPEC }
+-- ? info(ESOCK_TYPE_AF)[EAF_INET] = AF_INET  -- 1
 -- ```
---
--- See Also:
--- [Socket Options], [Socket Backend Constants],
--- [Socket Type Neuphoria Constants]
 
 public function info(integer Type)
 	return machine_func(M_SOCK_INFO, Type)

@@ -7,7 +7,11 @@ include std/net/common.e
 
 Its namespace is `common`.
 
-## IP Address Handling
+Takes the address of a computer, such as `"127.0.0.1:8080"`, and that of a page apart.
+
+## Addresses of computers
+
+These are for IPv4, as all of [`std/socket.e`] is.
 
 ### is_inetaddr
 
@@ -15,20 +19,28 @@ Its namespace is `common`.
 function is_inetaddr(sequence address)
 ```
 
-Checks if x is an IP address in the form (#.#.#.#[:#])
+Tells whether a text is the address of a computer: four numbers from 0 to 255 with dots
+between them, and perhaps a colon and a port.
 
 **Parameters:**
 
-- `address`: the address to check
+- `address`: the text
 
-**Returns:** An integer, 1 if x is an inetaddr, 0 if it is not
+**Returns:** 1 if it is one, or 0.
 
-Some ip validation algorithms do not allow 0.0.0.0. We do here because
-many times you will want to bind to 0.0.0.0. However, you cannot connect
-to 0.0.0.0 of course.
+`0.0.0.0` counts too. A server takes it to mean every address that the computer has. The
+size of the port is not looked at.
 
-With sockets, normally binding to 0.0.0.0 means bind to all interfaces
-that the computer has.
+**Example:**
+
+```euphoria
+? is_inetaddr("127.0.0.1")       -- 1
+? is_inetaddr("127.0.0.1:8080")  -- 1
+? is_inetaddr("300.0.0.1")       -- 0
+? is_inetaddr("localhost")       -- 0
+```
+
+**See also:** [`host_by_name`]
 
 ### parse_ip_address
 
@@ -36,30 +48,45 @@ that the computer has.
 function parse_ip_address(sequence address, integer port = -1)
 ```
 
-Converts a text "address:port" into {"address", port} format.
+Takes an address and its port apart.
 
 **Parameters:**
 
-- `address`: ip address to connect, optionally with :PORT at the end
-- `port`: optional, if not specified you may include :PORT in
-  the address parameter otherwise the default port 80 is used.
+- `address`: the address, which can have a colon and a port at its end
+- `port`: the port. If you give one from 0 to 65535, it counts, and not the one in `address`.
 
-If `port` is supplied, it overrides any ":PORT" value in the input
-address.
-
-**Returns:** A sequence, of two elements: "address" and integer port number.
+**Returns:** `{address, port}`. The port is 80 if there is none, or none that can be used. The address
+itself is not checked.
 
 **Example:**
 
 ```euphoria
-addr = parse_ip_address("11.1.1.1") --> {"11.1.1.1", 80} -- default port
-addr = parse_ip_address("11.1.1.1:110") --> {"11.1.1.1", 110}
-addr = parse_ip_address("11.1.1.1", 345) --> {"11.1.1.1", 345}
+? parse_ip_address("11.1.1.1")           -- {"11.1.1.1", 80}
+? parse_ip_address("11.1.1.1:110")       -- {"11.1.1.1", 110}
+? parse_ip_address("11.1.1.1:110", 345)  -- {"11.1.1.1", 345}
 ```
 
-## URL Parsing
+**See also:** [`is_inetaddr`]
 
-`URL_ENTIRE`, `URL_PROTOCOL`, `URL_HTTP_DOMAIN`, `URL_HTTP_PATH`, `URL_HTTP_QUERY`, `URL_MAIL_ADDRESS`, `URL_MAIL_USER`, `URL_MAIL_DOMAIN`, `URL_MAIL_QUERY`
+## Addresses of pages
+
+[`parse`] of `std/net/url.e` does more: it takes a port, a user name and a password apart
+too, and knows any protocol.
+
+What [`parse_url`] returns. The part at 3 is the computer or the whole mail address, depending
+on the protocol.
+
+| Name | Meaning |
+| --- | --- |
+| `URL_ENTIRE` | The whole address |
+| `URL_PROTOCOL` | The protocol, without the colon |
+| `URL_HTTP_DOMAIN` | The computer, with its port if there is one |
+| `URL_HTTP_PATH` | The path, from its slash on |
+| `URL_HTTP_QUERY` | The query, from its question mark on |
+| `URL_MAIL_ADDRESS` | With `mailto:`, the mail address |
+| `URL_MAIL_USER` | With `mailto:`, what is before the `@` |
+| `URL_MAIL_DOMAIN` | With `mailto:`, what is after the `@` |
+| `URL_MAIL_QUERY` | With `mailto:`, the query, from its question mark on |
 
 ### parse_url
 
@@ -67,40 +94,44 @@ addr = parse_ip_address("11.1.1.1", 345) --> {"11.1.1.1", 345}
 function parse_url(sequence url)
 ```
 
-Parse a common URL. Currently supported URLs are http(s), ftp(s), gopher(s) and mailto.
+Takes the address of a page, or of mail, apart.
 
 **Parameters:**
 
-- `url`: url to be parsed
+- `url`: the address. It has to start with `http:`, `https:`, `ftp:`, `ftps:`, `gopher:`,
+  `gophers:` or `mailto:`.
 
-**Returns:** A sequence, containing the URL details. You should use the `URL_` constants
-to access the values of the returned sequence. You should first check the
-protocol ([`URL_PROTOCOL`]) that was returned as the data contained in the
-return value can be of different lengths.
+**Returns:** A sequence of texts, or -1 if it is no such address.
 
-On a parse error, -1 will be returned.
+- For `mailto:`, six: the whole, the protocol, the mail address, the user, the computer and the
+  query.
+- For the others, five: the whole, the protocol, the computer with its port, the path and the
+  query. The path is `"/"` if there is none.
+
+A query starts with its question mark. It is empty if there is none.
 
 **Example:**
 
 ```euphoria
-object url_data = parse_url("http://john.com/index.html?name=jeff")
--- url_data = {
---     "http://john.com/index.html?name=jeff", -- URL_ENTIRE
---     "http",          -- URL_PROTOCOL
---     "john.com",      -- URL_DOMAIN
---     "/index.html",   -- URL_PATH
---     "?name=jeff"     -- URL_QUERY
--- }
+sequence page = parse_url("http://john.com/index.html?name=jeff")
+? page[URL_PROTOCOL]      -- "http"
+? page[URL_HTTP_DOMAIN]   -- "john.com"
+? page[URL_HTTP_PATH]     -- "/index.html"
+? page[URL_HTTP_QUERY]    -- "?name=jeff"
 
-url_data = parse_url("mailto:john@mail.doe.com?subject=Hello%20John%20Doe")
--- url_data = {
---   "mailto:john@mail.doe.com?subject=Hello%20John%20Doe",
---   "mailto",
---   "john@mail.doe.com",
---   "john",
---   "mail.doe.com",
---   "?subject=Hello%20John%20Doe"
--- }
+sequence mail = parse_url("mailto:john@mail.doe.com?subject=Hello")
+? mail[URL_MAIL_ADDRESS]  -- "john@mail.doe.com"
+? mail[URL_MAIL_USER]     -- "john"
+? mail[URL_MAIL_DOMAIN]   -- "mail.doe.com"
+? mail[URL_MAIL_QUERY]    -- "?subject=Hello"
+
+? parse_url("john.com")   -- -1
 ```
 
-[`URL_PROTOCOL`]: #url-parsing
+**See also:** [`parse`]
+
+[`host_by_name`]: net-dns.md#host_by_name
+[`is_inetaddr`]: #is_inetaddr
+[`parse_url`]: #parse_url
+[`parse`]: datetime.md#parse
+[`std/socket.e`]: socket.md

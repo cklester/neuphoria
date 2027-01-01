@@ -137,12 +137,12 @@ Says which function answers which address.
 
 **Parameters:**
 
-- `pattern`: a sequence, the method, a space and the path, such as
+- `pattern`: the method, a space and the path, such as
   `"GET /users/:id"`. A part that starts with a colon matches anything up
   to the next slash. A last part that starts with a star matches all the
   rest, slashes too: `"GET /docs/*page"`.
-- `handler`: a function that gets the
-  request and returns the reply. Both are described above.
+- `handler`: a function that gets the [request](#the-request) and returns the
+  [reply](#the-reply)
 
 A path without such parts is looked for first, and then the others, in the
 order in which they were added.
@@ -204,21 +204,20 @@ Lets web pages open a WebSocket at an address.
 
 **Parameters:**
 
-- `path`: a sequence, the path. It can have parts such as `:room`, as in
+- `path`: the path. It can have parts such as `:room`, as in
   [`route`].
-- `handler`: a procedure that gets the
-  visitor, an atom, and the request. The connection is closed when the
-  procedure returns.
-- `options`: a map
-- `"origins"` => a sequence of the sites whose pages may connect, such as
-  `{"https://example.com"}`, or `"*"` for all. By default only pages
-  from this server may, and only if they were opened by an IP address, by
-  `localhost` or by the computer's own name. A site with a name of its own
-  must be given here.
-- `"max_message"` => the most bytes in one message from a visitor. The
-  default is 1 MB. A visitor who sends more is disconnected.
-- `"max_waiting"` => the most bytes that are kept for a visitor who does
-  not take them. The default is 4 MB.
+- `handler`: a procedure that gets the visitor, an atom, and the request.
+  The connection is closed when the procedure returns.
+- `options`: a map with any of these:
+  - `"origins"` => a sequence of the sites whose pages may connect, such as
+    `{"https://example.com"}`, or `"*"` for all. By default only pages
+    from this server may, and only if they were opened by an IP address, by
+    `localhost` or by the computer's own name. A site with a name of its own
+    must be given here.
+  - `"max_message"` => the most bytes in one message from a visitor. The
+    default is 1 MB. A visitor who sends more is disconnected.
+  - `"max_waiting"` => the most bytes that are kept for a visitor who does
+    not take them. The default is 4 MB.
 
 A handler runs for each visitor, as a job of [`std/async.e`]. A visitor who
 sends nothing is asked now and then whether they are still there, after as
@@ -238,13 +237,13 @@ Makes the files in a folder available.
 
 **Parameters:**
 
-- `prefix`: a sequence, the path under which they appear, such as
+- `prefix`: the path under which they appear, such as
   `"/images"`, or `"/"`
-- `folder`: a sequence, the folder
-- `options`: a map
-- `"list"` => 1 shows what is in a folder that has no `index.html`
-- `"max_age"` => the seconds for which a browser may use its copy
-  without asking whether the file has changed. The default is 0.
+- `folder`: the folder
+- `options`: a map with any of these:
+  - `"list"` => 1 shows what is in a folder that has no `index.html`
+  - `"max_age"` => the seconds for which a browser may use its copy
+    without asking whether the file has changed. The default is 0.
 
 Routes come first, so `static_files("/", "public")` can stand beside them.
 
@@ -269,9 +268,8 @@ Has a function look at every request before its handler does.
 
 **Parameters:**
 
-- `handler`: a function that gets the
-  request. It returns the request, to let it go on, or a reply, which then
-  goes to the visitor at once.
+- `handler`: a function that gets the request. It returns the request, to let
+  it go on, or a reply, which then goes to the visitor at once.
 
 The function may add to the request: the handler gets what it returned. This
 is the place to find out who the visitor is.
@@ -303,10 +301,8 @@ Has a function make the pages that tell of an error, such as 404.
 
 **Parameters:**
 
-- `handler`: a function with three
-
-**Parameters:** the request, the status number and a message in English. It
-returns the reply.
+- `handler`: a function that gets the request, the status number and a
+  message in English. It returns the reply.
 
 The function is called when no route matches, and for a handler that
 returned a status number of 400 or more, or failed (500). It is not called for something
@@ -333,10 +329,10 @@ Reads a value from the address or from a form.
 
 **Parameters:**
 
-- `request`: a map, the request
-- `name`: a sequence
-- `otherwise`: an object, what to return if there is no such value. The
-  default is an empty sequence.
+- `request`: the request
+- `name`: the name of the value
+- `otherwise`: what to return if there is no such value. The default is an
+  empty sequence.
 
 **Returns:** An object, the value, which is always text: use `to_number` if you need
 a number. The named parts of the path come first, then what is after the
@@ -361,13 +357,18 @@ function param_list(neu:map request, sequence name)
 Reads all the values that have the same name, as a list of ticked boxes sends
 them.
 
+**Parameters:**
+
+- `request`: the request
+- `name`: the name of the values
+
 **Returns:** A sequence of sequences, which is empty if there is none.
 
 **Example:**
 
 ```euphoria
 -- GET /pick?color=red&color=blue
-? param_list(request, "color")  -- {"red", "blue"}
+sequence colors = param_list(request, "color")  -- {"red", "blue"}
 ```
 
 **See also:** [`param`]
@@ -382,9 +383,9 @@ Reads a header.
 
 **Parameters:**
 
-- `request`: a map, the request
-- `name`: a sequence, in upper or lower case
-- `otherwise`: an object, what to return if there is no such header
+- `request`: the request
+- `name`: the name of the header, in upper or lower case
+- `otherwise`: what to return if there is no such header
 
 **Example:**
 
@@ -402,9 +403,9 @@ Reads a cookie.
 
 **Parameters:**
 
-- `request`: a map, the request
-- `name`: a sequence
-- `otherwise`: an object, what to return if there is no such cookie
+- `request`: the request
+- `name`: the name of the cookie
+- `otherwise`: what to return if there is no such cookie
 
 **See also:** [`set_cookie`]
 
@@ -418,8 +419,8 @@ Finds a file that was sent with a form.
 
 **Parameters:**
 
-- `request`: a map, the request
-- `name`: a sequence, the name of the field in the form
+- `request`: the request
+- `name`: the name of the field in the form
 
 **Returns:** A map, or 0 if there is no such file. Its keys are `"name"`, the field;
 `"filename"`, without any folder; `"type"`, such as `"image/png"`; and
@@ -450,8 +451,8 @@ Reads the JSON that was sent.
 
 **Parameters:**
 
-- `request`: a map, the request
-- `otherwise`: an object, what to return if there is none or it is not
+- `request`: the request
+- `otherwise`: what to return if there is none or it is not
   proper JSON. The default is 0.
 
 **Returns:** An object, as [`json_to_data`] makes it: a map for an object, and a
@@ -499,7 +500,7 @@ Makes a reply that is a web page.
 **Parameters:**
 
 - `page`: a sequence of characters, the HTML
-- `status`: an integer, 200 by default
+- `status`: 200 by default
 
 **Example:**
 
@@ -520,7 +521,7 @@ Makes a reply that is plain text.
 **Parameters:**
 
 - `text`: a sequence of characters
-- `status`: an integer, 200 by default
+- `status`: 200 by default
 
 ### json_reply
 
@@ -532,9 +533,9 @@ Makes a reply that is JSON.
 
 **Parameters:**
 
-- `value`: an object, a value as [`json_from_data`] takes it, or one in
+- `value`: a value as [`json_from_data`] takes it, or one in
   the form of [`std/json.e`]
-- `status`: an integer, 200 by default
+- `status`: 200 by default
 
 **Example:**
 
@@ -554,7 +555,7 @@ Makes a reply that sends the browser to another address.
 
 **Parameters:**
 
-- `address`: a sequence, a path on this server or a whole address
+- `address`: a path on this server or a whole address
 - `status`: an integer, 303 by default, which suits the answer to a form.
   Use 301 if the page has moved for good.
 
@@ -572,7 +573,7 @@ Makes a reply that is a small page about an error.
 **Parameters:**
 
 - `status`: an integer, such as 404
-- `message`: a sequence, what to tell the visitor, as plain text. By
+- `message`: what to tell the visitor, as plain text. By
   default it is a short sentence that suits the status.
 
 ### file_reply
@@ -585,9 +586,9 @@ Makes a reply that is a file.
 
 **Parameters:**
 
-- `path`: a sequence, the file. It must not come from the visitor: for a
+- `path`: the file. It must not come from the visitor: for a
   folder of files use [`static_files`], which checks the name.
-- `download`: a sequence, the name under which the browser should save the
+- `download`: the name under which the browser should save the
   file. By default it is empty, and the browser shows the file if it can.
 
 **Returns:** A map, the reply. It is a 404 reply if there is no such file.
@@ -621,17 +622,17 @@ request from then on.
 
 **Parameters:**
 
-- `reply`: a map, the reply
+- `reply`: the reply
 - `name`: a sequence of letters and digits
 - `value`: a sequence of characters, short: browsers keep about 4000
-- `options`: a map
-- `"max_age"` => the seconds to keep it. Without it, the browser forgets
-  the cookie when it closes. 0 deletes it.
-- `"secure"` => 1 to send it over HTTPS only. Use this on a public site.
-- `"scripts"` => 1 to let JavaScript in the page read it
-- `"path"` => the part of the site it is for. The default is `"/"`.
-- `"same_site"` => `"Strict"`, `"None"`, or the default, `"Lax"`,
-  which keeps other sites from sending a form in the visitor's name
+- `options`: a map with any of these:
+  - `"max_age"` => the seconds to keep it. Without it, the browser forgets
+    the cookie when it closes. 0 deletes it.
+  - `"secure"` => 1 to send it over HTTPS only. Use this on a public site.
+  - `"scripts"` => 1 to let JavaScript in the page read it
+  - `"path"` => the part of the site it is for. The default is `"/"`.
+  - `"same_site"` => `"Strict"`, `"None"`, or the default, `"Lax"`,
+    which keeps other sites from sending a form in the visitor's name
 
 **Returns:** A map, the reply with the cookie. The one it was given does not change.
 
@@ -655,7 +656,7 @@ Waits for the next message from a visitor of a WebSocket.
 **Parameters:**
 
 - `visitor`: an atom, which the handler got
-- `seconds`: an atom, how long to wait at most. By default there is no
+- `seconds`: how long to wait at most. By default there is no
   limit.
 
 **Returns:** An object:
@@ -679,7 +680,7 @@ Sends a message to a visitor of a WebSocket.
 
 - `visitor`: an atom, which the handler got
 - `message`: a sequence of characters, or of bytes if `binary` is 1
-- `binary`: an integer, 1 to send it as binary data. The page then gets a
+- `binary`: 1 to send it as binary data. The page then gets a
   `Blob` or an `ArrayBuffer` rather than a string.
 
 **Returns:** An integer, 1, or 0 if the visitor has left or the server stops.
@@ -706,10 +707,10 @@ Sends a message to everyone who is connected to a WebSocket.
 
 **Parameters:**
 
-- `path`: a sequence, the path as it was given to [`websocket`]
-- `message`: a sequence, as for [`send_message`]
-- `except`: an atom, a visitor who should not get it
-- `binary`: an integer, 1 to send it as binary data
+- `path`: the path as it was given to [`websocket`]
+- `message`: as for [`send_message`]
+- `except`: a visitor who should not get it
+- `binary`: 1 to send it as binary data
 
 **See also:** [`send_message`], [`visitors_of`]
 
@@ -723,7 +724,7 @@ Tells who is connected to a WebSocket.
 
 **Parameters:**
 
-- `path`: a sequence, the path as it was given to [`websocket`]
+- `path`: the path as it was given to [`websocket`]
 
 **Returns:** A sequence of visitors, for [`send_message`].
 
@@ -742,7 +743,7 @@ Starts a server and returns, so that the program can do other things as well.
 **Parameters:**
 
 - `port`: an integer, or 0 to have the system choose one that is free
-- `options`: a map, as for [`serve`]
+- `options`: as for [`serve`]
 
 **Returns:** An integer, the port, or 0 if it cannot be used: most often another
 program uses it already.
@@ -788,16 +789,16 @@ Answers requests until [`stop_server`] is called or the program is stopped.
 
 - `port`: an integer. The address in a browser is then
   `http://127.0.0.1:8080`, with this number at its end.
-- `options`: a map
-- `"address"` => `"0.0.0.0"` to answer other computers too. The default
-  is `"127.0.0.1"`, this computer only.
-- `"log"` => 0 not to show a line for each request
-- `"max_body"` => the most bytes that a visitor may send at once. The
-  default is 10 MB. Larger requests get a 413 reply.
-- `"max_connections"` => how many visitors may be connected at the same
-  time. The default is 1000. More of them wait.
-- `"timeout"` => how many seconds a visitor may take to send a request,
-  or leave a connection unused. The default is 30.
+- `options`: a map with any of these:
+  - `"address"` => `"0.0.0.0"` to answer other computers too. The default
+    is `"127.0.0.1"`, this computer only.
+  - `"log"` => 0 not to show a line for each request
+  - `"max_body"` => the most bytes that a visitor may send at once. The
+    default is 10 MB. Larger requests get a 413 reply.
+  - `"max_connections"` => how many visitors may be connected at the same
+    time. The default is 1000. More of them wait.
+  - `"timeout"` => how many seconds a visitor may take to send a request,
+    or leave a connection unused. The default is 30.
 
 The program stops with a message if the port cannot be used.
 

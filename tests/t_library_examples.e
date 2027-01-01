@@ -17,7 +17,7 @@ ifdef not EUC then
 
 -- those with texts that are written for this test
 constant FILES = {"sequence", "text", "io", "filesys", "math", "sort", "search", "types", "convert", "map", "console", "datetime", "stats", "regex",
-	"get", "pretty", "error", "utils", "cmdline", "os", "rand", "primes"}
+	"get", "pretty", "error", "utils", "cmdline", "os", "rand", "primes", "socket", "net/common", "net/url", "net/dns"}
 
 constant INCLUDE = canonical_path("../include")
 integer failed = 0

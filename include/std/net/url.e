@@ -1,5 +1,11 @@
 --****
 -- # URLs
+--
+-- Takes the address of a page apart, and puts text in one. A URL holds only a few signs: others
+-- are written as a percent sign and two hexadecimal digits, `%26` for `&`.
+--
+-- This file has a `decode` and an `encode`, as `std/base64.e` does. Write `url:decode` and
+-- `url:encode` if you include both.
 namespace url
 
 include std/get.e
@@ -8,15 +14,7 @@ include std/search.e
 include std/seqops.e
 
 --****
--- ## Parsing
-
-constant 
-	PAIR_SEP_A = '&',
-	PAIR_SEP_B = ';',
-	HEX_SIG    = '%',
-	WHITESPACE = '+',
-	VALUE_SEP  = '=',
-	$
+-- ## Taking a URL apart
 
 constant HEX_DIGITS = "0123456789ABCDEFabcdef"
 
@@ -29,160 +27,107 @@ function hex_value(integer digit)
 	return value
 end function
 
-function escaped_byte(sequence bytes, integer at)
--- the byte that the one or two hex digits from here on stand for; 0 if there are none
-	integer value = 0, digit
-	for i = at to at + 1 do
-		if i > length(bytes) then
-			exit
-		end if
-		digit = hex_value(bytes[i])
-		if digit < 0 then
-			exit
-		end if
-		value = value * 16 + digit
-	end for
-	return value
-end function
-
 --**
--- Parse a query string into a map
+-- Makes a map of the part of a URL after the question mark.
 --
 -- Parameters:
--- - `query_string`: Query string to parse
+-- - `query_string`: such as `"name=Ann&age=18"`. Pairs can have `&` or `;` between them.
 --
 -- Returns:
--- [`map`] containing the key/value pairs
+-- A map of [`std/map.e`] from names to values, which are all texts. They are decoded, as [`decode`] does. A name
+-- without `=` has the value `""`. If a name is there several times, the last one counts. For an
+-- atom the map is empty.
 --
--- Example 1:
+-- Example:
 -- ```
--- map qs = parse_querystring("name=John&age=18")
--- printf(1, "%s is %s years old\n", { map:get(qs, "name"), map:get(qs, "age) })
+-- include std/map.e
+-- include std/net/url.e
+--
+-- map:map asked = parse_querystring("name=Ann&city=Small+Town")
+-- ? map:get(asked, "name")  -- "Ann"
+-- ? map:get(asked, "city")  -- "Small Town"
 -- ```
+--
+-- See Also:
+-- [`parse`], [`param`]
 
 public function parse_querystring(object query_string)
-	integer i, char
-	sequence charbuf, fname=""
 	map:map the_map = map:new()
 
 	if atom(query_string) then
 		return the_map
 	end if
 
-	query_string = seqops:text_to_bytes(query_string)
-	charbuf = {}  
-	i = 1
-	while i <= length(query_string) do
-		char = query_string[i]  -- character we're working on
-		switch char do
-			case HEX_SIG then
-				charbuf &= escaped_byte(query_string, i + 1)
-				i += 2 -- skip over hex digits
-				
-			case WHITESPACE then
-				charbuf &= " "
-				
-			case VALUE_SEP then
-				fname = seqops:bytes_to_text(charbuf)
-				charbuf = {}
-				
-			case PAIR_SEP_A, PAIR_SEP_B then
-				map:put(the_map, fname, seqops:bytes_to_text(charbuf))
-				fname = {}
-				charbuf = {}
-				
-			case else
-				charbuf &= char
-				
-		end switch
-		i += 1
-	end while
-
-	if length(fname) then
-		map:put(the_map, fname, seqops:bytes_to_text(charbuf))
-	end if
+	integer from = 1
+	for i = 1 to length(query_string) + 1 do
+		if i > length(query_string) or find(query_string[i], "&;") then
+			sequence pair = query_string[from .. i - 1]
+			from = i + 1
+			integer equals = find('=', pair)
+			if equals then
+				map:put(the_map, decode(pair[1 .. equals - 1]), decode(pair[equals + 1 .. $]))
+			elsif length(pair) then
+				map:put(the_map, decode(pair), "")
+			end if
+		end if
+	end for
 
 	return the_map
 end function
 
 --****
--- ## URL Parse Accessor Constants
+-- ### The parts of a URL
 --
--- Use with the result of [`parse`].
---
--- Notes:
--- If the host name, port, path, username, password or query string are not part of the
--- URL they will be returned as an integer value of zero.
+-- Use these with what [`parse`] returns.
 
-public enum 
-	--**
-	-- The protocol of the URL
-	URL_PROTOCOL, 
-
-	--**
-	-- The hostname of the URL
-	URL_HOSTNAME, 
-
-	--**
-	-- The TCP port that the URL will connect to
-	URL_PORT, 
-
-	--**
-	-- The protocol-specific pathname of the URL
+public enum
+	--** The protocol, without the colon
+	URL_PROTOCOL,
+	--** The name or the address of the computer
+	URL_HOSTNAME,
+	--** The port, a number
+	URL_PORT,
+	--** The path, from its slash on
 	URL_PATH,
-
-	--**
-	-- The username of the URL
+	--** The name of the user
 	URL_USER,
-
-	--**
-	-- The password the URL
-	URL_PASSWORD, 
-
-	--**
-	-- The HTTP query string
+	--** The password
+	URL_PASSWORD,
+	--** What is after the question mark
 	URL_QUERY_STRING
 
 --**
--- Parse a URL returning its various elements.
+-- Takes a URL of any protocol apart.
 --
 -- Parameters:
--- - `url`: URL to parse
--- - `querystring_also`: Parse the query string into a map also?
+-- - `url`: the URL
+-- - `querystring_also`: 1 to get the query as a map, which [`parse_querystring`] makes. With 0 it
+--   is a text.
 --
 -- Returns:
--- A multi-element sequence containing:
+-- `{protocol, computer, port, path, user, password, query}`, or 0 if there is no colon in
+-- `url`. A part that is missing is 0, and so is a port that is not a whole number from 1 to 65535.
 --
--- - protocol
--- - host name
--- - port
--- - path
--- - user name
--- - password
--- - query string
+-- The parts are as they are in the URL: only a map is decoded. A part after `#` stays at the end
+-- of the query, or of the path if there is no query.
 --
--- Or, zero if the URL could not be parsed.
---
--- Notes:
--- If the host name, port, path, username, password or query string are not part of the
--- URL they will be returned as an integer value of zero. So is a port that is not
--- a whole number from 1 to 65535.
---
--- Example 1:
+-- Example:
 -- ```
--- sequence parsed =
---       parse("http://user:pass@www.debian.org:80/index.html?name=John&age=39")
--- -- parsed is
--- -- {
--- --     "http",
--- --     "www.debian.org",
--- --     80,
--- --     "/index.html",
--- --     "user",
--- --     "pass",
--- --     "name=John&age=39"
--- -- }
+-- sequence parts = parse("http://ann:secret@example.com:8080/index.html?page=2")
+-- ? parts[URL_PROTOCOL]      -- "http"
+-- ? parts[URL_HOSTNAME]      -- "example.com"
+-- ? parts[URL_PORT]          -- 8080
+-- ? parts[URL_PATH]          -- "/index.html"
+-- ? parts[URL_USER]          -- "ann"
+-- ? parts[URL_PASSWORD]      -- "secret"
+-- ? parts[URL_QUERY_STRING]  -- "page=2"
+--
+-- ? parse("ftp://example.com")
+-- -- {"ftp", "example.com", 0, 0, 0, 0, 0}
 -- ```
+--
+-- See Also:
+-- [`parse_querystring`], [`parse_url`]
 
 public function parse(sequence url, integer querystring_also=0)
 	object host_name = 0, path = 0, user_name = 0, password = 0, query_string = 0
@@ -251,52 +196,30 @@ public function parse(sequence url, integer querystring_also=0)
 end function
 
 --****
--- ## URL encoding and decoding
-
--- TODO: This is causing a creole parsing problem
--- HTML form data is usually URL-encoded to package it into a GET or POST submission.
--- In a nutshell, here's how you URL-encode the name-value pairs of the form data:
--- # Convert all "unsafe" characters in the names and values to "%xx", where "xx" is the ascii
---	 value of the character, in hex. "Unsafe" characters include =, &, %, +, non-printable
---	 characters, and any others you want to encode-- there's no danger in encoding too many
---	 characters. For simplicity, you might encode all non-alphanumeric characters.
---	 A big nono is \n and \r chars in POST data.
--- # Change all spaces to pluses.
--- # String the names and values together with = and &, like
---	 name1=value1&name2=value2&name3=value3
--- # This string is your message body for POST submissions, or the query string for GET submissions.
---
--- For example, if a form has a field called "name" that's set to "Lucy", and a field called "neighbors"
--- that's set to "Fred & Ethel", the URL-encoded form data would be:
---
---	  name=Lucy&neighbors=Fred+%26+Ethel <<== note no \n or \r
---
--- with a length of 34.
+-- ## Text in a URL
 
 constant
-	alphanum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567890",
+	alphanum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
 	hexnums = "0123456789ABCDEF"
 
 --**
--- Converts all non-alphanumeric characters in a string to their
--- percent-sign hexadecimal representation, or plus sign for
--- spaces.
+-- Writes a text so that it can be a part of a URL.
 --
 -- Parameters:
--- - `what`: the string to encode
--- - `spacecode`: what to insert in place of a space
+-- - `what`: the text, in any language
+-- - `spacecode`: what to write for a space. `"+"` is right in a query; use `"%20"` in a path.
 --
 -- Returns:
--- A sequence, the encoded string.
+-- The text, in which only letters from A to Z and digits are as they were. For each other sign
+-- it has the bytes of its UTF-8, such as `%C3%A9` for é.
 --
--- Comments:
--- `spacecode` defaults to `+` as it is more correct, however, some sites
--- want `%20` as the space encoding.
+-- Encode each value on its own, and then put `=` and `&` between them.
 --
--- Example 1:
+-- Example:
 -- ```
--- puts(1, encode("Fred & Ethel"))
--- -- Prints "Fred+%26+Ethel"
+-- ? encode("Fred & Ethel")         -- "Fred+%26+Ethel"
+-- ? encode("Fred & Ethel", "%20")  -- "Fred%20%26%20Ethel"
+-- ? encode("café")                 -- "caf%C3%A9"
 -- ```
 --
 -- See Also:
@@ -304,21 +227,16 @@ constant
 
 public function encode(sequence what, sequence spacecode="+")
 	sequence encoded = ""
-	object junk = "", junk1, junk2
 	what = seqops:text_to_bytes(what)
 
-	for idx = 1 to length(what) do
-		if find(what[idx],alphanum) then
-			encoded &= what[idx]
-
-		elsif equal(what[idx],' ') then
+	for i = 1 to length(what) do
+		integer byte = what[i]
+		if find(byte, alphanum) then
+			encoded &= byte
+		elsif byte = ' ' then
 			encoded &= spacecode
-
-		elsif 1 then
-			junk = what[idx]
-			junk1 = floor(junk / 16)
-			junk2 = floor(junk - (junk1 * 16))
-			encoded &= "%" & hexnums[junk1+1] & hexnums[junk2+1]
+		else
+			encoded &= "%" & hexnums[floor(byte / 16) + 1] & hexnums[remainder(byte, 16) + 1]
 		end if
 	end for
 
@@ -326,18 +244,20 @@ public function encode(sequence what, sequence spacecode="+")
 end function
 
 --**
--- Convert all encoded entities to their decoded counter parts
+-- Gives the text that a part of a URL stands for.
 --
 -- Parameters:
--- - `what`: what value to decode
+-- - `what`: the part
 --
 -- Returns:
--- A decoded sequence. The entities are the UTF-8 of characters of any language.
+-- The text, in which `+` has become a space, and `%` with two hexadecimal digits the sign that
+-- it stands for. A `%` without them stays.
 --
--- Example 1:
+-- Example:
 -- ```
--- puts(1, decode("Fred+%26+Ethel"))
--- -- Prints "Fred & Ethel"
+-- ? decode("Fred+%26+Ethel")  -- "Fred & Ethel"
+-- ? decode("caf%C3%A9")       -- "café"
+-- ? decode("100%")            -- "100%"
 -- ```
 --
 -- See Also:
@@ -350,17 +270,19 @@ public function decode(sequence what)
 	what = seqops:text_to_bytes(what)
 	decoded = what
 	while i <= length(what) do
-		if what[i] = WHITESPACE then
-			size += 1
-			decoded[size] = ' '
-		elsif what[i] != HEX_SIG then
-			size += 1
-			decoded[size] = what[i]
-		elsif i < length(what) then
-			size += 1
-			decoded[size] = escaped_byte(what, i + 1)
-			i += 2
+		integer byte = what[i]
+		if byte = '+' then
+			byte = ' '
+		elsif byte = '%' and i + 2 <= length(what) then
+			-- a % that no two hex digits follow stands for itself
+			integer high = hex_value(what[i + 1]), low = hex_value(what[i + 2])
+			if high >= 0 and low >= 0 then
+				byte = high * 16 + low
+				i += 2
+			end if
 		end if
+		size += 1
+		decoded[size] = byte
 		i += 1
 	end while
 	return seqops:bytes_to_text(decoded[1 .. size])

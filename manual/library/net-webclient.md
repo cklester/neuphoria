@@ -222,8 +222,8 @@ Sets an option of a libcurl handle, with the C type that the option takes.
 
 **Parameters:**
 
-- `h`: an atom, a handle from `curl_easy_init`
-- `option`: an integer, one of the `CURLOPT_...` constants of `std/net/curl.e`
+- `h`: a handle from `curl_easy_init`
+- `option`: one of the `CURLOPT_...` constants of `std/net/curl.e`
 - `value`: an object: a number, an address, or, for an option that
   takes a string or a blob, a sequence of bytes
 
@@ -252,8 +252,8 @@ Gets information about a libcurl handle's last transfer.
 
 **Parameters:**
 
-- `h`: an atom, a handle from `curl_easy_init`
-- `info`: an integer, one of the `CURLINFO_...` constants of `std/net/curl.e`
+- `h`: a handle from `curl_easy_init`
+- `info`: one of the `CURLINFO_...` constants of `std/net/curl.e`
 
 **Returns:** An object: a number, a string for those that are one (0 when there
 is none), or an address. If libcurl does not know `info`, an error value.
@@ -276,7 +276,7 @@ Sets a file of certificate authorities to trust.
 
 **Parameters:**
 
-- `path`: a sequence, the name of a file of certificates in PEM form,
+- `path`: the name of a file of certificates in PEM form,
   or `""` for what libcurl trusts by itself, which is the default
 
 Use this for a server whose certificate your own authority signed, rather
@@ -294,7 +294,7 @@ Turns the check of the server's certificate off or on.
 
 **Parameters:**
 
-- `on`: an integer, 1 to check it, which is the default, or 0 not to
+- `on`: 1 to check it, which is the default, or 0 not to
 
 Without this check, anyone between you and the server can read and change
 all that is sent, passwords included. Turn it off only to experiment with
@@ -313,11 +313,11 @@ Makes an HTTP or HTTPS request.
 **Parameters:**
 
 - `method`: a sequence, such as `"GET"` or `"PUT"`
-- `url`: a sequence, the address, with `http://` or `https://`
-- `headers`: a sequence, headers to send, each `{name, value}`
+- `url`: the address, with `http://` or `https://`
+- `headers`: headers to send, each `{name, value}`
 - `body`: a sequence to send: characters if it is text, or else bytes. See
-  *Text* above.
-- `timeout`: an atom, the seconds the whole request may take; 0
+  [Text](#text).
+- `timeout`: the seconds the whole request may take; 0
   for no limit
 
 **Returns:** A sequence, `{status, headers, body}`, or an error value (see
@@ -327,7 +327,7 @@ Makes an HTTP or HTTPS request.
 - `headers` is a list of `{name, value}`, with the names in lower
   case.
 - `body` is a sequence of characters if the answer is text, or else of
-  bytes. See *Text* above.
+  bytes. See [Text](#text).
 
 Redirects are followed, up to ten, for GET, HEAD and POST. Another method,
 and a GET or HEAD with a body, gets the redirect itself (status 301, 302,
@@ -338,7 +338,7 @@ A redirect can lead to another host. libcurl does not send the headers
 gave, such as `X-Api-Key`.
 
 Only the current task waits for the answer. A program with a window must
-not call this from the loop that draws it: see *Waiting* above.
+not call this from the loop that draws it: see [Waiting](#waiting).
 
 Connections are kept open for the next request to the same server.
 
@@ -368,9 +368,9 @@ Gets the resource at an address.
 
 **Parameters:**
 
-- `url`: a sequence, the address, with `http://` or `https://`
-- `headers`: a sequence, headers to send, each `{name, value}`
-- `timeout`: an atom, the seconds the whole request may take
+- `url`: the address, with `http://` or `https://`
+- `headers`: headers to send, each `{name, value}`
+- `timeout`: the seconds the whole request may take
 
 **Returns:** A sequence, `{status, headers, body}`, or an error value. See
 [`http_request`].
@@ -400,11 +400,11 @@ Sends data to an address.
 
 **Parameters:**
 
-- `url`: a sequence, the address, with `http://` or `https://`
+- `url`: the address, with `http://` or `https://`
 - `data`: a sequence, either text or bytes to send, or the fields
   of a form, each `{name, value}`, which are encoded
-- `headers`: a sequence, headers to send, each `{name, value}`
-- `timeout`: an atom, the seconds the whole request may take
+- `headers`: headers to send, each `{name, value}`
+- `timeout`: the seconds the whole request may take
 
 **Returns:** A sequence, `{status, headers, body}`, or an error value. See
 [`http_request`].
@@ -438,14 +438,13 @@ Gets the resource at an address and writes it to a file.
 
 **Parameters:**
 
-- `url`: a sequence, the address, with `http://` or `https://`
-- `filename`: a sequence, the file. One that is there is replaced.
-- `progress`: a procedure to call about
-  ten times a second, or -1, the default, for none. It gets the number of
-  bytes that have arrived, and the number there will be, or -1 if the
-  server did not tell.
-- `headers`: a sequence, headers to send, each `{name, value}`
-- `timeout`: an atom, the seconds the whole download may take, or 0,
+- `url`: the address, with `http://` or `https://`
+- `filename`: the file. One that is there is replaced.
+- `progress`: a procedure to call about ten times a second, or -1, the
+  default, for none. It gets the number of bytes that have arrived, and the
+  number there will be, or -1 if the server did not tell.
+- `headers`: headers to send, each `{name, value}`
+- `timeout`: the seconds the whole download may take, or 0,
   the default, for no limit
 
 **Returns:** A sequence, `{status, headers, size}`, where `size` is the number
@@ -459,6 +458,7 @@ cancelled.
 **Example:**
 
 ```euphoria
+integer percent = 0
 procedure show(atom received, atom total)
     if total > 0 then
         percent = floor(100 * received / total)
@@ -485,7 +485,7 @@ Finds a header in an answer.
 
 - `response`: a sequence that [`http_request`], [`http_get`] or
   [`http_post`] returned
-- `name`: a sequence, the header's name, in upper or lower case
+- `name`: the header's name, in upper or lower case
 
 **Returns:** An object, the header's value, or 0 if there is no such header. If
 it is there more than once, the first.
@@ -508,16 +508,16 @@ Opens a WebSocket.
 
 **Parameters:**
 
-- `url`: a sequence, the address, with `ws://` or `wss://`
-- `headers`: a sequence, headers to send, each `{name, value}`
-- `timeout`: an atom, the seconds that connecting may take
+- `url`: the address, with `ws://` or `wss://`
+- `headers`: headers to send, each `{name, value}`
+- `timeout`: the seconds that connecting may take
 
 **Returns:** An object, an integer greater than 0 that stands for the WebSocket,
 or an error value (see [`is_error`]). The error is
 `WEB_ERR_NO_WEBSOCKETS` when libcurl was built without them.
 
 Only the current task waits for the connection. To connect without
-holding up a window, do it in a job: see *Waiting* above.
+holding up a window, do it in a job: see [Waiting](#waiting).
 
 **Example:**
 
@@ -593,7 +593,7 @@ Sends a message through a WebSocket.
 - `data`: a sequence of characters, or of bytes if `kind` is
   `WS_BINARY`
 - `kind`: an integer, `WS_TEXT` (the default) or `WS_BINARY`
-- `timeout`: an atom, the seconds to wait for a network that is too
+- `timeout`: the seconds to wait for a network that is too
   busy to take the message, and for messages that other tasks are sending
 
 **Returns:** An object, 0 if the message was sent or an error value (see
@@ -626,10 +626,10 @@ Closes a WebSocket and frees it.
 **Parameters:**
 
 - `ws`: an integer from [`ws_connect`]
-- `code`: an integer, the reason as a number: 1000 for a normal end,
+- `code`: the reason as a number: 1000 for a normal end,
   or 3000 to 4999 for your own
-- `reason`: a sequence, the reason as text, at most 123 bytes
-- `timeout`: an atom, the seconds to wait for the server's answer.
+- `reason`: the reason as text, at most 123 bytes
+- `timeout`: the seconds to wait for the server's answer.
   Messages that arrive in that time are lost.
 
 Nothing happens if `ws` was closed with this procedure before.

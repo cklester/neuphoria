@@ -85,10 +85,16 @@ test_equal("parse, IPv6", {"http", "[::1]", 8080, "/", "me", 0, 0}, parse("http:
 test_equal("parse, not a URL", 0, parse("example.com"))
 
 test_equal("decode small letters", "a/b", url:decode("a%2fb"))
-test_equal("decode at the end", {"100", "100" & 5, "a" & 0 & "b"}, {url:decode("100%"), url:decode("100%5"), url:decode("a%zzb")})
+test_equal("decode at the end", {"100%", "100%5", "a%zzb"}, {url:decode("100%"), url:decode("100%5"), url:decode("a%zzb")})
 test_equal("decode what encode makes", "50% of \u00e9 & 1+1", url:decode(url:encode("50% of \u00e9 & 1+1")))
 o = parse_querystring("a=x%2fy&b=100%")
 test_equal("parse_querystring, small letters", "x/y", map:get(o, "a"))
-test_equal("parse_querystring, % at the end", 4, length(map:get(o, "b")))
+test_equal("parse_querystring, % at the end", "100%", map:get(o, "b"))
+o = parse_querystring("a=b=c&word;last=&x=1&x=2&=3&end")
+test_equal("parse_querystring, a second =", "b=c", map:get(o, "a"))
+test_equal("parse_querystring, words without =", {"", "", ""}, {map:get(o, "word"), map:get(o, "last"), map:get(o, "end")})
+test_equal("parse_querystring, the last counts", "2", map:get(o, "x"))
+test_equal("parse_querystring, no name", "3", map:get(o, ""))
+test_equal("parse_querystring, names", 6, map:size(o))
 
 test_report()

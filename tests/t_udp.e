@@ -29,6 +29,15 @@ procedure answers()
 		test_equal("answer", 4, sock:send_to(server, "back", packet[1], packet[2]))
 		test_equal("the answer arrives", here & {"back"}, arrives(client))
 	end if
+
+	-- a packet is never cut, an empty one is a packet too
+	sequence large = repeat('a', 9000) & "end"
+	test_equal("send a large packet", length(large), sock:send_to(client, large, here[1], here[2]))
+	test_equal("a large packet arrives whole", there & {large}, arrives(server))
+	test_equal("send an empty packet", 0, sock:send_to(client, "", here[1], here[2]))
+	test_equal("an empty packet arrives", there & {""}, arrives(server))
+	test_equal("send to no address", sock:ERR_FAULT, sock:send_to(client, "a", "nonsense", here[2]))
+
 	object ignored = sock:close(server)
 	ignored = sock:close(client)
 	test_true("local_address of a closed socket", integer(sock:local_address(server)))
@@ -45,6 +54,8 @@ procedure tcp()
 	test_equal("tcp: connect", sock:OK, sock:connect(client, here[1], here[2]))
 	sequence accepted = sock:accept(server)
 	test_equal("tcp: the port of the server's end", here, sock:local_address(accepted[1]))
+	test_true("tcp: connect what is connected", sock:connect(accepted[1], here[1], here[2]) < 0)
+	test_true("tcp: bind what is connected", sock:bind(accepted[1], here[1], 0) < 0)
 	object ignored = sock:close(accepted[1])
 	ignored = sock:close(client)
 	ignored = sock:close(server)
