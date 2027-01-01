@@ -56,8 +56,10 @@ package=$out/$name.tar.gz
 mkdir -p "$stage/bin"
 export COPYFILE_DISABLE=1   # or macOS tar adds a ._ file for each file
 
-(cd "$root" && git ls-files -z bin demo include tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
+(cd "$root" && git ls-files -z bin demo include manual tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
 cp "$build"/{neu,neuc,neupkg,eu.a,euso.a} "$stage/bin/"
+# eutest runs tests, and eudist gathers the files of a program
+cp "$root"/source/{eutest.ex,lcssp.e,eudist.ex} "$stage/bin/"
 cp "$root/packaging/unix/README.txt" "$stage/"
 bash "$root/packaging/licences.sh" "$stage"
 add_zig "$stage"

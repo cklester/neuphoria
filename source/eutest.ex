@@ -1611,6 +1611,7 @@ procedure main()
 	
 	if equal( coverage_db, "-" ) then
 		coverage_db = "eutest-cvg.edb"
+		interpreter_options &= " -coverage-db " & coverage_db
 	end if
 	
 	if map:has( opts, "process-log") then

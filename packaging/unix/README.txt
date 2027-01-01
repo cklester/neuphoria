@@ -29,6 +29,7 @@ bin/        neu (the interpreter), neuc (the translator), neupkg (which gets
 include/    the standard library
 demo/       example programs
 tutorial/   short programs that teach the language
+manual/     the manual: begin with README.md
 licenses/   the licences of the libraries built into neu
 zig/        Zig, the C compiler that neuc uses, with its own licences
 

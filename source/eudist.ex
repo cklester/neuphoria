@@ -258,8 +258,8 @@ function parseFile( sequence fName, sequence fromPath = "" )
 				data = replace( data, "include ", 1, ix-1 )
 			end if
 			
-		elsif length( includeName ) then
-			printf(1, "Error finding include file %s\n", { includeName } )
+		elsif length( includeName ) and verbose then
+			printf(1, "left out: %s\n", { includeName } )
 		end if
 		if outFile != -1 then
 			puts( outFile, data )

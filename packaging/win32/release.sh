@@ -51,8 +51,10 @@ stage=$work/$name
 mkdir -p "$stage/bin"
 
 # --- Neuphoria itself ---
-(cd "$root" && git ls-files -z bin demo include tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
+(cd "$root" && git ls-files -z bin demo include manual tutorial LICENSE | tar --null -T - -cf -) | tar -xf - -C "$stage"
 cp "$build"/{neu.exe,neuw.exe,neuc.exe,neupkg.exe,eu.a} "$stage/bin/"
+# eutest runs tests, and eudist gathers the files of a program
+cp "$root"/source/{eutest.ex,lcssp.e,eudist.ex} "$stage/bin/"
 cp "$here/README.txt" "$here/file-types.cmd" "$stage/"
 cp "$here/file-types.ps1" "$stage/bin/"
 cat > "$stage/bin/eu.cfg" <<'CFG'

@@ -1,65 +1,68 @@
-# EuDis, Disassembling Euphoria Code
+# The disassembler
 
-## Introduction
+Before Neuphoria runs a program, it turns it into simple steps, the **intermediate language**, or IL. The disassembler shows these steps. You need it to work on Neuphoria itself, or if you are curious why some code is fast or slow.
 
-In the Euphoria source directory is a program named `dis.ex`, which can be
-used for parsing Euphoria code and outputting detailed disassembly
-of the intermediate language (i.e., byte code) used by Euphoria, as well
-as the symbol table.  The purpose of this tool is for low level debugging,
-especially for developing Euphoria itself, or for understanding why
-certain code performs the way it does.
-
-It uses the actual Euphoria front end to parse your code.  When Euphoria
-is installed, there should be a shell script or batch file (depending on
-your operating system) called `eudis` or `eudis.bat`, respectively, that can
-be used to analyze your code:
+It is part of the source code of Neuphoria, and not in the downloads:
 
 ```
-$ eudis myapp.ex
-saved to [/path/to/myapp.ex.dis]
+neu source/dis.ex small.neu
 ```
 
-When run, `eudis` will say where its output was saved.  The file name,
-including extension, is used as the base for its output.  By default,
-it outputs four files:
+Suppose that `small.neu` is this:
 
-- `.dis` The main disassembly file.  This shows the IL code representation
-  both raw and symbolically.
-- `.sym` The symbol table.  This shows details for the entire symbol table
-  for your code.
-- `.hash` Details about symbol hashing.
-- `.line` Line table information.  Unless tracing is enabled, this will be
-  blank.
-- `.fwd` Counts, by name, of the number of forward references by symbol,
-  along with the number of references by file.
+```euphoria
+integer a = 2
+? a * 3
+```
 
-## HTML Output
+Then `small.neu.dis` has, among the names of the files:
 
-`eudis` can output html documentation of your program somewhat similar to the
-output from Doxygen.  This documentation is different than `eudoc`.  It is
-meant to document the structure of your program, and to help developers
-understand code dependencies.  It can generate graphs showing how files include
-each other, as well as which routines call which others.  Note that generating
-graphs requires that you have [Graphviz](http://www.graphviz.org) installed.
-Note that generating call graphs can be quite time consuming for a large
-program.
+```
+     1: 018 155 154                      # [LIT 2:155] => [a:154]
+     4: 109 154                          # GLOBAL_INIT_CHECK: [a:154]
+     6: 013 154 156 157                  # MULTIPLY: [a:154], [LIT 3:156] => [_temp_:157]
+    10: 036 149 157                      # QPRINT: [_temp_:157]
+    13: 208 157                          # DEREF_TEMP: [_temp_:157]
+    15: 034                              # RETURNT:
+```
 
-By default, `eudis` will create a subdirectory in the current directory called
-`eudox`.  This may be changed using the `--dir` option.
+On the left is the position of each step, and then its numbers: first what to do, and then with what. On the right is the same in words. `[a:154]` is the variable `a`, which has the number 154.
 
-### Command Line Switches
+It also shows what Neuphoria has made simpler by itself. A small function, for example, is often put right where it is called.
 
-You can use the standard `-i` and `-c` switches with `eudis`.  There are
-additional options:
+## What it writes
 
-- `-b` parse the code as though it were being bound
-- `--dir <dir>` Specify the output directory for the html files
-- `-f` include a particular file in the html output
-- `--file-list` output the list of files included in the `.dis` file at the
-  top of the listing
-- `-g` suppress call graphs in html output
-- `--html` generate html documentation of your program
-- `--no-dep` Suppress dependencies.  Will not generate file and routine
-  dependency graphs.
-- `--std` show standard library information, by default this is not shown
-- `-t` parse the code as though it were being translated
+The files go next to the program:
+
+| Ending | What is in it |
+| --- | --- |
+| `.dis` | The steps of each routine, as above |
+| `.sym` | All names, with their numbers |
+| `.hash` | How the names are spread over the table in which they are looked up |
+| `.line` | The lines of the source |
+| `.fwd` | Names that were used before they were declared, and how often |
+
+With an include file or two from the library, these files have several megabytes.
+
+## A map of a program
+
+With `--html` it makes web pages about the program instead, in the folder `eudox`. They tell what is in each file, which files it includes, and which routines call which. Open `index.html`.
+
+The pictures in them need [Graphviz]. Without it you get only the text.
+
+## Switches
+
+`-i`, `-c` and `-d` are those of [neu]. These are its own:
+
+| Switch | What it does |
+| --- | --- |
+| `-t` | Shows the steps as `neuc` gets them, not `neu` |
+| `--file-list` | Begins the `.dis` file with a list of all files |
+| `--html` | Makes the web pages |
+| `--dir folder` | Puts them in this folder |
+| `--std` | Has the standard library in them too |
+| `-g` | No pictures of which routine calls which. They take long for a large program |
+| `--no-dep` | No pictures at all |
+
+[Graphviz]: https://graphviz.org
+[neu]: ../using/command-line.md

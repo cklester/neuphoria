@@ -1,20 +1,37 @@
-# EuDist, Distributing Programs
+# eudist: gathering the files of a program
 
-## Introduction
+A program often includes files from several places. `eudist` finds them all, and copies them into one folder together with the program. Then you can send somebody the source code, and it runs with any Neuphoria. It is also handy for a bug report.
 
-EuDist is a tool that makes distributing your program easier.
-It is designed to gather all of the Euphoria files that your program
-uses and put them into a directory.  This can also be useful for
-sending example code for bug reports.
+To give a program to people who do *not* have Neuphoria, use [neuc] instead.
 
-## Command Line Switches
+`eudist` is in the `bin` folder of Neuphoria, or in `source` if you have the source code:
 
-You can use the standard `-i` and `-c` switches with `eudist`.  There are
-additional options:
+```
+neu C:/neuphoria/bin/eudist.ex -d gathered my_program.neu
+```
 
-- `--clear` Clear the output directory before copying files
-- `-d <dir>` Specify the output directory for the files
-- `-e <file>` `--exclude-file <file>` Exclude a file from being copied
-- `-ed <dir>` `--exclude-directory <file>` Exclude a directory from being copied
-- `-edr <dir>` `--exclude-directory-recursively <file>` Exclude a directory
-  and all subdirectories from being copied
+The folder `gathered` now has `my_program.neu` and every file that it includes, also those of the standard library.
+
+It copies only source files. Pictures, sounds and C libraries you have to add yourself.
+
+## Switches
+
+| Switch | What it does |
+| --- | --- |
+| `-d folder` | The folder for the copies. Without it, that is `eudist` |
+| `--clear` | Deletes everything in that folder first |
+| `-e file` | Leaves out this file |
+| `-ed folder` | Leaves out the files of this folder |
+| `-edr folder` | The same, and those of all folders in it |
+| `-i folder` | Looks for include files in this folder too |
+| `-c file` | Takes the include folders from this [eu.cfg] too |
+| `-v` | Shows each file |
+
+The library of Neuphoria is there wherever Neuphoria is, so mostly you can leave it out:
+
+```
+neu C:/neuphoria/bin/eudist.ex -d gathered -edr C:/neuphoria/include my_program.neu
+```
+
+[eu.cfg]: ../configuration.md
+[neuc]: ../guides/translator.md

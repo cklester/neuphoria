@@ -1,5 +1,7 @@
 -- process coverage database
 
+without warning += {builtin_chosen}
+
 include std/cmdline.e
 include std/eds.e
 include std/filesys.e
