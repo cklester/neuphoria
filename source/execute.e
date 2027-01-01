@@ -1691,6 +1691,10 @@ procedure opTASK_SCHEDULE()
 		tcb[task][TASK_RUNS_MAX] = s   -- max execution count
 		if tcb[task][TASK_TYPE] = T_REAL_TIME then
 			rt_first = task_delete(rt_first, task)
+			-- It may have up to 1000000000 left from a very short min time.
+			if tcb[task][TASK_RUNS_LEFT] > s then
+				tcb[task][TASK_RUNS_LEFT] = s
+			end if
 		end if
 		if tcb[task][TASK_TYPE] = T_REAL_TIME or
 			  tcb[task][TASK_STATE] = ST_SUSPENDED then

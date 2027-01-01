@@ -130,5 +130,29 @@ else
 end if
 
 test_equal("Tasks dir hash", xResults, vResults)
+-- A task that ran as often as it could, and is now one among others, has one run
+-- in each turn like they have. It kept the many runs of before.
+integer first_runs = 0, others_ran = 0
+procedure was_hasty()
+	task_schedule(task_self(), {0, 0})
+	task_yield()
+	task_schedule(task_self(), 1)
+	while not others_ran and first_runs < 1000 do
+		first_runs += 1
+		task_yield()
+	end while
+end procedure
+procedure other_one()
+	others_ran = 1
+end procedure
+atom hasty = task_create(routine_id("was_hasty"), {})
+task_schedule(hasty, {0, 0})
+task_schedule(task_create(routine_id("other_one"), {}), 1)
+atom hasty_until = time() + 5
+while task_status(hasty) != -1 and time() < hasty_until do
+	task_yield()
+end while
+test_true(sprintf("no runs are left from before (%d)", first_runs), first_runs <= 2)
+
 test_report()
 
