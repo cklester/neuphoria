@@ -743,13 +743,13 @@ end function
 -- - `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 --
 -- Returns:
--- The number, or `{}` if there are none. If two are in the middle, it gives the lower one, not their
--- average.
+-- The number, or `{}` if there are none. If two are in the middle, it gives their average. Two texts
+-- have no average: then it gives the first of them.
 --
 -- Example:
 -- ```
 -- ? median({1, 100, 3})       -- 3
--- ? median({1, 2, 3, 4})      -- 2
+-- ? median({1, 2, 3, 4})      -- 2.5
 -- ```
 --
 -- See Also:
@@ -766,7 +766,12 @@ public function median(object data_set, object subseq_opt = ST_ALLNUM)
 		return data_set
 	end if
 	data_set = stdsort:sort(data_set)
-	return data_set[ floor((length(data_set) + 1) / 2) ]
+	integer middle = floor((length(data_set) + 1) / 2)
+	if remainder(length(data_set), 2) = 0
+	and atom(data_set[middle]) and atom(data_set[middle + 1]) then
+		return (data_set[middle] + data_set[middle + 1]) / 2
+	end if
+	return data_set[middle]
 
 end function
 

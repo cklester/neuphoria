@@ -137,6 +137,11 @@ regex:split(comma, "a,b,c")   -- {"a", "b", "c"}  It was {"a", "b"}.
 regex:split(comma, "")        -- {""}             It was {}.
 ```
 
+## The median of an even count
+
+`median` in std/stats.e gives the average of the two numbers in the middle. Before, it gave the
+lower one: `median({1, 2, 3, 4})` was 2, and is 2.5 now.
+
 ## EDS databases
 
 Records keep their elements as they are. An old database has bytes where accented text was:

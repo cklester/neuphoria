@@ -392,14 +392,14 @@ change it much, as they do with the average.
 - `data_set`: the numbers
 - `subseq_opt`: what to do with texts: see [Texts among the numbers](#texts-among-the-numbers)
 
-**Returns:** The number, or `{}` if there are none. If two are in the middle, it gives the lower one, not their
-average.
+**Returns:** The number, or `{}` if there are none. If two are in the middle, it gives their average. Two texts
+have no average: then it gives the first of them.
 
 **Example:**
 
 ```euphoria
 ? median({1, 100, 3})       -- 3
-? median({1, 2, 3, 4})      -- 2
+? median({1, 2, 3, 4})      -- 2.5
 ```
 
 **See also:** [`average`], [`mode`]
