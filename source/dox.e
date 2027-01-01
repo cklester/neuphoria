@@ -1,6 +1,7 @@
 -- (c) Copyright - See License.txt
 -- writes html dox
 
+include std/cmdline.e
 include std/error.e
 include dot.e
 include std/filesys.e
@@ -16,9 +17,10 @@ sequence out_dir           = "eudox" & SLASH
 integer  show_dependencies = 1
 integer  show_callgraphs   = 1
 
-sequence  files             = {}
 
-export function set_out_dir( sequence out )
+-- cmd_parse() gives a routine several things, and the value is OPT_VAL among them
+export function set_out_dir( sequence option )
+	sequence out = option[OPT_VAL]
 	if length( out ) and out[$] != SLASH then
 		out &= SLASH
 	end if
@@ -38,13 +40,6 @@ end function
 
 export function suppress_stdlib( object o)
 	show_stdlib = 1
-	return 0
-end function
-
-export function document_file( sequence name )
-	if not find( name, files ) then
-		files = append( files, name )
-	end if
 	return 0
 end function
 

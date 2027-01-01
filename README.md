@@ -67,8 +67,8 @@ printf(STDOUT, "%d primes:\n", length(primes))
 ? primes
 ```
 
-[The manual](manual/README.md) has the language, the tools and the library. It is being
-rewritten from that of Euphoria 4.
+[The manual](manual/README.md) has the language, the tools and
+[the library](manual/library/README.md), with [every name of it](manual/library/names.md).
 
 ## Packages
 
@@ -210,6 +210,13 @@ No test is expected to fail, on any platform.
   line, and shows the value of an expression such as `x + 1`. A routine or a block can
   take several lines. A mistake shows its message, and the prompt goes on. It is the
   interpreter that is written in Euphoria, so it is much slower than `neu`.
+- **`ned` is a new editor**, for the terminal: `ned game.neu`. It has undo, colours, the mouse
+  and the clipboard, and F5 runs the program and goes to the place of an error. It takes the
+  place of `edx`, which is gone. [Its page](manual/tools/ned.md) has the keys.
+- **`eudist` is gone.** To give a program to others, make one file of it with `neuc`, or send
+  them its folder.
+- **`std/terminal.e` is new**, for programs that use the whole terminal, such as a menu or
+  an editor: colours, keys, the mouse, pasting and the clipboard, the same on every system.
 - **`std/async.e` is new.** `async()` starts a routine as a job, and `wait_for()`
   waits for a job, a timer or an event while the rest of the program goes on.
   `http_get()` holds up only the task that calls it. An error in a job goes to whoever

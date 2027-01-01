@@ -213,4 +213,4 @@ The systems are `windows`, `linux` and `macos`, with `-x64`, `-arm64` or
 [open_dll] finds the library by its name alone. `neuc` copies it to the folder of the
 program that it makes. Give people both files.
 
-[open_dll]: ../../include/std/dll.e
+[open_dll]: ../library/dll.md#open_dll

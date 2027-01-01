@@ -1,14 +1,7 @@
 --****
--- == Graphics Constants
---
--- <<LEVELTOC level=2 depth=4>>
---
-
-
-
+-- # Names of colors and screen settings
 --****
--- === Error Code Constants
---
+-- ## Error Code Constants
 
 namespace graphcst
 
@@ -21,7 +14,7 @@ public enum
 	BMP_WRITE_FAILED
 
 --****
--- === video_config Sequence Accessors
+-- ## video_config Sequence Accessors
 
 public enum
 	VC_COLOR,
@@ -35,13 +28,8 @@ public enum
 	VC_SCRNLINES,
 	VC_SCRNCOLS
 
--- COLOR values -- for characters and pixels
-	--** in graphics modes BLACK is "transparent"
-
-
 --****
--- ==== Colors
---
+-- ### Colors
 
 public constant
 	BLACK          =  0,
@@ -139,7 +127,7 @@ export sequence true_bgcolor = { 0, 4, 2, 6, 1, 5, 3, 7, 8,12,10,14, 9,13,11,15,
 -- 	BRIGHT_WHITE   = 15,
 end ifdef
 
---** 
+--**
 -- Add to color number to get blinking text.
 public constant BLINKING = 16
 
@@ -154,16 +142,15 @@ public type color(object x)
 end type
 
 --****
--- === Routines
+-- ## Routines
 
 --**
 -- Mixture Type
 --
 -- Comments:
---
--- A mixture is a ##{red, green, blue}## triple of intensities, which enables you to define
+-- A mixture is a `{red, green, blue}` triple of intensities, which enables you to define
 -- custom colors. Intensities must be from 0 (weakest) to 63 (strongest). Thus, the brightest
--- white is ##{63, 63, 63}##.
+-- white is `{63, 63, 63}`.
 
 public type mixture(object s)
 	if atom(s) then
@@ -189,46 +176,47 @@ constant
 	M_VIDEO_CONFIG   = 13
 
 --**
--- returns a description of the current video configuration.
+-- Returns a description of the current video configuration.
 --
 -- Returns:
--- 		A **sequence**, of 10 non-negative integers, laid out as follows:
---	# color monitor? ~-- 0 if monochrome, 1 otherwise
---	# current video mode
--- 	# number of text rows in console buffer
--- 	# number of text columns in console buffer
---	# screen width in pixels
---	# screen height in pixels
---	# number of colors
---	# number of display pages
--- 	# number of text rows for current screen size
--- 	# number of text columns for current screen size
+-- A sequence, of 10 non-negative integers, laid out as follows:
+--
+-- - color monitor? -- 0 if monochrome, 1 otherwise
+-- - current video mode
+-- - number of text rows in console buffer
+-- - number of text columns in console buffer
+-- - screen width in pixels
+-- - screen height in pixels
+-- - number of colors
+-- - number of display pages
+-- - number of text rows for current screen size
+-- - number of text columns for current screen size
 --
 -- Comments:
+-- A public enum is available for convenient access to the returned configuration data:
 --
--- A public enum is available for convenient access to the returned configuration data~:
---     * ##VC_COLOR##
---     * ##VC_MODE##
---     * ##VC_LINES##
---     * ##VC_COLUMNS##
---     * ##VC_XPIXELS##
---     * ##VC_YPIXELS##
---     * ##VC_NCOLORS##
---     * ##VC_PAGES##
---     * ##VC_SCRNLINES##
---     * ##VC_SCRNCOLS##
+-- - `VC_COLOR`
+-- - `VC_MODE`
+-- - `VC_LINES`
+-- - `VC_COLUMNS`
+-- - `VC_XPIXELS`
+-- - `VC_YPIXELS`
+-- - `VC_NCOLORS`
+-- - `VC_PAGES`
+-- - `VC_SCRNLINES`
+-- - `VC_SCRNCOLS`
 --
 -- This routine makes it easy for you to parameterize a program so it will work in many
 -- different graphics modes.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- vc = video_config()
 -- -- vc could be {1, 3, 300, 132, 0, 0, 32, 8, 37, 90}
--- </eucode>
+-- ```
 --
 -- See Also:
--- 		[[:graphics_mode]]
+-- [`graphics_mode`]
 
 public function video_config()
 	return machine_func(M_VIDEO_CONFIG, 0)
@@ -236,10 +224,9 @@ end function
 
 
 --****
--- === Color Set Selection
---
+-- ## Color Set Selection
 public enum
-	--** 
+	--**
 	-- Foreground ( text) set of colors
 	FGSET,
 	

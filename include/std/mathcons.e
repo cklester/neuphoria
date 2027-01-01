@@ -1,19 +1,14 @@
 --****
--- == Math Constants
---
--- <<LEVELTOC level=2 depth=4>>
---
-
+-- # Mathematical constants
 namespace mathcons
 
 constant M_INFINITY = 102
 
 --****
--- === Constants
---
+-- ## Constants
 
 public constant
-	--** 
+	--**
 	-- PI is the ratio of a circle's circumference to it's diameter.
 	--
 	-- PI = C / D  :: C = PI * D :: C = PI * 2 * R(radius)
@@ -34,7 +29,7 @@ public constant
 	-- 1 / (sqrt(2PI))
 	INVSQ2PI  = 0.39894_22804_01433_67794,
 	--**
-	-- phi  => Golden Ratio = (1 + sqrt(5)) / 2
+	-- Phi  => Golden Ratio = (1 + sqrt(5)) / 2
 	PHI       = 1.61803_39887_49894_84820,
 	--** Euler (e)
 	-- The base of the natural logarithm.
@@ -67,7 +62,7 @@ public constant
 	-- Conversion factor: Radians to Degrees = 180 / PI
 	RADIANS_TO_DEGREES   = 57.29577_95130_82320_90712,
 	--**
-	-- Gamma (Euler Gamma)	
+	-- Gamma (Euler Gamma)
 	EULER_GAMMA  = 0.57721_56649_01532_86061,
 	--**
 	-- sqrt(e)

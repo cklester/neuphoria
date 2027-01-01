@@ -162,17 +162,17 @@ If it has to be called each time, do that first, on a line of its own. `with war
 
 In `g[i][j] = f()`, the function is called first. If it changes `g`, `i` or `j`, the new values are used. In Euphoria 4, what it changed in `g` was lost.
 
-[get]: ../../include/std/get.e
-[get_key]: ../../include/std/console.e
-[gets]: ../../include/std/io.e
-[json_from_data]: ../../include/std/json.e
-[json_reply]: ../../include/std/net/server.e
-[read_file]: ../../include/std/io.e
+[get]: ../library/get.md#get
+[get_key]: ../library/console.md#get_key
+[gets]: ../library/io.md#gets
+[json_from_data]: ../library/json.md#json_from_data
+[json_reply]: ../library/net-server.md#json_reply
+[read_file]: ../library/io.md#read_file
 [string]: ../language/types.md#string
-[utf8_decode]: ../../include/std/unicode.e
-[value]: ../../include/std/get.e
-[wait_key]: ../../include/std/console.e
-[write_file]: ../../include/std/io.e
+[utf8_decode]: ../library/unicode.md#utf8_decode
+[value]: ../library/get.md#value
+[wait_key]: ../library/console.md#wait_key
+[write_file]: ../library/io.md#write_file
 [Expressions]: ../language/expressions.md#the-right-side-may-not-be-needed
 [ifdef]: ../language/ifdef.md#neuphoria-or-euphoria
 [list of differences]: ../../README.md#differences-from-euphoria-42

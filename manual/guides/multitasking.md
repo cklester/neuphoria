@@ -146,13 +146,13 @@ The main part of the program is a task too. The others only run when it calls `t
 
 Many tasks can use the same procedure. Each has its own copy of the variables inside it. Variables outside of procedures belong to all of them.
 
-[async]: ../../include/std/async.e
-[http_get]: ../../include/std/net/webclient.e
-[task_clock_start]: ../../include/std/task.e
-[task_clock_stop]: ../../include/std/task.e
-[task_create]: ../../include/std/task.e
-[task_schedule]: ../../include/std/task.e
-[task_status]: ../../include/std/task.e
-[task_suspend]: ../../include/std/task.e
-[task_yield]: ../../include/std/task.e
-[wait_for]: ../../include/std/async.e
+[async]: ../library/async.md#async
+[http_get]: ../library/net-webclient.md#http_get
+[task_clock_start]: ../library/task.md#task_clock_start
+[task_clock_stop]: ../library/task.md#task_clock_stop
+[task_create]: ../library/task.md#task_create
+[task_schedule]: ../library/task.md#task_schedule
+[task_status]: ../library/task.md#task_status
+[task_suspend]: ../library/task.md#task_suspend
+[task_yield]: ../library/task.md#task_yield
+[wait_for]: ../library/async.md#wait_for

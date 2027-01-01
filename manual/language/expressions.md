@@ -221,10 +221,10 @@ Two of these are different in many other languages, so use parentheses there:
 - **`and` and `or` are equal.** `a or b and c` is `(a or b) and c`.
 - **`not` goes first.** `not a == b` is `(not a) == b`. Write `not (a == b)`.
 
-[append]: ../../include/std/sequence.e
-[compare]: ../../include/std/search.e
+[append]: ../library/sequence.md#append
+[compare]: ../library/search.md#compare
 [maps]: values.md#maps
-[mod]: ../../include/std/math.e
+[mod]: ../library/math.md#mod
 [records]: records.md
-[vslice]: ../../include/std/sequence.e
+[vslice]: ../library/sequence.md#vslice
 [with / without warning]: with.md#warnings

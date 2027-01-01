@@ -38,14 +38,15 @@ s = length(prime_list())
 integer n = next_prime(200000, 0, 0) -- use timeout of zero to force error
 test_equal("primes missing #1" , 0, n)
 
-test_true("primes growth #3", s < length(prime_list()))
 s = length(prime_list())
 test_equal("primes missing #2" , -1, next_prime(-1))
 test_true("primes growth #4", s = length(prime_list()))
 
 
 test_equal("a prime far away", 100_000_007, next_prime(100_000_000))
+s = length(prime_list())
 test_true("primes time out", next_prime(4_000_000_000_000_000_000, -1, 0.1) = -1)
+test_true("what was found before that is kept", s < length(prime_list()))
 
 test_equal("fast search", 997, next_prime(996))
 

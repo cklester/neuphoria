@@ -114,9 +114,9 @@ neuc -con greet.neu
 
 See [Making programs with neuc].
 
-[cmd_parse]: ../../include/std/cmdline.e
+[cmd_parse]: ../library/cmdline.md#cmd_parse
 [Command line switches]: command-line.md
-[command_line]: ../../include/std/cmdline.e
+[command_line]: ../library/cmdline.md#command_line
 [include statement]: ../language/include.md
 [Making programs with neuc]: ../guides/translator.md
 [Opening programs with a double click]: ../installing.md#opening-programs-with-a-double-click

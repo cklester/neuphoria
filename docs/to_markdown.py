@@ -42,9 +42,7 @@ PAGES = [
     ('platform', ['guides/platforms']),
     ('perform', ['guides/performance']),
     ('eutest', ['tools/eutest']),
-    ('edx', ['tools/edx']),
     ('dis', ['tools/disassembler']),
-    ('eudist', ['tools/eudist']),
     ('licensing', ['licensing']),
     ('credits', ['credits']),
 ]
@@ -639,7 +637,6 @@ SPECIAL_KEYWORDS = {
 PATCHES = {
     'guides/platforms': [('version of*Windows*', 'version of *Windows*'), ('which **.**dll file', 'which .dll file')],
     'guides/performance': [('x = 9.9\\\\\\\\\\', 'x = 9.9\\')],
-    'tools/edx': [('on *Unix*is', 'on *Unix* is')],
 }
 
 if __name__ == '__main__':

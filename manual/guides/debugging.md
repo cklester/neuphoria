@@ -195,9 +195,9 @@ puts(2, $"{time() - start %.3f} seconds\n")
 
 See [Performance tips] for what to do then.
 
-[crash]: ../../include/std/error.e
-[crash_file]: ../../include/std/error.e
-[crash_message]: ../../include/std/error.e
+[crash]: ../library/error.md#crash
+[crash_file]: ../library/error.md#crash_file
+[crash_message]: ../library/error.md#crash_message
 [Errors in a translated program]: translator.md#errors-in-a-translated-program
 [ifdef]: ../language/ifdef.md#your-own-words
 [Performance tips]: performance.md

@@ -183,11 +183,6 @@ struct videoconfigEx configEx;
 
 int screen_lin_addr; /* screen segment */
 char *crash_msg = NULL;  /* user's crash message or NULL */
-volatile int our_clock_ticks = 0; /* number of ticks at current rate */
-double clock_frequency = 0.0;    /* current clock interrupt rate. 0.0
-									means no interrupt handler installed */
-double base_time = 0.0;          /* current base for time() */
-double clock_adjust = 0.0;       /* adjustment to clock() value */
 unsigned current_fg_color = 7;
 unsigned current_bg_color = 0;
 
@@ -1853,30 +1848,21 @@ static object e_sleep(object x)
 }
 
 double current_time()
-/* return value for time() function */
+/* return value for time() function: seconds since some moment. Setting the
+   system's clock does not change it. */
 {
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__)
 	return emscripten_get_now() / 1000; /* times() is always 0 there */
-#endif
-#ifdef __unix
-	struct tms buf;
-#endif
-	if (clock_frequency == 0.0) {
-		/* no handler */
-		return (double)
-#ifdef __unix
-		times(&buf) / clk_tck
+#elif defined(__unix)
+	/* not times(), which counts in steps of 0.01: the scheduler would wait
+	   for the next step before it sees that a task is due */
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec + now.tv_nsec / 1000000000.0;
 #else
-		clock() / (double)clocks_per_sec
+	return clock() / (double)clocks_per_sec;
 #endif
-		 + clock_adjust;
-	}
-	else {
-		/* our handler is installed */
-		return base_time + our_clock_ticks / clock_frequency;
-	}
 }
-
 
 #ifndef ERUNTIME
 #ifdef _WIN32

@@ -1,15 +1,13 @@
 --****
--- == Pipe Input and Output
+-- # Running another program and talking to it
 --
--- <<LEVELTOC level=2 depth=4>>
+-- ## Notes
 --
--- === Notes
--- Due to a bug, Euphoria does not handle ##STDERR## properly.
--- ##STDERR## cannot captured for Euphoria programs (other programs will work fully)
+-- Due to a bug, Neuphoria does not handle `STDERR` properly.
+-- `STDERR` cannot captured for Neuphoria programs (other programs will work fully)
 -- The IO functions currently work with file handles, a future version might wrap them in streams
 -- so that they can be used directly alongside other file/socket/other-streams with a
--- ##stream_select## function.
---
+-- `stream_select` function.
 
 namespace pipeio
 
@@ -82,7 +80,7 @@ elsedef
 end ifdef
 
 --****
--- === Accessor Constants
+-- ## Accessor Constants
 
 public enum
 	--** Child processes standard input
@@ -98,7 +96,7 @@ public enum
 public enum
 	--** Set of pipes that are for the use of the parent
 	PARENT,
-	--** Set of pipes that are given to the child ~-- should not be used by the parent
+	--** Set of pipes that are given to the child -- should not be used by the parent
 	CHILD
 
 --
@@ -117,7 +115,7 @@ function get_errno()
 end function
 
 --****
--- === Opening and Closing
+-- ## Opening and Closing
 
 --**
 -- Process Type
@@ -135,16 +133,15 @@ public type process(object o)
 end type
 
 --**
--- closes handle ##fd##.
+-- Closes handle `fd`.
 --
 -- Returns:
---   An **integer**, 0 on success, -1 on failure
+-- An integer, 0 on success, -1 on failure
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- integer status = pipeio:close(p[STDIN])
--- </eucode>
---
+-- ```
 
 public function close(atom fd)
 	atom ret
@@ -171,16 +168,15 @@ public function close(atom fd)
 end function
 
 --**
--- closes pipes and kills process ##p## with signal signal (default 15).
+-- Closes pipes and kills process `p` with signal signal (default 15).
 --
 -- Comments:
---   Signal is ignored on //Windows//.
+-- Signal is ignored on Windows.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- kill(p)
--- </eucode>
---
+-- ```
 
 public procedure kill(process p, atom signal=15)
 	ifdef not WINDOWS then
@@ -251,23 +247,22 @@ function os_pipe()
 end function
 
 --****
--- === Read and Write Process
+-- ## Read and Write Process
 
 --**
--- reads up to ##bytes## bytes from handle ##fd##.
+-- Reads up to `bytes` bytes from handle `fd`.
 --
 -- Returns:
---   A **sequence**, containing data, an empty sequence on EOF or an error code.
---   Similar to [[:get_bytes]].
+-- A sequence, containing data, an empty sequence on EOF or an error code.
+-- Similar to [`get_bytes`].
 --
 -- Comments:
---   For data that is not text. [[:read]] is for text.
+-- For data that is not text. [`read`] is for text.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- sequence data=read_bytes(p[STDOUT],256)
--- </eucode>
---
+-- ```
 
 public function read_bytes(atom fd, integer bytes)
 	if bytes=0 then return "" end if
@@ -317,21 +312,20 @@ function unfinished(sequence data)
 end function
 
 --**
--- reads text from handle ##fd##, up to ##bytes## bytes of it in UTF-8.
+-- Reads text from handle `fd`, up to `bytes` bytes of it in UTF-8.
 --
 -- Returns:
---   A **sequence**, the text, an empty sequence on EOF or an error code.
+-- A sequence, the text, an empty sequence on EOF or an error code.
 --
 -- Comments:
---   A character that has only partly arrived is not returned until the rest of it is
---   read. A byte that is not part of valid UTF-8 is the character with that number. For
---   data that is not text use [[:read_bytes]].
+-- A character that has only partly arrived is not returned until the rest of it is
+-- read. A byte that is not part of valid UTF-8 is the character with that number. For
+-- data that is not text use [`read_bytes`].
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- sequence text=read(p[STDOUT],256)
--- </eucode>
---
+-- ```
 
 public function read(atom fd, integer bytes)
 	sequence before = "", data
@@ -374,38 +368,36 @@ public function read(atom fd, integer bytes)
 end function
 
 --**
--- writes text to handle ##fd##, in UTF-8.
+-- Writes text to handle `fd`, in UTF-8.
 --
 -- Returns:
---   An **integer**, number of bytes written, or -1 on error. The bytes are as many as the
---   characters if all of those are ASCII.
+-- An integer, number of bytes written, or -1 on error. The bytes are as many as the
+-- characters if all of those are ASCII.
 --
 -- Comments:
---   For data that is not text use [[:write_bytes]].
+-- For data that is not text use [`write_bytes`].
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- integer bytes_written = write(p[STDIN],"Hello World!")
--- </eucode>
---
+-- ```
 
 public function write(atom fd, sequence str)
 	return write_bytes(fd, seqops:text_to_bytes(str))
 end function
 
 --**
--- writes bytes to handle ##fd##.
+-- Writes bytes to handle `fd`.
 --
 -- Parameters:
---   # ##fd## : a handle
---   # ##str## : a sequence of integers from 0 to 255
+-- - `fd`: a handle
+-- - `str`: a sequence of integers from 0 to 255
 --
 -- Returns:
---   An **integer**, number of bytes written, or -1 on error
+-- An integer, number of bytes written, or -1 on error
 --
 -- Comments:
---   For data that is not text. [[:write]] is for text.
---
+-- For data that is not text. [`write`] is for text.
 
 public function write_bytes(atom fd, sequence str)
 	atom
@@ -439,16 +431,15 @@ procedure error()
 end procedure
 
 --**
--- gets error no from last call to a pipe function.
+-- Gets error no from last call to a pipe function.
 --
 -- Comments:
---   Value returned will be OS-specific, and is not always set on //Windows// at least
+-- Value returned will be OS-specific, and is not always set on Windows at least
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- integer error = error_no()
--- </eucode>
---
+-- ```
 public function error_no()
 	return os_errno
 end function
@@ -500,16 +491,15 @@ ifdef WINDOWS then
 	end function
 
 	--**
-	-- creates pipes for inter-process communication.
+	-- Creates pipes for inter-process communication.
 	--
 	-- Returns:
-	--   A **handle**, process handles { {parent side pipes},{child side pipes} }
+	-- A **handle**, process handles { {parent side pipes},{child side pipes} }
 	--
 	-- Example 1:
-	-- <eucode>
+	-- ```
 	-- object p = exec("dir", create())
-	-- </eucode>
-	--
+	-- ```
 	public function create()
 	atom hChildStdInRd,hChildStdOutWr, hChildStdErrWr,
 	     hChildStdInWr, hChildStdOutRd,hChildStdErrRd
@@ -552,16 +542,15 @@ ifdef WINDOWS then
 	--WIN32 version of exec()
 
 	--**
-	-- opens process with command line cmd.
+	-- Opens process with command line cmd.
 	--
 	-- Returns:
-	--   A **handle**, process handles { [[:PID]], [[:STDIN]], [[:STDOUT]], [[:STDERR]] }
+	-- A **handle**, process handles { [`PID`], [`STDIN`], [`STDOUT`], [`STDERR`] }
 	--
 	-- Example 1:
-	-- <eucode>
+	-- ```
 	-- object p = exec("dir", create())
-	-- </eucode>
-	--
+	-- ```
 
 	public function exec(sequence cmd, sequence pipe)
 	object fnVal

@@ -1,8 +1,5 @@
 --****
--- == DNS
---
--- <<LEVELTOC level=2 depth=4>>
---
+-- # DNS
 
 namespace dns
 
@@ -15,7 +12,7 @@ include std/socket.e
 enum M_SOCK_GETHOSTBYNAME = 79, M_SOCK_GETHOSTBYADDR
 
 --****
--- ===  Constants
+-- ## Constants
 
 public enum ADDR_FLAGS, ADDR_FAMILY, ADDR_TYPE, ADDR_PROTOCOL, ADDR_ADDRESS
 
@@ -52,7 +49,7 @@ public constant
 	NS_T_ANY = 255
 
 --****
--- === General Routines
+-- ## General Routines
 
 /*
 ifdef WINDOWS then
@@ -315,22 +312,21 @@ end function
 -- Query DNS info.
 --
 -- Parameters:
---		# ##dname## : a string, the name to look up
---		# ##q_type## : an integer, the type of lookup requested
---		# ##options## : an atom,
+-- - `dname`: a string, the name to look up
+-- - `q_type`: an integer, the type of lookup requested
+-- - `options`: an atom,
 --
 -- Returns:
---     An **object**, either a negative integer on error, or a sequence of sequences in the form {{string ip_address, integer query_type, integer priority},...}.
+-- An object, either a negative integer on error, or a sequence of sequences in the form {{string ip_address, integer query_type, integer priority},...}.
 --
 -- Comments:
---
 -- For standard A record lookups, getaddrinfo is preferred.
 -- But sometimes, more advanced DNS lookups are required.  Eventually,
--- this routine will support all types of DNS lookups.  In Euphoria
+-- this routine will support all types of DNS lookups.  In Neuphoria
 -- 4.0, only NS, MX, and A lookups are accepted.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- result = dnsquery("yahoo.com",NS_T_MX,0)
 -- if atom(result) then
 --     puts(1,"Uh, oh!")
@@ -339,10 +335,10 @@ end function
 --         printf(1,"%s\t%d\t%d\n",result[ctr])
 --     end for
 -- end if
--- </eucode>
+-- ```
 --
 -- See Also:
---     [[:getaddrinfo]], [[:gethostbyname]], [[:getmxrr]], [[:getnsrr]]
+-- [`getaddrinfo`], [`getmxrr`], [`getnsrr`]
 
 public function dnsquery(sequence dname, integer q_type, atom options)
 	ifdef WINDOWS then
@@ -364,15 +360,14 @@ end function
 -- domain_name.
 --
 -- Parameters:
---		# ##dname## : a string, the name to look up
---		# ##options## : an atom,
+-- - `dname`: a string, the name to look up
+-- - `options`: an atom,
 --
 -- Returns:
---
---     An **object**, either a negative integer on error, or a sequence of sequences in the form {{string ip_address, integer query_type, integer priority},...}.
+-- An object, either a negative integer on error, or a sequence of sequences in the form {{string ip_address, integer query_type, integer priority},...}.
 --
 -- See Also:
---     [[:dnsquery]]
+-- [`dnsquery`]
 
 public function getmxrr(sequence dname, atom options)
 	object rtn
@@ -402,14 +397,14 @@ end function
 -- domain_name.
 --
 -- Parameters:
---		# ##dname## : a string, the name to look up
---		# ##options## : an atom,
+-- - `dname`: a string, the name to look up
+-- - `options`: an atom,
 --
 -- Returns:
---     An **object**, either a negative integer on error, or a sequence of sequences in the form {{string ip_address, integer query_type, integer priority},...}.
+-- An object, either a negative integer on error, or a sequence of sequences in the form {{string ip_address, integer query_type, integer priority},...}.
 --
 -- See Also:
---   [[:dnsquery]]
+-- [`dnsquery`]
 
 public function getnsrr(sequence dname, atom options)
 	return dnsquery(dname,NS_T_NS,options)
@@ -521,19 +516,19 @@ end function
 -- Retrieve information about a given server name and named service.
 --
 -- Parameters:
---   # ##node## : an object, ???
---   # ##service## : an object, ???
---   # ##hints## : an object, currently not used
+-- - `node`: an object, ???
+-- - `service`: an object, ???
+-- - `hints`: an object, currently not used
 --
 -- Returns:
---   A **sequence**, of sequences containing the requested information.
---   The inner sequences have fields that can be accessed with public constants
+-- A sequence, of sequences containing the requested information.
+-- The inner sequences have fields that can be accessed with public constants
 --
--- * ADDR_FLAGS
--- * ADDR_FAMILY
--- * ADDR_TYPE
--- * ADDR_PROTOCOL
--- * ADDR_ADDRESS
+-- - ADDR_FLAGS
+-- - ADDR_FAMILY
+-- - ADDR_TYPE
+-- - ADDR_PROTOCOL
+-- - ADDR_ADDRESS
 --
 -- Comments:
 -- Different DNS servers may return conflicting information about a
@@ -546,10 +541,10 @@ end function
 -- port number between 0 and 65535.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- puts(1,"The IP address and port for http://www.yahoo.com is "&
 -- getaddrinfo("www.yahoo.com","http",0)&"\n")
--- </eucode>
+-- ```
 
 public function getaddrinfo(object node, object service, object hints)
 	ifdef WINDOWS then
@@ -566,21 +561,22 @@ end function
 -- Get the host information by name.
 --
 -- Parameters:
---   # ##name## : host name
+-- - `name`: host name
 --
 -- Returns:
---   A ##sequence##, containing
---   <eucode>
---   {
---     official name,
---     { alias1, alias2, ... },
---     { ip1, ip2, ... },
---     address_type
---   }
---   </eucode>
+-- A `sequence`, containing
+--
+-- ```
+-- {
+--   official name,
+--   { alias1, alias2, ... },
+--   { ip1, ip2, ... },
+--   address_type
+-- }
+-- ```
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- object data = host_by_name("www.google.com")
 -- -- data = {
 -- --   "www.l.google.com",
@@ -594,8 +590,7 @@ end function
 -- --   },
 -- --   2
 -- -- }
--- </eucode>
---
+-- ```
 
 public function host_by_name(sequence name)
 	return machine_func(M_SOCK_GETHOSTBYNAME, { name })
@@ -605,21 +600,22 @@ end function
 -- Get the host information by address.
 --
 -- Parameters:
---   # ##address## : host address
+-- - `address`: host address
 --
 -- Returns:
---   A ##sequence##, containing
---   <eucode>
---   {
---     official name,
---     { alias1, alias2, ... },
---     { ip1, ip2, ... },
---     address_type
---   }
---   </eucode>
+-- A `sequence`, containing
+--
+-- ```
+-- {
+--   official name,
+--   { alias1, alias2, ... },
+--   { ip1, ip2, ... },
+--   address_type
+-- }
+-- ```
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- object data = host_by_addr("74.125.93.147")
 -- -- data = {
 -- --   "www.l.google.com",
@@ -633,8 +629,7 @@ end function
 -- --   },
 -- --   2
 -- -- }
--- </eucode>
---
+-- ```
 
 public function host_by_addr(sequence address)
 	return machine_func(M_SOCK_GETHOSTBYADDR, { address })

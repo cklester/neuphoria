@@ -1,217 +1,133 @@
-# eutest Unit Testing
+# eutest: testing your code
 
-## Introduction
+A test is a small program that uses a part of yours, and compares what it gets with what it should get. `eutest` runs all your tests and tells which ones fail. So after each change you know at once whether something broke.
 
-The testing system gives you the ability to check if the library,
-interpreter and translator works properly by use of *unit tests*.  The
-unit tests are Euphoria *include* files that `include unittest.e`
-at the top, several test-routines for comparison between expected value
-and true value and at the end of the program a call to
-`test_report`.  There are error control files for when we expect
-the interpreter to fail but we want it to fail with a particular error
-message. You may use this section as an outline for testing your own code.
+## Writing a test
 
-## eutest Tool
+Suppose that `words.e` has a function `first_word`. Then `t_words.e` can test it:
 
-### Synopsis, Running Tests
-
-```
-eutest [-D NO_INET ] [-D NO_INET_TESTS ]
-    [-verbose] [-log] [-i include path] [-cc wat|gcc] [-exe interpreter]
-    [-ec translator] [-lib binary library path]
-    [optional list of unit test files]
-```
-
-### Synopsis, Report From Log
-
-```
-eutest -process-log [-html]
-```
-
-### General Behavior
-
-If you want to test translation of your tests as well as interpreted tests, you
-can specify it with `-ec`.
-
-If you don't specify unit tests on the command line eutest
-will scan the directory for unit test files using the pattern
-`t_*.e` and `t_*.neu`.  If you specify a pattern it will interpret the pattern, as
-some shells do not do this for programs.
-
-### Options Detail
-
-- -D REC: Is for creating control files, use only when on tests that
-  work already on an interpreter that correctly works or correctly \*fails\*
-  with them.  This option must come before the `eutest.ex` program
-  itself in the command line and is the option with that requirement.
-- -log: Is for creating a log file for later processing
-- -verbose: Is for `eutest.ex` to give you detail of what it is doing
-- -i: is for specify the include path which will be passed to both the
-  interpreter and the translator when interpreting and translating the
-  test.
-- -cc: is for specifying the compiler.  This can be any one of -wat,
-  djg, or gcc.  Each of these represent the kind of compiler we will
-  request the translator to use.
-- -process-log: Is for processing a log created by a previous
-  invocation of `eutest.ex` output is sent to standard output as a report
-  of how the tests went.  By default this is in ASCII format.  Use -html
-  to make it HTML format.
-- -html: Is for making the report creation to be in HTML format
-- -D NO_INET: This is for keeping tests from trying to use the Internet.  The
-  tests have to be written to support them by using ifdef/end ifdef statements.
-  Since in some Euphoria unit tests "-D NO_INET_TESTS" is used
-  in its place, you must use both options to prevent them from trying to connect
-  through the Internet.
-- -D NO_INET_TESTS: See NO_INET
-
-## The Unit Test Files
-
-Unit test files must match a pattern `t_*.e`.  If the unit test file
-matches `t_c_*.e` the test program will expect the program to fail,
-if there is an error control file in a directory with its same name and
-'d' extension it will also expect it to fail according to the control
-file's contents found in the said directory.  Such a failure is marked as
-a successful test run.  However, if there is no such
-directory or file the counter test will be marked as a failed test run.
-
-### Trivial Example
-
-The following is a minimal unit test file:
-
-```
+```euphoria
 include std/unittest.e
+include words.e
+
+test_equal("the first of two", "hello", first_word("hello there"))
+test_equal("only one", "hello", first_word("hello"))
 
 test_report()
 ```
 
-Please see the [Unit Testing Framework], for information on how to
-construct these files.
+- The name of the file has to start with `t_` and end in `.e` or `.neu`.
+- Each test has a name, which you see if it fails.
+- `test_report()` comes last. It shows the result.
 
-## The Error Control Files
+| Use | It passes if |
+| --- | --- |
+| `test_equal(name, expected, result)` | they are equal. For fractions, a tiny difference does not count |
+| `test_not_equal(name, a, b)` | they differ |
+| `test_true(name, result)` | the result is not 0 |
+| `test_false(name, result)` | the result is 0 |
+| `test_pass(name)`, `test_fail(name)` | always, never. For a place that the program should reach, or should not |
 
-There are times when we expect something to fail.  We want good
-EUPHORIA code to do the correct thing and there is a correct thing to
-do also for \*bad\* code.  The interpreter must return with an error message
-of why it failed and the error must be correct and it must get written to
-`ex.err`.
-We must thus check the ex.err file to see if it has
-the correct error message.
+## Running the tests
 
-If the unit test is `t_foo.e` then the location for its control file
-can be in the following locations:
-
-- `t_foo.d/interpreter/OSNAME/control.err`
-- `t_foo.d/OSNAME/control.err`
-- `t_foo.d/control.err`
-
-The *OSNAME* is the name of the operating system.  Which is either
-UNIX or Win32.
-
-Now, if `t_foo.d/Win32/control.err` exists, then the testing program
-eutest.ex expects t_foo.e to fail when run with the *Windows* interpreter.
-However, this is not necessarily true for other platforms.  In *Windows*
-eutest runs it, watches it fail, then compares the ex.err file to
-`t_foo.d/Win32/control.err`.  If they ex.err is different from
-control.err an error message is written to the log.  Now on, say NetBSD,
-t_file.e is tested with the expectation it will return 0 and the tests
-will all pass unless `t_foo.d/UNIX/control.err` or `t_foo.d/control.err`
-also exist.
-Thus you can have different expectations for differing platforms.
-Some feature that is not possible to implement under *Windows* can be put into a
-unit test and the
-resulting `ex.err` file can be put into a control file for *Windows*.
-This means we do not need to have all of these errors that we expect to get
-drawing our attention away from errors that need our attention.
-On the other hand, if an unexpected error message not like
-`t_foo.d/Win32/control.err`
-gets generated in the *Windows* case then `eutest` will tell us that.
-
-How do we construct these control files?  You don't really need to, you
-can take an `ex.err` file that results from running a stable interpreter
-on a test and rename it and move it to the appropriate place.
-
-## Test Coverage
-
-When writing and evaluating the results of unit tests, it is important to
-understand which parts of your code are and are not being tested.  The Euphoria
-interpreter has a  built in capability to instrument your code to analyze how
-many times each line of your code is executed during your suite of tests.  The
-data is output into an EDS database.  Euphoria also comes with a coverage data
-post-processor that generates html reports to make
-analysis of your coverage easy.
-
-The coverage capabilities can be used manually, with arguments supplied on the
-command line, or passed to `eutest`.  Indeed, `eutest` simply passes these along to
-the interpreter.  The Euphoria suite of unit tests can be run via the makefiles,
-and there is a special target to run a coverage analysis of the standard
-library:
+`eutest` is in the `bin` folder of Neuphoria, or in `source` if you have the source code. Start it in the folder of your tests:
 
 ```
-Windows:
-> wmake coverage
-
-Unix:
-$ make coverage
+neu C:/neuphoria/bin/eutest.ex
 ```
 
-Then, in your build directory, `eutest` will run the tests to create the coverage
-database `unit-test.edb`, and will post-process the results, placing the HTML
-reports into a unit-test subdirectory from your build directory.
+It runs each test file, and ends with a summary:
 
-### Coverage Command Line Switches
+```
+interpreting t_words.e:
+FAILURE: t_words.e program died with status 1
 
-- `-coverage [file|dir]` This specifies what files to gather stats for.  If
-  you supply a directory, it recurses on child directories.  Only files that are
-  obviously Euphoria are
-  included ( `.e, .ew, .eu, .ex, .exw, .exu, .neu`).
-- `-coverage-db <file>` This one allows you to specify a specific location and
-  name for the database where coverage information is stored.  It is an EDS
-  database. By default, the DB is `eui-cvg.edb`.
-- `-coverage-erase`  Tells the interpreter to start over.  By default,
-  multiple runs accumulate coverage in the DB to allow coverage analysis based on
-  a suite of unit test files.
-- `-coverage-exclude <pattern>`  Specifies a regular expression that is used to
-  exclude files from coverage analysis.
-- `-coverage-pp <post-processor>`  Supported by `eutest` only (i.e., not the
-  interpreter itself). Tells `eutest` how to post process the coverage data.
-  `<post-processor>` must be the path to a the post processing application.
-  After running the suite of tests, `eutest` will execute this program with the
-  path to the coverage db as an argument.
+Test results summary:
+    FAIL: t_words.e
+Files (run: 1) (failed: 1) (0% success)
+```
 
-### Coverage Post-Processing
+What went wrong is just above that:
 
-Once you have run tests to generate a coverage database, the data is not easily
-viewed. Euphoria comes with a post-processor called `eucoverage.ex`, which is
-installed in the bin directory. On a *Unix* packaged install, you should be
-able to simply use `eucoverage`, which is configured to run `eucoverage.ex`.
-Given several databases, it adds up their counts, so tests can run in parts at
-the same time, each part with a database of its own.
+```
+  failed: only one, expected: "hello" but got: "hell"
+  2 tests run, 1 passed, 1 failed, 50% success
+```
 
-The post-processor generates an index page, with coverage stats for each file,
-and individual html files, linked from the index page, for each file analyzed
-for test coverage.  At the file level, statistics are presented for total and
-executed routines and lines of code.  The files are sorted in descending order
-of lines that were never executed, in order to highlight the parts of your code
-that are less tested.  The page for each file shows this information, as well as
-a similar breakdown by routine, displaying the number of lines in each routine
-that was executed.  The routines are also sorted in descending order by the
-most unexecuted lines.
+For some of the tests only, name their files: `neu eutest.ex t_words.e`.
 
-Additionally, the source of the file is displayed below the statistics.  The
-routines are linked to their place in the code. Each line is colored either
-green red or white.  White lines are those that are not executed.  These are
-typically
-blank, comments, declarations or "end" clauses of code blocks that do not
-create any executable code.  Red lines are those that were never executed, and
-lines that were executed are colored green.  The line number is displayed in the
-left margin, and the number of times each line was executed is displayed just
-to the left of where the source code begins.
+If all tests pass, `eutest` itself ends with 0, and otherwise with 1. So a script can go on or stop.
 
-#### Command Line Switches
+## Switches
 
-- `-o <dir>` Specify the output directory.  The default is to create a
-  subdirectory, from the same directory as the coverage database, with the name of
-  the base filename (without extension) of the coverage database.
-- `-v` Verbose output
+They come after `eutest.ex`.
 
-[Unit Testing Framework]: ../../include/std/unittest.e
+| Switch | What it does |
+| --- | --- |
+| `-all` | Shows the tests that pass too |
+| `-trans` | Runs each test a second time, made into a program with `neuc` |
+| `-i folder` | Adds a folder with include files |
+| `-d word` | Defines a word for `ifdef` in the tests. Without it they have `UNITTEST`, and `EC` if they are made with `neuc` |
+| `-eui path`, `-euc path` | Uses this `neu` or `neuc`. Without it, the one that runs `eutest` |
+| `-log` | Writes the results to `unittest.log` too |
+| `-process-log` | Runs nothing, but makes a report from that file. With `-html` it is a web page, and `-html-file name` says where it goes |
+| `-retest` | After a run with `-log`: runs those again that failed |
+| `-verbose` | Shows the commands that it uses |
+
+`neu eutest.ex -h` lists all of them.
+
+## Testing that a program stops
+
+Sometimes the right thing is an error. Then name the file `t_c_something.e`. That test passes if the program stops with the right message.
+
+To know the right message, `eutest` needs a copy of it. Look at the error once, and if it is as it should be, let `eutest` keep it:
+
+```
+neu -d REC eutest.ex t_c_wrong.e
+```
+
+`-d REC` has to come before `eutest.ex`. This run still counts as failed. It puts the message into `t_c_wrong.d/WINDOWS/control.err`, or `UNIX` instead of `WINDOWS`. From then on the test passes as long as the message stays the same.
+
+If the message is the same on every system, move the file to `t_c_wrong.d/control.err`.
+
+To test for an error in the middle of other tests, use [try][errors]:
+
+```euphoria
+integer stopped = 0
+try
+    first_word(5)
+catch e
+    stopped = 1
+end try
+test_true("a number is not a text", stopped)
+```
+
+## Which lines are tested
+
+Neuphoria can count how often each line runs, and so show what your tests miss:
+
+```
+neu eutest.ex -coverage words.e -coverage-erase -coverage-pp "neu C:/neuphoria/bin/eucoverage.ex"
+```
+
+This makes a folder `eutest-cvg`. Open its `index.html` in a browser. It lists the files, those with the most untested lines first. In each file, green lines ran, and red ones never did.
+
+| Switch | What it does |
+| --- | --- |
+| `-coverage path` | Counts the lines of this file, or of all in this folder. Can be used more than once |
+| `-coverage-erase` | Starts again from 0. Without it, the numbers are added to those of the last time |
+| `-coverage-db file` | Keeps the numbers in this file, not in `eutest-cvg.edb` |
+| `-coverage-exclude pattern` | Leaves out files that fit this [regular expression][regex] |
+| `-coverage-pp command` | Runs this at the end, to make the report |
+
+You can also do it without `eutest`. `neu` has the same switches, but for the last one:
+
+```
+neu -coverage words.e -coverage-db count.edb my_program.neu
+neu C:/neuphoria/bin/eucoverage.ex count.edb
+```
+
+`eucoverage.ex` takes several such files and adds them up. With `-o folder` the report goes elsewhere, and `-md file` also writes a short summary in Markdown.
+
+[errors]: ../language/errors.md
+[regex]: ../library/regex.md#regex

@@ -109,6 +109,6 @@ For `include name.e`, Neuphoria looks in these places, and takes the first file 
 [packages]: packages.md
 [preprocessor]: ../guides/preprocessor.md
 [Programs in a browser]: ../guides/web.md
-[std/locale.e]: ../../include/std/locale.e
+[std/locale.e]: ../library/locale.md
 [with batch]: ../language/with.md#batch
 [with / without warning]: ../language/with.md#warnings

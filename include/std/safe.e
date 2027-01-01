@@ -1,9 +1,5 @@
 --****
--- == Safe Machine Level Access
---
--- <<LEVELTOC level=2 depth=4>>
---
-
+-- # Safe machine level access
 namespace safe
 
 atom allocation_num = 0

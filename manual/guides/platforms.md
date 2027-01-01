@@ -73,16 +73,16 @@ On any system it can make a page for the [browser][web].
 
 The source code still has parts for FreeBSD, OpenBSD, NetBSD and 32-bit systems, but nobody tests Neuphoria there.
 
-[copy_file]: ../../include/std/filesys.e
-[create_directory]: ../../include/std/filesys.e
-[delete_file]: ../../include/std/filesys.e
+[copy_file]: ../library/filesys.md#copy_file
+[create_directory]: ../library/filesys.md#create_directory
+[delete_file]: ../library/filesys.md#delete_file
 [Installation]: ../installing.md
 [iup]: ../../demo/iup/README.md
-[move_file]: ../../include/std/filesys.e
+[move_file]: ../library/filesys.md#move_file
 [neuc]: translator.md
 [other systems]: translator.md#c-for-another-system
 [raylib]: ../../demo/raylib/README.md
-[std/console.e]: ../../include/std/console.e
+[std/console.e]: ../library/console.md
 [Using C libraries]: c-libraries.md
 [web]: web.md
 [words]: ../language/ifdef.md#system

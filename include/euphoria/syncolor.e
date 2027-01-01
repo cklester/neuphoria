@@ -1,10 +1,8 @@
 --****
--- == Syntax Coloring
+-- # Coloring source code
 --
--- <<LEVELTOC level=2 depth=4>>
---
---				Syntax Color
--- Break Euphoria statements into words with multiple colors.
+-- Syntax Color
+-- Break Neuphoria statements into words with multiple colors.
 -- The editor and pretty printer (eprint.ex) both use this file.
 
 -- The user can define the following identifiers to be colors for the
@@ -16,7 +14,7 @@
 --		 STRING_COLOR
 --		BRACKET_COLOR  (a sequence of colors)
 --
--- <<LEVELTOC level=2 depth=4>>
+-- 
 --
 
 namespace syncolor
@@ -40,8 +38,7 @@ enum
 	S_KEEP_NEWLINES
 
 --****
--- === Routines
---
+-- ## Routines
 
 public procedure set_colors(sequence pColorList)
 	sequence lColorName
@@ -117,8 +114,7 @@ eumem:ram_space[g_state] = default_state()
 -- Create a new colorizer state
 --
 -- See Also:
---   [[:reset]], [[:SyntaxColor]]
---
+-- [`reset`], [`SyntaxColor`]
 
 public function new()
 	atom state = eumem:malloc()
@@ -132,7 +128,7 @@ end function
 -- Reset the state to begin parsing a new file
 --
 -- See Also:
---   [[:new]], [[:SyntaxColor]]
+--   [`new`], [`SyntaxColor`]
 --
 procedure tokenize_reset(atom token)
 	if token then
@@ -156,25 +152,26 @@ end procedure
 
 
 --**
--- Parse Euphoria code into tokens of like colors.
+-- Parse Neuphoria code into tokens of like colors.
 --
 -- Parameters:
--- # ##pline## the source code to color
--- # ##state## (default g_state) the tokenizer to use
--- # ##multi## the multiline token from the previous line
+-- - `pline` the source code to color
+-- - `state` (default g_state) the tokenizer to use
+-- - `multi` the multiline token from the previous line
 --
 -- Break up a new-line terminated line into colored text segments identifying the
--- various parts of the Euphoria language. They are broken into separate tokens.
+-- various parts of the Neuphoria language. They are broken into separate tokens.
 --
 -- Returns:
---   A sequence that looks like:
---   <eucode>
---	 {{color1, "text1"}, {color2, "text2"}, ... }
---   </eucode>
+-- A sequence that looks like:
+--
+-- ```
+-- {{color1, "text1"}, {color2, "text2"}, ... }
+-- ```
 --
 -- Comments:
 -- In order to properly color multiline syntax (strings and comments), you should pass
--- a value for ##multi##. This value can be attained by calling ##[[:last_multiline_token]]##
+-- a value for `multi`. This value can be attained by calling [`last_multiline_token`]
 -- after coloring the previous line.
 
 public function SyntaxColor(sequence pline, atom state=g_state, multiline_token multi = 0)

@@ -1,0 +1,825 @@
+<!-- Made from include/std/console.e by source/make_library.neu: change the comments there -->
+# The console
+
+```euphoria
+include std/console.e
+```
+
+Its namespace is `console`.
+
+With it you also have [`std/graphcst.e`].
+
+- [Information](#information): [`has_console`](#has_console)
+- [Names of Keys](#names-of-keys)
+- [Cursor Style Constants](#cursor-style-constants)
+- [Keyboard Related Routines](#keyboard-related-routines): [`get_key`](#get_key), [`allow_break`](#allow_break), [`check_break`](#check_break), [`wait_key`](#wait_key), [`any_key`](#any_key), [`maybe_any_key`](#maybe_any_key), [`prompt_number`](#prompt_number), [`prompt_string`](#prompt_string)
+- [Cross Platform Text Graphics](#cross-platform-text-graphics): [`clear_screen`](#clear_screen), [`get_screen_char`](#get_screen_char), [`put_screen_char`](#put_screen_char), [`attr_to_colors`](#attr_to_colors), [`colors_to_attr`](#colors_to_attr), [`display_text_image`](#display_text_image), [`save_text_image`](#save_text_image), [`text_rows`](#text_rows), [`cursor`](#cursor), [`free_console`](#free_console), [`display`](#display)
+
+## Information
+
+### has_console
+
+```euphoria
+function has_console()
+```
+
+Determines if the process has a console (terminal) window.
+
+**Returns:** An atom,
+
+- `1` if there is more than one process attached to the current console,
+- `0` if a console does not exist or only one process (Neuphoria) is attached to
+  the current console.
+
+- On Unix systems always returns `1` .
+- On Windows client systems earlier than Windows XP the function always returns `0` .
+- On Windows server systems earlier than Windows Server 2003 the function always returns `0` .
+
+**Example:**
+
+```euphoria
+include std/console.e
+
+if has_console() then
+    printf(1, "Hello Console!")
+end if
+```
+
+## Names of Keys
+
+What [`get_key`] and [`wait_key`] give for the keys that are not characters. The
+numbers are the same on Windows, Linux and macOS, and no character has them.
+
+When Ctrl, Shift or Alt is held down with one of the keys from `KC_CLEAR` on,
+`KM_CONTROL`, `KM_SHIFT` or `KM_ALT` is added to its number.
+
+**Example:**
+
+```euphoria
+include std/console.e
+
+constant CONTROL_LEFT = KC_LEFT + KM_CONTROL -- a case cannot have a sum in it
+
+integer key = wait_key()
+switch key do
+    case KC_LEFT then
+        move(-1)
+    case CONTROL_LEFT then
+        move(-10)
+    case KC_ESCAPE, 'q' then
+        stop()
+    case else
+        if key < #F8000 or key > #FFFFF then
+            insert_character(key)
+        end if
+end switch
+```
+
+- The names start with `KC_`, not `KEY_`, because the library for raylib has names
+  with `KEY_` for the numbers of raylib. A program can use both.
+- Ctrl with a letter gives a character: 1 for Ctrl+A to 26 for Ctrl+Z. So Ctrl+H is the
+  same as Backspace, Ctrl+I as Tab, and Ctrl+M as Enter.
+- In a terminal of Linux or macOS, a special key arrives as several characters that
+  start with the one of Esc. `get_key` puts them together. After an Esc it waits up to a
+  twentieth of a second, to see whether it was the Esc key itself.
+- A terminal may keep some keys for itself, or not say that Ctrl, Shift or Alt was held
+  down. Many terminals send Esc and the letter for Alt with a letter. Windows gives
+  only the letter.
+
+**See also:** [`get_key`], [`wait_key`]
+
+| Name | Meaning |
+| --- | --- |
+| `KC_BACKSPACE` |  |
+| `KC_ENTER` | also the one of the numeric keypad |
+| `KC_ESCAPE` |  |
+| `KC_BACK_TAB` | Shift and Tab; Tab alone is the character 9 |
+| `KC_CLEAR` | 5 on the numeric keypad, without Num Lock |
+| `KC_INSERT` |  |
+| `KC_DELETE` |  |
+| `KC_PAGE_UP` |  |
+| `KC_PAGE_DOWN` |  |
+| `KC_END` |  |
+| `KC_HOME` |  |
+| `KC_LEFT` |  |
+| `KC_UP` |  |
+| `KC_RIGHT` |  |
+| `KC_DOWN` |  |
+| `KC_F1` |  |
+| `KC_F2` |  |
+| `KC_F3` |  |
+| `KC_F4` |  |
+| `KC_F5` |  |
+| `KC_F6` |  |
+| `KC_F7` |  |
+| `KC_F8` |  |
+| `KC_F9` |  |
+| `KC_F10` |  |
+| `KC_F11` |  |
+| `KC_F12` |  |
+| `KC_F13` |  |
+| `KC_F14` |  |
+| `KC_F15` |  |
+| `KC_F16` |  |
+| `KC_F17` |  |
+| `KC_F18` |  |
+| `KC_F19` |  |
+| `KC_F20` |  |
+| `KC_F21` |  |
+| `KC_F22` |  |
+| `KC_F23` |  |
+| `KC_F24` |  |
+| `KM_CONTROL` | added when Ctrl is held down |
+| `KM_SHIFT` | added when Shift is held down |
+| `KM_ALT` | added when Alt is held down |
+
+## Cursor Style Constants
+
+In cursor constants the second and fourth hex digits (from the
+left) determine the top and bottom row of pixels in the cursor. The first
+digit controls whether the cursor will be visible or not. For example: `#0407`
+turns on the 4th through 7th rows.
+
+**Note:** Windows only.
+
+**See also:** [`cursor`]
+
+`NO_CURSOR`, `UNDERLINE_CURSOR`, `THICK_UNDERLINE_CURSOR`, `HALF_BLOCK_CURSOR`, `BLOCK_CURSOR`
+
+## Keyboard Related Routines
+
+### get_key
+
+```euphoria
+function get_key()
+```
+
+Returns the key that was pressed by the user, without waiting. Special
+codes are returned for the function keys, arrow keys, and so on.
+
+**Returns:** An integer,
+either -1 if no key waiting, or the code of the next key
+waiting in keyboard buffer.
+
+The operating system can hold a small number of key-hits in its keyboard buffer.
+`get_key` will return the next one from the buffer, or `-1` if the buffer is empty.
+
+A character that is typed is returned as its number, in any language. The other keys have
+the names in "Names of Keys", such as `KC_LEFT`. The numbers are the same on every system:
+Enter is 13 and Backspace 8.
+
+Run the `.../euphoria/demo/key.ex` program to see what key code is generated for each key on your
+keyboard.
+
+**Example:**
+
+```euphoria
+integer n = get_key()
+if n=-1 then
+    puts(1, "No key waiting.\n")
+end if
+```
+
+**See also:** [`wait_key`]
+
+### allow_break
+
+```euphoria
+procedure allow_break(types:boolean b)
+```
+
+Sets the behavior of Control+C and Control+Break keys.
+
+**Parameters:**
+
+- `b`: a boolean,  TRUE ( != 0 ) to enable the trapping of
+  Control+C and Control+Break, FALSE ( 0 ) to disable it.
+
+When `b` is `1` (true), Control+C and Control+Break can terminate
+your program when it tries to read input from the keyboard. When
+`b` is `0` (false) your program will not be terminated by Control+C or Control+Break.
+
+Initially your program can be terminated at any point where
+it tries to read from the keyboard.
+
+You can find out if the user has pressed Control+C or Control+Break by calling
+[`check_break`].
+
+**Example:**
+
+```euphoria
+allow_break(0)  -- don't let the user kill the program!
+```
+
+**See also:** [`check_break`]
+
+### check_break
+
+```euphoria
+function check_break()
+```
+
+Returns the number of Control+C and Control+Break key presses.
+
+**Returns:** An integer,
+the number of times that Control+C or Control+Break have
+been pressed since the last call to `check_break`, or since the
+beginning of the program if this is the first call.
+
+This is useful after you have called [`allow_break`] with 0 which
+prevents Control+C or Control+Break from terminating your
+program. You can use `check_break` to find out if the user
+has pressed one of these keys. You might then perform some action
+such as a graceful shutdown of your program.
+
+Neither Control+C nor Control+Break will be returned as input
+characters when you read the keyboard. You can only detect
+them by calling `check_break`.
+
+**Example:**
+
+```euphoria
+k = get_key()
+if check_break() then  -- ^C or ^Break was hit once or more
+    temp = graphics_mode(-1)
+    puts(STDOUT, "Shutting down...")
+    save_all_user_data()
+    abort(1)
+end if
+```
+
+**See also:** [`allow_break`]
+
+### wait_key
+
+```euphoria
+function wait_key()
+```
+
+Waits for user to press a key, unless any is pending, and returns key code.
+
+**Returns:** An integer,
+which is a key code. If one is waiting in keyboard buffer, then return it. Otherwise, wait for one to come up.
+
+**See also:** [`get_key`], [`getc`]
+
+### any_key
+
+```euphoria
+procedure any_key(sequence prompt="Press Any Key to continue...", integer con = 1)
+```
+
+Displays a prompt to the user and waits for any key.
+
+**Parameters:**
+
+- `prompt`: Prompt to display, defaults to `"Press Any Key to continue..."` .
+- `con`: Either `1` (stdout), or `2` (stderr). Defaults to `1` .
+
+This wraps [`wait_key`] by giving a clue that the user should press a key, and
+perhaps do some other things as well.
+
+**Example 1:**
+
+```euphoria
+any_key() -- "Press Any Key to continue..."
+```
+
+**Example 2:**
+
+```euphoria
+any_key("Press Any Key to quit")
+```
+
+**See also:** [`wait_key`]
+
+### maybe_any_key
+
+```euphoria
+procedure maybe_any_key(sequence prompt="Press Any Key to continue...", integer con = 1)
+```
+
+Displays a prompt to the user and waits for any key. *Only* if the user is
+running under a GUI environment.
+
+**Parameters:**
+
+- `prompt`: Prompt to display, defaults to `"Press Any Key to continue..."`
+- `con`: Either 1 (stdout), or 2 (stderr). Defaults to 1.
+
+This wraps [`wait_key`] by giving a clue that the user should press a key, and
+perhaps do some other things as well.
+
+Requires Windows XP or later or Windows 2003 or later to work.  Earlier versions of Windows
+or O/S will always pause even when not needed.
+
+On Unix systems this will not pause even when needed.
+
+**Example 1:**
+
+```euphoria
+maybe_any_key() -- "Press Any Key to continue..."
+```
+
+**Example 2:**
+
+```euphoria
+maybe_any_key("Press Any Key to quit")
+```
+
+**See also:** [`wait_key`]
+
+### prompt_number
+
+```euphoria
+function prompt_number(sequence prompt, sequence range={})
+```
+
+Displays a prompts then waits for the user to enter a number, which is returned.
+
+**Parameters:**
+
+- `prompt`: is a string of text that will be displayed on the screen before accepting
+  the user's response.
+- `range`: is either an empty sequence (the default), or a sequence of exactly two atoms {lower, upper} that determine the range of values
+  that the user is allowed enter. If `range` is empty, {}, there are no restrictions.
+
+**Returns:** An atom. The number that the user entered.
+A sequence. The user cancelled the prompt by pressing Control+Z.
+
+**Errors:** If [`puts`] cannot display `prompt` on standard output, or if either element
+of `range` is a sequence, a runtime error will be raised.
+
+If the user enters a number that is outside the `range`, the user will be prompted again.
+
+**Example 1:**
+
+```euphoria
+age = prompt_number("What is your age? ", {0, 150})
+```
+
+**Example 2:**
+
+```euphoria
+t = prompt_number("Enter a temperature in Celcius:\n", {})
+```
+
+**See also:** [`puts`], [`prompt_string`]
+
+### prompt_string
+
+```euphoria
+function prompt_string(sequence prompt)
+```
+
+Prompts the user to enter a string of text.
+
+**Parameters:**
+
+- `prompt`: is a string that will be displayed on the screen.
+
+**Returns:** A sequence,
+the string that the user typed in, stripped of any new-line character.
+
+If the user happens to type Control+Z (indicates end-of-file), "" will be returned.
+
+**Example:**
+
+```euphoria
+name = prompt_string("What is your name? ")
+```
+
+**See also:** [`prompt_number`]
+
+## Cross Platform Text Graphics
+
+### clear_screen
+
+```euphoria
+procedure clear_screen()
+```
+
+Clears the screen using the current background color.
+
+The background color can be set by [`bk_color`] ).
+
+**See also:** [`bk_color`]
+
+### get_screen_char
+
+```euphoria
+function get_screen_char(positive_atom line, positive_atom column, integer fgbg = 0)
+```
+
+Gets the value and attribute of the character at a given screen location.
+
+**Parameters:**
+
+- `line`: the 1-base line number of the location.
+- `column`: the 1-base column number of the location.
+- `fgbg`: an integer, if `0` (the default) you get an attribute_code
+  returned otherwise you get a foreground and background color
+  number returned.
+
+**Returns:**
+
+- If fgbg is zero then a sequence of *two* elements, `{character, attribute_code}`
+  for the specified location.
+- If fgbg is not zero then a sequence of *three* elements, `{characterfg_color, bg_color}`.
+
+- This function inspects a single character on the *active page*.
+- The attribute_code is an atom that contains the foreground and background
+  color of the character, and possibly other operating-system dependant
+  information describing the appearance of the character on the screen.
+- With `get_screen_char` and `put_screen_char` you can save and restore
+  a character on the screen along with its attribute_code.
+- The `fg_color` and `bg_color` are integers in the range `0` to `15` which correspond
+  to the values in the table:
+
+Color Table
+
+| color number | name |
+| --- | --- |
+| 0 | black |
+| 1 | dark blue |
+| 2 | green |
+| 3 | cyan |
+| 4 | crimson |
+| 5 | purple |
+| 6 | brown |
+| 7 | light gray |
+| 8 | dark gray |
+| 9 | blue |
+| 10 | bright green |
+| 11 | light blue |
+| 12 | red |
+| 13 | magenta |
+| 14 | yellow |
+| 15 | white |
+
+**Example 1:**
+
+```euphoria
+-- read character and attributes at top left corner
+s = get_screen_char(1,1)
+-- s could be {'A', 92}
+-- store character and attributes at line 25, column 10
+put_screen_char(25, 10, s)
+```
+
+**Example 2:**
+
+```euphoria
+-- read character and colors at line 25, column 10.
+s = get_screen_char(25,10, 1)
+-- s could be {'A', 12, 5}
+```
+
+**See also:** [`put_screen_char`], [`save_text_image`]
+
+### put_screen_char
+
+```euphoria
+procedure put_screen_char(positive_atom line, positive_atom column, sequence char_attr)
+```
+
+Stores and displays a sequence of characters with attributes at a given location.
+
+**Parameters:**
+
+- `line`: the 1-based line at which to start writing.
+- `column`: the 1-based column at which to start writing.
+- `char_attr`: a sequence of alternated characters and attribute codes.
+
+`char_attr` must be in the form  `{character, attribute code, character, attribute code, ...}`.
+
+**Errors:** The length of `char_attr` must be a multiple of two.
+
+The attributes atom contains the foreground color, background color, and possibly other platform-dependent information controlling how the character is displayed on the screen.
+If `char_attr` has `0` length, nothing will be written to the screen. The characters are written to the *active page*.
+It is faster to write several characters to the screen with a single call to `put_screen_char` than it is to write one character at a time.
+
+**Example:**
+
+```euphoria
+-- write AZ to the top left of the screen
+-- (attributes are platform-dependent)
+put_screen_char(1, 1, {'A', 152, 'Z', 131})
+```
+
+**See also:** [`get_screen_char`], [`display_text_image`]
+
+### attr_to_colors
+
+```euphoria
+function attr_to_colors(integer attr_code)
+```
+
+Converts an attribute code to its foreground and background color components.
+
+**Parameters:**
+
+- `attr_code`: integer, an attribute code.
+
+**Returns:** A sequence,
+of two elements -- `{fgcolor, bgcolor}`
+
+**Example:**
+
+```euphoria
+? attr_to_colors(92) --> {12, 5}
+```
+
+**See also:** [`get_screen_char`], [`colors_to_attr`]
+
+### colors_to_attr
+
+```euphoria
+function colors_to_attr(object fgbg, integer bg = 0)
+```
+
+Converts a foreground and background color set to its attribute code format.
+
+**Parameters:**
+
+- `fgbg`: Either a sequence of `{fgcolor, bgcolor}` or just an integer fgcolor.
+- `bg`: An integer bgcolor. Only used when `fgbg` is an integer.
+
+**Returns:** An integer,
+an attribute code.
+
+**Example:**
+
+```euphoria
+? colors_to_attr({12, 5}) --> 92
+? colors_to_attr(12, 5) --> 92
+```
+
+**See also:** [`get_screen_char`], [`put_screen_char`], [`attr_to_colors`]
+
+### display_text_image
+
+```euphoria
+procedure display_text_image(text_point xy, sequence text)
+```
+
+Displays a text image in any text mode.
+
+**Parameters:**
+
+- `xy`: a pair of 1-based coordinates representing the point at which to start writing.
+- `text`: a list of sequences of alternated character and attribute.
+
+This routine displays to the active text page, and only works in text modes.
+
+You might use [`save_text_image`] and [`display_text_image`] in a text-mode graphical
+user interface, to allow "pop-up" dialog boxes, and drop-down menus to appear and disappear
+without losing what was previously on the screen.
+
+**Example:**
+
+```euphoria
+clear_screen()
+display_text_image({1,1}, {{'A', WHITE, 'B', GREEN},
+                           {'C', RED+16*WHITE},
+                           {'D', BLUE}})
+-- displays:
+--     AB
+--     C
+--     D
+-- at the top left corner of the screen.
+-- 'A' will be white with black (0) background color,
+-- 'B' will be green on black,
+-- 'C' will be red on white, and
+-- 'D' will be blue on black.
+```
+
+**See also:** [`save_text_image`], [`put_screen_char`]
+
+### save_text_image
+
+```euphoria
+function save_text_image(text_point top_left, text_point bottom_right)
+```
+
+Copies a rectangular block of text out of screen memory.
+
+**Parameters:**
+
+- `top_left`: the coordinates, given as a pair, of the upper left corner of the area to save.
+- `bottom_right`: the coordinates, given as a pair, of the lower right corner of the area to save.
+
+**Returns:** A sequence,
+of `{character, attribute, character, ...}` lists.
+
+The returned value is appropriately handled by [`display_text_image`].
+
+This routine reads from the active text page, and only works in text modes.
+
+You might use this function in a text-mode graphical user interface to save a portion of the
+screen before displaying a drop-down menu, dialog box, alert box, and so on.
+
+**Example:**
+
+```euphoria
+-- Top 2 lines are: Hello and World
+s = save_text_image({1,1}, {2,5})
+
+-- s is something like: {"H-e-l-l-o-", "W-o-r-l-d-"}
+```
+
+**See also:** [`display_text_image`], [`get_screen_char`]
+
+### text_rows
+
+```euphoria
+function text_rows(positive_int rows)
+```
+
+Sets the number of lines on a text-mode screen.
+
+**Parameters:**
+
+- `rows`: an integer, the desired number of rows.
+
+Platform:
+Windows
+
+**Returns:** An integer,
+the actual number of text lines.
+
+Values of 25, 28, 43 and 50 lines are supported by most video cards.
+
+**See also:** [`graphics_mode`], [`video_config`]
+
+### cursor
+
+```euphoria
+procedure cursor(integer style)
+```
+
+Selects a style of cursor.
+
+**Parameters:**
+
+- `style`: an integer defining the cursor shape.
+
+Platform:
+Windows
+
+In pixel-graphics modes no cursor is displayed.
+
+**Example:**
+
+```euphoria
+cursor(BLOCK_CURSOR)
+```
+
+Cursor Type Constants:
+
+- [`NO_CURSOR`]
+- [`UNDERLINE_CURSOR`]
+- [`THICK_UNDERLINE_CURSOR`]
+- [`HALF_BLOCK_CURSOR`]
+- [`BLOCK_CURSOR`]
+
+**See also:** [`graphics_mode`], [`text_rows`]
+
+### free_console
+
+```euphoria
+procedure free_console()
+```
+
+Frees (deletes) any console window associated with your program.
+
+Neuphoria will create a console text window for your program the first time that your
+program prints something to the screen, reads something from the keyboard, or in some
+way needs a console. On Windows this window will automatically disappear when your program
+terminates, but you can call `free_console` to make it disappear sooner. On Unix
+the text mode console is always there, but an xterm window will disappear after Neuphoria
+issues a `"Press Enter"` prompt at the end of execution.
+
+On Unix `free_console` will set the terminal parameters back to normal,
+undoing the effect that curses has on the screen.
+
+In a Unix terminal a call to `free_console` (without any further
+printing to the screen or reading from the keyboard) will eliminate the
+"Press Enter" prompt that Neuphoria normally issues at the end of execution.
+
+After freeing the console window, you can create a new console window by printing
+something to the screen, calling `clear_screen`, `position`, or any other
+routine that needs a console.
+
+When you use the trace facility, or when your program has an error, Neuphoria will
+automatically create a console window to display trace information, error messages, and so on.
+
+There is a WINDOWS API routine, `FreeConsole()` that does something similar to
+`free_console`. Use the Neuphoria `free_console` because it lets the interpreter know
+that there is no longer a console to write to or read from.
+
+**See also:** [`clear_screen`]
+
+### display
+
+```euphoria
+procedure display(object data_in, object args = 1, integer finalnl = -918_273_645)
+```
+
+Displays the supplied data on the console screen at the current cursor position.
+
+**Parameters:**
+
+- `data_in`: Any object.
+- `args`: Optional arguments used to format the output. Default is `1` .
+- `finalnl`: Optional. Determines if a new line is output after the data.
+  Default is to output a new line.
+
+- If `data_in` is an atom or integer, it is simply displayed.
+- If `data_in` is a simple text string, then `args` can be used to
+  produce a formatted output with `data_in` providing the [`text:format`] string and
+  `args` being a sequence containing the data to be formatted.
+  - If the last character of `data_in` is an underscore character then it
+    is stripped off and `finalnl` is set to zero. Thus ensuring that a new line
+    is **not** output.
+  - The formatting codes expected in `data_in` are the ones used by [`text:format`].
+    It is not mandatory to use formatting codes, and if `data_in` does not contain
+    any then it is simply displayed and anything in `args` is ignored.
+- If `data_in` is a sequence containing floating-point numbers, sub-sequences
+  or integers that are not characters, then `data_in` is forwarded on to the
+  [`pretty_print`] to display.
+  - If `args` is a non-empty sequence, it is assumed to contain the pretty_print formatting options.
+  - if `args` is an atom or an empty sequence, the assumed pretty_print formatting
+    options are assumed to be `{2}`.
+
+After the data is displayed, the routine will normally output a New Line. If you
+want to avoid this, ensure that the last parameter is a zero. Or to put this
+another way, if the last parameter is zero then a New Line will **not** be output.
+
+**Example:**
+
+```euphoria
+display("Some plain text")
+        -- Displays this string on the console plus a new line.
+display("Your answer:",0)
+       -- Displays this string on the console without a new line.
+display("cat")
+display("Your answer:",,0)
+        -- Displays this string on the console without a new line.
+display("")
+display("Your answer:_")
+       -- Displays this string,
+       -- except the '_', on the console without a new line.
+display("dog")
+display({"abc", 3.44554})
+       -- Displays the contents of 'res' on the console.
+display("The answer to [1] was [2]", {"'why'", 42})
+       -- formats these with a new line.
+display("",2)
+display({51,362,71}, {1})
+```
+
+Output would be:
+
+```text
+Some plain text
+Your answer:cat
+Your answer:
+Your answer:dog
+{
+  "abc",
+  3.44554
+}
+The answer to 'why' was 42
+""
+{51'3',362,71'G'}
+```
+
+[`BLOCK_CURSOR`]: #cursor-style-constants
+[`HALF_BLOCK_CURSOR`]: #cursor-style-constants
+[`NO_CURSOR`]: #cursor-style-constants
+[`THICK_UNDERLINE_CURSOR`]: #cursor-style-constants
+[`UNDERLINE_CURSOR`]: #cursor-style-constants
+[`allow_break`]: #allow_break
+[`attr_to_colors`]: #attr_to_colors
+[`bk_color`]: graphics.md#bk_color
+[`check_break`]: #check_break
+[`clear_screen`]: #clear_screen
+[`colors_to_attr`]: #colors_to_attr
+[`cursor`]: #cursor
+[`display_text_image`]: #display_text_image
+[`get_key`]: #get_key
+[`get_screen_char`]: #get_screen_char
+[`getc`]: io.md#getc
+[`graphics_mode`]: graphics.md#graphics_mode
+[`pretty_print`]: pretty.md#pretty_print
+[`prompt_number`]: #prompt_number
+[`prompt_string`]: #prompt_string
+[`put_screen_char`]: #put_screen_char
+[`puts`]: io.md#puts
+[`save_text_image`]: #save_text_image
+[`std/graphcst.e`]: graphcst.md
+[`text:format`]: text.md#format
+[`text_rows`]: #text_rows
+[`video_config`]: graphcst.md#video_config
+[`wait_key`]: #wait_key

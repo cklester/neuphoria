@@ -27,11 +27,12 @@ What is in it
 -------------
 
 bin\        neu (the interpreter), neuw (the same, without a console window),
-            neuc (the translator), neupkg (which gets packages), tools, and the
-            libraries below
+            neuc (the translator), neupkg (which gets packages), ned (an
+            editor for the terminal), tools, and the libraries below
 include\    the standard library
 demo\       example programs
 tutorial\   short programs that teach the language
+manual\     the manual: begin with README.md
 licenses\   the licences of the libraries below, and of those built into neu
 zig\        Zig, the C compiler that neuc uses, with its own licences
 

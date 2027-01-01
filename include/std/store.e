@@ -1,12 +1,10 @@
 --****
--- == Keeping Values by Name
---
--- <<LEVELTOC level=2 depth=4>>
+-- # Keeping values by name
 --
 -- A **store** is a file that keeps values, each under a key. It is like a
--- [[:map]] that is still there the next time the program runs:
+-- [`map`] that is still there the next time the program runs:
 --
--- <eucode>
+-- ```
 -- include std/store.e
 --
 -- atom s = store_open("settings.db")
@@ -17,51 +15,51 @@
 -- ? store_get(s, "window")                        -- {800,600}
 -- ? store_get(s, "volume", 50)                    -- 50, for there is none yet
 -- store_close(s)
--- </eucode>
+-- ```
 --
--- * **A value** can be anything: a number, a string, a sequence with sequences in
+-- - **A value** can be anything: a number, a string, a sequence with sequences in
 --   it, a map. It comes back as it was: a string as a string, and a list as a list.
--- * **A key** is a number, a string or a sequence, such as ##{"user", 7}##. Keys are
---   the same if they are ##equal()##, as in a map.
--- * **Every change is saved at once.** If the program stops in the middle of
+-- - **A key** is a number, a string or a sequence, such as `{"user", 7}`. Keys are
+--   the same if they are `equal()`, as in a map.
+-- - **Every change is saved at once.** If the program stops in the middle of
 --   something, the file is not damaged. If the power fails, the last few changes can
 --   be lost, but not the file.
--- * **Two programs** can use the same store. If one is changing it, the other
+-- - **Two programs** can use the same store. If one is changing it, the other
 --   waits, up to 5 seconds.
 --
 -- To search by something other than the key, use a database: see
--- [[:SQLite Databases]]. A store is an SQLite database too, with one table, ##store##,
+-- [SQLite databases]. A store is an SQLite database too, with one table, `store`,
 -- so other programs that read SQLite can open it. Numbers and strings are stored as
--- they are, and any other value as the bytes of [[:serialize]].
+-- they are, and any other value as the bytes of [`serialize`].
 --
--- === Errors
+-- ## Errors
 --
 -- If something goes wrong, such as a full disk or a file that is not a store, the
 -- program stops with a message that says what and where. A program that has to go
--- on uses ##try##:
+-- on uses `try`:
 --
--- <eucode>
+-- ```
 -- atom s = 0
 -- try
 --     s = store_open(name)
 -- catch e
 --     puts(1, "Cannot open it: " & e["message"] & '\n')
 -- end try
--- </eucode>
+-- ```
 --
--- === Good to Know
+-- ## Good to Know
 --
--- * **Many changes** are several times as fast between [[:store_begin]] and
---   [[:store_commit]], and then they are made all together or not at all.
--- * While a store is open, there are two more files beside it, with ##-wal## and
---   ##-shm## at the end of their names. They belong to it, and are gone after
---   [[:store_close]]. To copy a store, close it first.
--- * Keep a store on a disk of the computer itself. It is not safe to have several
+-- - **Many changes** are several times as fast between [`store_begin`] and
+--   [`store_commit`], and then they are made all together or not at all.
+-- - While a store is open, there are two more files beside it, with `-wal` and
+--   `-shm` at the end of their names. They belong to it, and are gone after
+--   [`store_close`]. To copy a store, close it first.
+-- - Keep a store on a disk of the computer itself. It is not safe to have several
 --   computers use one on a shared network drive.
--- * A program made with ##neuc## that uses this file has SQLite in it, which makes it
+-- - A program made with `neuc` that uses this file has SQLite in it, which makes it
 --   about 2.5 MB.
 --
--- === Routines
+-- ## Routines
 
 namespace store
 
@@ -168,21 +166,21 @@ procedure make_store(object db, sequence file)
 end procedure
 
 --**
--- opens a store, and makes the file if there is none.
+-- Opens a store, and makes the file if there is none.
 --
 -- Parameters:
---   # ##file## : a sequence, the name of the file, or ##":memory:"## for a store
---     that is in memory only and is gone when it is closed
+-- - `file`: a sequence, the name of the file, or `":memory:"` for a store
+--   that is in memory only and is gone when it is closed
 --
 -- Returns:
---   An **atom**, a number that stands for the store.
+-- An atom, a number that stands for the store.
 --
 -- Errors:
---   Stops the program if the file cannot be opened, or is something else than a
---   store.
+-- Stops the program if the file cannot be opened, or is something else than a
+-- store.
 --
 -- See Also:
---   [[:store_close]], [[:store_get]], [[:store_put]]
+-- [`store_close`], [`store_get`], [`store_put`]
 
 public function store_open(sequence file)
 	object db = sqlite_open(file)
@@ -219,16 +217,16 @@ public function store_open(sequence file)
 end function
 
 --**
--- closes a store.
+-- Closes a store.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
+-- - `s`: a store from [`store_open`]
 --
 -- Comments:
---   Changes after a [[:store_begin]] without a [[:store_commit]] are undone.
+-- Changes after a [`store_begin`] without a [`store_commit`] are undone.
 --
 -- See Also:
---   [[:store_open]]
+-- [`store_open`]
 
 public procedure store_close(atom s)
 	map parts = parts_of("store_close", s)
@@ -237,24 +235,24 @@ public procedure store_close(atom s)
 end procedure
 
 --****
--- === Values
+-- ## Values
 
 --**
--- keeps a value under a key, in place of the one that was there.
+-- Keeps a value under a key, in place of the one that was there.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
---   # ##key## : an object: a number, a string or a sequence, without maps in it
---   # ##value## : any object
+-- - `s`: a store from [`store_open`]
+-- - `key`: an object: a number, a string or a sequence, without maps in it
+-- - `value`: any object
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- store_put(s, "colours", {"red", "blue"})
 -- store_put(s, {"user", 7}, {"name" => "Ann", "age" => 31})
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:store_get]], [[:store_delete]]
+-- [`store_get`], [`store_delete`]
 
 public procedure store_put(atom s, object key, object value)
 	map parts = parts_of("store_put", s)
@@ -276,25 +274,25 @@ public procedure store_put(atom s, object key, object value)
 end procedure
 
 --**
--- returns the value under a key.
+-- Returns the value under a key.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
---   # ##key## : an object
---   # ##otherwise## : an object to return if there is no such key. The default is 0.
+-- - `s`: a store from [`store_open`]
+-- - `key`: an object
+-- - `otherwise`: an object to return if there is no such key. The default is 0.
 --
 -- Returns:
---   An **object**, the value, or ##otherwise##.
+-- An object, the value, or `otherwise`.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- integer visits = store_get(s, "visits") + 1
 -- store_put(s, "visits", visits)
 -- printf(1, "You were here %d times\n", visits)
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:store_put]], [[:store_has]]
+-- [`store_put`], [`store_has`]
 
 public function store_get(atom s, object key, object otherwise = 0)
 	map parts = parts_of("store_get", s)
@@ -307,17 +305,17 @@ public function store_get(atom s, object key, object otherwise = 0)
 end function
 
 --**
--- tells whether there is a value under a key.
+-- Tells whether there is a value under a key.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
---   # ##key## : an object
+-- - `s`: a store from [`store_open`]
+-- - `key`: an object
 --
 -- Returns:
---   An **integer**, 1 or 0.
+-- An integer, 1 or 0.
 --
 -- See Also:
---   [[:store_get]], [[:store_keys]]
+-- [`store_get`], [`store_keys`]
 
 public function store_has(atom s, object key)
 	map parts = parts_of("store_has", s)
@@ -326,17 +324,17 @@ public function store_has(atom s, object key)
 end function
 
 --**
--- takes a key and its value out.
+-- Takes a key and its value out.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
---   # ##key## : an object
+-- - `s`: a store from [`store_open`]
+-- - `key`: an object
 --
 -- Returns:
---   An **integer**, 1, or 0 if there was no such key.
+-- An integer, 1, or 0 if there was no such key.
 --
 -- See Also:
---   [[:store_put]], [[:store_clear]]
+-- [`store_put`], [`store_clear`]
 
 public function store_delete(atom s, object key)
 	map parts = parts_of("store_delete", s)
@@ -345,13 +343,13 @@ public function store_delete(atom s, object key)
 end function
 
 --**
--- takes everything out.
+-- Takes everything out.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
+-- - `s`: a store from [`store_open`]
 --
 -- See Also:
---   [[:store_delete]]
+-- [`store_delete`]
 
 public procedure store_clear(atom s)
 	map parts = parts_of("store_clear", s)
@@ -359,13 +357,13 @@ public procedure store_clear(atom s)
 end procedure
 
 --**
--- returns the number of keys.
+-- Returns the number of keys.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
+-- - `s`: a store from [`store_open`]
 --
 -- Returns:
---   An **integer**.
+-- An integer.
 
 public function store_size(atom s)
 	map parts = parts_of("store_size", s)
@@ -373,28 +371,28 @@ public function store_size(atom s)
 end function
 
 --**
--- returns the keys.
+-- Returns the keys.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
---   # ##starts_with## : a sequence. If it is not empty, only the keys that are text
---     and start with it are returned.
+-- - `s`: a store from [`store_open`]
+-- - `starts_with`: a sequence. If it is not empty, only the keys that are text
+--   and start with it are returned.
 --
 -- Returns:
---   A **sequence**: first the numbers, in order, then the text, in the order of
---   ##compare()##, and then other sequences, in no order that means something.
+-- A sequence: first the numbers, in order, then the text, in the order of
+-- `compare()`, and then other sequences, in no order that means something.
 --
 -- Example 1:
--- <eucode>
+-- ```
 -- store_put(s, "user:bo", 27)
 -- store_put(s, "user:ann", 31)
 -- store_put(s, "visits", 5)
 -- ? store_keys(s)           -- {"user:ann","user:bo","visits"}
 -- ? store_keys(s, "user:")  -- {"user:ann","user:bo"}
--- </eucode>
+-- ```
 --
 -- See Also:
---   [[:store_has]], [[:store_size]]
+-- [`store_has`], [`store_size`]
 
 public function store_keys(atom s, sequence starts_with = "")
 	map parts = parts_of("store_keys", s)
@@ -432,31 +430,31 @@ public function store_keys(atom s, sequence starts_with = "")
 end function
 
 --****
--- === Several Changes Together
+-- ## Several Changes Together
 --
--- The changes between [[:store_begin]] and [[:store_commit]] are made all together or
+-- The changes between [`store_begin`] and [`store_commit`] are made all together or
 -- not at all, even if the program stops in the middle:
 --
--- <eucode>
+-- ```
 -- store_begin(s)
 -- store_put(s, "ann", store_get(s, "ann") - 50)
 -- store_put(s, "bo", store_get(s, "bo") + 50)
 -- store_commit(s)
--- </eucode>
+-- ```
 --
 -- Other programs cannot change the store in between, so finish soon.
 
 --**
--- starts a group of changes.
+-- Starts a group of changes.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
+-- - `s`: a store from [`store_open`]
 --
 -- Errors:
---   Stops the program if a group was started already.
+-- Stops the program if a group was started already.
 --
 -- See Also:
---   [[:store_commit]], [[:store_rollback]]
+-- [`store_commit`], [`store_rollback`]
 
 public procedure store_begin(atom s)
 	map parts = parts_of("store_begin", s)
@@ -464,13 +462,13 @@ public procedure store_begin(atom s)
 end procedure
 
 --**
--- ends a group of changes and keeps them.
+-- Ends a group of changes and keeps them.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
+-- - `s`: a store from [`store_open`]
 --
 -- See Also:
---   [[:store_begin]], [[:store_rollback]]
+-- [`store_begin`], [`store_rollback`]
 
 public procedure store_commit(atom s)
 	map parts = parts_of("store_commit", s)
@@ -478,13 +476,13 @@ public procedure store_commit(atom s)
 end procedure
 
 --**
--- ends a group of changes and undoes them.
+-- Ends a group of changes and undoes them.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
+-- - `s`: a store from [`store_open`]
 --
 -- See Also:
---   [[:store_begin]], [[:store_commit]]
+-- [`store_begin`], [`store_commit`]
 
 public procedure store_rollback(atom s)
 	map parts = parts_of("store_rollback", s)
@@ -492,16 +490,16 @@ public procedure store_rollback(atom s)
 end procedure
 
 --**
--- tells whether a group of changes was started and is not ended.
+-- Tells whether a group of changes was started and is not ended.
 --
 -- Parameters:
---   # ##s## : a store from [[:store_open]]
+-- - `s`: a store from [`store_open`]
 --
 -- Returns:
---   An **integer**, 1 or 0.
+-- An integer, 1 or 0.
 --
 -- See Also:
---   [[:store_begin]]
+-- [`store_begin`]
 
 public function store_in_group(atom s)
 	map parts = parts_of("store_in_group", s)

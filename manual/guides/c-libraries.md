@@ -219,20 +219,20 @@ end if
 
 `neuc` can make a library of your own routines, which other languages can use. See [Shared libraries].
 
-[allocate]: ../../include/std/machine.e
-[allocate_wstring]: ../../include/std/machine.e
-[c_func]: ../../include/std/dll.e
-[c_proc]: ../../include/std/dll.e
-[c_struct_get]: ../../include/std/dll.e
-[c_struct_set]: ../../include/std/dll.e
-[call_back]: ../../include/std/dll.e
-[define_c_func]: ../../include/std/dll.e
-[define_c_proc]: ../../include/std/dll.e
-[define_c_var]: ../../include/std/dll.e
-[open_dll]: ../../include/std/dll.e
-[peek_c]: ../../include/std/dll.e
-[peek_string]: ../../include/std/machine.e
-[poke_c]: ../../include/std/dll.e
+[allocate]: ../library/machine.md#allocate
+[allocate_wstring]: ../library/machine.md#allocate_wstring
+[c_func]: ../library/dll.md#c_func
+[c_proc]: ../library/dll.md#c_proc
+[c_struct_get]: ../library/dll.md#c_struct_get
+[c_struct_set]: ../library/dll.md#c_struct_set
+[call_back]: ../library/dll.md#call_back
+[define_c_func]: ../library/dll.md#define_c_func
+[define_c_proc]: ../library/dll.md#define_c_proc
+[define_c_var]: ../library/dll.md#define_c_var
+[open_dll]: ../library/dll.md#open_dll
+[peek_c]: ../library/dll.md#peek_c
+[peek_string]: ../library/machine.md#peek_string
+[poke_c]: ../library/dll.md#poke_c
 [raylib]: ../../demo/raylib/README.md
 [Shared libraries]: translator.md#shared-libraries
 [trace]: debugging.md#trace-file

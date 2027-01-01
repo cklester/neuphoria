@@ -184,7 +184,7 @@ struct tcb *tcb;
 int tcb_size;
 int current_task;
 // Windows/Linux/FreeBSD
-double clock_period = 0.01;  // should check this at run-time
+double clock_period = 0.001;  // the steps of time() on Windows; elsewhere they are smaller
 
 /*******************/
 /* Local variables */

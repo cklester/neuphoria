@@ -47,7 +47,7 @@ After `-p` come two or three parts, with a colon between them:
 ```
 
 1. The endings of the files to change, here `.dat` and `.data`. Each included file with such an ending is changed too.
-2. The preprocessor. A file that ends in `.neu` or `.ex` is run with `neu`, which must be in a folder of the `PATH`. Anything else is run as a program. Its path cannot have a colon in it, so do not write `C:/tools/datesub.neu`: give the path from the folder you are in.
+2. The preprocessor. A file that ends in `.neu` or `.ex` is run with `neu`. Anything else is run as a program.
 3. More for its command line, if it wants something.
 
 Use `-p` several times for several preprocessors. `neuc` takes it too.

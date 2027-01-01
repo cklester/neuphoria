@@ -78,9 +78,9 @@ constant base_bins = {
 	"bench.ex",
 	"bugreport.ex",
 	"buildcpdb.ex",
-	"edx.ex",
 	"eucoverage.ex",
 	"euloc.ex",
+	"ned.neu",
 	$
 }
 
