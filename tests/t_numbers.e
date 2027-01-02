@@ -221,4 +221,15 @@ test_equal("where it stops", {1, 2}, to_number("1e", 1))
 test_equal("other marks around it", {1234.56, 0.125, 0.33}, {to_number("$1,234.56"), to_number("12.5%"), to_number(" 0.33 ")})
 test_equal("not text", 0, to_number({1.5, "a"}))
 test_equal("value() stops after the number", {new:GET_SUCCESS, {0.0025, -3, 1e23}}, new:value("{2.5e-3 , -3,1e23}"))
+-- 80 bits: rounded to the nearest, and to the even one in the middle. From exact fractions.
+for row in {
+	{"0.1e0", {205, 204, 204, 204, 204, 204, 204, 204, 251, 63}},
+	{"-5.55e0", {154, 153, 153, 153, 153, 153, 153, 177, 1, 192}},
+	{"1.24551705e66", {253, 139, 85, 13, 156, 242, 58, 189, 218, 64}},
+	{"7.5341e25", {216, 190, 8, 234, 44, 79, 72, 249, 84, 64}},
+	{"1.5", {0, 0, 0, 0, 0, 0, 0, 192, 255, 63}}
+} do
+	test_equal("scientific_to_float(), " & row[1], row[2], scientific_to_float(row[1], EXTENDED))
+end for
+
 test_report()

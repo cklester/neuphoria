@@ -7,23 +7,44 @@ include std/stack.e
 
 Its namespace is `stack`.
 
-(c) Copyright - See License.txt
+A list that you put items on, and take them off again. There are two kinds:
 
-- [Constants](#constants)
-- [Stack types](#stack-types)
-- [Types](#types): [`stack`](#stack)
+| Kind | Like | The **top** is |
+| --- | --- | --- |
+| `FILO` | a stack of plates | the newest item |
+| `FIFO` | people in a queue | the oldest item |
+
+[`pop`] always takes the top. The other side is the **end**.
+
+```euphoria
+include std/stack.e as stack
+
+atom jobs = stack:new(FIFO)
+push(jobs, "wash")
+push(jobs, "dry")
+
+while not is_empty(jobs) do
+    puts(1, pop(jobs) & "\n")         -- wash, then dry
+end while
+```
+
+All who have the stack see its changes, as it is not copied when you hand it to a routine. It is gone
+when nobody has it any more. Keep it in an `atom` or `object`, not in an `integer`.
+
+A sequence does for a short list: `&=`, [`append`] and [`remove`].
+
+- [Kinds](#kinds)
+- [The type](#the-type): [`stack`](#stack)
 - [Routines](#routines): [`new`](#new), [`is_empty`](#is_empty), [`size`](#size), [`at`](#at), [`push`](#push), [`top`](#top), [`last`](#last), [`pop`](#pop), [`peek_top`](#peek_top), [`peek_end`](#peek_end), [`swap`](#swap), [`dup`](#dup), [`set`](#set), [`clear`](#clear)
 
-## Constants
-
-## Stack types
+## Kinds
 
 | Name | Meaning |
 | --- | --- |
 | `FIFO` | FIFO: like people standing in line: first item in is first item out |
 | `FILO` | FILO: like for a stack of plates  : first item in is last item out |
 
-## Types
+## The type
 
 ### stack
 
@@ -31,7 +52,7 @@ Its namespace is `stack`.
 type stack(object obj_p)
 ```
 
-A stack is a sequence of objects with some internal data.
+A stack from [`new`].
 
 ## Routines
 
@@ -41,26 +62,15 @@ A stack is a sequence of objects with some internal data.
 function new(integer typ = FILO)
 ```
 
-Creates a new stack.
+Makes an empty stack.
 
 **Parameters:**
 
-- `stack_type`: an integer, defining the semantics of the stack. The
-  default is `FILO`.
+- `typ`: `FILO` or `FIFO`
 
-**Returns:** An empty **stack**, note that the variable storing the stack must
-not be an integer.  The resources allocated for the stack will
-be automatically cleaned up if the reference count of the returned value drops
-to zero, or if passed in a call to [`delete`].
+**Returns:** An atom, the stack.
 
-There are two sorts of stacks, designated by the types `FIFO` and `FILO`:
-
-- A `FIFO` stack is one where the first item to be pushed is popped first.
-  People standing in queue form a `FIFO` stack.
-- A `FILO` stack is one where the item pushed last is popped first.
-  A column of coins is of the `FILO` kind.
-
-**See also:** [`is_empty`]
+**See also:** [`push`], [`pop`]
 
 ### is_empty
 
@@ -68,13 +78,13 @@ There are two sorts of stacks, designated by the types `FIFO` and `FILO`:
 function is_empty(stack sk)
 ```
 
-Determines whether a stack is empty.
+Tells whether there is nothing on a stack.
 
 **Parameters:**
 
-- `sk`: the stack being queried.
+- `sk`: the stack
 
-**Returns:** An integer, 1 if the stack is empty, else 0.
+**Returns:** 1 if it is empty, or 0.
 
 **See also:** [`size`]
 
@@ -84,13 +94,13 @@ Determines whether a stack is empty.
 function size(stack sk)
 ```
 
-Returns how many elements a stack has.
+Returns how many items a stack has.
 
 **Parameters:**
 
-- `sk`: the stack being queried.
+- `sk`: the stack
 
-**Returns:** An integer, the number of elements in `sk`.
+**See also:** [`is_empty`]
 
 ### at
 
@@ -98,54 +108,31 @@ Returns how many elements a stack has.
 function at(stack sk, integer idx = 1)
 ```
 
-Fetches a value from the stack without removing it from the stack.
+Gives an item, which stays on the stack.
 
 **Parameters:**
 
-- `sk`: the stack being queried
-- `idx`: an integer, the place to inspect. The default is 1 (top item).
+- `sk`: the stack
+- `idx`: which one: 1 is the top, 2 the one after it. 0 is the end, -1 the one before it.
 
-**Returns:** An object, the `idx`-th item of the stack.
+**Returns:** An object, the item.
 
-**Errors:** If the supplied value of `idx` does not correspond to an existing element,
-an error occurs.
+**Errors:** It is an error if there is no such item.
 
-- For `FIFO` stacks (queues), the top item is the oldest item in the stack.
-- For `FILO` stacks, the top item is the newest item in the stack.
-
-`idx` can be less than 1, in which case it refers relative to the end item.
-Thus, 0 stands for the end element.
-
-**Example 1:**
+**Example:**
 
 ```euphoria
-stack sk = new(FILO)
-
+atom sk = new(FILO)
 push(sk, 5)
 push(sk, "abc")
 push(sk, 2.3)
 
-at(sk, 0)  --> 5
-at(sk, -1) --> "abc"
-at(sk, 1)  --> 2.3
-at(sk, 2)  --> "abc"
+? at(sk, 1)       -- 2.3
+? at(sk, 2)       -- "abc"
+? at(sk, 0)       -- 5
 ```
 
-**Example 2:**
-
-```euphoria
-stack sk = new(FIFO)
-
-push(sk, 5)
-push(sk, "abc")
-push(sk, 2.3)
-at(sk, 0)  --> 2.3
-at(sk, -1) --> "abc"
-at(sk, 1)  --> 5
-at(sk, 2)  --> "abc"
-```
-
-**See also:** [`size`], [`top`], [`peek_top`], [`peek_end`]
+**See also:** [`set`], [`top`], [`last`]
 
 ### push
 
@@ -153,41 +140,16 @@ at(sk, 2)  --> "abc"
 procedure push(stack sk, object value)
 ```
 
-Adds something to a stack.
+Puts an item on a stack.
 
 **Parameters:**
 
-- `sk`: the stack to augment
-- `value`: an object, the value to push.
+- `sk`: the stack
+- `value`: the item, any object
 
-`value` appears at the end of `FIFO` stacks and the top of `FILO` stacks.
-The size of the stack increases by one.
+In a `FILO` stack it is the top, in a `FIFO` stack the end.
 
-**Example 1:**
-
-```euphoria
-stack sk = new(FIFO)
-
-push(sk,5)
-push(sk,"abc")
-push(sk, 2.3)
-top(sk)  --> 5
-last(sk) --> 2.3
-```
-
-**Example 2:**
-
-```euphoria
-stack sk = new(FILO)
-
-push(sk,5)
-push(sk,"abc")
-push(sk, 2.3)
-top(sk)  --> 2.3
-last(sk) --> 5
-```
-
-**See also:** [`pop`], [`top`]
+**See also:** [`pop`]
 
 ### top
 
@@ -195,41 +157,29 @@ last(sk) --> 5
 function top(stack sk)
 ```
 
-Retrieve the top element on a stack.
+Gives the top, which stays on the stack: what [`pop`] would take.
 
 **Parameters:**
 
-- `sk`: the stack to inspect.
+- `sk`: the stack
 
-**Returns:** An object, the top element on a stack.
+**Returns:** An object, the item.
 
-This call is equivalent to `at(sk,1)`.
+**Errors:** It is an error if the stack is empty.
 
-**Example 1:**
-
-```euphoria
-stack sk = new(FILO)
-
-push(sk, 5)
-push(sk, "abc")
-push(sk, 2.3)
-
-top(sk) --> 2.3
-```
-
-**Example 2:**
+**Example:**
 
 ```euphoria
-stack sk = new(FIFO)
-
-push(sk, 5)
-push(sk, "abc")
-push(sk, 2.3)
-
-top(sk) --> 5
+atom plates = new(FILO), queue = new(FIFO)
+for i = 1 to 3 do
+    push(plates, i)
+    push(queue, i)
+end for
+? top(plates)      -- 3
+? top(queue)       -- 1
 ```
 
-**See also:** [`at`], [`pop`], [`peek_top`], [`last`]
+**See also:** [`last`], [`at`], [`pop`]
 
 ### last
 
@@ -237,41 +187,17 @@ top(sk) --> 5
 function last(stack sk)
 ```
 
-Retrieves the end element on a stack.
+Gives the end, which stays on the stack.
 
 **Parameters:**
 
-- `sk`: the stack to inspect.
+- `sk`: the stack
 
-**Returns:** An object, the end element on a stack.
+**Returns:** An object, the item.
 
-This call is equivalent to `at(sk,0)`.
+**Errors:** It is an error if the stack is empty.
 
-**Example 1:**
-
-```euphoria
-stack sk = new(FILO)
-
-push(sk,5)
-push(sk,"abc")
-push(sk, 2.3)
-
-last(sk) --> 5
-```
-
-**Example 2:**
-
-```euphoria
-stack sk = new(FIFO)
-
-push(sk,5)
-push(sk,"abc")
-push(sk, 2.3)
-
-last(sk) --> 2.3
-```
-
-**See also:** [`at`], [`pop`], [`peek_end`], [`top`]
+**See also:** [`top`], [`at`]
 
 ### pop
 
@@ -279,90 +205,27 @@ last(sk) --> 2.3
 function pop(stack sk, integer idx = 1)
 ```
 
-Removes an object from a stack.
+Takes an item off a stack.
 
 **Parameters:**
 
-- `sk`: the stack to pop
-- `idx`: integer. The n-th item to pick from the stack. The default is 1.
+- `sk`: the stack
+- `idx`: which one: 1 is the top, 2 the one after it
 
-**Returns:** An **item**, from the stack, which is also removed from the stack.
+**Returns:** An object, the item.
 
-**Errors:**
+**Errors:** It is an error if there is no such item.
 
-- If the stack is empty, an error occurs.
-- If the `idx` is greater than the number of items in the stack, an error occurs.
-
-- For `FIFO` stacks (queues), the top item is the oldest item in the stack.
-- For `FILO` stacks, the top item is the newest item in the stack.
-
-When `idx` is omitted the 'top' of the stack is removed and returned.
-When `idx` is supplied, it represents the n-th item from the top to be
-removed and returned. Thus an `idx` of `2` returns the 2nd item from the
-top, a value of `3` returns the 3rd item from the top, and so on.
-
-**Example 1:**
+**Example:**
 
 ```euphoria
-stack sk = new(FIFO)
-push(sk, 1)
-push(sk, 2)
-push(sk, 3)
-? size(sk) -- 3
-? pop(sk) -- 1
-? size(sk) -- 2
-? pop(sk) -- 2
-? size(sk) -- 1
-? pop(sk) -- 3
-? size(sk) -- 0
-? pop(sk) -- *error*
-```
-
-**Example 2:**
-
-```euphoria
-stack sk = new(FILO)
-push(sk, 1)
-push(sk, 2)
-push(sk, 3)
-? size(sk) -- 3
-? pop(sk) -- 3
-? size(sk) -- 2
-? pop(sk) -- 2
-? size(sk) -- 1
-? pop(sk) -- 1
-? size(sk) -- 0
-? pop(sk) -- *error*
-```
-
-**Example 3:**
-
-```euphoria
-stack sk = new(FILO)
-push(sk, 1)
-push(sk, 2)
-push(sk, 3)
-push(sk, 4)
--- stack contains {1,2,3,4} (oldest to newest)
-? size(sk) -- 4
-? pop(sk, 2) -- Pluck out the 2nd newest item .. 3
-? size(sk) -- 3
--- stack now contains {1,2,4}
-```
-
-**Example 4:**
-
-```euphoria
-stack sk = new(FIFO)
-push(sk, 1)
-push(sk, 2)
-push(sk, 3)
-push(sk, 4)
--- stack contains {1,2,3,4} (oldest to newest)
-? size(sk) -- 4
-? pop(sk, 2) -- Pluck out the 2nd oldest item .. 2
-? size(sk) -- 3
--- stack now contains {1,3,4}
+atom sk = new(FILO)
+for i = 1 to 4 do
+    push(sk, i)
+end for
+? pop(sk)          -- 4
+? pop(sk, 2)       -- 2
+? size(sk)         -- 2
 ```
 
 **See also:** [`push`], [`top`], [`is_empty`]
@@ -373,59 +236,18 @@ push(sk, 4)
 function peek_top(stack sk, integer idx = 1)
 ```
 
-Gets an object, relative to the top, from a stack.
+Gives an item, counted from the top. It stays on the stack.
 
 **Parameters:**
 
-- `sk`: the stack to get from.
-- `idx`: integer. The n-th item to get from the stack. The default is 1.
+- `sk`: the stack
+- `idx`: which one: 1 is the top, 2 the one after it
 
-**Returns:** An **item**, from the stack, which is **not** removed from the stack.
+**Returns:** An object, the item.
 
-**Errors:**
+**Errors:** It is an error if there is no such item.
 
-- If the stack is empty, an error occurs.
-- If the `idx` is greater than the number of items in the stack, an error occurs.
-
-This is identical to [`pop`] except that it does not remove the item.
-
-- For `FIFO` stacks (queues), the top item is the oldest item in the stack.
-- For `FILO` stacks, the top item is the newest item in the stack.
-
-When `idx` is omitted the 'top' of the stack is returned.
-When `idx` is supplied, it represents the n-th item from the top to be
-returned. Thus an `idx` of `2` returns the 2nd item from the
-top, a value of `3` returns the 3rd item from the top, and so on.
-
-**Example 1:**
-
-```euphoria
-stack sk = new(FIFO)
-push(sk, 1)
-push(sk, 2)
-push(sk, 3)
-? peek_top(sk) -- 1
-? peek_top(sk,2) -- 2
-? peek_top(sk,3) -- 3
-? peek_top(sk,4) -- *error*
-? peek_top(sk, size(sk)) -- 3 (end item)
-```
-
-**Example 2:**
-
-```euphoria
-stack sk = new(FILO)
-push(sk, 1)
-push(sk, 2)
-push(sk, 3)
-? peek_top(sk) -- 3
-? peek_top(sk,2) -- 2
-? peek_top(sk,3) -- 1
-? peek_top(sk,4) -- *error*
-? peek_top(sk, size(sk)) -- 1 (end item)
-```
-
-**See also:** [`pop`], [`top`], [`is_empty`], [`size`], [`peek_end`]
+**See also:** [`peek_end`], [`at`]
 
 ### peek_end
 
@@ -433,57 +255,18 @@ push(sk, 3)
 function peek_end(stack sk, integer idx = 1)
 ```
 
-Gets an object, relative to the end, from a stack.
+Gives an item, counted from the end. It stays on the stack.
 
 **Parameters:**
 
-- `sk`: the stack to get from.
-- `idx`: integer. The n-th item from the end to get from the stack. The default is 1.
+- `sk`: the stack
+- `idx`: which one: 1 is the end, 2 the one before it
 
-**Returns:** An **item**, from the stack, which is **not** removed from the stack.
+**Returns:** An object, the item.
 
-**Errors:**
+**Errors:** It is an error if there is no such item.
 
-- If the stack is empty, an error occurs.
-- If the `idx` is greater than the number of items in the stack, an error occurs.
-
-- For `FIFO` stacks (queues), the end item is the newest item in the stack.
-- For `FILO` stacks, the end item is the oldest item in the stack.
-
-When `idx` is omitted the 'end' of the stack is returned.
-When `idx` is supplied, it represents the n-th item from the end to be
-returned. Thus an `idx` of `2` returns the 2nd item from the
-end, a value of `3` returns the 3rd item from the end, and so on.
-
-**Example 1:**
-
-```euphoria
-stack sk = new(FIFO)
-push(sk, 1)
-push(sk, 2)
-push(sk, 3)
-? peek_end(sk) -- 3
-? peek_end(sk,2) -- 2
-? peek_end(sk,3) -- 1
-? peek_end(sk,4) -- *error*
-? peek_end(sk, size(sk)) -- 3 (top item)
-```
-
-**Example 2:**
-
-```euphoria
-stack sk = new(FILO)
-push(sk, 1)
-push(sk, 2)
-push(sk, 3)
-? peek_end(sk) -- 1
-? peek_end(sk,2) -- 2
-? peek_end(sk,3) -- 3
-? peek_end(sk,4) -- *error*
-? peek_end(sk, size(sk)) -- 3 (top item)
-```
-
-**See also:** [`pop`], [`top`], [`is_empty`], [`size`], [`peek_top`]
+**See also:** [`peek_top`], [`at`]
 
 ### swap
 
@@ -491,56 +274,15 @@ push(sk, 3)
 procedure swap(stack sk)
 ```
 
-Swaps the top two elements of a stack.
+Swaps the top and the item after it.
 
 **Parameters:**
 
-- `sk`: the stack to swap.
+- `sk`: the stack
 
-**Returns:** A **copy**, of the original **stack**, with the top two elements swapped.
+**Errors:** It is an error if the stack has fewer than two items.
 
-- For `FIFO` stacks (queues), the top item is the oldest item in the stack.
-- For `FILO` stacks, the top item is the newest item in the stack.
-
-**Errors:** If the stack has less than two elements, an error occurs.
-
-**Example 1:**
-
-```euphoria
-stack sk = new(FILO)
-
-push(sk, 5)
-push(sk, "abc")
-push(sk, 2.3)
-push(sk, "")
-
-? peek_top(sk, 1) --> ""
-? peek_top(sk, 2) --> 2.3
-
-swap(sk)
-
-? peek_top(sk, 1) --> 2.3
-? peek_top(sk, 2) --> ""
-```
-
-**Example 2:**
-
-```euphoria
-stack sk = new(FIFO)
-
-push(sk, 5)
-push(sk, "abc")
-push(sk, 2.3)
-push(sk, "")
-
-peek_top(sk, 1) --> 5
-peek_top(sk, 2) --> "abc"
-
-swap(sk)
-
-peek_top(sk, 1) --> "abc"
-peek_top(sk, 2) --> 5
-```
+**See also:** [`dup`]
 
 ### dup
 
@@ -548,66 +290,15 @@ peek_top(sk, 2) --> 5
 procedure dup(stack sk)
 ```
 
-Repeats the top element of a stack.
+Puts the top on the stack a second time, so that the first two are equal.
 
 **Parameters:**
 
-- `sk`: the stack.
+- `sk`: the stack
 
-- For `FIFO` stacks (queues), the top item is the oldest item in the stack.
-- For `FILO` stacks, the top item is the newest item in the stack.
+**Errors:** It is an error if the stack is empty.
 
-Side Effect:
-The value of `top` is pushed onto the stack, thus
-the stack size grows by one.
-
-**Errors:** If the stack has no elements, an error occurs.
-
-**Example 1:**
-
-```euphoria
-stack sk = new(FILO)
-
-push(sk,5)
-push(sk,"abc")
-push(sk, "")
-
-dup(sk)
-
-peek_top(sk,1) --> ""
-peek_top(sk,2) --> "abc"
-size(sk)       --> 3
-
-dup(sk)
-
-peek_top(sk,1) --> ""
-peek_top(sk,2) --> ""
-peek_top(sk,3) --> "abc"
-size(sk)       --> 4
-```
-
-**Example 1:**
-
-```euphoria
-stack sk = new(FIFO)
-
-push(sk, 5)
-push(sk, "abc")
-push(sk, "")
-
-dup(sk)
-
-peek_top(sk, 1) --> 5
-peek_top(sk, 2) --> "abc"
-size(sk)        --> 3
-
-dup(sk)
-
-peek_top(sk, 1) --> 5
-peek_top(sk, 2) --> 5
-peek_top(sk, 3) --> "abc"
-size(sk)        --> 4
-```
+**See also:** [`swap`]
 
 ### set
 
@@ -615,23 +306,17 @@ size(sk)        --> 4
 procedure set(stack sk, object val, integer idx = 1)
 ```
 
-Updates a value on the stack.
+Changes an item.
 
 **Parameters:**
 
-- `sk`: the stack being queried
-- `val`: an object, the value to place on the stack
-- `idx`: an integer, the place to inspect. The default is 1 (the top item)
+- `sk`: the stack
+- `val`: the new item, any object
+- `idx`: which one: 1 is the top, 2 the one after it. 0 is the end, -1 the one before it.
 
-**Errors:** If the supplied value of `idx` does not correspond to an existing element, an error occurs.
+**Errors:** It is an error if there is no such item.
 
-- For `FIFO` stacks (queues), the top item is the oldest item in the stack.
-- For `FILO` stacks, the top item is the newest item in the stack.
-
-`idx` can be less than one, in which case it refers to an element relative
-to the end of the stack. Thus  `0` stands for the end element.
-
-**See also:** [`size`], [`top`]
+**See also:** [`at`]
 
 ### clear
 
@@ -639,19 +324,17 @@ to the end of the stack. Thus  `0` stands for the end element.
 procedure clear(stack sk)
 ```
 
-Wipes out a stack.
+Takes all items off a stack.
 
 **Parameters:**
 
-- `sk`: the stack to clear.
+- `sk`: the stack
 
-Side Effect:
-The stack contents is emptied.
+**See also:** [`is_empty`]
 
-**See also:** [`new`], [`is_empty`]
-
+[`append`]: sequence.md#append
 [`at`]: #at
-[`delete`]: machine.md#delete
+[`dup`]: #dup
 [`is_empty`]: #is_empty
 [`last`]: #last
 [`new`]: #new
@@ -659,5 +342,8 @@ The stack contents is emptied.
 [`peek_top`]: #peek_top
 [`pop`]: #pop
 [`push`]: #push
+[`remove`]: sequence.md#remove
+[`set`]: #set
 [`size`]: #size
+[`swap`]: #swap
 [`top`]: #top

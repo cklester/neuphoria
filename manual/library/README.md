@@ -70,6 +70,7 @@ Some routines need no `include`: see [Built-in routines](../language/builtins.md
 | [`std/primes.e`](primes.md) | Prime numbers |
 | [`std/flags.e`](flags.md) | Flags |
 | [`std/hash.e`](hash.md) | Hashes |
+| [`std/fenv.e`](fenv.md) | What went wrong in calculations |
 | [`std/scinot.e`](scinot.md) | Numbers in scientific notation |
 | [`std/password.e`](password.md) | Passwords |
 

@@ -33,7 +33,7 @@ constant GROUPS = {
 		"std/locale.e", "std/localeconv.e"}),
 	group(title => "Numbers", files => {
 		"std/math.e", "std/mathcons.e", "std/rand.e", "std/stats.e", "std/primes.e",
-		"std/flags.e", "std/hash.e", "std/scinot.e", "std/password.e"}),
+		"std/flags.e", "std/hash.e", "std/fenv.e", "std/scinot.e", "std/password.e"}),
 	group(title => "Keeping data", files => {
 		"std/data.e", "std/map.e", "std/stack.e", "std/json.e", "std/store.e", "std/store_eds.e",
 		"std/eds.e", "std/sql.e", "std/sqlcommon.e", "std/sqlite.e", "std/postgres.e",

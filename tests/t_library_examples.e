@@ -20,7 +20,8 @@ ifdef not EUC then
 constant FILES = {"sequence", "text", "io", "filesys", "math", "sort", "search", "types", "convert", "map", "console", "datetime", "stats", "regex",
 	"get", "pretty", "error", "utils", "cmdline", "os", "rand", "primes", "socket", "net/common", "net/url", "net/dns", "machine", "dll", "eumem",
 	"eds", "serialize", "base64", "image", "hash", "json", "data", "store", "store_eds", "sqlite", "sql", "archive", "graphics", "graphcst",
-	"unicode", "locale", "localeconv", "task"}
+	"unicode", "locale", "localeconv", "task",
+	"flags", "wildcard", "stack", "scinot", "mathcons", "fenv"}
 
 -- what the examples of a file take for granted: a variable, and how it is made
 constant GIVEN = {

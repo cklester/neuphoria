@@ -156,4 +156,12 @@ for i = 1 to 1000 do
 end for
 test_true("many in and out", in_order)
 
+integer wrong_kind = 0
+try
+	stack:new(3)
+catch problem
+	wrong_kind = 1
+end try
+test_true("new() of no kind", wrong_kind)
+
 test_report()

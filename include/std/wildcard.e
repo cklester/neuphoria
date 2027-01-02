@@ -1,5 +1,10 @@
 --****
 -- # Names with * and ?
+--
+-- Simple patterns, as for file names: `*` stands for any characters, also none, and `?` for exactly one.
+-- [Regular expressions](regex.md) can do much more.
+--
+-- ## Routines
 namespace wildcard
 
 ifdef not UNIX then
@@ -37,50 +42,33 @@ end function
 constant END_MARKER = -1
 
 --**
--- Determines whether a string matches a pattern. The pattern may contain `*` and `?` wildcards.
+-- Tells whether a text fits a pattern.
 --
 -- Parameters:
--- - `pattern`: a string, the pattern to match
--- - `string`: the string to be matched against
+-- - `pattern`: the pattern
+-- - `string`: the text
 --
 -- Returns:
--- An integer, TRUE if `string` matches `pattern`, else FALSE.
+-- 1 if all of the text fits, or 0.
 --
 -- Comments:
--- Character comparisons are case sensitive.
--- If you want case insensitive comparisons, pass both `pattern` and `string` through [`upper`], or both through [`lower`], before calling `is_match`.
+-- Capitals and small letters differ. If that should not matter, use [`lower`] for both.
 --
--- If you want to detect a pattern anywhere within a string, add `*` to each end of the pattern:
+-- To find the pattern anywhere in the text, put a `*` at both of its ends.
 --
--- ```
--- i = is_match('*' & pattern & '*', string)
--- ```
+-- A `*` or `?` in the pattern cannot stand for itself.
 --
--- There is currently no way to treat `*` or `?` literally in a pattern.
---
--- Example 1:
+-- Example:
 -- ```
---  i = is_match("A?B*", "AQBXXYY")
--- -- i is 1 (TRUE)
+-- ? is_match("*.txt", "notes.txt")          -- 1
+-- ? is_match("A?B*", "AQBXXYY")             -- 1
+-- ? is_match("A?B", "AB")                   -- 0
+-- ? is_match("*.txt", "NOTES.TXT")          -- 0
+-- ? is_match("*note*", "my notes.txt")      -- 1
 -- ```
---
--- Example 2:
--- ```
---  i = is_match("*xyz*", "AAAbbbxyz")
--- -- i is 1 (TRUE)
--- ```
---
--- Example 3:
--- ```
---  i = is_match("A*B*C", "a111b222c")
--- -- i is 0 (FALSE) because upper/lower case doesn't match
--- ```
---
--- Example 4:
--- `.../euphoria/demo/search.ex`
 --
 -- See Also:
--- [`upper`], [`lower`], [Regular expressions]
+-- [`lower`], [`match`], [`regex:is_match`]
 
 public function is_match(sequence pattern, sequence string)
 	integer p, f, t 
@@ -91,7 +79,7 @@ public function is_match(sequence pattern, sequence string)
 	p = 1
 	f = 1
 	while f <= length(string) do
-		if not find(pattern[p], {string[f], '?'}) then
+		if pattern[p] = '*' or not find(pattern[p], {string[f], '?'}) then
 			if pattern[p] = '*' then
 				while pattern[p] = '*' do
 					p += 1

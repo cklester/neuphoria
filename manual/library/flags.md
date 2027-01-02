@@ -7,6 +7,12 @@ include std/flags.e
 
 Its namespace is `flags`.
 
+Names for the bits in a number. C libraries often put several yes-or-no settings into one number, such
+as 1 for reading and 2 for writing, so that 3 is both. [`or_bits`] puts them together, and [`and_bits`]
+looks for one of them.
+
+## Routines
+
 ## Routines
 
 ### which_bit
@@ -15,28 +21,23 @@ Its namespace is `flags`.
 function which_bit(object theValue)
 ```
 
-Tests if the supplied value has only a single bit on in its representation.
+Tells which bit of a number is 1, if it is only one.
 
 **Parameters:**
 
-- `theValue`: an object to test.
+- `theValue`: any object
 
-**Returns:** An integer, either 0 if it contains multiple bits, zero bits or is an invalid value,
-otherwise the bit number set. The right-most bit is position 1 and the leftmost bit
-is position 32.
+**Returns:** The place of the bit, from 1 for the lowest to 32. Or 0 if there are none or several, or if it is not
+such a number.
 
 **Example:**
 
 ```euphoria
-? which_bit(2) --> 2
-? which_bit(0) --> 0
-? which_bit(3) --> 0
-? which_bit(4)          --> 3
-? which_bit(17)         --> 0
-? which_bit(1.7)        --> 0
-? which_bit(-2)         --> 0
-? which_bit("one")      --> 0
-? which_bit(0x80000000) --> 32
+? which_bit(1)              -- 1
+? which_bit(4)              -- 3
+? which_bit(#80000000)      -- 32
+? which_bit(3)              -- 0
+? which_bit("one")          -- 0
 ```
 
 ### flags_to_string
@@ -45,113 +46,29 @@ is position 32.
 function flags_to_string(object flag_bits, sequence flag_names, integer expand_flags = 0)
 ```
 
-Returns a list of strings that represent the human-readable identities of
-the supplied flag or flags.
+Gives the names of the flags in a number.
 
 **Parameters:**
 
-- `flag_bits`: Either a single 32-bit set of flags (a flag value),
-  or a list of such flag values. The function returns the names for these flag values.
-- `flag_names`: A sequence of two-element sub-sequences. Each sub-sequence
-  is contains `{FlagValue, FlagName}`, where *FlagName* is a string and
-  *FlagValue* is the set of bits that set the flag on.
-- `expand_flags`: An integer. 0 (the default) means that the flag values in
-  `flag_bits` are not broken down to their single-bit values. For example: `#0c` returns
-  the name of `#0c` and not the names for `#08` and `#04`. When `expand_flags` is
-  non-zero then each bit in the `flag_bits` parameter is scanned for a
-  matching name.
+- `flag_bits`: the number, or a sequence of several
+- `flag_names`: a sequence of `{number, name}`
+- `expand_flags`: 0 to look for a name for the whole number, or 1 for a name for each of its bits
 
-**Returns:** A sequence. This contains the name or names for each supplied flag value or values.
+**Returns:** A sequence of names. For a sequence of numbers, a sequence with the names of each.
 
-- The number of strings in the returned value depends on `expand_flags` is
-  non-zero and whether `flags_bits` is an atom or sequence.
-- When `flag_bits` is an atom, you get returned a sequence of strings, one
-  for each matching name (according to `expand_flags` option).
-- When `flag_bits` is a sequence, it is assumed to represent a list of
-  atomic flags. That is, `{#1, #4}` is a set of two flags for which you want their
-  names. In this case, you get returned a sequence that contains one sequence
-  for each element in `flag_bits`, which in turn contain the matching name or names.
-- When a flag's name can not be found in `flag_names`, this function returns
-  the *name* of "`?`".
+If there is no name at all, you get `{"?"}`. With `expand_flags`, bits without a name are left out if
+others have one.
 
 **Example:**
 
 ```euphoria
-include std/console.e
-sequence s
-s = {
-    {#00000000, "WS_OVERLAPPED"},
-    {#80000000, "WS_POPUP"},
-    {#40000000, "WS_CHILD"},
-    {#20000000, "WS_MINIMIZE"},
-    {#10000000, "WS_VISIBLE"},
-    {#08000000, "WS_DISABLED"},
-    {#44000000, "WS_CLIPPINGCHILD"},
-    {#04000000, "WS_CLIPSIBLINGS"},
-    {#02000000, "WS_CLIPCHILDREN"},
-    {#01000000, "WS_MAXIMIZE"},
-    {#00C00000, "WS_CAPTION"},
-    {#00800000, "WS_BORDER"},
-    {#00400000, "WS_DLGFRAME"},
-    {#00100000, "WS_HSCROLL"},
-    {#00200000, "WS_VSCROLL"},
-    {#00080000, "WS_SYSMENU"},
-    {#00040000, "WS_THICKFRAME"},
-    {#00020000, "WS_MINIMIZEBOX"},
-    {#00010000, "WS_MAXIMIZEBOX"},
-    {#00300000, "WS_SCROLLBARS"},
-    {#00CF0000, "WS_OVERLAPPEDWINDOW"},
-    $
-}
-display( flags_to_string( {#0C20000,2,9,0}, s,1))
---> {
--->     "WS_BORDER",
--->     "WS_DLGFRAME",
--->     "WS_MINIMIZEBOX"
--->   },
--->   {
--->     "?"
--->   },
--->   {
--->     "?"
--->   },
--->   {
--->     "WS_OVERLAPPED"
--->   }
---> }
-display( flags_to_string( #80000000, s))
---> {
--->   "WS_POPUP"
---> }
-display( flags_to_string( #00C00000, s))
---> {
--->   "WS_CAPTION"
---> }
-display( flags_to_string( #44000000, s))
---> {
--->   "WS_CLIPPINGCHILD"
---> }
-display( flags_to_string( #44000000, s, 1))
---> {
--->   "WS_CHILD",
--->   "WS_CLIPSIBLINGS"
---> }
-display( flags_to_string( #00000000, s))
---> {
--->   "WS_OVERLAPPED"
---> }
-display( flags_to_string( #00CF0000, s))
---> {
--->   "WS_OVERLAPPEDWINDOW"
---> }
-display( flags_to_string( #00CF0000, s, 1))
---> {
--->   "WS_BORDER",
--->   "WS_DLGFRAME",
--->   "WS_SYSMENU",
--->   "WS_THICKFRAME",
--->   "WS_MINIMIZEBOX",
--->   "WS_MAXIMIZEBOX"
---> }
+constant RIGHTS = {{0, "none"}, {1, "read"}, {2, "write"}, {4, "run"}, {6, "change"}}
+
+? flags_to_string(6, RIGHTS)            -- {"change"}
+? flags_to_string(6, RIGHTS, 1)         -- {"write", "run"}
+? flags_to_string(3, RIGHTS)            -- {"?"}
+? flags_to_string({0, 1}, RIGHTS)       -- {{"none"}, {"read"}}
 ```
 
+[`and_bits`]: math.md#and_bits
+[`or_bits`]: math.md#or_bits

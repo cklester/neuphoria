@@ -1,3 +1,27 @@
+--****
+-- # What went wrong in calculations
+--
+-- A calculation with atoms never stops the program because a number gets too large: you get infinity, or
+-- something that is not a number. The processor notes such things in flags, which you can look at after
+-- a long calculation.
+--
+-- ```
+-- include std/fenv.e as fenv
+--
+-- fenv:clear(FE_ALL_EXCEPT)
+-- atom x = 1e200
+-- x *= 1e200
+-- ? fenv:test({FE_OVERFLOW, FE_INVALID})      -- {111}
+-- if fenv:test(FE_OVERFLOW) then
+--     puts(1, "a number was too large\n")
+-- end if
+-- ```
+--
+-- A flag stays until you clear it. Other routines set flags too, so clear them just before the
+-- calculation.
+
+namespace fenv
+
 include std/dll.e
 include std/machine.e
 include std/utils.e
@@ -23,6 +47,28 @@ constant fetestexcept = iff(wine, -1, define_c_func(libm, "fetestexcept", {C_INT
 constant fesetexceptflag = iff(wine or feraiseexcept != -1, -1,
 	define_c_func(libm, "fesetexceptflag", {C_POINTER, C_INT}, C_INT))
 
+--****
+-- ## Flags
+--
+-- Each is a letter.
+
+public constant
+	--** a result is not exact. Nearly any calculation with fractions sets this
+	FE_INEXACT = 'e',
+	--** a C library divided by 0. In Neuphoria itself that is an error
+	FE_DIVBYZERO = 'z',
+	--** a number was too close to 0, and lost digits or became 0
+	FE_UNDERFLOW = 'u',
+	--** a number was too large, and became infinity
+	FE_OVERFLOW  = 'o',
+	--** there is no result, as for infinity minus infinity
+	FE_INVALID   = 'i',
+	--** all of them
+	FE_ALL_EXCEPT = "eiouz"
+
+--**
+-- A sequence of these letters, which can be empty.
+
 public type fexcept_t(object s)
     if atom(s) then
     	return 0
@@ -35,13 +81,6 @@ public type fexcept_t(object s)
     end for
     return 1
 end type
-
-public constant FE_INEXACT = 'e',
-	 FE_DIVBYZERO = 'z',
-	 FE_UNDERFLOW = 'u',
-	 FE_OVERFLOW  = 'o',
-	 FE_INVALID   = 'i',
-	 FE_ALL_EXCEPT = "eiouz"
 
 -- The C library's FE_* bit values, which differ by platform.
 ifdef WINDOWS then
@@ -88,7 +127,7 @@ rev[C_FE_INVALID]   = FE_INVALID
 
 function e_to_c(fexcept_t ee)
 -- convert our sequence style flag set to
--- the C bitwise combo set.function conv(fexcept_t ee)
+-- the C bitwise combo set.
 	integer ce = 0
 	for i = 1 to length(ee) do
 		ce = or_bits(ce, conv_table[ee[i]])
@@ -110,8 +149,21 @@ function c_to_e(integer ce)
 	return ee
 end function
 
--- clears a single exception or a sequence 
--- of exceptions
+--****
+-- ## Routines
+
+--**
+-- Clears flags.
+--
+-- Parameters:
+-- - `e_p`: one flag, or a sequence of several
+--
+-- Returns:
+-- 0, or something else if the system could not do it.
+--
+-- See Also:
+-- [`test`], [`raise`]
+
 public function clear(object e_p)
 	fexcept_t ee
 	if integer(e_p) then
@@ -125,6 +177,18 @@ public function clear(object e_p)
 		return -1
 	end if
 end function
+
+--**
+-- Sets flags, as a calculation does. This is for a library with calculations of its own.
+--
+-- Parameters:
+-- - `e_p`: one flag, or a sequence of several
+--
+-- Returns:
+-- 0, or something else if the system could not do it.
+--
+-- See Also:
+-- [`clear`], [`test`]
 
 public function raise(object e_p)
 	fexcept_t ee
@@ -151,6 +215,18 @@ public function raise(object e_p)
 end function
 
 
+--**
+-- Tells which flags are set.
+--
+-- Parameters:
+-- - `e_p`: one flag, or a sequence of several
+--
+-- Returns:
+-- For one flag, 0 if it is not set, or another number. For a sequence, those of them that are set.
+--
+-- See Also:
+-- [`clear`]
+
 public function test(object e_p)
 	fexcept_t ee
 	if integer(e_p) then
@@ -159,6 +235,9 @@ public function test(object e_p)
 		ee = e_p
 	end if
 	if fetestexcept = -1 then
+		if sequence(e_p) then
+			return {}
+		end if
 		return 0
 	end if
 	integer ce = c_func(fetestexcept, {e_to_c(ee)})
@@ -168,7 +247,3 @@ public function test(object e_p)
 	end if
 	return ans
 end function
-	 
-	 
-	 
-    	
