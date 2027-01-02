@@ -27,7 +27,8 @@ constant MAXUINT64          = power(2,64) - 1
 constant MAXUSHORT          = power(2,16)-1
 constant MAXUBYTE           = #FF
 constant MININT_EUPHORIA    = -0b0100 * BASE_PTR -- on 32-bit: -1_073_741_824
-constant MAXINT_EUPHORIA    =  0b0100 * BASE_PTR - 1
+-- not 4 * BASE_PTR - 1: that goes over an integer, and loses the last digit
+constant MAXINT_EUPHORIA    =  2 * BASE_PTR - 1 + 2 * BASE_PTR
 integer gb = 5
 constant sum_mul8df_args = { 2, 5, 9, 3.125, 0.0625, 3, 8, 0.5  }
 constant sum_mul8df2lli_args = { 0.125-1, 0.750-2, 0.25-3, 0.375-4, -10-5, 3-6, 0.875-7, 1-8, 3-9, -9 }
