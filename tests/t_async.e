@@ -455,4 +455,15 @@ stops_program("--unwatched")
 stops_program("--dropped")
 test_true("a wait that nothing can end is an error", find(system_exec(stuck_command, 2), {1, 7}) > 0)
 
+-- a wrong procedure for errors is told at once, not at the first error
+for wrong in {"x", -2, routine_id("twice"), routine_id("nothing")} do
+	integer told = 0
+	try
+		on_job_error(wrong)
+	catch e_
+		told = 1
+	end try
+	test_true("on_job_error() of something else", told)
+end for
+
 test_report()

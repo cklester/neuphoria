@@ -7,10 +7,9 @@ include std/password.e
 
 Its namespace is `password`.
 
-A program that lets people log in has to know whether a password is right, but
-should not keep the password itself: files get copied and stolen, and people use
-one password in many places. These routines make a text from which nobody can
-read the password, and with which it can still be checked.
+A program that lets people log in has to check a password, but should not keep it: files get stolen,
+and people use one password in many places. These routines make a text that nobody can read the
+password from, and that can still check it.
 
 ```euphoria
 include std/password.e
@@ -18,17 +17,16 @@ include std/password.e
 sequence saved = hash_password("correct horse battery staple")
 -- keep saved in your database or file, in place of the password
 
-? check_password("correct horse battery staple", saved)  -- 1
-? check_password("correct horse", saved)                 -- 0
+? check_password("correct horse battery staple", saved)     -- 1
+? check_password("correct horse", saved)                    -- 0
 ```
 
-The method is Argon2id, which is slow on purpose and needs much memory: a visitor
-does not notice a few hundredths of a second, but someone who tries billions of
-passwords on a stolen file does. The text is in the usual form, which starts with
-`$argon2id$`, so programs in other languages can check it too.
+The method is Argon2id. It is slow on purpose and needs much memory. Nobody notices a hundredth of a
+second, but somebody who tries billions of passwords on a stolen file does. The text starts with
+`$argon2id$`, and programs in other languages can check it too.
 
-For the secret that a browser keeps after someone has logged in, see
-[`random_token`]. `demo/net/login.neu` is a small web site with accounts.
+[`random_token`] makes the secret that a browser keeps after someone has logged in.
+`demo/net/login.neu` is a small web site with accounts.
 
 ## Routines
 
@@ -42,18 +40,16 @@ Makes the text to keep in place of a password.
 
 **Parameters:**
 
-- `password`: a sequence of characters. Any will do, and any number of them.
+- `password`: any text, of any length
 
-**Returns:** A sequence, about 100 letters, digits and signs. It holds all that
-[`check_password`] needs.
+**Returns:** A sequence, about 100 letters, digits and signs. It holds all that [`check_password`] needs.
 
-- The same password gives another text every time, so nobody can see which people
-  have the same one.
-- Every character counts, spaces and capitals too.
-- It takes a few hundredths of a second, and 19 MiB of memory meanwhile. A web
-  server does nothing else in that time.
-- Whether a password is good enough is for your program to say: ask for at least
-  eight characters, or better, more. Rules about digits and signs help little.
+- The same password gives another text every time. So nobody can see which people have the same one.
+- Every character counts, also spaces and capitals. Do not trim or change what people type.
+- It takes a few hundredths of a second and 19 MiB of memory. A web server does nothing else in that
+  time.
+- It takes any password, even an empty one. Ask for at least eight characters, or better, more. Rules
+  about digits and signs help little.
 
 **Example:**
 
@@ -74,20 +70,18 @@ Tells whether a password is the right one.
 
 **Parameters:**
 
-- `password`: a sequence of characters, what someone typed
-- `saved`: an object, the text that [`hash_password`] made, or any atom if
-  there is no such user
+- `password`: what someone typed
+- `saved`: the text from [`hash_password`], or any atom if there is no such user
 
-**Returns:** An integer, 1 if the password is right, or 0
+**Returns:** 1 if the password is right, or 0.
 
-- With an atom for `saved` the answer is 0, but it takes as long as for a user
-  who exists. Otherwise anyone could find out who has an account, from how quickly
-  your program says no. This is why `sqlite_value()` fits here so well: it gives
-  an atom of your choice when nothing is found.
-- A text that did not come from Argon2id is an error, as it means that something
-  else, perhaps the password itself, was saved.
-- It limits nothing. A public web site should also slow down someone who keeps
-  trying.
+With an atom for `saved` you get 0, but it takes as long as for a user who exists. Otherwise the time
+would tell who has an account. [`sqlite_value`] fits here, as it gives an atom of your choice if it
+finds nothing.
+
+Nothing limits how often somebody can try. A public web site should slow that down.
+
+**Errors:** It is an error if `saved` is another text. Perhaps the password itself was saved.
 
 **Example:**
 
@@ -106,19 +100,16 @@ end if
 function needs_rehash(sequence saved)
 ```
 
-Tells whether a saved text should be made again, since Neuphoria now makes stronger
-ones.
+Tells whether a saved text should be made again, because Neuphoria makes stronger ones now.
 
 **Parameters:**
 
-- `saved`: a sequence, the text that [`hash_password`] made earlier
+- `saved`: the text that [`hash_password`] made earlier
 
-**Returns:** An integer, 1 if it was made with other settings than today's, or with something
-else than [`hash_password`], or 0
+**Returns:** 1 if it was made with other settings than today's, or with something else, or 0.
 
-Computers get faster, so a later Neuphoria will ask for more work. Only someone
-who logs in gives you the password to make a new text from, so that is the time
-to do it.
+Computers get faster, so a later Neuphoria will ask for more work. Only someone who logs in gives you
+the password again, so that is the time to do it.
 
 **Example:**
 
@@ -137,3 +128,4 @@ end if
 [`hash_password`]: #hash_password
 [`needs_rehash`]: #needs_rehash
 [`random_token`]: rand.md#random_token
+[`sqlite_value`]: sqlite.md#sqlite_value

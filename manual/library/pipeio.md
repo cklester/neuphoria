@@ -7,34 +7,66 @@ include std/pipeio.e
 
 Its namespace is `pipeio`.
 
-- [Notes](#notes)
-- [Accessor Constants](#accessor-constants)
-- [Opening and Closing](#opening-and-closing): [`process`](#process), [`close`](#close), [`kill`](#kill)
-- [Read and Write Process](#read-and-write-process): [`read_bytes`](#read_bytes), [`read`](#read), [`write`](#write), [`write_bytes`](#write_bytes), [`error_no`](#error_no), [`create`](#create), [`exec`](#exec)
+Starts a program, gives it input and reads what it writes, without a window and while it runs. If you
+only need to run a program and know whether it worked, [`system_exec`] is easier.
 
-## Notes
+```euphoria
+include std/pipeio.e
 
-Due to a bug, Neuphoria does not handle `STDERR` properly.
-`STDERR` cannot captured for Neuphoria programs (other programs will work fully)
-The IO functions currently work with file handles, a future version might wrap them in streams
-so that they can be used directly alongside other file/socket/other-streams with a
-`stream_select` function.
+object p = pipeio:exec("sort", pipeio:create())
+if atom(p) then
+    puts(2, "cannot start it\n")
+    abort(1)
+end if
 
-## Accessor Constants
+pipeio:write(p[STDIN], "pear\napple\n")
+pipeio:close(p[STDIN])                     -- that was all
+
+while 1 do
+    sequence text = pipeio:read(p[STDOUT], 4096)
+    if length(text) = 0 then
+        exit                               -- it has ended
+    end if
+    puts(1, text)
+end while
+pipeio:kill(p)
+```
+
+Write `pipeio:` before the routines, as `close` and others mean something else without it. If you
+include `std/io.e` too, which has its own `STDIN`, it is `p[pipeio:STDIN]` as well.
+
+- [What to watch for](#what-to-watch-for)
+- [The parts](#the-parts)
+- [Starting and ending](#starting-and-ending): [`process`](#process), [`close`](#close), [`kill`](#kill)
+- [Reading and writing](#reading-and-writing): [`read_bytes`](#read_bytes), [`read`](#read), [`write`](#write), [`write_bytes`](#write_bytes), [`error_no`](#error_no), [`create`](#create), [`exec`](#exec)
+
+## What to watch for
+
+- **Close the input** when you have written everything. Many programs wait for that before they answer.
+- **Reading waits** until there is something to read, and all your [tasks](task.md) wait with it.
+- **Both can wait for each other.** The system keeps only some thousands of characters between two
+  programs. If you write a lot while the other program waits for you to read, neither goes on. The same
+  happens if you read only its output while it writes many errors. In the command, `2>&1` sends the
+  errors to the output. On Windows that needs `cmd /c` before the command.
+- **Call [`kill`] at the end**, also when the program has ended by itself. It gives back what the system
+  keeps for it.
+- **Lines** from a Windows program end with `"\r\n"`.
+
+## The parts
 
 | Name | Meaning |
 | --- | --- |
-| `STDIN` | Child processes standard input |
-| `STDOUT` | Child processes standard output |
-| `STDERR` | Child processes standard error |
-| `PID` | Process ID |
+| `STDIN` | its input, to write to |
+| `STDOUT` | its output, to read from |
+| `STDERR` | its errors, to read from |
+| `PID` | its number. On Windows, a handle |
 
 | Name | Meaning |
 | --- | --- |
-| `PARENT` | Set of pipes that are for the use of the parent |
-| `CHILD` | Set of pipes that are given to the child -- should not be used by the parent |
+| `PARENT` | in what [`create`] gives: the ends for your program |
+| `CHILD` | the ends for the other program. Do not use them. |
 
-## Opening and Closing
+## Starting and ending
 
 ### process
 
@@ -42,7 +74,7 @@ so that they can be used directly alongside other file/socket/other-streams with
 type process(object o)
 ```
 
-Process Type
+A program that was started, from [`exec`]: a sequence of four atoms, `{STDIN, STDOUT, STDERR, PID}`.
 
 ### close
 
@@ -50,15 +82,17 @@ Process Type
 function close(atom fd)
 ```
 
-Closes handle `fd`.
+Closes one of the handles of a program.
 
-**Returns:** An integer, 0 on success, -1 on failure
+**Parameters:**
 
-**Example:**
+- `fd`: the handle, such as `p[STDIN]`
 
-```euphoria
-integer status = pipeio:close(p[STDIN])
-```
+**Returns:** 0, or -1 if that failed.
+
+With its input closed, the program learns that nothing more comes.
+
+**See also:** [`kill`]
 
 ### kill
 
@@ -66,17 +100,19 @@ integer status = pipeio:close(p[STDIN])
 procedure kill(process p, atom signal=15)
 ```
 
-Closes pipes and kills process `p` with signal signal (default 15).
+Ends a program and closes its handles.
 
-Signal is ignored on Windows.
+**Parameters:**
 
-**Example:**
+- `p`: the program, from [`exec`]
+- `signal`: on Linux and macOS, the number of the signal to send. 15 asks the program to end, 9 ends it
+  at once. Windows always ends it at once.
 
-```euphoria
-kill(p)
-```
+Nothing happens if the program has ended already, so always call this when you are done with one.
 
-## Read and Write Process
+**See also:** [`exec`]
+
+## Reading and writing
 
 ### read_bytes
 
@@ -84,18 +120,17 @@ kill(p)
 function read_bytes(atom fd, integer bytes)
 ```
 
-Reads up to `bytes` bytes from handle `fd`.
+Reads bytes, for data that is not text.
 
-**Returns:** A sequence, containing data, an empty sequence on EOF or an error code.
-Similar to [`get_bytes`].
+**Parameters:**
 
-For data that is not text. [`read`] is for text.
+- `fd`: the handle, `p[STDOUT]` or `p[STDERR]`
+- `bytes`: the most to read
 
-**Example:**
+**Returns:** A sequence of numbers from 0 to 255. It can have fewer than you asked for. It is empty at the end, or
+if reading failed.
 
-```euphoria
-sequence data=read_bytes(p[STDOUT],256)
-```
+**See also:** [`read`]
 
 ### read
 
@@ -103,19 +138,22 @@ sequence data=read_bytes(p[STDOUT],256)
 function read(atom fd, integer bytes)
 ```
 
-Reads text from handle `fd`, up to `bytes` bytes of it in UTF-8.
+Reads text.
 
-**Returns:** A sequence, the text, an empty sequence on EOF or an error code.
+**Parameters:**
 
-A character that has only partly arrived is not returned until the rest of it is
-read. A byte that is not part of valid UTF-8 is the character with that number. For
-data that is not text use [`read_bytes`].
+- `fd`: the handle, `p[STDOUT]` or `p[STDERR]`
+- `bytes`: the most bytes to read. A letter such as é has more than one.
 
-**Example:**
+**Returns:** A sequence, the text. It has what is there now, which can be a part of a line. It is empty at the end,
+or if reading failed.
 
-```euphoria
-sequence text=read(p[STDOUT],256)
-```
+It waits until there is something, or the program has ended.
+
+The text has to be UTF-8. If only a part of a character has come, you get that character with the next
+`read`.
+
+**See also:** [`read_bytes`], [`write`]
 
 ### write
 
@@ -123,18 +161,16 @@ sequence text=read(p[STDOUT],256)
 function write(atom fd, sequence str)
 ```
 
-Writes text to handle `fd`, in UTF-8.
+Writes text, in UTF-8.
 
-**Returns:** An integer, number of bytes written, or -1 on error. The bytes are as many as the
-characters if all of those are ASCII.
+**Parameters:**
 
-For data that is not text use [`write_bytes`].
+- `fd`: the handle, `p[STDIN]`
+- `str`: the text
 
-**Example:**
+**Returns:** An integer, the number of bytes written, or -1 if that failed, mostly since the program has ended.
 
-```euphoria
-integer bytes_written = write(p[STDIN],"Hello World!")
-```
+**See also:** [`write_bytes`], [`close`]
 
 ### write_bytes
 
@@ -142,16 +178,16 @@ integer bytes_written = write(p[STDIN],"Hello World!")
 function write_bytes(atom fd, sequence str)
 ```
 
-Writes bytes to handle `fd`.
+Writes bytes, for data that is not text.
 
 **Parameters:**
 
-- `fd`: a handle
-- `str`: a sequence of integers from 0 to 255
+- `fd`: the handle, `p[STDIN]`
+- `str`: a sequence of numbers from 0 to 255
 
-**Returns:** An integer, number of bytes written, or -1 on error
+**Returns:** An integer, the number of bytes written, or -1 if that failed.
 
-For data that is not text. [`write`] is for text.
+**See also:** [`write`]
 
 ### error_no
 
@@ -159,15 +195,10 @@ For data that is not text. [`write`] is for text.
 function error_no()
 ```
 
-Gets error no from last call to a pipe function.
+Returns the system's number of the last error of these routines, or 0 if there was none.
 
-Value returned will be OS-specific, and is not always set on Windows at least
-
-**Example:**
-
-```euphoria
-integer error = error_no()
-```
+Windows and Linux have different numbers. On Windows, the end of what a program writes counts as an
+error too, with the number 109.
 
 ### create
 
@@ -175,15 +206,11 @@ integer error = error_no()
 function create()
 ```
 
-Creates pipes for inter-process communication.
+Makes the handles for one program. Each call of [`exec`] needs new ones.
 
-**Returns:** A **handle**, process handles { {parent side pipes},{child side pipes} }
+**Returns:** A sequence for [`exec`], or -1 if that failed.
 
-**Example:**
-
-```euphoria
-object p = exec("dir", create())
-```
+**See also:** [`exec`]
 
 ### exec
 
@@ -191,22 +218,37 @@ object p = exec("dir", create())
 function exec(sequence cmd, sequence pipe)
 ```
 
-Opens process with command line cmd.
+Starts a program.
 
-**Returns:** A **handle**, process handles { [`PID`], [`STDIN`], [`STDOUT`], [`STDERR`] }
+**Parameters:**
+
+- `cmd`: the command, with its arguments
+- `pipe`: new handles, from [`create`]
+
+**Returns:** A sequence, `{STDIN, STDOUT, STDERR, PID}`, or -1 if it could not start.
+
+On Linux and macOS the shell runs the command. If there is no such program, you get no -1, but a message
+from the shell in `STDERR`.
+
+On Windows no shell is involved. For a command of the shell, such as `dir`, or for signs such as `>` and
+`|`, write `cmd /c` before it.
+
+Put `"` around a name with spaces.
 
 **Example:**
 
 ```euphoria
-object p = exec("dir", create())
+object p = pipeio:exec("git log --oneline", pipeio:create())
 ```
 
-[`PID`]: #accessor-constants
-[`STDERR`]: #accessor-constants
-[`STDIN`]: #accessor-constants
-[`STDOUT`]: #accessor-constants
-[`get_bytes`]: io.md#get_bytes
+**See also:** [`kill`], [`read`], [`system_exec`]
+
+[`close`]: #close
+[`create`]: #create
+[`exec`]: #exec
+[`kill`]: #kill
 [`read_bytes`]: #read_bytes
 [`read`]: #read
+[`system_exec`]: os.md#system_exec
 [`write_bytes`]: #write_bytes
 [`write`]: #write

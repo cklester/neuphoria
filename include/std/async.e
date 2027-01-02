@@ -1,15 +1,15 @@
 --****
 -- # Jobs in the background
 --
--- Start work that takes time, and wait for it without stopping the rest of
--- the program.
+-- Starts work that takes time, such as a download, and waits for it while the rest of the program goes
+-- on.
 --
 -- ```
 -- include std/async.e
 -- include std/net/webclient.e
 --
 -- function check(sequence url)
---     sequence r = http_get(url)      -- only this job waits here
+--     sequence r = http_get(url)          -- only this job waits here
 --     if is_error(r) then
 --         return url & ": " & r[2]
 --     end if
@@ -17,33 +17,37 @@
 -- end function
 --
 -- sequence jobs = {}
--- for i = 1 to length(sites) do
---     jobs = append(jobs, async(check, {sites[i]}))
+-- for site in {"https://example.com/", "https://example.org/"} do
+--     jobs = append(jobs, async(check, {site}))
 -- end for
--- sequence results = wait_all(jobs)
+-- for answer in wait_all(jobs) do
+--     puts(1, answer & "\n")
+-- end for
 -- ```
 --
 -- ## How it works
 --
--- [`async`] starts a routine as a **job** and returns at once. [`wait_for`]
--- waits for a job, a timer ([`after`]) or an event ([`new_event`]). These
--- three are called **operations**. While one task waits, the others run.
+-- You can wait for three things:
 --
--- Everything here is built on Neuphoria's tasks, which take turns on one
--- processor. So:
+-- | | Made by | Is over |
+-- | --- | --- | --- |
+-- | a **job** | [`async`] | when its routine returns |
+-- | a **timer** | [`after`] | when its time has passed |
+-- | an **event** | [`new_event`] | when somebody calls [`signal`] |
 --
--- - Any routine can wait, and nothing about the way it is called changes. Its
---   caller waits too, and so does its caller's caller, up to the start of the
---   job.
--- - Two jobs never run at the same moment. A variable can only change under
---   you while you wait or call `task_yield`.
--- - A job that calculates for a long time without waiting holds up all the
---   others. Call `task_yield` in its loop.
+-- [`wait_for`] waits for one of them. Meanwhile the others run.
+--
+-- Jobs are [tasks](task.md), which take turns on one processor. So:
+--
+-- - Any routine can wait. Those who called it wait too, up to the start of the job.
+-- - Two jobs never run at the same moment. A variable can only change while you wait, or call
+--   [`task_yield`].
+-- - A job that calculates for a long time holds up all others. Call [`task_yield`] in its loop.
 --
 -- ## With a window
 --
--- The loop that draws the window must not wait: start jobs from it instead,
--- and call `task_yield` once for each frame to give them their turn.
+-- The loop that draws the window must not wait. Start jobs from it, and call [`task_yield`] once for each
+-- picture, so that they get their turn:
 --
 -- ```
 -- atom job = 0
@@ -62,13 +66,13 @@
 --
 -- ## When the program ends
 --
--- A program ends when its main part does, even if there are jobs left. Use
--- [`wait_all`] to let them finish.
+-- The program ends when its main part does, even if there are jobs left. Use [`wait_all`] to let them
+-- finish.
 --
 -- ## When a job fails
 --
--- An error in a job goes to whoever waits for it: [`wait_for`] has the error
--- then, as if it had called the routine itself. A `try` around it catches it:
+-- An error in a job goes to whoever waits for it, as if they had called the routine themselves. So `try`
+-- catches it:
 --
 -- ```
 -- atom job = async(check, {site})
@@ -79,11 +83,11 @@
 -- end try
 -- ```
 --
--- If the program lets go of a job without ever waiting for it, its error stops
--- the program, as it does anywhere else. Use [`on_job_error`] to have it go to
--- a routine of yours instead. The error of a job that you keep waits for you, so
--- do look at every job that you keep. What goes wrong in a job after it was
--- cancelled is ignored.
+-- | If nobody waits for the job | Its error |
+-- | --- | --- |
+-- | you did not keep it | stops the program, or goes to your [`on_job_error`] |
+-- | you still keep it in a variable | stays there until you wait, so nobody hears of it |
+-- | you cancelled it | is ignored |
 
 namespace async
 
@@ -131,35 +135,33 @@ integer stuck = 0             -- nothing could wake anyone any more
 -- ## Results
 
 public constant
-	--** What [`wait_for`] returns if the operation was cancelled, or the job
-	-- that waits
+	--** what [`wait_for`] gives after [`cancel`]
 	CANCELLED = {-2000, "cancelled"},
-	--** What [`wait_for`] returns when its time is up
+	--** what [`wait_for`] gives when its time is up
 	TIMED_OUT = {-2001, "timed out"}
 
 --**
--- Tells whether a result means that the time was up.
+-- Tells whether the time was up.
 --
 -- Parameters:
--- - `result`: an object from [`wait_for`], [`wait_any`] or
---   [`wait_all`]
+-- - `result`: what [`wait_for`], [`wait_any`] or one item of [`wait_all`] gave
 --
 -- Returns:
--- An integer, 1 if it does and 0 if not.
+-- 1 if it was, or 0.
 
 public function timed_out(object result)
 	return equal(result, TIMED_OUT)
 end function
 
 --**
--- Tells whether a result means that the work was cancelled.
+-- Tells whether the work was cancelled.
 --
 -- Parameters:
--- - `result`: an object from [`wait_for`], [`wait_any`] or
---   [`wait_all`], or from a function that waits, such as `http_get`
+-- - `result`: what [`wait_for`], [`wait_any`] or one item of [`wait_all`] gave, or a function that waits,
+--   such as [`http_get`]
 --
 -- Returns:
--- An integer, 1 if it does and 0 if not.
+-- 1 if it was, or 0.
 --
 -- See Also:
 -- [`cancel`], [`cancelled`]
@@ -480,16 +482,16 @@ function this_job()
 end function
 
 --**
--- Tells whether the job that is running was cancelled.
+-- Tells whether the job that runs now was cancelled.
 --
 -- Returns:
--- An integer, 1 if it was. 0 if not, or if no job is running.
+-- 1 if it was. 0 if not, or outside of a job.
 --
 -- Comments:
--- Only a job that calculates for a long time needs this. One that waits
--- learns it from the result of the wait: see [`cancel`].
+-- Only a job that calculates for a long time needs this. One that waits learns it from what the wait
+-- returns: see [`cancel`].
 --
--- Example 1:
+-- Example:
 -- ```
 -- function count_primes(integer limit)
 --     integer n = 0
@@ -555,41 +557,35 @@ procedure park(sequence ids, atom stop_at)
 end procedure
 
 --**
--- Waits for a job, a timer or an event, while other tasks run.
+-- Waits for a job, a timer or an event, while the others run.
 --
 -- Parameters:
--- - `op`: an atom, from [`async`], [`after`] or [`new_event`]
--- - `timeout`: an atom, the most seconds to wait, or 0, the default,
---   for no limit
+-- - `op`: the job, timer or event
+-- - `timeout`: the most seconds to wait, or 0 for no limit
 --
 -- Returns:
 -- An object:
 --
--- - for a job, what its function returned, or 0 for a procedure
--- - for a timer, 0
--- - for an event, the value it was signalled with
--- - [`TIMED_OUT`] when the time is up. The operation goes on, and you can
---   wait for it again.
--- - [`CANCELLED`] if the operation was cancelled, or the job that called
---   `wait_for` was
+-- | For | Value |
+-- | --- | --- |
+-- | a job | what its function returned, or 0 for a procedure |
+-- | a timer | 0 |
+-- | an event | the value from [`signal`] |
+-- | anything, when the time is up | [`TIMED_OUT`]. It goes on, and you can wait again. |
+-- | anything that was cancelled | [`CANCELLED`]. You get this too if the job that waits was cancelled. |
 --
 -- Comments:
--- If the job failed, `wait_for` has its error. A `try` can catch it, any
--- number of times.
+-- You can wait for the same job or timer several times, and from several places: each gets the result. Of
+-- an event, each signal goes to one of those who wait.
 --
--- Several tasks can wait for the same job or timer, and it can be waited
--- for again when it is over: each gets the result. An event is different:
--- each signal goes to one wait.
+-- A task with times, from [`task_schedule`], has none any more after it waited.
 --
--- If no task is left that could end the wait, the program stops with an
--- error message.
+-- Errors:
+-- If the job failed, you get its error. It is also an error if nothing is left that could end the wait.
 --
--- A task that was scheduled in real time is a time-shared one after it
--- waited.
---
--- Example 1:
+-- Example:
 -- ```
--- wait_for(after(0.5))     -- half a second
+-- wait_for(after(0.5))               -- half a second
 --
 -- object r = wait_for(job, 10)
 -- if timed_out(r) then
@@ -618,22 +614,20 @@ public function wait_for(object op, atom timeout = 0)
 end function
 
 --**
--- Waits for the first of several operations.
+-- Waits for the first of several jobs, timers and events.
 --
 -- Parameters:
--- - `list`: a sequence of operations
--- - `timeout`: an atom, the most seconds to wait, or 0 for no limit
+-- - `list`: a sequence of them, not empty
+-- - `timeout`: the most seconds to wait, or 0 for no limit
 --
 -- Returns:
--- A sequence, `{index, result}`: which one of the list it was, and its
--- result as from [`wait_for`]. Or [`TIMED_OUT`] when the time is up, or
--- [`CANCELLED`] if the job that called `wait_any` was cancelled.
+-- A sequence, `{index, result}`: its place in the list, and what [`wait_for`] would give. Or [`TIMED_OUT`]
+-- or [`CANCELLED`], as with [`wait_for`].
 --
 -- Comments:
--- If several are over, it is the first of them in the list. To wait for
--- the next, remove that one.
+-- If several are over, you get the one that is first in the list. Remove it to wait for the next.
 --
--- Example 1:
+-- Example:
 -- ```
 -- while length(jobs) do
 --     sequence r = wait_any(jobs)
@@ -672,20 +666,18 @@ public function wait_any(sequence list, atom timeout = 0)
 end function
 
 --**
--- Waits for all of several operations.
+-- Waits for all of several jobs, timers and events.
 --
 -- Parameters:
--- - `list`: a sequence of operations
--- - `timeout`: an atom, the most seconds to wait for all of them
---   together, or 0 for no limit
+-- - `list`: a sequence of them
+-- - `timeout`: the most seconds to wait for all together, or 0 for no limit
 --
 -- Returns:
--- A sequence, the results in the order of the list. Those that were not
--- over when the time was up have [`TIMED_OUT`] as theirs.
+-- A sequence, the results in the order of the list. Those that were not over in time have [`TIMED_OUT`].
 --
--- Comments:
--- If one of the jobs failed, `wait_all` has its error, and returns nothing.
--- The others go on, and what goes wrong in those is ignored. To get the results of those, wait for each job on its own.
+-- Errors:
+-- If one of the jobs failed, you get its error and no results. The others go on, and their errors are
+-- ignored. To see how each one ended, call [`wait_for`] for each.
 --
 -- See Also:
 -- [`wait_for`], [`wait_any`]
@@ -722,20 +714,22 @@ end function
 -- Tells whether [`wait_for`] would return at once. It does not wait.
 --
 -- Parameters:
--- - `op`: an atom, an operation
+-- - `op`: the job, timer or event
 --
 -- Returns:
--- An integer, 1 if the operation is over, or, for an event, if there is
--- a signal to take. 0 if not.
+-- 1 if it is over, or for an event, if there is a signal to take. Otherwise 0.
 --
--- Example 1:
+-- Example:
 -- ```
--- -- once for each frame
+-- -- once for each picture
 -- if job and is_done(job) then
 --     show(wait_for(job))
 --     job = 0
 -- end if
 -- ```
+--
+-- See Also:
+-- [`wait_for`]
 
 public function is_done(object op)
 	sequence o = map:get(ops, op_id(op, "is_done"))
@@ -750,7 +744,7 @@ public function is_done(object op)
 end function
 
 --****
--- ## Operations
+-- ## Jobs, timers and events
 
 procedure run_job(atom id, routine rid, integer is_procedure, sequence args)
 	object result = 0
@@ -802,31 +796,37 @@ end procedure
 constant RUN_JOB = run_job
 
 --**
--- Has a procedure told of the errors of jobs that nobody waits for.
+-- Says which procedure gets the errors of jobs that nobody waits for. Without one, such an error stops the
+-- program.
 --
 -- Parameters:
--- - `rid`: a procedure with one parameter,
---   the error, or -1 for such errors to stop the program again
+-- - `rid`: a procedure with one parameter, the error, or -1 for none
 --
 -- Returns:
--- An integer, what was set before.
+-- What was set before.
 --
 -- Comments:
--- For a program that must keep running. The procedure should write the error
--- down, and must not wait.
+-- This is for a program that has to keep running. The procedure should write the error down. It must not
+-- wait.
 --
--- Example 1:
+-- Example:
 -- ```
 -- procedure note_error(map problem)
 --     puts(2, error_text(problem) & "\n")
 -- end procedure
--- integer before = on_job_error(note_error)
+-- on_job_error(note_error)
 -- ```
 --
 -- See Also:
 -- [`async`], [`error_text`]
 
 public function on_job_error(object rid)
+	if not equal(rid, -1) then
+		object info = machine_func(M_ROUTINE_INFO, rid)
+		if atom(info) or not info[1] or info[2] != 1 then
+			error:crash("on_job_error: this is not a procedure with one parameter")
+		end if
+	end if
 	object before = error_routine
 	error_routine = rid
 	return before
@@ -837,22 +837,21 @@ end function
 --
 -- Parameters:
 -- - `rid`: a function or a procedure
--- - `args`: a sequence, its arguments. All of them: the routine's
---   default values are not filled in.
+-- - `args`: a sequence with the values for its parameters. It has to have all of them, also those with a
+--   default.
 --
 -- Returns:
--- An atom, the job. [`wait_for`] gives its result, and [`cancel`]
--- stops it. You need not keep it, nor free it.
+-- An atom, the job, for [`wait_for`] and [`cancel`]. You need not free it.
 --
 -- Comments:
--- The job starts when this task waits or yields for the first time.
+-- It begins when you wait or call [`task_yield`] for the first time.
 --
--- The same routine can run as many jobs at once as you like. Each has its
--- own parameters and local variables.
+-- The same routine can run as many times at once as you like. Each has its own copy of the variables in
+-- it.
 --
 -- Keep the job in an `atom` or an `object`, not in an `integer`.
 --
--- Example 1:
+-- Example:
 -- ```
 -- atom job = async(http_get, {"https://example.com/", {}, 30})
 -- -- something else in the meantime
@@ -868,7 +867,7 @@ public function async(object rid, sequence args = {})
 		error:crash("async: %v is not a function or a procedure", {rid})
 	end if
 	if length(args) != info[2] then
-		error:crash("async: %s() takes %d arguments, but %d were given",
+		error:crash("async: %s() takes %d arguments, not %d",
 			{info[3], info[2], length(args)})
 	end if
 	sweep()
@@ -886,16 +885,15 @@ end function
 -- Makes a timer.
 --
 -- Parameters:
--- - `seconds`: an atom, the seconds until it is over
+-- - `seconds`: how long until it is over
 --
 -- Returns:
 -- An atom, the timer.
 --
 -- Comments:
--- `wait_for(after(2))` makes only the current task wait, where
--- `sleep(2)` stops the whole program.
+-- `wait_for(after(2))` makes only this task wait. `sleep(2)` stops all of them.
 --
--- Example 1:
+-- Example:
 -- ```
 -- while not cancelled() do
 --     check_all()
@@ -904,7 +902,7 @@ end function
 -- ```
 --
 -- See Also:
--- [`wait_for`]
+-- [`wait_for`], [`sleep`]
 
 public function after(atom seconds)
 	if seconds < 0 then
@@ -917,20 +915,20 @@ public function after(atom seconds)
 end function
 
 --**
--- Makes an event, which one part of a program can wait for and another signal.
+-- Makes an event, so that one part of the program can wait for another.
 --
 -- Returns:
 -- An atom, the event.
 --
 -- Comments:
--- Signals are kept until somebody waits for them, in the order they came.
--- So an event is also a way to hand values from one job to another.
+-- Signals are kept until somebody waits for them, in the order they came. So an event also hands values
+-- from one job to another.
 --
--- Example 1:
+-- Example:
 -- ```
 -- atom clicked = new_event()
 --
--- -- in the call-back of a button
+-- -- when a button is pressed
 -- signal(clicked)
 --
 -- -- in a job
@@ -946,14 +944,14 @@ public function new_event()
 end function
 
 --**
--- Signals an event. It never waits.
+-- Signals an event. It does not wait.
 --
 -- Parameters:
--- - `event`: an atom from [`new_event`]
--- - `value`: an object that [`wait_for`] shall return
+-- - `event`: the event, from [`new_event`]
+-- - `value`: what [`wait_for`] shall return
 --
 -- Comments:
--- This is safe in a call-back from a C library.
+-- A call-back from a C library can use this.
 --
 -- Nothing happens if the event was cancelled.
 --
@@ -975,24 +973,20 @@ public procedure signal(object event, object value = 0)
 end procedure
 
 --**
--- Cancels an operation.
+-- Cancels a job, a timer or an event.
 --
 -- Parameters:
--- - `op`: an atom, a job, a timer or an event
+-- - `op`: the job, timer or event
 --
 -- Comments:
--- Those who wait for the operation get [`CANCELLED`] at once, as do those
--- who wait for it later.
+-- Whoever waits for it gets [`CANCELLED`] at once, and so does whoever waits later. Nothing happens if it
+-- is over already.
 --
--- A job is not cut off in the middle, so that it can put things in order.
--- Instead, what it waits for ends at once with [`CANCELLED`], and so does
--- every wait after that. `http_get` stops its download then, and returns
--- the same. So a job that returns when a wait or a request fails needs
--- nothing more. One that calculates can ask [`cancelled`].
+-- A job is not cut off in the middle, so that it can tidy up. Instead, whatever it waits for ends with
+-- [`CANCELLED`], now and from then on. [`http_get`] stops its download and returns the same. So a job that
+-- returns when a wait or a download fails needs nothing more. One that calculates can ask [`cancelled`].
 --
 -- Jobs that it started go on, unless you cancel them too.
---
--- Nothing happens if the operation is over.
 --
 -- See Also:
 -- [`cancelled`], [`was_cancelled`]
@@ -1014,21 +1008,19 @@ end procedure
 --****
 -- ## For libraries
 --
--- These are for a library that makes its own kind of work wait here, as
--- `std/net/webclient.e` does.
+-- For a library that has its own kind of work to wait for, as `std/net/webclient.e` does.
 
 --**
 -- Has a function called again and again while tasks wait.
 --
 -- Parameters:
--- - `rid`: a function. It gets the most
---   seconds it may wait, which is 0 when other tasks have work to do. It
---   returns 1 while there is something left to watch. After it returned 0
---   it is not called any more, until `add_poller` is called again.
+-- - `rid`: the function. It gets the most seconds it may wait, which is 0 when other tasks have work to do.
+--   It returns 1 while there is something left to watch. After a 0 it is not called any more, until you add
+--   it again.
 --
 -- Comments:
--- The function looks whether its work has made progress, and calls
--- [`signal`] for what is over. It must not call [`wait_for`].
+-- The function looks whether its work has come further, and calls [`signal`] for what is over. It must not
+-- call [`wait_for`].
 --
 -- Nothing happens if the function is there already.
 
@@ -1040,11 +1032,11 @@ public procedure add_poller(routine rid)
 end procedure
 
 --**
--- Tells whether no other task has anything to do, now or later, so that the
--- current one may as well stop the whole program while it waits.
+-- Tells whether no other task has anything to do, now or later. Then this one may as well stop the whole
+-- program while it waits.
 --
 -- Returns:
--- An integer, 1 if so and 0 if not.
+-- 1 if so, or 0.
 
 public function is_alone()
 	return length(pollers) = 0 and next_due() = 0 and not others_active()

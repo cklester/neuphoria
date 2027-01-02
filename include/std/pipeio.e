@@ -1,13 +1,45 @@
 --****
 -- # Running another program and talking to it
 --
--- ## Notes
+-- Starts a program, gives it input and reads what it writes, without a window and while it runs. If you
+-- only need to run a program and know whether it worked, [`system_exec`] is easier.
 --
--- Due to a bug, Neuphoria does not handle `STDERR` properly.
--- `STDERR` cannot captured for Neuphoria programs (other programs will work fully)
--- The IO functions currently work with file handles, a future version might wrap them in streams
--- so that they can be used directly alongside other file/socket/other-streams with a
--- `stream_select` function.
+-- ```
+-- include std/pipeio.e
+--
+-- object p = pipeio:exec("sort", pipeio:create())
+-- if atom(p) then
+--     puts(2, "cannot start it\n")
+--     abort(1)
+-- end if
+--
+-- pipeio:write(p[STDIN], "pear\napple\n")
+-- pipeio:close(p[STDIN])                     -- that was all
+--
+-- while 1 do
+--     sequence text = pipeio:read(p[STDOUT], 4096)
+--     if length(text) = 0 then
+--         exit                               -- it has ended
+--     end if
+--     puts(1, text)
+-- end while
+-- pipeio:kill(p)
+-- ```
+--
+-- Write `pipeio:` before the routines, as `close` and others mean something else without it. If you
+-- include `std/io.e` too, which has its own `STDIN`, it is `p[pipeio:STDIN]` as well.
+--
+-- ## What to watch for
+--
+-- - **Close the input** when you have written everything. Many programs wait for that before they answer.
+-- - **Reading waits** until there is something to read, and all your [tasks](task.md) wait with it.
+-- - **Both can wait for each other.** The system keeps only some thousands of characters between two
+--   programs. If you write a lot while the other program waits for you to read, neither goes on. The same
+--   happens if you read only its output while it writes many errors. In the command, `2>&1` sends the
+--   errors to the output. On Windows that needs `cmd /c` before the command.
+-- - **Call [`kill`] at the end**, also when the program has ended by itself. It gives back what the system
+--   keeps for it.
+-- - **Lines** from a Windows program end with `"\r\n"`.
 
 namespace pipeio
 
@@ -30,7 +62,7 @@ include std/win32/w32dllconst.ew
 		iGetLastError = dll:define_c_func(kernel32,"GetLastError",{},dll:C_DWORD),
 		iGetStdHandle = dll:define_c_func(kernel32,"GetStdHandle",{dll:C_DWORD}, w32dll:C_HANDLE),
 		iSetHandleInformation = dll:define_c_func(kernel32,"SetHandleInformation",{dll:C_POINTER, dll:C_DWORD, dll:C_DWORD}, dll:C_BOOL),
-		iCreateProcess = dll:define_c_func(kernel32,"CreateProcessA",{dll:C_POINTER, dll:C_POINTER, dll:C_POINTER,
+		iCreateProcess = dll:define_c_func(kernel32,"CreateProcessW",{dll:C_POINTER, dll:C_POINTER, dll:C_POINTER,
 			dll:C_POINTER, dll:C_BOOL, dll:C_DWORD, dll:C_POINTER, dll:C_POINTER, dll:C_POINTER, dll:C_POINTER},dll:C_BOOL)
 	
 	constant
@@ -71,32 +103,42 @@ elsedef
 		FORK   = dll:define_c_func(STDLIB, "fork",   {}, dll:C_INT),
 		EXECV  = dll:define_c_func(STDLIB, "execv",  {dll:C_POINTER, dll:C_POINTER}, dll:C_INT),
 		SIGNAL = dll:define_c_func(STDLIB, "signal", {dll:C_INT, dll:C_POINTER}, dll:C_POINTER),
-		ERRNO  = dll:define_c_var( STDLIB, "errno"),
 		FAIL   = -1
+
+	-- errno is a name for what one of these functions gives
+	integer errno_address = -1
+	for name in {"__errno_location", "__error", "__errno"} do
+		errno_address = dll:define_c_func(STDLIB, name, {}, dll:C_POINTER)
+		if errno_address != -1 then
+			exit
+		end if
+	end for
 	
 	enum
 		os_stdin = 0, os_stdout, os_stderr,
 		os_sig_dfl = 0, os_sig_ign
+
+	constant SIGPIPE = 13
 end ifdef
 
 --****
--- ## Accessor Constants
+-- ## The parts
 
 public enum
-	--** Child processes standard input
+	--** its input, to write to
 	STDIN,
-	--** Child processes standard output
+	--** its output, to read from
 	STDOUT,
-	--** Child processes standard error
+	--** its errors, to read from
 	STDERR,
-	--** Process ID
+	--** its number. On Windows, a handle
 	PID
 
 --
 public enum
-	--** Set of pipes that are for the use of the parent
+	--** in what [`create`] gives: the ends for your program
 	PARENT,
-	--** Set of pipes that are given to the child -- should not be used by the parent
+	--** the ends for the other program. Do not use them.
 	CHILD
 
 --
@@ -105,20 +147,27 @@ atom os_errno = 0
 -- {handle, the start of a character that has not all been read yet}, ...
 sequence incomplete = {}
 
+-- The programs that were started and not killed: {PID, its handles}. A handle that was
+-- closed is -1 here. The system soon gives its number to another one, which must stay open.
+sequence programs = {}
+
 -- Common functions
 function get_errno()
 	ifdef WINDOWS then
 		return c_func(iGetLastError,{})
 	elsedef
-		return peek4u(ERRNO)
+		if errno_address = -1 then
+			return 0
+		end if
+		return peek4u(c_func(errno_address, {}))
 	end ifdef
 end function
 
 --****
--- ## Opening and Closing
+-- ## Starting and ending
 
 --**
--- Process Type
+-- A program that was started, from [`exec`]: a sequence of four atoms, `{STDIN, STDOUT, STDERR, PID}`.
 
 public type process(object o)
 	if atom(o) then
@@ -133,19 +182,30 @@ public type process(object o)
 end type
 
 --**
--- Closes handle `fd`.
+-- Closes one of the handles of a program.
+--
+-- Parameters:
+-- - `fd`: the handle, such as `p[STDIN]`
 --
 -- Returns:
--- An integer, 0 on success, -1 on failure
+-- 0, or -1 if that failed.
 --
--- Example 1:
--- ```
--- integer status = pipeio:close(p[STDIN])
--- ```
+-- Comments:
+-- With its input closed, the program learns that nothing more comes.
+--
+-- See Also:
+-- [`kill`]
 
 public function close(atom fd)
 	atom ret
 
+	for i = 1 to length(programs) do
+		integer k = find(fd, programs[i][2])
+		if k then
+			programs[i][2][k] = -1
+			exit
+		end if
+	end for
 	for i = 1 to length(incomplete) do
 		if incomplete[i][1] = fd then
 			incomplete = remove(incomplete, i)
@@ -168,25 +228,41 @@ public function close(atom fd)
 end function
 
 --**
--- Closes pipes and kills process `p` with signal signal (default 15).
+-- Ends a program and closes its handles.
+--
+-- Parameters:
+-- - `p`: the program, from [`exec`]
+-- - `signal`: on Linux and macOS, the number of the signal to send. 15 asks the program to end, 9 ends it
+--   at once. Windows always ends it at once.
 --
 -- Comments:
--- Signal is ignored on Windows.
+-- Nothing happens if the program has ended already, so always call this when you are done with one.
 --
--- Example 1:
--- ```
--- kill(p)
--- ```
+-- See Also:
+-- [`exec`]
 
 public procedure kill(process p, atom signal=15)
 	ifdef not WINDOWS then
 		collect_killed()
 	end ifdef
 
-	close(p[STDIN])
-	close(p[STDOUT])
-	close(p[STDERR])
-	
+	sequence handles = {}
+	for i = 1 to length(programs) do
+		if programs[i][1] = p[PID] then
+			handles = programs[i][2]
+			programs = remove(programs, i)
+			exit
+		end if
+	end for
+	if length(handles) = 0 then
+		return -- it was killed before
+	end if
+	for handle in handles do
+		if handle != -1 then
+			close(handle)
+		end if
+	end for
+
 	ifdef WINDOWS then
 		c_func(iTerminateProcess,{p[PID],signal and 0})
 		c_func(iCloseHandle,{p[PID]})
@@ -247,22 +323,21 @@ function os_pipe()
 end function
 
 --****
--- ## Read and Write Process
+-- ## Reading and writing
 
 --**
--- Reads up to `bytes` bytes from handle `fd`.
+-- Reads bytes, for data that is not text.
+--
+-- Parameters:
+-- - `fd`: the handle, `p[STDOUT]` or `p[STDERR]`
+-- - `bytes`: the most to read
 --
 -- Returns:
--- A sequence, containing data, an empty sequence on EOF or an error code.
--- Similar to [`get_bytes`].
+-- A sequence of numbers from 0 to 255. It can have fewer than you asked for. It is empty at the end, or
+-- if reading failed.
 --
--- Comments:
--- For data that is not text. [`read`] is for text.
---
--- Example 1:
--- ```
--- sequence data=read_bytes(p[STDOUT],256)
--- ```
+-- See Also:
+-- [`read`]
 
 public function read_bytes(atom fd, integer bytes)
 	if bytes=0 then return "" end if
@@ -312,20 +387,24 @@ function unfinished(sequence data)
 end function
 
 --**
--- Reads text from handle `fd`, up to `bytes` bytes of it in UTF-8.
+-- Reads text.
+--
+-- Parameters:
+-- - `fd`: the handle, `p[STDOUT]` or `p[STDERR]`
+-- - `bytes`: the most bytes to read. A letter such as é has more than one.
 --
 -- Returns:
--- A sequence, the text, an empty sequence on EOF or an error code.
+-- A sequence, the text. It has what is there now, which can be a part of a line. It is empty at the end,
+-- or if reading failed.
 --
 -- Comments:
--- A character that has only partly arrived is not returned until the rest of it is
--- read. A byte that is not part of valid UTF-8 is the character with that number. For
--- data that is not text use [`read_bytes`].
+-- It waits until there is something, or the program has ended.
 --
--- Example 1:
--- ```
--- sequence text=read(p[STDOUT],256)
--- ```
+-- The text has to be UTF-8. If only a part of a character has come, you get that character with the next
+-- `read`.
+--
+-- See Also:
+-- [`read_bytes`], [`write`]
 
 public function read(atom fd, integer bytes)
 	sequence before = "", data
@@ -368,36 +447,34 @@ public function read(atom fd, integer bytes)
 end function
 
 --**
--- Writes text to handle `fd`, in UTF-8.
+-- Writes text, in UTF-8.
+--
+-- Parameters:
+-- - `fd`: the handle, `p[STDIN]`
+-- - `str`: the text
 --
 -- Returns:
--- An integer, number of bytes written, or -1 on error. The bytes are as many as the
--- characters if all of those are ASCII.
+-- An integer, the number of bytes written, or -1 if that failed, mostly since the program has ended.
 --
--- Comments:
--- For data that is not text use [`write_bytes`].
---
--- Example 1:
--- ```
--- integer bytes_written = write(p[STDIN],"Hello World!")
--- ```
+-- See Also:
+-- [`write_bytes`], [`close`]
 
 public function write(atom fd, sequence str)
 	return write_bytes(fd, seqops:text_to_bytes(str))
 end function
 
 --**
--- Writes bytes to handle `fd`.
+-- Writes bytes, for data that is not text.
 --
 -- Parameters:
--- - `fd`: a handle
--- - `str`: a sequence of integers from 0 to 255
+-- - `fd`: the handle, `p[STDIN]`
+-- - `str`: a sequence of numbers from 0 to 255
 --
 -- Returns:
--- An integer, number of bytes written, or -1 on error
+-- An integer, the number of bytes written, or -1 if that failed.
 --
--- Comments:
--- For data that is not text. [`write`] is for text.
+-- See Also:
+-- [`write`]
 
 public function write_bytes(atom fd, sequence str)
 	atom
@@ -412,14 +489,24 @@ public function write_bytes(atom fd, sequence str)
 		WrittenCount=peek4u(pWrittenCount)
 		machine:free(pWrittenCount)
 	elsedef
+		-- or writing to a program that has ended would stop this one
+		atom before = os_signal(SIGPIPE, os_sig_ign)
 		ret = c_func(WRITE, {fd, buf, length(str)})
 		WrittenCount=ret
+		if ret = FAIL then
+			os_errno = get_errno()
+		end if
+		os_signal(SIGPIPE, before)
 	end ifdef
 	
+	ifdef WINDOWS then
+		if ret = FAIL then
+			os_errno = get_errno()
+		end if
+	end ifdef
 	machine:free(buf)
-	
+
 	if ret = FAIL then
-		os_errno = get_errno()
 		return -1
 	end if
 
@@ -431,15 +518,11 @@ procedure error()
 end procedure
 
 --**
--- Gets error no from last call to a pipe function.
+-- Returns the system's number of the last error of these routines, or 0 if there was none.
 --
 -- Comments:
--- Value returned will be OS-specific, and is not always set on Windows at least
---
--- Example 1:
--- ```
--- integer error = error_no()
--- ```
+-- Windows and Linux have different numbers. On Windows, the end of what a program writes counts as an
+-- error too, with the number 109.
 public function error_no()
 	return os_errno
 end function
@@ -464,7 +547,7 @@ ifdef WINDOWS then
 	atom pPI, pSUI, pCmdLine
 	sequence ProcInfo
 	
-		pCmdLine = machine:allocate_string(CommandLine)
+		pCmdLine = machine:allocate_wstring(CommandLine)
 		
 		pPI = machine:allocate(PROCESS_INFORMATION_SIZE)
 		mem_set(pPI,0,PROCESS_INFORMATION_SIZE)
@@ -476,6 +559,9 @@ ifdef WINDOWS then
 		poke_pointer( pSUI + SUIhStdInput, StdHandles)
 		
 		fnVal = c_func(iCreateProcess,{0,pCmdLine,0,0,1,0,0,0,pSUI,pPI})
+		if not fnVal then
+			os_errno = get_errno()
+		end if
 		machine:free(pCmdLine)
 		machine:free(pSUI)
 		ifdef BITS32 then
@@ -491,15 +577,13 @@ ifdef WINDOWS then
 	end function
 
 	--**
-	-- Creates pipes for inter-process communication.
+	-- Makes the handles for one program. Each call of [`exec`] needs new ones.
 	--
 	-- Returns:
-	-- A **handle**, process handles { {parent side pipes},{child side pipes} }
+	-- A sequence for [`exec`], or -1 if that failed.
 	--
-	-- Example 1:
-	-- ```
-	-- object p = exec("dir", create())
-	-- ```
+	-- See Also:
+	-- [`exec`]
 	public function create()
 	atom hChildStdInRd,hChildStdOutWr, hChildStdErrWr,
 	     hChildStdInWr, hChildStdOutRd,hChildStdErrRd
@@ -524,7 +608,7 @@ ifdef WINDOWS then
 	  
 	    StdErrPipe = os_pipe()
 	    if atom(StdErrPipe) then
-	       CloseAllHandles(StdErrPipe & StdOutPipe)
+	       CloseAllHandles(StdInPipe & StdOutPipe)
 	       return -1
 	    end if
 	    hChildStdErrWr = StdErrPipe[PIPE_WRITE_HANDLE]
@@ -542,15 +626,31 @@ ifdef WINDOWS then
 	--WIN32 version of exec()
 
 	--**
-	-- Opens process with command line cmd.
+	-- Starts a program.
+	--
+	-- Parameters:
+	-- - `cmd`: the command, with its arguments
+	-- - `pipe`: new handles, from [`create`]
 	--
 	-- Returns:
-	-- A **handle**, process handles { [`PID`], [`STDIN`], [`STDOUT`], [`STDERR`] }
+	-- A sequence, `{STDIN, STDOUT, STDERR, PID}`, or -1 if it could not start.
 	--
-	-- Example 1:
+	-- Comments:
+	-- On Linux and macOS the shell runs the command. If there is no such program, you get no -1, but a message
+	-- from the shell in `STDERR`.
+	--
+	-- On Windows no shell is involved. For a command of the shell, such as `dir`, or for signs such as `>` and
+	-- `|`, write `cmd /c` before it.
+	--
+	-- Put `"` around a name with spaces.
+	--
+	-- Example:
 	-- ```
-	-- object p = exec("dir", create())
+	-- object p = pipeio:exec("git log --oneline", pipeio:create())
 	-- ```
+	--
+	-- See Also:
+	-- [`kill`], [`read`], [`system_exec`]
 
 	public function exec(sequence cmd, sequence pipe)
 	object fnVal
@@ -568,6 +668,7 @@ ifdef WINDOWS then
 	
 	  fnVal = CreateProcess(cmd,{hChildStdInRd,hChildStdOutWr,hChildStdErrWr})
 	  if atom(fnVal) then
+	    CloseAllHandles(pipe[1] & pipe[2])
 	    return -1
 	  end if
 	  hChildProcess = fnVal[1]
@@ -579,6 +680,7 @@ ifdef WINDOWS then
 	  
 	  close(hChildStdErrWr)
 	  
+	  programs = append(programs, {hChildProcess, {hChildStdInWr, hChildStdOutRd, hChildStdErrRd}})
 	  return {hChildStdInWr, hChildStdOutRd, hChildStdErrRd, hChildProcess}
 	
 	end function
@@ -588,7 +690,7 @@ elsedef
 	function os_dup2(atom oldfd, atom newfd)
 		atom r = c_func(DUP2, {oldfd, newfd})
 		if r = -1 then
-			os_errno = peek4u(ERRNO)
+			os_errno = get_errno()
 			return -1
 		end if
 		
@@ -598,7 +700,7 @@ elsedef
 	function os_fork()
 		atom pid = c_func(FORK, {})
 		if pid = -1 then
-			os_errno = peek4u(ERRNO)
+			os_errno = get_errno()
 			return -1
 		end if
 		
@@ -622,7 +724,7 @@ elsedef
 		vbuf = machine:allocate(length(vbufseq) * sizeof( C_POINTER ) )
 		poke_pointer(vbuf, vbufseq)
 		r = c_func(EXECV, {sbuf, vbuf})
-		os_errno = peek4u(ERRNO)
+		os_errno = get_errno()
 		return -1
 	end function
 	
@@ -671,6 +773,16 @@ elsedef
 	    pid=os_fork()
 		
 	    if pid=0 then
+			-- The new program must not hold on to the handles of the others: one that
+			-- reads until its input is closed would wait for this one to end.
+			for other in programs do
+				for handle in other[2] do
+					if handle != -1 then
+						c_func(CLOSE, {handle})
+					end if
+				end for
+			end for
+
 			ret=close(ipipe[2])
 			ret=close(opipe[1])
 			ret=close(epipe[1])
@@ -700,6 +812,7 @@ elsedef
 		else
 			
 			p={ipipe[2], opipe[1], epipe[1], pid}
+			programs = append(programs, {pid, p[1 .. 3]})
 			
 			ret=close(ipipe[1])
 			ret=close(opipe[2]) or ret

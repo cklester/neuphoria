@@ -1,8 +1,8 @@
 --****
--- === pipes.ex
+-- # pipes.ex
 --
--- Starts a sub-process and communicates to it via piped io.
--- The sub process is ##pipe_sub.ex##
+-- Starts another program, `pipe_sub.ex`, sends it text and reads its answer.
+-- Run it in this folder.
 --
 
 include std/pipeio.e as pipe
@@ -14,8 +14,9 @@ override procedure abort(integer x)
 	eu:abort(x)
 end procedure
 
+sequence interpreter = command_line()
 object z = pipe:create()
-object p = pipe:exec("eui pipe_sub.ex", z)
+object p = pipe:exec(`"` & interpreter[1] & `" pipe_sub.ex`, z)
 if atom(p) then
 	printf(1, "Failed to exec() with error %x\n", pipe:error_no())
 	abort(1)
