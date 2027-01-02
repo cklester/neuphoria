@@ -842,19 +842,11 @@ export procedure deallocate(atom a)
 			elsif not equal(trailer, eu:peek({a+n, BORDER_SPACE})) then
 				show_block(safe_address_list[i])
 			end if
-			ifdef DATA_EXECUTE then
-				ifdef WINDOWS then
-					eu:c_func( VirtualFree_rid, { ia, 0, MEM_RELEASE } )
-				elsedef
-					eu:c_func( MUNMAP, { ia, n + 2 * BORDER_SPACE } )
-				end ifdef
-			elsedef
-				if safe_address_list[i][BLOCK_PROT] != PAGE_READ_WRITE then
-					die("ATTEMPT TO FREE WITH free() A BLOCK " &
-						"THAT WAS ALLOCATED BY allocate_protect()!") 
-				end if
-				eu:machine_proc(M_FREE, ia)
-			end ifdef
+			if safe_address_list[i][BLOCK_PROT] != PAGE_READ_WRITE then
+				die("ATTEMPT TO FREE WITH free() A BLOCK " &
+					"THAT WAS ALLOCATED BY allocate_protect()!") 
+			end if
+			eu:machine_proc(M_FREE, ia)
 			-- remove it from list
 			safe_address_list = remove(safe_address_list, i)
 			return

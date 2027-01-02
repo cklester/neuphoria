@@ -161,6 +161,8 @@ The same happened with `1`, `on`, `y`, `true`, `ok` and `+`, and with `0`, `off`
 
 - `is_DEP_supported`, `is_using_DEP` and `DEP_on` are gone. Memory from `allocate_code` and
   `allocate_protect` may always be executed, and there was no use in turning that off.
+- The word `DATA_EXECUTE` does nothing any more. Put machine code in memory from `allocate_code`:
+  memory from `allocate` is never executed.
 - `poke_string` writes UTF-8, as `allocate_string` does, so `é` takes two bytes.
 - `PAGE_SIZE` is the size of a page on Windows too: 4096. It was 65536.
 - In [safe mode](../library/machine.md#safe-mode), freeing memory twice is an error, and so is

@@ -15,7 +15,7 @@ elsedef
     constant MAX_ADDR = power(2, 32)-1 
 end ifdef
 
-ifdef DATA_EXECUTE or not WINDOWS  then
+ifdef not WINDOWS then
 	include std/machine.e
 end ifdef
 
@@ -64,14 +64,6 @@ end type
 --**
 -- @nodoc@
 export procedure deallocate(atom addr)
-	ifdef DATA_EXECUTE then
-		ifdef WINDOWS then
-			c_func( VirtualFree_rid, { addr, 0, MEM_RELEASE } )
-		elsedef
-			c_func( MUNMAP, { addr, 1 } )
-		end ifdef
-		return
-	end ifdef
    	machine_proc( memconst:M_FREE, addr)
 end procedure
 memconst:FREE_RID = routine_id("deallocate")

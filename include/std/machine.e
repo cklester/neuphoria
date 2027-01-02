@@ -231,10 +231,6 @@ end ifdef
 -- The system does not run machine code that is in ordinary memory, because that is how many
 -- attacks work. The program stops. So put machine code in memory from [`allocate_code`] or
 -- [`allocate_protect`].
---
--- For an old program that puts machine code in memory from [`allocate`], define the word
--- `DATA_EXECUTE`: `neu -D DATA_EXECUTE program.ex`. Then all memory from [`allocate`] may be
--- executed. This also makes an attack easier, so it is better to change the program.
 
 --****
 -- ## Getting memory
@@ -278,13 +274,8 @@ public function allocate( memory:positive_int n, types:boolean cleanup = 0)
 -- allocate memory block and add it to safe list
 	atom iaddr --machine_addr iaddr
 	atom eaddr	
-	ifdef DATA_EXECUTE then
-		-- high level call:  No need to add BORDER_SPACE*2 here.
-		eaddr = machine:allocate_protect( n, 1, PAGE_READ_WRITE_EXECUTE )
-	elsedef	
-		iaddr = eu:machine_func( memconst:M_ALLOC, n + memory:BORDER_SPACE * 2)
-		eaddr = memory:prepare_block( iaddr, n, PAGE_READ_WRITE )
-	end ifdef
+	iaddr = eu:machine_func( memconst:M_ALLOC, n + memory:BORDER_SPACE * 2)
+	eaddr = memory:prepare_block( iaddr, n, PAGE_READ_WRITE )
 	if cleanup then
 		eaddr = delete_routine( eaddr, memconst:FREE_RID )
 	end if
@@ -293,8 +284,7 @@ end function
 
 
 --**
--- The same as [`allocate`], but the memory can never be executed, also with the word
--- `DATA_EXECUTE`.
+-- The same as [`allocate`]. Older programs use this name.
 
 public function allocate_data( memory:positive_int n, types:boolean cleanup = 0)
 -- allocate memory block and add it to safe list
