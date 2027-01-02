@@ -3,7 +3,7 @@ import random,sys,re,os
 sys.stdout.reconfigure(encoding='utf-8',newline='\n')
 R=random.Random(int(sys.argv[1])); N=int(sys.argv[2]); r=R.random; ch=R.choice
 I=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','include')
-MODS='sequence text math search convert sort stats base64 types seqops utils map regex get datetime json serialize wildcard unicode flags scinot primes stack hash'.split()
+MODS='sequence text math search convert sort stats base64 types seqops utils map regex get datetime json serialize wildcard unicode flags primes stack hash'.split()
 NO='merge|error_message|crash|get_ovector|shuffle|rand|now|now_gmt|parse|date|new_from_file|load|peek|poke|get|read|write|dump|gets|task|set_encoding|sample|pick|save|deserialize|option_spec|from_unix|routine|get_bytes|get_dstring|get_encoding|days_in_year|value'
 sigs=[]
 for m in MODS:

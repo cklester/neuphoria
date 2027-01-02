@@ -2,7 +2,6 @@ include std/unittest.e
 include std/get.e as new
 include get.e as old
 include std/convert.e
-include std/scinot.e
 
 -- Numbers in decimal notation become the atom that is nearest to them: in programs
 -- and in every routine that reads numbers. The bytes were worked out by Python.
@@ -177,12 +176,11 @@ constant NUMBERS = {
 	{"251.68394079920742", 251.68394079920742, {#df,#9f,#d0,#d7,#e2,#75,#6f,#40}}
 }
 
-sequence wrong = repeat({}, 6)
+sequence wrong = repeat({}, 4)
 for i = 1 to length(NUMBERS) do
 	sequence text = NUMBERS[i][1]
 	atom best = float64_to_atom(NUMBERS[i][3])
-	sequence got = {NUMBERS[i][2], new:value(text), old:value(text), to_number(text),
-		scientific_to_atom(text), scientific_to_atom(text, DOUBLE)}
+	sequence got = {NUMBERS[i][2], new:value(text), old:value(text), to_number(text)}
 	got[2] = got[2][2]
 	got[3] = got[3][2]
 	for k = 1 to length(got) do
@@ -195,7 +193,6 @@ test_equal("in a program", {}, wrong[1])
 test_equal("value()", {}, wrong[2])
 test_equal("value() of get.e", {}, wrong[3])
 test_equal("to_number()", {}, wrong[4])
-test_equal("scientific_to_atom()", {}, wrong[5] & wrong[6])
 
 test_equal("the same number, written in other ways", {0.0025, 0.0025}, {2.5e-3, 25e-4})
 test_equal("an integer of 19 digits", 4611686018427387903, to_number("4611686018427387903"))
@@ -221,15 +218,4 @@ test_equal("where it stops", {1, 2}, to_number("1e", 1))
 test_equal("other marks around it", {1234.56, 0.125, 0.33}, {to_number("$1,234.56"), to_number("12.5%"), to_number(" 0.33 ")})
 test_equal("not text", 0, to_number({1.5, "a"}))
 test_equal("value() stops after the number", {new:GET_SUCCESS, {0.0025, -3, 1e23}}, new:value("{2.5e-3 , -3,1e23}"))
--- 80 bits: rounded to the nearest, and to the even one in the middle. From exact fractions.
-for row in {
-	{"0.1e0", {205, 204, 204, 204, 204, 204, 204, 204, 251, 63}},
-	{"-5.55e0", {154, 153, 153, 153, 153, 153, 153, 177, 1, 192}},
-	{"1.24551705e66", {253, 139, 85, 13, 156, 242, 58, 189, 218, 64}},
-	{"7.5341e25", {216, 190, 8, 234, 44, 79, 72, 249, 84, 64}},
-	{"1.5", {0, 0, 0, 0, 0, 0, 0, 192, 255, 63}}
-} do
-	test_equal("scientific_to_float(), " & row[1], row[2], scientific_to_float(row[1], EXTENDED))
-end for
-
 test_report()
