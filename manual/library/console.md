@@ -313,7 +313,7 @@ Gives the character at a place on the screen, with its colors.
 **Parameters:**
 
 - `line`, `column`: the place. The top left is 1, 1
-- `fgbg`: 1 to get the colors as two numbers
+- `fgbg`: 1 to get the two colors, such as `YELLOW` and `BLUE`
 
 **Returns:** `{character, attribute}`, as [`put_screen_char`] takes it, or `{character, color, background}` if
 `fgbg` is 1. An attribute is one number for both colors: see [`attr_to_colors`].

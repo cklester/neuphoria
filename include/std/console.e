@@ -375,7 +375,7 @@ end type
 --
 -- Parameters:
 -- - `line`, `column`: the place. The top left is 1, 1
--- - `fgbg`: 1 to get the colors as two numbers
+-- - `fgbg`: 1 to get the two colors, such as `YELLOW` and `BLUE`
 --
 -- Returns:
 -- `{character, attribute}`, as [`put_screen_char`] takes it, or `{character, color, background}` if
@@ -391,7 +391,7 @@ public function get_screen_char(positive_atom line, positive_atom column, intege
 	
 	ca = machine_func(M_GET_SCREEN_CHAR, {line, column})
 	if fgbg then
-		ca = ca[1] & and_bits({ca[2], ca[2]/16}, 0x0F)
+		ca = ca[1] & attr_to_colors(ca[2])
 	end if
 	
 	return ca
