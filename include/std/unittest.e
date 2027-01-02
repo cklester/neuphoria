@@ -1,68 +1,40 @@
 --****
 -- # Unit tests
 --
--- ## Background
+-- Compares what your routines give with what they should give. Put the tests of a file in a small
+-- program of its own:
 --
--- Unit testing is the process of assuring that the smallest programming units
--- are actually delivering functionality that complies with their specification.
--- The units in question are usually individual routines rather than whole programs
--- or applications.
---
--- The theory is that if the components of a system are working correctly, then
--- there is a high probability that a system using those components can be made
--- to work correctly.
---
--- In Neuphoria terms, this framework provides the tools to make testing and reporting on
--- functions and procedures easy and standardized. It gives us a simple way to
--- write a test case and to report on the findings.
--- Example:
 -- ```
 -- include std/unittest.e
 --
--- test_equal( "Power function test #1", 4, power(2, 2))
--- test_equal( "Power function test #2", 4, power(16, 0.5))
+-- test_equal("two words", {"one", "two"}, split("one two"))
+-- test_equal("an empty text", {}, split(""))
+-- test_true("7 is odd", remainder(7, 2))
 --
 -- test_report()
 -- ```
 --
--- Name your test file in the special manner, `t_NAME.e` and then simply run
--- `eutest` in that directory.
+-- Run it with `neu`, or run all your tests at once with [eutest](../tools/eutest.md). That page also
+-- shows how to write good tests, and how to test that a program stops with an error.
+--
+-- A test that passes shows nothing. One that fails tells what was wrong, and the others still run:
 --
 -- ```text
--- C:\Euphoria> eutest
--- t_math.e:
---  failed: Bad math, expected: 100 but got: 8
---  2 tests run, 1 passed, 1 failed, 50.0% success
---
--- Test failure summary:
---    FAIL: t_math.e
---
--- 2 file(s) run 1 file(s) failed, 50.0% success--
+--   failed: an empty text, expected: {} but got: {""}
+--   3 tests run, 2 passed, 1 failed, 67% success
 -- ```
 --
--- In this example, we use the `test_equal` function to record the result of
--- a test. The first parameter is the name of the test, which can be anything
--- and is displayed if the test fails. The second parameter is the expected
--- result -- what we expect the function being tested to return. The third
--- parameter is the actual result returned by the function being tested. This
--- is usually written as a call to the function itself.
+-- If an error stops the program, that counts as a failed test too, and you get the summary.
 --
--- It is typical to provide as many test cases as would be required to give us
--- confidence that the function is being truly exercised. This includes calling
--- it with typical values and edge-case or exceptional values. It is also useful
--- to test the function's error handling by calling it with bad parameters.
+-- These switches come after the name of the test file:
 --
--- When a test fails, the framework displays a message, showing the test's name,
--- the expected result and the actual result. You can configure the framework to
--- display each test run, regardless of whether it fails or not.
---
--- After running a series of tests, you can get a summary displayed by calling
--- the `test_report` procedure. To get a better feel for unit testing, have
--- a look at the provided test cases for the standard library in the *tests*
--- directory.
---
--- When included in your program, `unittest.e` sets a crash handler to log a crash
--- as a failure.
+-- | Switch | The same as |
+-- | --- | --- |
+-- | `-all` | `set_test_verbosity(TEST_SHOW_ALL)` |
+-- | `-failed` | `set_test_verbosity(TEST_SHOW_FAILED_ONLY)` |
+-- | `-wait` | `set_wait_on_summary(1)` |
+-- | `-accumulate` | `set_accumulate_summary(1)` |
+-- | `-log` | writes each result to `unittest.log`, for `eutest` |
 
 namespace unittest
 
@@ -71,11 +43,13 @@ include std/filesys.e
 include std/io.e
 include std/math.e
 include std/pretty.e
-include std/search.e
+include std/data.e as data
 include std/error.e
 
 --****
--- ## Constants
+-- ## How much to show
+--
+-- For [`set_test_verbosity`].
 
 --
 -- Public Variables
@@ -83,8 +57,11 @@ include std/error.e
 
 -- Verbosity values
 public enum
+	--** nothing but the summary, if a test has failed
 	TEST_QUIET = 0,
+	--** the tests that fail, as at the start
 	TEST_SHOW_FAILED_ONLY,
+	--** all tests, and always the summary
 	TEST_SHOW_ALL
 
 --
@@ -169,33 +146,13 @@ end procedure
 --
 
 --****
--- ## Setup Routines
+-- ## Settings
 
 --**
--- Set the amount of information that is returned about passed and failed tests.
+-- Says how much the tests show.
 --
 -- Parameters:
--- - `verbosity`: an atom which takes predefined values for verbosity levels.
---
--- Comments:
--- The following values are allowable for `verbosity`:
---
--- - `TEST_QUIET`: 0,
--- - `TEST_SHOW_FAILED_ONLY`: 1
--- - `TEST_SHOW_ALL`: 2
---
--- However, anything less than `TEST_SHOW_FAILED_ONLY` is treated as `TEST_QUIET`, and everything
--- above `TEST_SHOW_ALL` is treated as `TEST_SHOW_ALL`.
---
--- - At the lowest verbosity level, only the score is shown, ie the ratio passed tests/total tests.
--- - At the medium level, in addition, failed tests display their name, the expected outcome and
---   the outcome they got. This is the initial setting.
--- - At the highest level of verbosity, each test is reported as passed or failed.
---
--- If a file crashes when it should not, this event is reported no matter the verbosity level.
---
--- The command line switch `"-failed"` causes verbosity to be set to medium at startup. The
--- command line switch `"-all"` causes verbosity to be set to high at startup.
+-- - `verbosity`: `TEST_QUIET`, `TEST_SHOW_FAILED_ONLY` or `TEST_SHOW_ALL`
 --
 -- See Also:
 -- [`test_report`]
@@ -205,15 +162,11 @@ public procedure set_test_verbosity(atom verbosity)
 end procedure
 
 --**
--- Requests the test report to pause before exiting.
+-- Says whether [`test_report`] waits for a key before the program ends. That helps if the program has
+-- a window of its own, which closes then.
 --
 -- Parameters:
--- - `to_wait`: an integer, zero not to wait, nonzero to wait.
---
--- Comments:
--- Depending on the environment, the test results may be invisible if
--- `set_wait_on_summary(1)` was not called prior, as this is not the default. The command
--- line switch `"-wait"` performs this call.
+-- - `to_wait`: 1 to wait, or 0, as at the start
 --
 -- See Also:
 -- [`test_report`]
@@ -223,32 +176,29 @@ public procedure set_wait_on_summary(integer to_wait)
 end procedure
 
 --**
--- Requests the test report to save run stats in `"unittest.dat"` before exiting.
+-- Says whether [`test_report`] adds a line to the file `unittest.dat`.
 --
 -- Parameters:
--- - `accumulate`: an integer, zero not to accumulate, nonzero to accumulate.
+-- - `accumulate`: 1 to do that, or 0, as at the start
 --
 -- Comments:
--- The file "unittest.dat" is appended to with `{t, f}`
--- : where
--- :: *t* is total number of tests run
--- :: *f* is the total number of tests that failed
+-- The line is `{tests, failed, "file"}`, such as `{12,0,"t_words.e"}`.
 
 public procedure set_accumulate_summary(integer accumulate)
 	accumulate_on_summary = accumulate
 end procedure
 
 --**
--- Sets the behavior on test failure, and return previous value.
+-- Says whether the program stops at the first test that fails.
 --
 -- Parameters:
--- - `abort_test`: an integer, the new value for this setting.
+-- - `abort_test`: 1 to stop, or 0, as at the start, to go on
 --
 -- Returns:
--- An integer, the previous value for the setting.
+-- What was set before.
 --
 -- Comments:
--- By default, the tests go on even if a file crashed.
+-- Then the program ends with the exit code 2, and without a summary.
 
 public function set_test_abort(integer abort_test)
 	integer tmp = abort_on_fail
@@ -258,14 +208,16 @@ public function set_test_abort(integer abort_test)
 end function
 
 --****
--- ## Reporting
+-- ## The end
 
 --**
--- Outputs the test report.
+-- Shows how many tests have passed and failed, and **ends the program**. Call it after the last test.
 --
 -- Comments:
--- The report components are described in the comments section for [`set_test_verbosity`]. Everything
--- prints on the standard error device.
+-- It only shows something if a test has failed, or with `TEST_SHOW_ALL`. The program ends with the
+-- exit code 1 if a test has failed, and otherwise with 0.
+--
+-- Everything that the tests show goes to the error output, number 2.
 --
 -- See Also:
 -- [`set_test_verbosity`]
@@ -340,125 +292,112 @@ end procedure
 --****
 -- ## Tests
 
-function has_map(object x)
-	if map(x) then
+-- Equal, but for what is lost in calculations with fractions
+function near(object a, object b)
+	if equal(a, b) then
 		return 1
-	elsif sequence(x) and not string(x) then
-		for i = 1 to length(x) do
-			if has_map(x[i]) then
-				return 1
+	elsif atom(a) and atom(b) then
+		if integer(a) and integer(b) then
+			return 0
+		end if
+		atom difference = math:abs(a - b)
+		return difference < 1e-9 or difference < 1e-12 * math:max({math:abs(a), math:abs(b)})
+	elsif map(a) and map(b) then
+		if length(a) != length(b) then
+			return 0
+		end if
+		for key => value in a do
+			if not data:has(b, key) or not near(value, b[key]) then
+				return 0
 			end if
 		end for
+		return 1
+	elsif atom(a) or atom(b) or map(a) or map(b) or length(a) != length(b) then
+		return 0
 	end if
-	return 0
+	for i = 1 to length(a) do
+		if not near(a[i], b[i]) then
+			return 0
+		end if
+	end for
+	return 1
 end function
 
 --**
--- Records whether a test passes by comparing two values.
+-- Passes if two values are equal.
 --
 -- Parameters:
--- - `name`: a string, the name of the test
--- - `expected`: an object, the expected outcome of some action
--- - `outcome`: an object, some actual value that should equal the reference `expected`.
+-- - `name`: the name of the test, which is shown if it fails
+-- - `expected`: what it should be
+-- - `outcome`: what it is, mostly a call of the routine that you test
 --
 -- Comments:
--- - For floating point numbers, a fuzz of `1e-9` is used to assess equality, but not if
---   there is a map in either value.
+-- Calculations with fractions are seldom exact: `0.1 + 0.2` is not quite `0.3`. So a difference below
+-- 0.000000001 does not count, and for large numbers neither does one after the twelfth digit. This
+-- holds for numbers inside sequences and maps too. Two whole numbers have to be exactly equal.
 --
--- A test is recorded as passed if equality holds between `expected` and `outcome`. The latter
--- is typically a function call, or a variable that was set by some prior action.
---
--- While `expected` and `outcome` are processed symmetrically, they are not recorded
--- symmetrically, so be careful to pass `expected` before `outcome` for better test failure
--- reports.
+-- Example 1:
+-- ```
+-- test_equal("half of 7", 3.5, 7 / 2)
+-- test_equal("sum", 0.3, 0.1 + 0.2)
+-- ```
 --
 -- See Also:
--- [`test_not_equal`], [`test_true`], [`test_false`], [`test_pass`], [`test_fail`]
+-- [`test_not_equal`], [`test_true`]
 
 public procedure test_equal(sequence name, object expected, object outcome)
-	integer success
-
-	if equal(expected, outcome ) then
-		-- for inf and -inf simple values
-		success = 1
-	elsif has_map(expected) or has_map(outcome) then
-		success = 0 -- there is no arithmetic with maps
-	elsif equal(0*expected, 0*outcome) then
-		-- for complicated sequences values
-		atom abs_diff = math:max( math:abs( expected - outcome ) )
-		atom porportional_small = 1e-12*math:max( math:abs( expected ) & math:abs( outcome ) )
-		success = abs_diff < porportional_small or abs_diff < 1e-9
-	else
-		success = 0
-	end if
-			
-	record_result(success, name, expected, outcome)
+	record_result(near(expected, outcome), name, expected, outcome)
 end procedure
 
 --**
--- Records whether a test passes by comparing two values.
+-- Passes if two values are not equal. A difference that [`test_equal`] would not count is not enough.
 --
 -- Parameters:
--- - `name`: a string, the name of the test
--- - `expected`: an object, the expected outcome of some action
--- - `outcome`: an object, some actual value that should equal the reference `expected`.
---
--- Comments:
--- - For atoms, a fuzz of `1e-9` is used to assess equality.
--- - For sequences, no such fuzz is implemented.
---
--- A test is recorded as passed if equality does not hold between `expected` and `outcome`. The
--- latter is typically a function call, or a variable that was set by some prior action.
+-- - `name`: the name of the test
+-- - `a`: what it should not be
+-- - `b`: what it is
 --
 -- See Also:
--- [`test_equal`], [`test_true`], [`test_false`], [`test_pass`], [`test_fail`]
+-- [`test_equal`]
 
 public procedure test_not_equal(sequence name, object a, object b)
-	integer success
-	if sequence(a) or sequence(b) then
-		success = not equal(a,b)
-	else
-		if a > b then
-			success = ((a-b) >= 1e-9)
-		else
-			success = ((b-a) >= 1e-9)
-		end if
-	end if
+	integer success = not near(a, b)
 	a = "anything but '" & pretty:pretty_sprint( a, {2,2,1,78,"%d", "%.15g"}) & "'"
 	record_result(success, name, a, b)
 end procedure
 
 --**
--- Records whether a test passes.
+-- Passes if a value is not 0.
 --
 -- Parameters:
--- - `name`: a string, the name of the test
--- - `outcome`: an object, some actual value that should not be zero.
+-- - `name`: the name of the test
+-- - `outcome`: the value. A sequence is not 0, even an empty one.
 --
--- Comments:
--- This assumes an expected value different from 0. No fuzz is applied when checking whether an
--- atom is zero or not. Use [`test_equal`] instead in this case.
+-- Example 1:
+-- ```
+-- test_true("there is a letter", find('b', "abc"))
+-- ```
 --
 -- See Also:
--- [`test_equal`], [`test_not_equal`], [`test_false`], [`test_pass`], [`test_fail`]
+-- [`test_false`], [`assert`]
 
 public procedure test_true(sequence name, object outcome)
 	record_result(not equal(outcome,0), name, 1, outcome, 1 )
 end procedure
 
 --**
--- Records whether a test passes. If it fails, the program also fails.
+-- Passes if a value is not 0, as [`test_true`]. If it is 0, the program stops here with an error.
 --
 -- Parameters:
--- - `name`: a string, the name of the test
--- - `outcome`: an object, some actual value that should not be zero.
+-- - `name`: the name of the test, which is also the message of the error
+-- - `outcome`: the value
 --
 -- Comments:
--- This is identical to `test_true` except that if the test fails, the
--- program will also be forced to fail at this point.
+-- Use it where the tests after it make no sense if this one fails. The two can also be the other way
+-- round: `assert(x > 0, "x is positive")`.
 --
 -- See Also:
--- [`test_equal`], [`test_not_equal`], [`test_false`], [`test_pass`], [`test_fail`]
+-- [`test_true`]
 
 public procedure assert(object name, object outcome)
 	if sequence(name) then
@@ -475,57 +414,57 @@ public procedure assert(object name, object outcome)
 end procedure
 
 --**
--- Records whether a test passes by comparing two values.
+-- Passes if a value is 0.
 --
 -- Parameters:
--- - `name`: a string, the name of the test
--- - `outcome`: an object, some actual value that should be zero
---
--- Comments:
--- This assumes an expected value of 0. No fuzz is applied when checking whether an atom is zero
--- or not. Use [`test_equal`] instead in this case.
+-- - `name`: the name of the test
+-- - `outcome`: the value
 --
 -- See Also:
--- [`test_equal`], [`test_not_equal`], [`test_true`], [`test_pass`], [`test_fail`]
+-- [`test_true`]
 
 public procedure test_false(sequence name, object outcome)
 	record_result(equal(outcome, 0), name, 0, outcome, 1)
 end procedure
 
 --**
--- Records that a test failed.
+-- Always fails. Put it where the program should not come.
 --
 -- Parameters:
--- - `name`: a string, the name of the test
+-- - `name`: the name of the test
+--
+-- Example 1:
+-- ```
+-- try
+--     ? 1 / 0
+--     test_fail("dividing by 0 is an error")
+-- catch e
+--     test_pass("dividing by 0 is an error")
+-- end try
+-- ```
 --
 -- See Also:
--- [`test_equal`], [`test_not_equal`], [`test_true`], [`test_false`], [`test_pass`]
+-- [`test_pass`]
 
 public procedure test_fail(sequence name)
 	record_result(0, name, 1, 0, 1)
 end procedure
 
 --**
--- Records that a test passed.
+-- Always passes. Put it where the program should come.
 --
 -- Parameters:
--- - `name`: a string, the name of the test
+-- - `name`: the name of the test
 --
 -- See Also:
--- [`test_equal`],  [`test_not_equal`],[`test_true`], [`test_false`], [`test_fail`]
+-- [`test_fail`]
 
 public procedure test_pass(sequence name)
 	record_result(1, name, 1, 1, 1)
 end procedure
 
 sequence cmd = command_line()
-filename = cmd[2]
-
-
--- strip off path information
-while find( filesys:SLASH, filename ) do
-	filename = filename[find( filesys:SLASH, filename )+1..$]
-end while
+filename = filesys:filename(cmd[2])
 
 for i = 3 to length(cmd) do
 	if equal(cmd[i], "-all") then
@@ -534,7 +473,7 @@ for i = 3 to length(cmd) do
 		set_test_verbosity(TEST_SHOW_FAILED_ONLY)
 	elsif equal(cmd[i], "-wait") then
 		set_wait_on_summary(1)
-	elsif search:begins(cmd[i], "-accumulate") then
+	elsif equal(cmd[i], "-accumulate") then
 		set_accumulate_summary(1)
 	elsif equal(cmd[i], "-log") then
 		log_fh = open("unittest.log", "a")

@@ -7,23 +7,30 @@ include std/task.e
 
 Its namespace is `task`.
 
-- [General Notes](#general-notes)
-- [Warning](#warning)
-- [Routines](#routines): [`task_delay`](#task_delay), [`task_clock_start`](#task_clock_start), [`task_clock_stop`](#task_clock_stop), [`task_create`](#task_create), [`task_list`](#task_list), [`task_schedule`](#task_schedule), [`task_self`](#task_self), [`task_status`](#task_status), [`task_suspend`](#task_suspend), [`task_yield`](#task_yield)
+Several procedures that take turns, each at its own pace: for a game, or anything else that happens
+again and again. [Multitasking](../guides/multitasking.md) explains it with examples. For work that
+takes time and then is done, such as a download, [`std/async.e`](async.md) is easier.
 
-## General Notes
+All of these routines but [`task_delay`] are part of the language, and need no `include`.
 
-For a complete overview of the task system, please see the mini-guide
-[Multitasking in Neuphoria](../guides/multitasking.md).
+```euphoria
+procedure blink(string name, integer times)
+    for i = 1 to times do
+        printf(1, "%s %d\n", {name, i})
+        task_yield()                     -- until the next turn
+    end for
+end procedure
 
-## Warning
+atom lamp = task_create(blink, {"lamp", 3})
+task_schedule(lamp, {0.1, 0.12})         -- every 0.1 to 0.12 seconds
+while task_status(lamp) = 1 do
+    task_yield()
+end while
+```
 
-The task system does not yet function in a shared library. Task routine
-calls that are compiled into a shared library are emitted as a NOP (no
-operation) and will therefore have no effect.
+The program itself is a task too, with the number 0. When it ends, all others end with it.
 
-It is planned to allow the task system to function in shared libraries
-in future versions of OpenEuphoria.
+A shared library made with `neuc -dll` or `-so` cannot have tasks: `neuc` gives an error.
 
 ## Routines
 
@@ -33,16 +40,22 @@ in future versions of OpenEuphoria.
 procedure task_delay(atom delaytime)
 ```
 
-Suspends a task for a short period, allowing other tasks to run in the meantime.
+Waits, while the other tasks go on.
 
 **Parameters:**
 
-- `delaytime`: an atom, the duration of the delay in seconds.
+- `delaytime`: how long, in seconds, such as `0.5`
 
-This procedure is similar to [`sleep`] but allows for other tasks to run by yielding on a regular basis.
-Like [`sleep`] its argument needs not being an integer.
+[`sleep`] stops all tasks for that time.
 
-**See also:** [`sleep`]
+**Example:**
+
+```euphoria
+include std/task.e
+task_delay(0.5)
+```
+
+**See also:** [`sleep`], [`task_yield`]
 
 ### task_clock_start
 
@@ -50,30 +63,23 @@ Like [`sleep`] its argument needs not being an integer.
 procedure task_clock_start()
 ```
 
-Restarts the clock used for scheduling real-time tasks.
+Lets the clock of the tasks run again, after [`task_clock_stop`].
 
-Call this routine, some time after calling `task_clock_stop`, when you want scheduling of real-time tasks to continue.
-
-[`task_clock_stop`] and `task_clock_start` can be used to freeze the scheduling of real-time tasks.
-
-`task_clock_start` causes the scheduled times of all real-time tasks to be incremented by
-the amount of time since [`task_clock_stop`] was called. This allows a game,
-simulation, or other program to continue smoothly.
-
-Time-shared tasks are not affected.
+Each task goes on as if no time had passed.
 
 **Example:**
 
 ```euphoria
- -- freeze the game while the player answers the phone
+include std/os.e
+-- a pause in a game, until somebody presses a key
 task_clock_stop()
 while get_key() = -1 do
+    sleep(0.01)
 end while
 task_clock_start()
 ```
 
-**See also:** [`task_clock_stop`], [`task_schedule`], [`task_yield`], [`task_suspend`],
-[`task_delay`]
+**See also:** [`task_clock_stop`]
 
 ### task_clock_stop
 
@@ -81,19 +87,11 @@ task_clock_start()
 procedure task_clock_stop()
 ```
 
-Stops the scheduling of real-time tasks.
+Stops the clock of the tasks, for a pause. Tasks that are scheduled with times then get no turn.
 
-Call `task_clock_stop` when you want to take time out from scheduling real-time tasks.
-For instance, you want to temporarily suspend a game or simulation for a period of time.
+Tasks without times go on, and so does [`time`].
 
-Scheduling will resume when [`task_clock_start`] is called.
-
-Time-shared tasks can continue. The current task can also continue, unless it is a real-time task and it yields.
-
-The [`time`] function is not affected by this.
-
-**See also:** [`task_clock_start`], [`task_schedule`], [`task_yield`], [`task_suspend`],
-[`task_delay`]
+**See also:** [`task_clock_start`], [`task_suspend`]
 
 ### task_create
 
@@ -101,37 +99,39 @@ The [`time`] function is not affected by this.
 function task_create(integer rid, sequence args)
 ```
 
-Creates a new task, given a home procedure and the arguments passed to it.
+Makes a task from a procedure. It does not run before [`task_schedule`].
 
 **Parameters:**
 
-- `rid`: a user-defined Neuphoria procedure.
-- `args`: a sequence, the list of arguments that will be passed to this procedure when the task starts executing.
+- `rid`: the procedure, such as `blink`, or its [`routine_id`]
+- `args`: a sequence with the values for its parameters. It has to have all of them, also those with a
+  default.
 
-**Returns:** An atom, a task identifier, created by the system. It can be used to identify this task to the other Neuphoria multitasking routines.
+**Returns:** An atom, the number of the task. No other task ever gets the same one.
 
-**Errors:** There must be at most 12 parameters in `args`.
+**Errors:** It is an error if `rid` is a function, or if the number of values is wrong. In a program made with
+`neuc`, there can be at most 12.
 
-`task_create` creates a new task, but does not start it executing. You must call [`task_schedule`] for this purpose.
+Many tasks can use the same procedure. Each has its own copy of the variables in it. The variables
+outside of procedures belong to all of them.
 
-Each task has its own set of private variables and its own call stack. Global and local variables are shared between all tasks.
-
-If a run-time error is detected, the traceback will include information on all tasks, with the offending task listed first.
-
-Many tasks can be created that all run the same procedure, possibly with different parameters.
-
-A task cannot be based on a function, since there would be no way of using the function result.
-
-Each task id is unique. `task_create` never returns the same task id as it did before.
-Task id's are integer-valued atoms and can be as large as the largest integer-valued atom (15 digits).
+The task is over when its procedure ends.
 
 **Example:**
 
 ```euphoria
-mytask = task_create(myproc, {5, 9, "ABC"})
+procedure move(string ship, integer speed)
+    while 1 do
+        -- ... move it
+        task_yield()
+    end while
+end procedure
+
+atom first = task_create(move, {"Enterprise", 5})
+atom second = task_create(move, {"Reliant", 3})
 ```
 
-**See also:** [`task_schedule`], [`task_yield`], [`task_suspend`], [`task_self`]
+**See also:** [`task_schedule`], [`task_yield`]
 
 ### task_list
 
@@ -139,27 +139,10 @@ mytask = task_create(myproc, {5, 9, "ABC"})
 function task_list()
 ```
 
-Gets a sequence containing the task id's for all active or suspended tasks.
+Returns the numbers of all tasks that are not over, in a sequence. 0, the program itself, is one of
+them.
 
-**Returns:** A sequence, of atoms, the list of all task that are or may be scheduled.
-
-This function lets you find out which tasks currently exist. Tasks that have terminated are not included.
-You can pass a task id to [`task_status`] to find out more about a particular task.
-
-**Example:**
-
-```euphoria
- sequence tasks
-
-tasks = task_list()
-for i = 1 to length(tasks) do
-    if task_status(tasks[i]) > 0 then
-        printf(1, "task %d is active\n", tasks[i])
-    end if
-end for
-```
-
-**See also:** [`task_status`], [`task_create`], [`task_schedule`], [`task_yield`], [`task_suspend`]
+**See also:** [`task_status`]
 
 ### task_schedule
 
@@ -167,83 +150,39 @@ end for
 procedure task_schedule(atom task_id, object schedule)
 ```
 
-Schedules a task to run using a scheduling parameter.
+Starts a task, or changes how often it gets a turn.
 
 **Parameters:**
 
-- `task_id`: an atom, the identifier of a task that did not terminate yet.
-- `schedule`: an object, describing when and how often to run the task.
+- `task_id`: the task, from [`task_create`]
+- `schedule`: one of these:
 
-`task_id` must have been returned by [`task_create`].
+| `schedule` | The task |
+| --- | --- |
+| `{min, max}` | gets a turn every `min` to `max` seconds |
+| a whole number from 1 | gets a turn whenever no other task is due. The number is how many turns it may have in a row |
 
-The task scheduler, which is built-in to the Neuphoria run-time system,
-will use `schedule`
-as a guide when scheduling this task. It may not always be possible to achieve the desired
-number of consecutive runs, or the desired time frame. For instance, a task might take so
-long before yielding control, that another task misses its desired time window.
+The first turn of a task with times comes after `min` seconds. It never comes sooner, but it can come
+later than `max`, if another task takes long. Leave some room between the two, so that all tasks fit
+in more easily. Tasks with times go before the others.
 
-`schedule` is being interpreted as follows:
+With a `min` below 0.001, the task gets several turns in a row instead, so that there are about as
+many per second as you ask for.
 
-`schedule` is an integer:
+The program itself starts as a task with the number 1, for one turn at a time. You can schedule it as
+well: it is task 0.
 
-This defines `task_id` as time shared, and tells the task scheduler how many times it
-should the task in one burst before it considers running other tasks. `schedule` must be greater than zero then.
-
-Increasing this count will increase the percentage of CPU time given to the selected task,
-while decreasing the percentage given to other time-shared tasks. Use trial and error to find the optimal trade off.
-It will also increase the efficiency of the program, since each actual task switch wastes a bit of time.
-
-`schedule` is a sequence:
-
-In this case, it must be a pair of positive atoms, the first one not being less than the second one.
-This defines `task_id` as a real time task.
-The pair states the minimum and maximum times, in seconds, to wait before running the task.
-The pair also sets the time interval for subsequent runs of the task, until the next call to `task_schedule` or [`task_suspend`].
-
-Real-time tasks have a higher priority. Time-shared tasks are run when no real-time task is ready to execute.
-
----
-
-A task can switch back and forth between real-time and time-shared. It all depends on the last call to `task_schedule` for that task.
-The scheduler never runs a real-time task before the start of its time frame (min value in the `{min, max}` pair),
-and it tries to avoid missing the task's deadline (max value).
-
-For precise timing, you can specify the same value for min and max. However, by specifying a range of times,
-you give the scheduler some flexibility. This allows it to schedule tasks more efficiently,
-and avoid non-productive delays.
-When the scheduler must delay, it calls [`sleep`], unless the required delay is very short.
-[`sleep`] lets the operating system run other programs.
-
-The min and max values can be fractional. If the min value is smaller than the resolution of the scheduler's clock
-(`0.001` seconds) then accurate time scheduling cannot be performed, but the
-scheduler will try to run the task several times in a row to approximate what is desired.
-
-For example, if you ask for a min time of `0.0002` seconds, then the scheduler will try to run your task
-`0.001/0.0002 = 5` times in a row before waiting for the clock to "click" ahead by `0.001`.
-During the next `0.001` seconds it will run your task (up to) another 5 times etc. provided
-your task can be completed 5 times in one clock period.
-
-At program start-up there is a single task running. Its task id is 0, and initially it is a time-shared task
-allowed 1 run per [`task_yield`]. No other task can run until task 0 executes a [`task_yield`].
-
-If task 0 (top-level) runs off the end of the main file, the whole program terminates,
-regardless of what other tasks may still be active.
-
-If the scheduler finds that no task is active, i.e. no task will ever run again (not even task 0),
-it terminates the program with a 0 exit code, similar to `abort(0)`.
+**Errors:** It is an error if the task is over, if the number is below 1, or if `min` is larger than `max`.
 
 **Example:**
 
 ```euphoria
--- Task t1 will be executed up to 10 times in a row before
--- other time-shared tasks are given control. If a real-time
--- task needs control, t1 will lose control to the real-time task.
-task_schedule(t1, 10)
-
--- Task t2 will be scheduled to run some time between 4 and 5 seconds
--- from now. Barring any rescheduling of t2, it will continue to
--- execute every 4 to 5 seconds thereafter.
-task_schedule(t2, {4, 5})
+procedure work()
+    task_yield()
+end procedure
+atom slow = task_create(work, {}), busy = task_create(work, {})
+task_schedule(slow, {4, 5})      -- every 4 to 5 seconds
+task_schedule(busy, 10)          -- up to 10 turns in a row
 ```
 
 **See also:** [`task_create`], [`task_yield`], [`task_suspend`]
@@ -254,18 +193,15 @@ task_schedule(t2, {4, 5})
 function task_self()
 ```
 
-Returns the task id of the current task.
-
-This value may be needed, if a task wants to schedule or suspend itself.
+Returns the number of the task that runs now.
 
 **Example:**
 
 ```euphoria
- -- schedule self
-task_schedule(task_self(), {5.9, 6.0})
+? task_self()      -- 0
 ```
 
-**See also:** [`task_create`], [`task_schedule`], [`task_yield`], [`task_suspend`]
+**See also:** [`task_create`]
 
 ### task_status
 
@@ -273,36 +209,21 @@ task_schedule(task_self(), {5.9, 6.0})
 function task_status(atom task_id)
 ```
 
-Returns the status of a task.
+Tells whether a task can still get a turn.
 
 **Parameters:**
 
-- `task_id`: an atom, the id of the task being queried.
+- `task_id`: the number of the task
 
-**Returns:** An integer,
+**Returns:**
 
-- -1 -- task does not exist, or terminated
-- 0 -- task is suspended
-- 1 -- task is active
+| Value | The task |
+| --- | --- |
+| 1 | gets turns |
+| 0 | waits for [`task_schedule`]: it is new, or [`task_suspend`] has stopped it |
+| -1 | is over, or never was |
 
-A task might want to know the status of one or more other tasks when deciding whether to proceed with some processing.
-
-**Example:**
-
-```euphoria
- integer s
-
-s = task_status(tid)
-if s = 1 then
-    puts(1, "ACTIVE\n")
-elsif s = 0 then
-    puts(1, "SUSPENDED\n")
-else
-    puts(1, "DOESN'T EXIST\n")
-end if
-```
-
-**See also:** [`task_list`], [`task_create`], [`task_schedule`], [`task_suspend`]
+**See also:** [`task_list`]
 
 ### task_suspend
 
@@ -310,33 +231,27 @@ end if
 procedure task_suspend(atom task_id)
 ```
 
-Suspends execution of a task.
+Stops a task, until [`task_schedule`] starts it again.
 
 **Parameters:**
 
-- `task_id`: an atom, the id of the task to suspend.
+- `task_id`: the number of the task
 
-A suspended task will not be executed again unless there is a call to [`task_schedule`] for the task.
+This is also how to end a task: never schedule it again.
 
-`task_id` is a task id returned from [`task_create`].
+A task can stop itself. Then it goes on until its next [`task_yield`].
 
-Any task can suspend any other task. If a task suspends itself, the suspension will start as soon as the task calls [`task_yield`].
+If no task is left that gets turns, the program ends.
 
-Suspending a task and never scheduling it again is how to kill a task. There is no
-`task_kill` primitives because undead tasks were creating too much trouble and confusion.
-As a general fact, nothing that impacts a running task can be effective as long as the task has not yielded.
+**Errors:** It is an error if the task is over.
 
 **Example:**
 
 ```euphoria
- -- suspend task 15
-task_suspend(15)
-
--- suspend current task
 task_suspend(task_self())
 ```
 
-**See also:** [`task_create`], [`task_schedule`], [`task_self`], [`task_yield`]
+**See also:** [`task_schedule`], [`task_clock_stop`]
 
 ### task_yield
 
@@ -344,61 +259,21 @@ task_suspend(task_self())
 procedure task_yield()
 ```
 
-Yields control to the scheduler. The scheduler can then choose another task to run, or
-perhaps let the current task continue running.
+Ends the turn of this task, so that others get one. The task goes on after this line when it is its
+turn again.
 
-Tasks should call `task_yield` periodically so other tasks will have a chance to run.
-Only when `task_yield` is called, is there a way for the scheduler to take back control
-from a task. This is what is known as cooperative multitasking.
+Only here, and where a routine waits, such as [`task_delay`], does another task get a turn. So:
 
-A task can have calls to `task_yield` in many different places in its code, and at any depth of subroutine call.
+- Call it often enough. A task that calculates for a second holds up all others for a second.
+- Do not call it in the middle of a change that others should not see half done.
 
-The scheduler will use the current scheduling parameter (see [`task_schedule`]),
-in determining when to return to the current task.
+The variables of the procedure stay as they are. Those outside of procedures can have changed.
 
-When control returns, execution will continue with the statement that follows `task_yield`.
-The call-stack and all private variables will remain as they were when `task_yield` was called.
-Global and local variables may have changed, due to the execution of other tasks.
+It can be anywhere, also in a routine that the task calls.
 
-Tasks should try to call `task_yield` often enough to avoid causing real-time tasks to miss their time window,
-and to avoid blocking time-shared tasks for an excessive period of time. On the other hand,
-there is a bit of overhead in calling `task_yield`, and this overhead is slightly larger
-when an actual switch to a different task takes place.
-A `task_yield` where the same task continues executing takes less time.
+**See also:** [`task_schedule`], [`task_create`]
 
-A task should avoid calling `task_yield` when it is in the middle of a delicate operation
-that requires exclusive access to some data. Otherwise a race condition could occur, where
-one task might interfere with an operation being carried out by another task.
-In some cases a task might need to mark some data as "locked" or "unlocked" in order to prevent this possibility.
-With cooperative multitasking, these concurrency issues are much less of a problem than with
-the preemptive multitasking that other languages support.
-
-**Example:**
-
-```euphoria
- -- From Language war game.
--- This small task deducts life support energy from either the
--- large Euphoria ship or the small shuttle.
--- It seems to run "forever" in an infinite loop,
--- but it's actually a real-time task that is called
--- every 1.7 to 1.8 seconds throughout the game.
--- It deducts either 3 units or 13 units of life support energy each time.
-
-procedure task_life()
--- independent task: subtract life support energy
-    while TRUE do
-        if shuttle then
-            p_energy(-3)
-        else
-            p_energy(-13)
-        end if
-        task_yield()
-    end while
-end procedure
-```
-
-**See also:** [`task_create`], [`task_schedule`], [`task_suspend`]
-
+[`routine_id`]: machine.md#routine_id
 [`sleep`]: os.md#sleep
 [`task_clock_start`]: #task_clock_start
 [`task_clock_stop`]: #task_clock_stop
@@ -406,7 +281,6 @@ end procedure
 [`task_delay`]: #task_delay
 [`task_list`]: #task_list
 [`task_schedule`]: #task_schedule
-[`task_self`]: #task_self
 [`task_status`]: #task_status
 [`task_suspend`]: #task_suspend
 [`task_yield`]: #task_yield
