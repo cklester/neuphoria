@@ -192,6 +192,14 @@ If it has to be called each time, do that first, on a line of its own. `with war
 - `not_bits`, `and_bits`, `or_bits` and `xor_bits` give numbers with a sign on 64-bit systems: `not_bits(0)` is -1.
 - Pointers and handles from C can be negative. Test one with `= 0`, and not with `> 0`.
 
+## Library files that are gone
+
+| File | Use instead |
+| --- | --- |
+| `std/scinot.e` | [to_number], which gives the nearest atom to a number such as `"1.5e-3"` |
+| `std/win32/msgbox.e`, `msgbox.e` | The message box in [C libraries](c-libraries.md), or a window made with [IUP](../library/iup-gui.md) |
+| `std/win32/sounds.e` | `puts(1, "\x07")` for a beep |
+
 ## Assignments with a call on the right side
 
 In `g[i][j] = f()`, the function is called first. If it changes `g`, `i` or `j`, the new values are used. In Euphoria 4, what it changed in `g` was lost.
@@ -203,6 +211,7 @@ In `g[i][j] = f()`, the function is called first. If it changes `g`, `i` or `j`,
 [json_reply]: ../library/net-server.md#json_reply
 [read_file]: ../library/io.md#read_file
 [string]: ../language/types.md#string
+[to_number]: ../library/convert.md#to_number
 [utf8_decode]: ../library/unicode.md#utf8_decode
 [value]: ../library/get.md#value
 [wait_key]: ../library/console.md#wait_key
