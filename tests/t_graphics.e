@@ -1,6 +1,7 @@
 include std/unittest.e
 include std/graphics.e
 include std/graphcst.e
+include std/filesys.e
 
 test_true("a color", color(YELLOW) and color(255) and not color(256) and not color("red"))
 test_true("a mixture", mixture({63, 0, 20}) and not mixture({64, 0, 0}) and not mixture({1, 2}))
@@ -21,5 +22,22 @@ test_equal("console_colors gives what was set before", colors, console_colors(ot
 test_equal("one list is for both", {other, other}, console_colors({1, 2}))
 test_equal("a wrong list changes nothing", {other, other}, console_colors(colors))
 test_equal("as at the start", colors, console_colors())
+
+ifdef UNIX then
+	-- there the program keeps a picture of the screen, also without a terminal
+	integer rows = video_config()[VC_SCRNLINES]
+	put_screen_char(3, 1, {'A', colors_to_attr(YELLOW, BLUE)})
+	scroll(1, 2, rows + 5000) -- only as far as there are rows
+	test_equal("scroll up", {'A', YELLOW, BLUE}, get_screen_char(2, 1, 1))
+	scroll(-2, 2, 6)
+	test_equal("scroll down", {'A', YELLOW, BLUE}, get_screen_char(4, 1, 1))
+	test_equal("the row that came free", ' ', get_screen_char(2, 1)[1])
+	put_screen_char(rows + 5000, 1, {'B', WHITE}) -- is not in the picture
+	position(rows + 5000, 1)
+	puts(1, " ")
+	position(1, 1)
+	test_equal("the rest is as it was", {'A', YELLOW, BLUE}, get_screen_char(4, 1, 1))
+	test_false("no debug.log", file_exists("debug.log"))
+end ifdef
 
 test_report()
