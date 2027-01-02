@@ -801,12 +801,8 @@ void update_screen_string(char *s)
     i = 0;
     line = screen_line - 1;
     col = screen_col - 1;
-    if (line < 0 || line >= line_max) {
-        snprintf(buff, USS_len, "line corrupted (%d), s is %s, col is %d",
-				 line, s, col);
-		buff[USS_len - 1] = 0; // ensure NULL
-        debug_msg(buff);
-    }
+    if (line < 0 || line >= line_max)
+        return; // below the last row: it would be written outside screen_image
     // we shouldn't get any \n's or \r's, but just in case:
     while (s[i] != 0 && s[i] != '\n' && s[i] != '\r' && col < col_max) {
         int length = next_character(s + i, &c);

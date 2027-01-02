@@ -108,7 +108,7 @@ When the program reads what you type, its own screen appears. `get_key` then wai
 | --- | --- |
 | `trace(0)` | stops |
 | `trace(1)` | shows the program |
-| `trace(2)` | the same without colours |
+| `trace(2)` | the same without colors |
 | `trace(3)` | writes the lines to a file |
 
 ### Trace file

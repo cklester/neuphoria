@@ -88,6 +88,15 @@ catch e
 	caught = match("blod", e["message"]) > 0
 end try
 test_true("a wrong style", caught)
+for words in {"on bold red", "bright underline", "bold on", "bright #102030"} do
+	caught = 0
+	try
+		screen_style(words)
+	catch e
+		caught = match(words, e["message"]) > 0
+	end try
+	test_true("a wrong style: " & words, caught)
+end for
 
 -- events without a terminal
 push_event(event(kind => "text", text => "q"))

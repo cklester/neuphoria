@@ -2,7 +2,7 @@
 -- # Full-screen programs in the terminal
 --
 -- With this file a program can use the whole terminal: an editor, a menu, a game with
--- text, a table that changes while you look. It has colours, the mouse, pasting, and the
+-- text, a table that changes while you look. It has colors, the mouse, pasting, and the
 -- clipboard, and it is the same on Windows, Linux and macOS.
 --
 -- ```
@@ -39,7 +39,7 @@
 --   stops the program, that happens by itself, and the message is there to read.
 -- - Do not use `puts(1, ...)`, `position()` or `get_key()` while the screen is open.
 --
--- For a few colours in text that is printed line by line, this file is more than you need:
+-- For a few colors in text that is printed line by line, this file is more than you need:
 -- the package `cklester/ansi` does that.
 --
 -- ## Events
@@ -71,7 +71,7 @@ constant ESC = 27
 --   - `"mouse"`: see `action`, `button`, `row`, `column` and `clicks`
 --   - `"resize"`: the terminal has another size: see [`screen_size`]. Draw everything again
 --   - `"none"`: nothing, in the time that [`next_event`] was given
--- - `key`: an integer, one of the names in [Names of Keys], such as `KC_LEFT`,
+-- - `key`: an integer, one of the names in [Names of keys], such as `KC_LEFT`,
 --   with `KM_CONTROL`, `KM_SHIFT` and `KM_ALT` added if they were held down. Ctrl with
 --   a letter is 1 for Ctrl+A to 26 for Ctrl+Z, and Tab is 9. With Alt and a character it is
 --   that character, and `modifiers` is `KM_ALT`.
@@ -79,6 +79,7 @@ constant ESC = 27
 --   or the mouse
 -- - `action`: a string, `"press"`, `"release"`, `"drag"` (moved with a button
 --   down) or `"wheel"`
+-- - `row`, `column`: integers, where the mouse is
 -- - `button`: a string, `"left"`, `"middle"`, `"right"`, or for the wheel
 --   `"up"`, `"down"`
 -- - `clicks`: an integer, 2 for the second press of a double click, 3 for a triple one
@@ -99,7 +100,7 @@ end record
 integer
 	is_open = 0,
 	is_test = 0,          -- there is no terminal: screen_open_test()
-	all_colours = 1,      -- 16 million, and not only 256
+	all_colors = 1,      -- 16 million, and not only 256
 	crash_known = 0,
 	total_rows = 24,
 	total_columns = 80
@@ -177,7 +178,7 @@ function system_open()
 	if records = 0 then
 		records = allocate(RECORD_SIZE * MOST_RECORDS + 4)
 	end if
-	all_colours = 1
+	all_colors = 1
 	return 1
 end function
 
@@ -301,7 +302,7 @@ function system_open()
 	if c_func(xtcsetattr, {0, 0, raw_mode}) != 0 then
 		return 0
 	end if
-	all_colours = find(setting("COLORTERM"), {"truecolor", "24bit"}) != 0
+	all_colors = find(setting("COLORTERM"), {"truecolor", "24bit"}) != 0
 	return 1
 end function
 
@@ -736,7 +737,7 @@ sequence style_codes = {"0"} -- what comes between ESC [ and m. Style 0 is the f
 map style_numbers = {=>}
 
 --****
--- ## Opening and Closing
+-- ## Opening and closing
 
 --**
 -- Takes over the terminal, and shows an empty screen.
@@ -774,6 +775,7 @@ public function screen_open(integer mouse = 1)
 	if mouse then
 		system_write(ESC & "[?1000h" & ESC & "[?1002h" & ESC & "[?1006h")
 	end if
+	cursor_place = {0, 0}
 	sequence size = system_size()
 	set_size(size[1], size[2])
 	return 1
@@ -837,11 +839,12 @@ public procedure screen_open_test(integer rows, integer columns)
 	waiting = {}
 	unread = {}
 	pasting = 0
+	cursor_place = {0, 0}
 	set_size(rows, columns)
 end procedure
 
 --**
--- Returns 1 if the screen is one of [`screen_open_test`].
+-- Returns 1 if the screen is open and one of [`screen_open_test`], or 0.
 public function screen_is_test()
 	return is_open and is_test
 end function
@@ -865,11 +868,11 @@ end procedure
 -- ## Drawing
 
 constant
-	COLOURS = {"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"},
+	COLORS = {"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"},
 	STYLE_WORDS = {"bold", "dim", "italic", "underline", "inverse", "strike"},
 	STYLE_NUMBERS = {1, 2, 3, 4, 7, 9}
 
--- The nearest of the 6 levels that the 256 colours have: 0, 95, 135, 175, 215, 255
+-- The nearest of the 6 levels that the 256 colors have: 0, 95, 135, 175, 215, 255
 function level(integer x)
 	if x < 48 then
 		return 0
@@ -896,7 +899,7 @@ function hex_codes(sequence word, integer back)
 		integer part = floor(i / 2)
 		rgb[part] = rgb[part] * 16 + digit - 1
 	end for
-	if all_colours then
+	if all_colors then
 		return sprintf("%d;2;%d;%d;%d", (38 + back) & rgb)
 	elsif rgb[1] = rgb[2] and rgb[2] = rgb[3] and rgb[1] >= 8 and rgb[1] < 243 then
 		return sprintf("%d;5;%d", {38 + back, 232 + floor((rgb[1] - 3) / 10)}) -- a gray
@@ -920,11 +923,11 @@ end function
 -- - `bold`, `dim`, `italic`, `underline`, `inverse`, `strike`
 -- - `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`,
 --   `gray`, and `bright red` and so on. The terminal decides how these look.
--- - `#ff8800`, any colour. Where the terminal has only 256 colours, it is a near one.
--- - `on` before a colour is for the background: `on yellow`, `on #202020`
+-- - `#ff8800`, any color. Where the terminal has only 256 colors, it is a near one.
+-- - `on` before a color is for the background: `on yellow`, `on #202020`
 --
 -- A wrong word is an error. Call this after [`screen_open`], which finds out how many
--- colours there are.
+-- colors there are.
 public function screen_style(sequence words)
 	if data:has(style_numbers, words) then
 		return style_numbers[words]
@@ -933,7 +936,7 @@ public function screen_style(sequence words)
 	integer back = 0, bright = 0
 	for word in split(words, ' ', 1) do
 		sequence one = ""
-		integer colour = find(word, COLOURS), at = find(word, STYLE_WORDS)
+		integer color = find(word, COLORS), at = find(word, STYLE_WORDS)
 		if equal(word, "on") then
 			back = 10
 			continue
@@ -942,14 +945,14 @@ public function screen_style(sequence words)
 			continue
 		elsif equal(word, "gray") or equal(word, "grey") then
 			one = sprintf("%d", 90 + back)
-		elsif colour then
-			one = sprintf("%d", 29 + colour + back + bright)
+		elsif color then
+			one = sprintf("%d", 29 + color + back + bright)
 		elsif at then
 			one = sprintf("%d", STYLE_NUMBERS[at])
 		elsif length(word) and word[1] = '#' then
 			one = hex_codes(word, back)
 		end if
-		if length(one) = 0 then
+		if length(one) = 0 or (back and at) or (bright and not color) then
 			crash("screen_style: \"%s\" does not fit in the style \"%s\"", {word, words})
 		end if
 		codes &= ';' & one
@@ -957,7 +960,7 @@ public function screen_style(sequence words)
 		bright = 0
 	end for
 	if back or bright then
-		crash("screen_style: a colour is missing at the end of the style \"%s\"", {words})
+		crash("screen_style: a color is missing at the end of the style \"%s\"", {words})
 	end if
 	style_codes = append(style_codes, codes)
 	style_numbers[words] = length(style_codes) - 1
@@ -999,7 +1002,13 @@ public function character_width(integer character)
 end function
 
 --**
--- Returns how many columns a text takes.
+-- Returns how many columns a text takes, such as to put it in the middle.
+--
+-- Example 1:
+-- ```
+-- ? text_width("Hello")      -- 5
+-- ? text_width("中文")       -- 4
+-- ```
 public function text_width(sequence text)
 	integer columns = 0
 	for c in text do
@@ -1178,7 +1187,7 @@ end function
 sequence shown_cursor = {-1, -1}
 
 --**
--- Shows on the terminal what was drawn since the last time.
+-- Shows on the terminal what was drawn since the last time. Without an open screen it is an error.
 public procedure screen_show()
 	if not is_open then
 		crash("screen_show() needs screen_open() first")
@@ -1226,7 +1235,7 @@ public function screen_styles()
 end function
 
 --****
--- ## The Clipboard
+-- ## The clipboard
 
 string own_clipboard = "" -- for where there is no other
 
@@ -1287,6 +1296,8 @@ end ifdef
 -- Puts a text on the clipboard, for other programs too.
 --
 -- Comments:
+-- The screen does not have to be open for this.
+--
 -- On Linux this uses `wl-copy`, `xclip` or `xsel`, if one is installed. Without
 -- them it asks the terminal to do it, which many can, also over `ssh`. In any case
 -- [`get_clipboard`] of the same program gives the text back.

@@ -343,7 +343,7 @@ end function
 --****
 -- ## The screen
 --
--- To write in colours or at a place on the screen, see also [Graphics](graphics.md). For a program
+-- To write in colors or at a place on the screen, see also [Graphics](graphics.md). For a program
 -- that fills the whole terminal, use [`std/terminal.e`].
 
 type positive_atom(atom x)
@@ -365,21 +365,21 @@ end type
 
 --****
 -- Built-in: procedure clear_screen()
--- Empties the screen, in the colour that [`bk_color`] has set.
+-- Empties the screen, in the color that [`bk_color`] has set.
 --
 -- See Also:
 -- [`bk_color`], [`position`]
 
 --**
--- Gives the character at a place on the screen, with its colours.
+-- Gives the character at a place on the screen, with its colors.
 --
 -- Parameters:
 -- - `line`, `column`: the place. The top left is 1, 1
--- - `fgbg`: 1 to get the colours as two numbers
+-- - `fgbg`: 1 to get the colors as two numbers
 --
 -- Returns:
--- `{character, attribute}`, as [`put_screen_char`] takes it, or `{character, colour, background}` if
--- `fgbg` is 1. An attribute is one number for both colours: see [`attr_to_colors`].
+-- `{character, attribute}`, as [`put_screen_char`] takes it, or `{character, color, background}` if
+-- `fgbg` is 1. An attribute is one number for both colors: see [`attr_to_colors`].
 --
 -- On Linux and macOS it knows only what the program itself has written.
 --
@@ -398,7 +398,7 @@ public function get_screen_char(positive_atom line, positive_atom column, intege
 end function
 
 --**
--- Writes characters with their colours at a place on the screen. The cursor stays where it was.
+-- Writes characters with their colors at a place on the screen. The cursor stays where it was.
 --
 -- Parameters:
 -- - `line`, `column`: the place of the first one
@@ -409,8 +409,8 @@ end function
 --
 -- Example:
 -- ```
--- integer colours = colors_to_attr(YELLOW, BLUE)
--- put_screen_char(1, 1, {'O', colours, 'K', colours})
+-- integer colors = colors_to_attr(YELLOW, BLUE)
+-- put_screen_char(1, 1, {'O', colors, 'K', colors})
 -- ```
 --
 -- See Also:
@@ -422,13 +422,13 @@ end procedure
 
 
 --**
--- Splits an attribute into its two colours.
+-- Splits an attribute into its two colors.
 --
 -- Parameters:
 -- - `attr_code`: the attribute, such as from [`get_screen_char`]
 --
 -- Returns:
--- `{colour, background}`
+-- `{color, background}`
 --
 -- Example:
 -- ```
@@ -444,11 +444,11 @@ public function attr_to_colors(integer attr_code)
 end function
 
 --**
--- Makes an attribute from two colours.
+-- Makes an attribute from two colors.
 --
 -- Parameters:
--- - `fgbg`: the colour of the character, or `{colour, background}`
--- - `bg`: the background, if `fgbg` is one colour
+-- - `fgbg`: the color of the character, or `{color, background}`
+-- - `bg`: the background, if `fgbg` is one color
 --
 -- Returns:
 -- The attribute, for [`put_screen_char`].

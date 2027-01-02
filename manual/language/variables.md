@@ -25,7 +25,7 @@ A constant gets its value once, and cannot be changed:
 ```euphoria
 constant MAX_PLAYERS = 4
 constant FOLDER = getenv("HOME"), LOG_NAME = FOLDER & "/log.txt"
-constant COLOURS = {
+constant COLORS = {
     "red",
     "green",
     $

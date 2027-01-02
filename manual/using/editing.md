@@ -2,7 +2,7 @@
 
 A program is a text file, so any editor for plain text will do. Save it as UTF-8, which nearly all of them do by themselves.
 
-## Colours
+## Colors
 
 There is no extension for Neuphoria yet. These come close:
 
@@ -12,15 +12,15 @@ There is no extension for Neuphoria yet. These come close:
 "files.associations": { "*.neu": "lua" }
 ```
 
-Comments, texts, numbers and most words, such as `if`, `then` and `end`, then have colours. If you have an extension for Lua, it may mark mistakes that are none.
+Comments, texts, numbers and most words, such as `if`, `then` and `end`, then have colors. If you have an extension for Lua, it may mark mistakes that are none.
 
-**Vim** has colours for Euphoria 4. Add this to your `.vimrc`:
+**Vim** has colors for Euphoria 4. Add this to your `.vimrc`:
 
 ```vim
 autocmd BufRead,BufNewFile *.neu setfiletype euphoria4
 ```
 
-**`ned`** comes with Neuphoria, and knows its colours: see [below](#ned).
+**`ned`** comes with Neuphoria, and knows its colors: see [below](#ned).
 
 ## Finding mistakes while you write
 

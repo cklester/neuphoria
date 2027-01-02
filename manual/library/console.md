@@ -289,7 +289,7 @@ printf(1, "Hello, %s\n", {name})
 
 ## The screen
 
-To write in colours or at a place on the screen, see also [Graphics](graphics.md). For a program
+To write in colors or at a place on the screen, see also [Graphics](graphics.md). For a program
 that fills the whole terminal, use [`std/terminal.e`].
 
 ### clear_screen
@@ -298,7 +298,7 @@ that fills the whole terminal, use [`std/terminal.e`].
 procedure clear_screen()
 ```
 
-Empties the screen, in the colour that [`bk_color`] has set.
+Empties the screen, in the color that [`bk_color`] has set.
 
 **See also:** [`bk_color`], [`position`]
 
@@ -308,15 +308,15 @@ Empties the screen, in the colour that [`bk_color`] has set.
 function get_screen_char(positive_atom line, positive_atom column, integer fgbg = 0)
 ```
 
-Gives the character at a place on the screen, with its colours.
+Gives the character at a place on the screen, with its colors.
 
 **Parameters:**
 
 - `line`, `column`: the place. The top left is 1, 1
-- `fgbg`: 1 to get the colours as two numbers
+- `fgbg`: 1 to get the colors as two numbers
 
-**Returns:** `{character, attribute}`, as [`put_screen_char`] takes it, or `{character, colour, background}` if
-`fgbg` is 1. An attribute is one number for both colours: see [`attr_to_colors`].
+**Returns:** `{character, attribute}`, as [`put_screen_char`] takes it, or `{character, color, background}` if
+`fgbg` is 1. An attribute is one number for both colors: see [`attr_to_colors`].
 
 On Linux and macOS it knows only what the program itself has written.
 
@@ -328,7 +328,7 @@ On Linux and macOS it knows only what the program itself has written.
 procedure put_screen_char(positive_atom line, positive_atom column, sequence char_attr)
 ```
 
-Writes characters with their colours at a place on the screen. The cursor stays where it was.
+Writes characters with their colors at a place on the screen. The cursor stays where it was.
 
 **Parameters:**
 
@@ -340,8 +340,8 @@ Writes characters with their colours at a place on the screen. The cursor stays 
 **Example:**
 
 ```euphoria
-integer colours = colors_to_attr(YELLOW, BLUE)
-put_screen_char(1, 1, {'O', colours, 'K', colours})
+integer colors = colors_to_attr(YELLOW, BLUE)
+put_screen_char(1, 1, {'O', colors, 'K', colors})
 ```
 
 **See also:** [`get_screen_char`], [`colors_to_attr`], [`display_text_image`]
@@ -352,13 +352,13 @@ put_screen_char(1, 1, {'O', colours, 'K', colours})
 function attr_to_colors(integer attr_code)
 ```
 
-Splits an attribute into its two colours.
+Splits an attribute into its two colors.
 
 **Parameters:**
 
 - `attr_code`: the attribute, such as from [`get_screen_char`]
 
-**Returns:** `{colour, background}`
+**Returns:** `{color, background}`
 
 **Example:**
 
@@ -374,12 +374,12 @@ Splits an attribute into its two colours.
 function colors_to_attr(object fgbg, integer bg = 0)
 ```
 
-Makes an attribute from two colours.
+Makes an attribute from two colors.
 
 **Parameters:**
 
-- `fgbg`: the colour of the character, or `{colour, background}`
-- `bg`: the background, if `fgbg` is one colour
+- `fgbg`: the color of the character, or `{color, background}`
+- `bg`: the background, if `fgbg` is one color
 
 **Returns:** The attribute, for [`put_screen_char`].
 

@@ -1,35 +1,64 @@
 --****
 -- # Names of colors and screen settings
+--
+-- The names that [`std/graphics.e`](graphics.md), [`std/console.e`](console.md) and
+-- [`std/image.e`](image.md) use. Each of them includes this file, so you do not have to.
 --****
--- ## Error Code Constants
+-- ## Errors of bitmap files
+--
+-- [`read_bitmap`] and [`save_bitmap`] return these.
 
 namespace graphcst
 
 public enum
+	--** it worked
 	BMP_SUCCESS,
+	--** the file cannot be opened
 	BMP_OPEN_FAILED,
+	--** the end of the file is missing
 	BMP_UNEXPECTED_EOF,
+	--** it is not a bitmap, or one with more than 256 colors or compressed
 	BMP_UNSUPPORTED_FORMAT,
+	--** what should be saved is not a picture
 	BMP_INVALID_MODE,
-	BMP_WRITE_FAILED
+	--** the file cannot be written
+	BMP_WRITE_FAILED,
+	$
 
 --****
--- ## video_config Sequence Accessors
+-- ## Places in the screen settings
+--
+-- These are the places in what [`video_config`] returns.
 
 public enum
+	--** always 1: there are colors
 	VC_COLOR,
+	--** always 3
 	VC_MODE,
+	--** rows. On Windows also those that one can scroll back to, often 9001
 	VC_LINES,
+	--** columns. On Windows also those outside the window, if it can scroll to the side
 	VC_COLUMNS,
+	--** always 0
 	VC_XPIXELS,
+	--** always 0
 	VC_YPIXELS,
+	--** 32 on Windows, 16 on Linux and macOS. There are 16 colors on all of them
 	VC_NCOLORS,
+	--** always 1
 	VC_PAGES,
+	--** rows that one can see. At most 100 on Linux and macOS
 	VC_SCRNLINES,
-	VC_SCRNCOLS
+	--** columns that one can see. At most 200 on Linux and macOS
+	VC_SCRNCOLS,
+	$
 
 --****
--- ### Colors
+-- ## Colors
+--
+-- For [`text_color`], [`bk_color`] and [`colors_to_attr`]. The terminal decides how they look, and
+-- many let the user choose. `WHITE` is a light gray, and the usual color of text. `BROWN` is a dark
+-- yellow.
 
 public constant
 	BLACK          =  0,
@@ -79,11 +108,11 @@ elsifdef OSX then
 -- **
 -- @devdoc@
 export sequence true_fgcolor = { 0, 4, 2, 6, 1, 5, 3, 7, 8,12,10,14, 9,13,11,15,
-                                16,20,18,22,17,21,19,23,24,28,26,28,25,29,17,31}
+                                16,20,18,22,17,21,19,23,24,28,26,30,25,29,27,31}
 -- **
 -- @devdoc@
 export sequence true_bgcolor = { 0, 4, 2, 6, 1, 5, 3, 7, 8,12,10,14, 9,13,11,15,
-                                16,20,18,22,17,21,19,23,24,28,26,28,25,29,17,31}
+                                16,20,18,22,17,21,19,23,24,28,26,30,25,29,27,31}
 -- 	BLACK          =  0,
 -- 	RED            =  1,
 -- 	GREEN          =  2,
@@ -104,11 +133,11 @@ elsifdef UNIX then
 -- **
 -- @devdoc@
 export sequence true_fgcolor = { 0, 4, 2, 6, 1, 5, 3, 7, 8,12,10,14, 9,13,11,15,
-                                16,20,18,22,17,21,19,23,24,28,26,28,25,29,17,31}
+                                16,20,18,22,17,21,19,23,24,28,26,30,25,29,27,31}
 -- **
 -- @devdoc@
 export sequence true_bgcolor = { 0, 4, 2, 6, 1, 5, 3, 7, 8,12,10,14, 9,13,11,15,
-                                16,20,18,22,17,21,19,23,24,28,26,28,25,29,17,31}
+                                16,20,18,22,17,21,19,23,24,28,26,30,25,29,27,31}
 -- 	BLACK          =  0,
 -- 	RED            =  1,
 -- 	GREEN          =  2,
@@ -128,11 +157,21 @@ export sequence true_bgcolor = { 0, 4, 2, 6, 1, 5, 3, 7, 8,12,10,14, 9,13,11,15,
 end ifdef
 
 --**
--- Add to color number to get blinking text.
+-- Has no effect any more. Once, a color plus this made the text blink.
 public constant BLINKING = 16
 
+--**
+-- How many numbers [`save_text_image`] gives for each character: the character and its attribute.
 public constant BYTES_PER_CHAR = 2
 
+--**
+-- Tells whether a value is an integer from 0 to 255. [`text_color`] and [`bk_color`] use only 16
+-- of them: the names of colors above.
+--
+-- Example 1:
+-- ```
+-- ? color(YELLOW)      -- 1
+-- ```
 public type color(object x)
 	if integer(x) and x >= 0 and x <= 255 then
 		return 1
@@ -145,12 +184,16 @@ end type
 -- ## Routines
 
 --**
--- Mixture Type
+-- Tells whether a value is a color made of red, green and blue, each from 0 to 63.
 --
 -- Comments:
--- A mixture is a `{red, green, blue}` triple of intensities, which enables you to define
--- custom colors. Intensities must be from 0 (weakest) to 63 (strongest). Thus, the brightest
--- white is `{63, 63, 63}`.
+-- Nothing in the library uses it. The pictures of [`std/image.e`](image.md) have colors from 0 to 255.
+--
+-- Example 1:
+-- ```
+-- ? mixture({63, 0, 20})       -- 1
+-- ? mixture({255, 0, 20})      -- 0
+-- ```
 
 public type mixture(object s)
 	if atom(s) then
@@ -176,47 +219,24 @@ constant
 	M_VIDEO_CONFIG   = 13
 
 --**
--- Returns a description of the current video configuration.
+-- Tells how large the screen is.
 --
 -- Returns:
--- A sequence, of 10 non-negative integers, laid out as follows:
---
--- - color monitor? -- 0 if monochrome, 1 otherwise
--- - current video mode
--- - number of text rows in console buffer
--- - number of text columns in console buffer
--- - screen width in pixels
--- - screen height in pixels
--- - number of colors
--- - number of display pages
--- - number of text rows for current screen size
--- - number of text columns for current screen size
+-- A list of 10 integers. The `VC_` names above are their places.
 --
 -- Comments:
--- A public enum is available for convenient access to the returned configuration data:
---
--- - `VC_COLOR`
--- - `VC_MODE`
--- - `VC_LINES`
--- - `VC_COLUMNS`
--- - `VC_XPIXELS`
--- - `VC_YPIXELS`
--- - `VC_NCOLORS`
--- - `VC_PAGES`
--- - `VC_SCRNLINES`
--- - `VC_SCRNCOLS`
---
--- This routine makes it easy for you to parameterize a program so it will work in many
--- different graphics modes.
+-- Ask again when it matters: the user can change the size of the window at any time.
 --
 -- Example 1:
 -- ```
--- vc = video_config()
--- -- vc could be {1, 3, 300, 132, 0, 0, 32, 8, 37, 90}
+-- sequence screen = video_config()
+-- integer rows = screen[VC_SCRNLINES], columns = screen[VC_SCRNCOLS]
+-- position(floor(rows / 2), floor(columns / 2) - 2)
+-- puts(1, "Hello")
 -- ```
 --
 -- See Also:
--- [`graphics_mode`]
+-- [`text_rows`], [`position`]
 
 public function video_config()
 	return machine_func(M_VIDEO_CONFIG, 0)
@@ -224,14 +244,14 @@ end function
 
 
 --****
--- ## Color Set Selection
+-- ## The two lists of console_colors
+--
+-- These are the places in what [`console_colors`] returns.
 public enum
-	--**
-	-- Foreground ( text) set of colors
+	--** the colors of the text
 	FGSET,
-	
-	--**
-	-- Background set of colors
+
+	--** the colors behind the text
 	BGSET,
 	
 	$

@@ -58,7 +58,7 @@ Write the values between braces, with commas:
 add and move:
 
 ```euphoria
-sequence colours = {
+sequence colors = {
     "red",
     "green",
     "blue",
@@ -100,7 +100,7 @@ In quotes, a backslash starts a special character:
 | `\\` | backslash |
 | `\"` and `\'` | quotes |
 | `\0` | the character 0 |
-| `\e` | escape, which starts the codes for colours in a terminal |
+| `\e` | escape, which starts the codes for colors in a terminal |
 | `\x41` | the character with this hexadecimal number, in 2 digits |
 | `\u00E9` | the same, in 4 digits |
 | `\U0001F600` | the same, in 8 digits |

@@ -247,7 +247,7 @@ end procedure
 --
 -- Example:
 -- ```
--- store_put(s, "colours", {"red", "blue"})
+-- store_put(s, "colors", {"red", "blue"})
 -- store_put(s, {"user", 7}, {"name" => "Ann", "age" => 31})
 -- ```
 --

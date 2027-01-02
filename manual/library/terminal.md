@@ -8,7 +8,7 @@ include std/terminal.e
 Its namespace is `terminal`.
 
 With this file a program can use the whole terminal: an editor, a menu, a game with
-text, a table that changes while you look. It has colours, the mouse, pasting, and the
+text, a table that changes while you look. It has colors, the mouse, pasting, and the
 clipboard, and it is the same on Windows, Linux and macOS.
 
 ```euphoria
@@ -45,13 +45,13 @@ screen_close()
   stops the program, that happens by itself, and the message is there to read.
 - Do not use `puts(1, ...)`, `position()` or `get_key()` while the screen is open.
 
-For a few colours in text that is printed line by line, this file is more than you need:
+For a few colors in text that is printed line by line, this file is more than you need:
 the package `cklester/ansi` does that.
 
 - [Events](#events): [`event`](#event), [`next_event`](#next_event), [`push_event`](#push_event)
-- [Opening and Closing](#opening-and-closing): [`screen_open`](#screen_open), [`screen_close`](#screen_close), [`screen_open_test`](#screen_open_test), [`screen_is_test`](#screen_is_test), [`screen_size`](#screen_size)
+- [Opening and closing](#opening-and-closing): [`screen_open`](#screen_open), [`screen_close`](#screen_close), [`screen_open_test`](#screen_open_test), [`screen_is_test`](#screen_is_test), [`screen_size`](#screen_size)
 - [Drawing](#drawing): [`screen_style`](#screen_style), [`character_width`](#character_width), [`text_width`](#text_width), [`screen_write`](#screen_write), [`screen_fill`](#screen_fill), [`screen_cursor`](#screen_cursor), [`screen_show`](#screen_show), [`screen_text`](#screen_text), [`screen_styles`](#screen_styles)
-- [The Clipboard](#the-clipboard): [`set_clipboard`](#set_clipboard), [`get_clipboard`](#get_clipboard)
+- [The clipboard](#the-clipboard): [`set_clipboard`](#set_clipboard), [`get_clipboard`](#get_clipboard)
 
 ## Events
 
@@ -82,7 +82,7 @@ Something that the person at the terminal did. [`next_event`] returns it.
   - `"mouse"`: see `action`, `button`, `row`, `column` and `clicks`
   - `"resize"`: the terminal has another size: see [`screen_size`]. Draw everything again
   - `"none"`: nothing, in the time that [`next_event`] was given
-- `key`: an integer, one of the names in [Names of Keys], such as `KC_LEFT`,
+- `key`: an integer, one of the names in [Names of keys], such as `KC_LEFT`,
   with `KM_CONTROL`, `KM_SHIFT` and `KM_ALT` added if they were held down. Ctrl with
   a letter is 1 for Ctrl+A to 26 for Ctrl+Z, and Tab is 9. With Alt and a character it is
   that character, and `modifiers` is `KM_ALT`.
@@ -90,6 +90,7 @@ Something that the person at the terminal did. [`next_event`] returns it.
   or the mouse
 - `action`: a string, `"press"`, `"release"`, `"drag"` (moved with a button
   down) or `"wheel"`
+- `row`, `column`: integers, where the mouse is
 - `button`: a string, `"left"`, `"middle"`, `"right"`, or for the wheel
   `"up"`, `"down"`
 - `clicks`: an integer, 2 for the second press of a double click, 3 for a triple one
@@ -144,7 +145,7 @@ Adds an event to those that [`next_event`] gives, after the ones that already wa
 It is for tests, together with [`screen_open_test`], and for programs that play
 back what somebody did.
 
-## Opening and Closing
+## Opening and closing
 
 ### screen_open
 
@@ -202,7 +203,7 @@ test_equal("the greeting", "  Hello", screen_text()[2])
 function screen_is_test()
 ```
 
-Returns 1 if the screen is one of [`screen_open_test`].
+Returns 1 if the screen is open and one of [`screen_open_test`], or 0.
 
 ### screen_size
 
@@ -234,11 +235,11 @@ The words are:
 - `bold`, `dim`, `italic`, `underline`, `inverse`, `strike`
 - `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`,
   `gray`, and `bright red` and so on. The terminal decides how these look.
-- `#ff8800`, any colour. Where the terminal has only 256 colours, it is a near one.
-- `on` before a colour is for the background: `on yellow`, `on #202020`
+- `#ff8800`, any color. Where the terminal has only 256 colors, it is a near one.
+- `on` before a color is for the background: `on yellow`, `on #202020`
 
 A wrong word is an error. Call this after [`screen_open`], which finds out how many
-colours there are.
+colors there are.
 
 ### character_width
 
@@ -255,7 +256,14 @@ characters and emoji, or 0 for a mark that goes on the character before it.
 function text_width(sequence text)
 ```
 
-Returns how many columns a text takes.
+Returns how many columns a text takes, such as to put it in the middle.
+
+**Example:**
+
+```euphoria
+? text_width("Hello")      -- 5
+? text_width("中文")       -- 4
+```
 
 ### screen_write
 
@@ -311,7 +319,7 @@ Puts the cursor at a place, or hides it with `screen_cursor(0, 0)`. It is hidden
 procedure screen_show()
 ```
 
-Shows on the terminal what was drawn since the last time.
+Shows on the terminal what was drawn since the last time. Without an open screen it is an error.
 
 ### screen_text
 
@@ -331,7 +339,7 @@ function screen_styles()
 Returns the styles that were drawn, for tests: for each row, the number of the style of
 each column.
 
-## The Clipboard
+## The clipboard
 
 ### set_clipboard
 
@@ -340,6 +348,8 @@ procedure set_clipboard(sequence text)
 ```
 
 Puts a text on the clipboard, for other programs too.
+
+The screen does not have to be open for this.
 
 On Linux this uses `wl-copy`, `xclip` or `xsel`, if one is installed. Without
 them it asks the terminal to do it, which many can, also over `ssh`. In any case
@@ -358,7 +368,7 @@ Where [`set_clipboard`] has to ask the terminal, this only knows what the progra
 put there. The person can still paste with the keys of the terminal, often Ctrl+Shift+V,
 and [`next_event`] gives that.
 
-[Names of Keys]: console.md#names-of-keys
+[Names of keys]: console.md#names-of-keys
 [`event`]: #event
 [`get_clipboard`]: #get_clipboard
 [`next_event`]: #next_event

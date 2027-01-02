@@ -530,7 +530,7 @@ A text file has a line for each key. This is one that you could write yourself:
 ```text
 -- a line can have a comment
 name = "Ann"
-colours = {"red",
+colors = {"red",
     "green"}
 size = 12
 ```
@@ -618,9 +618,9 @@ The values are texts, numbers too.
 **Example:**
 
 ```euphoria
-map settings = new_from_string("name = Ann, size = 12\ncolour = \"dark red\"")
+map settings = new_from_string("name = Ann, size = 12\ncolor = \"dark red\"")
 ? get(settings, "size")        -- "12"
-? get(settings, "colour")      -- "dark red"
+? get(settings, "color")      -- "dark red"
 ```
 
 **See also:** [`keyvalues`], [`new_from_kvpairs`], [`load_map`]

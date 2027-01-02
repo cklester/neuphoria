@@ -877,7 +877,7 @@ public enum
 -- ```text
 -- -- a line can have a comment
 -- name = "Ann"
--- colours = {"red",
+-- colors = {"red",
 --     "green"}
 -- size = 12
 -- ```
@@ -1017,9 +1017,9 @@ end function
 --
 -- Example:
 -- ```
--- map settings = new_from_string("name = Ann, size = 12\ncolour = \"dark red\"")
+-- map settings = new_from_string("name = Ann, size = 12\ncolor = \"dark red\"")
 -- ? get(settings, "size")        -- "12"
--- ? get(settings, "colour")      -- "dark red"
+-- ? get(settings, "color")      -- "dark red"
 -- ```
 --
 -- See Also:

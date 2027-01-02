@@ -22,7 +22,7 @@ If the system does not find `ned`, the folder `bin` of Neuphoria is not in your 
 
 The program runs in the folder where you started `ned`, and not in that of the file.
 
-Programs in Neuphoria have colours. Other files have none.
+Programs in Neuphoria have colors. Other files have none.
 
 `Enter` after a line such as `if x then`, `for i = 1 to 10 do` or `function area(atom w)` also writes the `end` that belongs to it, if there is none yet.
 
@@ -105,7 +105,7 @@ The letters themselves come from your terminal, and so do effects such as a glow
 - **A key does nothing.** The terminal, or the system, may keep it for itself. macOS uses `Ctrl` with an arrow to switch desktops, for example.
 - **Selecting with the mouse for another program.** Hold down `Shift` (`Option` or `Fn` on a Mac), and the terminal selects, as without `ned`.
 - **Copying does not reach other programs, on Linux.** Install `wl-clipboard`, `xclip` or `xsel`. Without them, it depends on the terminal.
-- **Few colours.** The terminal shows 256 colours and not 16 million. If yours has them all, set `COLORTERM=truecolor`.
+- **Few colors.** The terminal shows 256 colors and not 16 million. If yours has them all, set `COLORTERM=truecolor`.
 
 ## The source
 

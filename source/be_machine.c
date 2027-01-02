@@ -807,6 +807,15 @@ static object Scroll(object x)
 	top =    get_int(*(((s1_ptr)x)->base+2));
 	// top is higher on the screen, i.e. with a lower line number
 	bottom = get_int(*(((s1_ptr)x)->base+3));
+#ifdef __unix
+	/* not outside screen_image */
+	if (top < 1)
+		top = 1;
+	if (bottom > line_max)
+		bottom = line_max;
+	if (top > bottom)
+		return ATOM_1;
+#endif
 	do_scroll(top, bottom, amount);
 	return ATOM_1;
 }

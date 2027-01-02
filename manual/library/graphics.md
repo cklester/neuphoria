@@ -7,12 +7,34 @@ include std/graphics.e
 
 Its namespace is `graphics`.
 
-With it you also have [`std/console.e`], [`std/graphcst.e`], [`std/graphcst.e`].
+With it you also have [`std/console.e`], [`std/graphcst.e`].
 
-- [Routines](#routines): [`position`](#position), [`get_position`](#get_position), [`text_color`](#text_color), [`bk_color`](#bk_color), [`console_colors`](#console_colors), [`wrap`](#wrap), [`scroll`](#scroll)
-- [Graphics Modes](#graphics-modes): [`graphics_mode`](#graphics_mode)
+Colors for the text that you print, and places on the screen to print it. It works with `puts`
+and `printf`, in the terminal that the program runs in.
 
-## Routines
+```euphoria
+include std/graphics.e
+
+clear_screen()
+text_color(YELLOW)
+bk_color(BLUE)
+position(3, 10)
+puts(1, " Hello ")
+text_color(WHITE)
+bk_color(BLACK)
+puts(1, "\n")
+```
+
+For a program that uses the whole screen, such as an editor or a menu,
+[`std/terminal.e`](terminal.md) is better: it has the mouse and any color, and it does not
+flicker. For pictures and games in a window, see [Using C libraries](../guides/c-libraries.md).
+
+- [The cursor](#the-cursor): [`position`](#position), [`get_position`](#get_position)
+- [Colors](#colors): [`text_color`](#text_color), [`bk_color`](#bk_color), [`console_colors`](#console_colors)
+- [The screen](#the-screen): [`wrap`](#wrap), [`scroll`](#scroll)
+- [For older programs](#for-older-programs): [`graphics_mode`](#graphics_mode)
+
+## The cursor
 
 ### position
 
@@ -20,27 +42,27 @@ With it you also have [`std/console.e`], [`std/graphcst.e`], [`std/graphcst.e`].
 procedure position(integer row, integer column)
 ```
 
+Puts the cursor at a place. The next text that you print starts there.
+
 **Parameters:**
 
-- `row`: an integer, the index of the row to position the cursor on.
-- `column`: an integer, the index of the column to position the cursor on.
+- `row`: the row, from 1 at the top
+- `column`: the column, from 1 at the left
 
-Sets the cursor to where the next character will be output.
+A column that is not on the screen is an error, and so is a row below 1. Use [`video_config`] to
+find out how large the screen is.
 
-Set the cursor to line `row`, column `column`, where the top left corner of the screen is line 1,
-column 1. The next character displayed on the screen will be printed at this location.
-`position` will report an error if the location is off the screen.
-The Windows console does not check for rows, as the physical height of the
-console may be vastly less than its logical height.
+On Windows, a row can be as large as the number of lines that the window keeps, often 9001. In a
+terminal on Linux and macOS, a row below the last one is the last one.
 
 **Example:**
 
 ```euphoria
-position(2,1)
--- the cursor moves to the beginning of the second line from the top
+position(2, 1)
+puts(1, "This is on the second row")
 ```
 
-**See also:** [`get_position`]
+**See also:** [`get_position`], [`clear_screen`]
 
 ### get_position
 
@@ -48,18 +70,23 @@ position(2,1)
 function get_position()
 ```
 
-Returns the current line and column position of the cursor.
+Returns the place of the cursor: `{row, column}`.
 
-**Returns:** A sequence, `{line, column}`, the current position of the text mode cursor.
+On Linux and macOS, this is where the program itself has put it. At the start it is `{1, 1}`, also
+if the cursor is further down. After [`clear_screen`] or [`position`] it is right.
 
-The coordinate system for displaying text is different from the one for displaying pixels.
-Pixels are displayed such that the top-left is `(x=0,y=0)` and the first coordinate controls
-the horizontal, left-right location. In pixel-graphics modes you can display both text and
-pixels. `get_position` returns the current line and column for the text that you are
-displaying, not the pixels that you may be plotting. There is no corresponding routine for
-getting the current pixel position, because there is no such thing.
+**Example:**
+
+```euphoria
+position(3, 5)
+puts(1, "ab")
+sequence place = get_position()
+-- place is {3, 7}
+```
 
 **See also:** [`position`]
+
+## Colors
 
 ### text_color
 
@@ -67,26 +94,24 @@ getting the current pixel position, because there is no such thing.
 procedure text_color(color c)
 ```
 
-Sets the foreground text color.
+Sets the color of the text that is printed from now on.
 
 **Parameters:**
 
-- `c`: the new text color. Add `BLINKING` to get blinking text in some modes.
+- `c`: one of the [names of colors](graphcst.md#colors), such as `YELLOW`
 
-Text that you print after calling [`text_color`] will have the desired color.
-
-When your program terminates, the last color that you selected and actually printed on the
-screen will remain in effect. Thus you may have to print something, maybe just `'\n'`,
-in `WHITE` to restore white text, especially if you are at the bottom line of the
-screen, ready to scroll up.
+The color stays when the program ends. So go back to `WHITE` before that, and to `BLACK` for the
+background.
 
 **Example:**
 
 ```euphoria
-text_color(BRIGHT_BLUE)
+text_color(BRIGHT_RED)
+puts(1, "Stop!\n")
+text_color(WHITE)
 ```
 
-**See also:** [`bk_color`] , [`clear_screen`]
+**See also:** [`bk_color`], [`console_colors`]
 
 ### bk_color
 
@@ -94,24 +119,22 @@ text_color(BRIGHT_BLUE)
 procedure bk_color(color c)
 ```
 
-Sets the background color to one of the sixteen standard colors.
+Sets the color behind the text that is printed from now on.
 
 **Parameters:**
 
-- `c`: the new text color. Add `BLINKING` to get blinking text in some modes.
+- `c`: one of the [names of colors](graphcst.md#colors), such as `BLUE`
 
-To restore the original background color when your program finishes,
-( often `0 - BLACK`), you must call [`bk_color`]`(0)`. If the cursor is at the bottom
-line of the screen, you may have to actually print something before terminating your
-program; printing `'\n'` may be enough.
+To give the whole screen a color, call [`clear_screen`] after this.
 
 **Example:**
 
 ```euphoria
-bk_color(BLACK)
+bk_color(BLUE)
+clear_screen()
 ```
 
-**See also:** [`text_color`]
+**See also:** [`text_color`], [`console_colors`]
 
 ### console_colors
 
@@ -119,55 +142,36 @@ bk_color(BLACK)
 function console_colors(sequence colorset = {})
 ```
 
-Sets the codes for the colors used in `text_color` and `bk_color`.
+Changes which colors the names stand for, or only tells it.
 
 **Parameters:**
 
-- `colorset`: A sequence in one of two formats.
-  - Containing two sets of exactly sixteen color numbers in which the first set
-    are foreground (text) colors and the other set are background colors.
-  - Containing a set of exactly sixteen color numbers. These are to be
-    applied to both foreground and background.
+- `colorset`: 16 numbers from 0 to 15, for both text and background, or `{text, background}` with
+  16 numbers each. Without it, nothing changes.
 
-**Returns:** A sequence: This contains two sets of sixteen color values currently in
-use for foreground and background respectively.
+**Returns:** What was set before: `{text, background}`, each with 16 numbers. `FGSET` and `BGSET` are the places
+of the two.
 
-- If the `colorset` is omitted then this just returns the current values without
-  changing anything.
-- A color set contains sixteen values. You can access the color value for a specific color
-  by using `[X + 1]` where `'X'` is one of the Neuphoria color constants such as `RED` or
-  `BLUE`.
-- This can be used to change the meaning of the standard color codes for
-  some consoles that are not using standard values. For example, the Unix default
-  color value for RED is 1 and BLUE is 4, but you might need this to swapped. See
-  code Example 1. Another use might be to suppress highlighted (bold) colors. See
-  code Example 2.
+In each list, the number for a color is at the place of its name plus 1, such as `[RED + 1]`. The
+numbers themselves are those of the system, and they are not the same on Windows as on Linux and
+macOS. So do not write them down: take them from the list that this gives.
 
-**Example 1:**
+If `colorset` has another form, nothing changes, and there is no error.
+
+**Example:**
 
 ```euphoria
-sequence cs
-cs = console_colors() -- Get the current FG and BG color values.
-cs[FGSET][RED + 1] = 4 -- set RED to 4
-cs[FGSET][BLUE + 1] = 1 -- set BLUE to 1
-cs[BGSET][RED + 1] = 4 -- set RED to 4
-cs[BGSET][BLUE + 1] = 1 -- set BLUE to 1
-console_colors(cs)
-```
-
-**Example 2:**
-
-```euphoria
--- Prevent highlighted background colors
-sequence cs
-cs = console_colors()
-for i = GRAY + 1 to BRIGHT_WHITE + 1 do
-   cs[BGSET][i] = cs[BGSET][i - 8]
+-- from now on, the backgrounds have no bright colors
+sequence colors = console_colors()
+for c = GRAY to BRIGHT_WHITE do
+    colors[BGSET][c + 1] = colors[BGSET][c - 8 + 1]
 end for
-console_colors(cs)
+console_colors(colors)
 ```
 
-**See also:** [`text_color`] [`bk_color`]
+**See also:** [`text_color`], [`bk_color`]
+
+## The screen
 
 ### wrap
 
@@ -175,25 +179,20 @@ console_colors(cs)
 procedure wrap(object on = 1)
 ```
 
-Determines whether text will wrap when hitting the rightmost column.
+Says what happens to text that is longer than the row.
 
 **Parameters:**
 
-- `on`: an object, 0 to truncate text, anything else to wrap.
+- `on`: 1, the default, to go on in the next row, or 0 to leave out what does not fit
 
-By default text will wrap.
-
-Use `wrap` in text modes or pixel-graphics modes when you are displaying long
-lines of text.
+At the start of a program, long text goes on in the next row.
 
 **Example:**
 
 ```euphoria
-puts(1, repeat('x', 100) & "\n\n")
--- now have a line of 80 'x' followed a line of 20 more 'x'
 wrap(0)
-puts(1, repeat('x', 100) & "\n\n")
--- creates just one line of 80 'x'
+puts(1, repeat('x', 500) & "\n")      -- one row of x
+wrap(1)
 ```
 
 **See also:** [`puts`], [`position`]
@@ -204,25 +203,27 @@ puts(1, repeat('x', 100) & "\n\n")
 procedure scroll(integer amount, console:positive_int top_line, console:positive_int bottom_line)
 ```
 
-Scrolls a region of text on the screen.
+Moves some rows of the screen up or down. The rows that come free are empty.
 
 **Parameters:**
 
-- `amount`: an integer, the number of lines by which to scroll.
-  This is `>0` to scroll up and `<0` to scroll down.
-- `top_line`: the 1-based number of the topmost line to scroll.
-- `bottom_line`: the 1-based number of the bottom-most line to scroll.
+- `amount`: how many rows to move: above 0 is up, below 0 is down
+- `top_line`, `bottom_line`: the first and the last row of the part that moves. The rest of the
+  screen stays.
 
-- New blank lines will appear at the vacated lines.
-- You could perform the scrolling operation using a series of calls to [`puts`],
-  but `scroll` is much faster.
-- The position of the cursor after scrolling is not defined.
+What moves out of that part is gone. The cursor stays where it is.
 
-**Example:** `.../euphoria/bin/ed.ex`
+**Example:**
 
-**See also:** [`clear_screen`], [`text_rows`]
+```euphoria
+scroll(1, 5, 20)
+position(20, 1)
+puts(1, "a new last row")
+```
 
-## Graphics Modes
+**See also:** [`clear_screen`], [`position`]
+
+## For older programs
 
 ### graphics_mode
 
@@ -230,29 +231,26 @@ Scrolls a region of text on the screen.
 function graphics_mode(object m = -1)
 ```
 
-Attempts to set up a new graphics mode.
+Does nothing on Linux and macOS. On Windows it opens a console window, if the program has none.
 
 **Parameters:**
 
-- `x`: an object, but it will be ignored.
+- `m`: has no effect
 
-**Returns:** An integer, always returns zero.
+**Returns:** Always 0.
 
-Platform:
-Windows
-
-- This has no effect on Unix platforms.
-- On Windows it causes a console to be shown if one has not already been created.
+Long ago this switched the screen to pictures. For pictures, see
+[Using C libraries](../guides/c-libraries.md).
 
 **See also:** [`video_config`]
 
 [`bk_color`]: #bk_color
 [`clear_screen`]: console.md#clear_screen
+[`console_colors`]: #console_colors
 [`get_position`]: #get_position
 [`position`]: #position
 [`puts`]: io.md#puts
 [`std/console.e`]: console.md
 [`std/graphcst.e`]: graphcst.md
 [`text_color`]: #text_color
-[`text_rows`]: console.md#text_rows
 [`video_config`]: graphcst.md#video_config
