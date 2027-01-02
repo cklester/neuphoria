@@ -65,7 +65,7 @@ elsedef
 	end if
 end ifdef
 
-sequence port = sprintf("%d", rand(999) + 5000)
+sequence port = free_port() -- where nobody listens yet
 object p = pipe:exec(interpreter & " " & build_commandline( option_switches() ) & 
 	" ../demo/net/sock_server.ex " & port, pipe:create())
 if atom(p) then
