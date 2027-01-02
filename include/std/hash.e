@@ -1,17 +1,41 @@
 --****
 -- # Hashes
+--
+-- A hash is a number that is worked out from a value. The same value always gives the same hash, and
+-- another value almost always gives another one. Use it to
+--
+-- - tell whether a file or a message is still what it was: [`sha256`] and [`sha256_file`]
+-- - put values in groups, as a table in memory does: [`hash`]
+--
+-- To store passwords, use [`hash_password`] and none of these. To find values by a key, use a
+-- `map`, which does the hashing itself.
+--
+-- ```
+-- include std/hash.e
+--
+-- ? sha256("abc")
+-- -- "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+-- ? hash("abc", HSIEH32)     -- 3535673738
+-- ```
 namespace stdhash
 
 include std/seqops.e
 
 --****
--- ## Type Constants
+-- ## Kinds of hashes
+--
+-- For the second argument of [`hash`]:
 
 public enum
+	--** Hsieh's hash, from 0 to #3FFFFFFF, which is always an integer. Fast, and spreads values well.
 	HSIEH30 = -6,
+	--** The same with 32 bits, from 0 to #FFFFFFFF
 	HSIEH32,
+	--** Adler-32. Very fast, and good for short text.
 	ADLER32,
+	--** Fletcher's checksum. Very fast.
 	FLETCHER32,
+	--** SHA-256, for a sequence of bytes, 0 to 255. Slower, but nobody can find two values with the same hash.
 	SHA256 = -1
 
 --****
@@ -19,75 +43,58 @@ public enum
 
 --****
 -- Built-in: function hash(object source, atom algo)
---
--- Calculates a hash value for a *key* using the algorithm `algo`.
+-- Works out a hash of any value.
 --
 -- Parameters:
--- - `source`: Any Neuphoria object
--- - `algo`: A code indicating which algorithm to use.
---   - `HSIEH30` uses Hsieh. Returns a 30-bit (a Neuphoria integer). Fast and good dispersion
---   - `HSIEH32` uses Hsieh. Returns a 32-bit value. Fast and very good dispersion
---   - `ADLER32` uses Adler. Very fast and reasonable dispersion, especially for small strings
---   - `FLETCHER32` uses Fletcher. Very fast and good dispersion
---   - `SHA256` uses SHA-256, for a `source` that is a sequence of bytes, 0 to 255.
---     Slower, but nobody can find two sources with the same result, so it tells
---     whether data is what it should be. See [`sha256`].
---   - 0 and above (integers and decimals) and non-integers less than zero use
---     the cyclic variant `(hash = hash * algo + c)`.
---     This is a fast and good to excellent
---     dispersion depending on the value of *algo*. Decimals give better
---     dispersion but are slightly slower.
+-- - `source`: the value
+-- - `algo`: how to do it: one of the [kinds of hashes](#kinds-of-hashes), or a number of your own
 --
 -- Returns:
--- - For `HSIEH30`, an integer of 30 bits.
--- - For `SHA256`, a sequence of 8 integers of 32 bits.
--- - For all others, an integer of 32 bits.
+-- For `SHA256` a **sequence** of 8 numbers, and otherwise an **atom** from 0 to #FFFFFFFF.
 --
 -- Comments:
--- - For `algo` values from zero to less than one, that actual value used is `(algo + 69096)`.
+-- - Only `SHA256` is safe against somebody who wants to find another value with the same hash.
+-- - With a number of your own, from 0 up or with a fraction, the hash is worked out with that number.
+--   Another number gives another hash for the same value. Whole numbers below 0 are an error, except
+--   the constants.
+-- - The hashes are the same on all systems, and stay the same, so they can be kept in a file.
+-- - To get a number from 1 to `n`, write `remainder(hash(x, HSIEH32), n) + 1`.
 --
--- Example 1:
+-- Example:
 -- ```
--- ? hash("The quick brown fox jumps over the lazy dog", 0         ) --> 3071488335
--- ? hash("The quick brown fox jumps over the lazy dog", 99        ) --> 4122557553
--- ? hash("The quick brown fox jumps over the lazy dog", 99.94     ) -->   95918096
--- ? hash("The quick brown fox jumps over the lazy dog", -99.94    ) --> 4175585990
--- ? hash("The quick brown fox jumps over the lazy dog", HSIEH30   ) -->   96435427
--- ? hash("The quick brown fox jumps over the lazy dog", HSIEH32   ) -->   96435427
--- ? hash("The quick brown fox jumps over the lazy dog", ADLER32   ) --> 1541148634
--- ? hash("The quick brown fox jumps over the lazy dog", FLETCHER32) --> 1730140417
--- ? hash(123,                                           99        ) --> 1188623852
--- ? hash(1.23,                                          99        ) --> 3808916725
--- ? hash({1, {2,3, {4,5,6}, 7}, 8.9},                   99        ) -->  526266621
+-- ? hash("abc", ADLER32)          -- 38600999
+-- ? hash({1, {2.5, "x"}}, 99)     -- such as 1523405917
+-- ? hash("abc", SHA256)
+-- -- {3128432319,2399260650,1094795486,1571693091,2953011619,2518121116,3021012833,4060091821}
 -- ```
+--
+-- See Also:
+-- [`sha256`]
 
 constant HEX_DIGITS = "0123456789abcdef"
 
 --**
--- Calculates the SHA-256 of some bytes, as text.
+-- Works out the SHA-256 of some bytes, as text. Two people who get the same text have the same
+-- bytes.
 --
 -- Parameters:
--- - `bytes`: a sequence of bytes, 0 to 255
+-- - `bytes`: a sequence of bytes, 0 to 255. For text in any language, use [`utf8_encode`] on it
+--   first: other programs work with these bytes too.
 --
 -- Returns:
--- A sequence, 64 hexadecimal digits in lower case, as other programs and download
--- pages show it.
+-- A **string** of 64 hexadecimal digits, in lower case.
 --
--- Comments:
--- Text with other characters than those of English has to be made bytes first, with
--- [`utf8_encode`]. A sequence with anything but bytes in it is an error.
+-- Errors:
+-- Something else than bytes is an error.
 --
--- This is not a way to store passwords: it is fast, so many can be tried. Use
--- [`hash_password`] for them.
---
--- Example 1:
+-- Example:
 -- ```
--- puts(1, sha256("abc"))
--- -- ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+-- ? sha256("")
+-- -- "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 -- ```
 --
 -- See Also:
--- [`sha256_file`], [`hash`]
+-- [`sha256_file`]
 
 public function sha256(sequence bytes)
 	sequence numbers = hash(bytes, SHA256), digits = ""
@@ -104,18 +111,23 @@ public function sha256(sequence bytes)
 end function
 
 --**
--- Calculates the SHA-256 of a file.
+-- Works out the SHA-256 of a file. Many sites show it next to a download, so that you can check
+-- whether you got the right file.
 --
 -- Parameters:
--- - `name`: a sequence, the name of the file
+-- - `name`: the name of the file
 --
 -- Returns:
--- An object, 64 hexadecimal digits in lower case, or -1 if the file cannot be read.
+-- A **string** of 64 hexadecimal digits, in lower case, or -1 if the file cannot be read.
 --
--- Example 1:
+-- Comments:
+-- The whole file is read into memory.
+--
+-- Example:
 -- ```
--- if not equal(sha256_file("neuphoria.zip"), expected) then
---     puts(1, "This is not the file it should be.\n")
+-- constant RIGHT = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+-- if not equal(sha256_file("neuphoria.zip"), RIGHT) then
+--     puts(2, "This is not the right file\n")
 -- end if
 -- ```
 --

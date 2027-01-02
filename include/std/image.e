@@ -1,5 +1,30 @@
 --****
 -- # Bitmap pictures
+--
+-- Reads and writes simple `.bmp` files: pictures with up to 256 colors, without compression. For
+-- other pictures, such as `.png` and `.jpg`, use [raylib](../guides/c-libraries.md).
+--
+-- In your program, a picture is `{colors, rows}`:
+--
+-- - `colors` is a list of `{red, green, blue}`, each from 0 to 255.
+-- - `rows` has the rows of the picture, from the top. A row has a number for each point, which says
+--   which color it has. **These numbers start at 0**: 0 is the first color.
+--
+-- ```
+-- include std/image.e
+--
+-- constant COLORS = {{255, 255, 255}, {200, 0, 0}}
+-- constant ROWS = {
+--     {0, 1, 0},
+--     {1, 1, 1},
+--     {0, 1, 0}
+-- }
+-- if save_bitmap({COLORS, ROWS}, "cross.bmp") != BMP_SUCCESS then
+--     puts(2, "The picture cannot be saved\n")
+-- end if
+-- ? read_bitmap("cross.bmp")
+-- -- {{{255,255,255},{200,0,0}},{{0,1,0},{1,1,1},{0,1,0}}}
+-- ```
 namespace image
 
 include std/convert.e
@@ -13,6 +38,9 @@ constant OLDHDRSIZE = 12, NEWHDRSIZE = 40
 constant EOF = -1
 
 integer fn, error_code
+
+--**
+-- Tells whether a value is a place in a picture: `{x, y}`, two integers that are not below 0.
 
 public type graphics_point(object p)
 	if atom(p) then
@@ -150,40 +178,35 @@ function unpack(sequence image, integer BitCount, integer Width, integer Height)
 end function
 
 --****
--- ## Bitmap Handling
+-- ## Files
 
 --**
--- Reads a bitmap (`.BMP`) file into a 2-d sequence of sequences (image)
+-- Reads a picture from a `.bmp` file.
 --
 -- Parameters:
--- - `file_name`: a sequence, the path to a `.bmp` file to read from. The extension is not assumed if missing.
+-- - `file_name`: the name of the file
 --
 -- Returns:
--- An object, on success, a sequence of the form `{palette,image}`. On failure, an error code is returned.
+-- A **sequence**, `{colors, rows}`, or an integer that says what is wrong:
+--
+-- | Value | Meaning |
+-- | --- | --- |
+-- | `BMP_OPEN_FAILED` | the file cannot be opened |
+-- | `BMP_UNEXPECTED_EOF` | the end of the file is missing |
+-- | `BMP_UNSUPPORTED_FORMAT` | it is not a bitmap, or one that this routine cannot read: with more than 256 colors, or compressed |
 --
 -- Comments:
--- In the returned value, the first element is a list of three membered sequences, each containing
--- three color intensity values in the range 0 to 255, and the second, a list of pixel rows. Each
--- pixel in a row is represented by its color index in the said first element of the return value.
+-- Most programs save a `.bmp` with 24 bits for a point, which this routine cannot read. Save it
+-- with 256 colors or fewer.
 --
--- The file should be in the bitmap format. The most common variations of the format are supported.
---
--- Bitmaps of 2, 4, 16 or 256 colors are supported. If the file is not in a good format, an error
--- code (atom) is returned instead
---
+-- Example:
 -- ```
--- public constant
---     BMP_OPEN_FAILED = 1,
---     BMP_UNEXPECTED_EOF = 2,
---     BMP_UNSUPPORTED_FORMAT = 3
--- ```
---
--- You can create your own bitmap picture files using Windows Paintbrush and many other
--- graphics programs. You can then incorporate these pictures into your Neuphoria programs.
---
--- Example 1:
--- ```
--- x = read_bitmap("c:\\windows\\arcade.bmp")
+-- object picture = read_bitmap("cross.bmp")
+-- if atom(picture) then
+--     printf(2, "The picture cannot be read: error %d\n", picture)
+-- else
+--     printf(1, "%d by %d points\n", {length(picture[2][1]), length(picture[2])})
+-- end if
 -- ```
 --
 -- See Also:
@@ -290,6 +313,37 @@ type two_seq(sequence s)
 	return length(s) = 2 and sequence(s[1]) and sequence(s[2])
 end type
 
+-- are all n of them integers from 0 to most?
+function are_numbers(object s, integer n, integer most)
+	if atom(s) or length(s) != n then
+		return 0
+	end if
+	for i = 1 to n do
+		if not integer(s[i]) or s[i] < 0 or s[i] > most then
+			return 0
+		end if
+	end for
+	return 1
+end function
+
+function is_picture(sequence color, sequence image)
+	if not find(length(color), {2, 4, 16, 256}) or length(image) = 0 or atom(image[1])
+			or length(image[1]) = 0 then
+		return 0
+	end if
+	for i = 1 to length(color) do
+		if not are_numbers(color[i], 3, 255) then
+			return 0
+		end if
+	end for
+	for i = 1 to length(image) do
+		if not are_numbers(image[i], length(image[1]), length(color) - 1) then
+			return 0
+		end if
+	end for
+	return 1
+end function
+
 procedure putBmpFileHeader(integer numColors)
 	integer offBytes
 	
@@ -392,42 +446,25 @@ procedure putImage1(sequence image)
 end procedure
 
 --**
--- Create a `.BMP` bitmap file, given a palette and a 2-d sequence of sequences of colors.
+-- Writes a picture to a `.bmp` file. If there is such a file, it is replaced.
 --
 -- Parameters:
--- - `palette_n_image`: a `{palette, image}` pair, like [`read_bitmap`] returns
--- - `file_name`: a sequence, the name of the file to save to.
+-- - `palette_n_image`: `{colors, rows}`. There must be 2, 4, 16 or 256 colors: add black ones until
+--   there are. All rows have the same length.
+-- - `file_name`: the name of the file
 --
 -- Returns:
--- An integer, 0 on success.
+-- An **integer**:
+--
+-- | Value | Meaning |
+-- | --- | --- |
+-- | `BMP_SUCCESS` | the picture is saved |
+-- | `BMP_OPEN_FAILED` | the file cannot be made |
+-- | `BMP_INVALID_MODE` | this is not such a picture. The file is left as it was. |
+-- | `BMP_WRITE_FAILED` | not all could be written: the disk is full, for example |
 --
 -- Comments:
--- This routine does the opposite of [`read_bitmap`].
--- The first element of `palette_n_image` is a list of sequences each sequence containing
--- exactly three color intensity values in the range 0 to 255. The second element is a list of
--- sequences of colors. The inner sequences must have the same length.  Each element in the
--- each inner sequence represents the color index in `palette_n_image` of a pixel.  Each inner
--- sequence is a row in the image.
---
--- The result will be one of the following codes:
---
--- ```
--- public constant
---     BMP_SUCCESS = 0,
---     BMP_OPEN_FAILED = 1,
---     BMP_INVALID_MODE = 4 -- invalid graphics mode
---                          -- or invalid argument
---     BMP_WRITE_FAILED = 5 -- the disk is full, for example
--- ```
---
--- `save_bitmap` produces bitmaps of 2, 4, 16, or 256 colors and these can all be read with
--- `read_bitmap`. Windows Paintbrush and some other tools do not support 4-color bitmaps.
---
--- Example 1:
--- ```
--- code = save_bitmap({paletteData, imageData},
---                    "c:\\example\\a1.bmp")
--- ```
+-- `BMP_SUCCESS` is 1, and not 0. Some programs cannot read a `.bmp` with 4 colors.
 --
 -- See Also:
 -- [`read_bitmap`]
@@ -436,16 +473,20 @@ public function save_bitmap(two_seq palette_n_image, sequence file_name)
 	sequence color, image
 	integer numColors
 
+	color = palette_n_image[1]
+	image = palette_n_image[2]
+	if not is_picture(color, image) then
+		return BMP_INVALID_MODE -- and a file that is there stays
+	end if
+
 	error_code = BMP_SUCCESS
 	fn = open(file_name, "wb")
 	if fn = -1 then
 		return BMP_OPEN_FAILED
 	end if
 
-	color = palette_n_image[1]
-	image = palette_n_image[2]
 	numYPixels = length(image)
-	numXPixels = length(image[1])   -- assume the same length with each row
+	numXPixels = length(image[1])
 	numColors = length(color)
 
 	integer ok = written(fn) -- a failure to write is no error now

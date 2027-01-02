@@ -124,5 +124,17 @@ test_equal("Invalid base64 character", bad_result, -1)
 bad_result = decode("YX\0q")
 test_equal("Null base64 character", bad_result, -1)
 
+test_equal("decode leaves out ends of lines and spaces", "ABCABC", decode("QUJD\nQU\tJ D\r\n"))
+test_equal("decode something else than characters", {-1, -1, -1}, {decode({300, 65, 65, 65}), decode({1.5, 65, 65, 65}), decode({"QUJD"})})
+for i, wrong in {{300}, {65, -1}, {1.5}, {"ab"}} do
+	integer told = 0
+	try
+		if length(encode(wrong)) then end if
+	catch e
+		told = match("not a byte (0 to 255)", e["message"]) > 0
+	end try
+	test_true(sprintf("encode something else than bytes %d", i), told)
+end for
+
 test_report()
 

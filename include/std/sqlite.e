@@ -81,7 +81,7 @@
 -- A mistake in the program itself, such as using a database after closing it,
 -- always stops the program.
 --
--- ## Good to Know
+-- ## Good to know
 --
 -- - **Speed:** each change outside a transaction waits for the disk. To make
 --   many, put them between [`sqlite_begin`] and [`sqlite_commit`]: that is
@@ -168,25 +168,25 @@ public constant
 	SQLITE_CONSTRAINT_UNIQUE = 2067
 
 --****
--- ## Opening and Closing
+-- ## Opening and closing
 
 --**
 -- Opens a database.
 --
 -- Parameters:
--- - `file`: a sequence, the name of the file, or `":memory:"`
+-- - `file`: the name of the file, or `":memory:"`
 --   for a database that is in memory only and is gone when it is closed
 -- - `mode`: `SQL_CREATE` (the default), `SQL_EXISTING` or
 --   `SQL_READ_ONLY`
 --
 -- Returns:
--- An object, a number that stands for the database, or an error value.
+-- An **object**, a number that stands for the database, or an error value.
 --
 -- Comments:
 -- If another program is changing the database, a statement waits up to 5
 -- seconds for it. See [`sqlite_timeout`].
 --
--- Example 1:
+-- Example:
 -- ```
 -- object db = sqlite_open("friends.db", SQL_EXISTING)
 -- if sqlite_is_error(db) then
@@ -223,7 +223,7 @@ end procedure
 --
 -- Parameters:
 -- - `db`: a database from [`sqlite_open`]
--- - `seconds`: an atom, the longest time to wait. It is 5 at first. With 0
+-- - `seconds`: the longest time to wait. It is 5 at first. With 0
 --   a statement fails at once, with `SQLITE_BUSY`.
 --
 -- Comments:
@@ -238,14 +238,14 @@ end procedure
 -- Tells which version of SQLite this is.
 --
 -- Returns:
--- A sequence, such as `"3.55.0"`.
+-- A **sequence**, such as `"3.55.0"`.
 
 public function sqlite_version()
 	return machine_func(M_SQLITE, {DO_VERSION})
 end function
 
 --****
--- ## Errors and Special Values
+-- ## Errors and special values
 
 --**
 -- Tells whether a result is an error value.
@@ -254,9 +254,9 @@ end function
 -- - `x`: any object
 --
 -- Returns:
--- An integer, 1 if `x` is `{SQL_ERROR, code, message}`, else 0.
+-- An **integer**, 1 if `x` is `{SQL_ERROR, code, message}`, else 0.
 --
--- Example 1:
+-- Example:
 -- ```
 -- object n = sqlite_exec(db, "insert into friend (id, name) values (?, ?)", {7, "Ann"})
 -- if sqlite_is_error(n) then
@@ -285,13 +285,13 @@ end function
 -- - `x`: any object, the result of one of the other functions
 --
 -- Returns:
--- An object, `x` itself, if it is not an error value.
+-- An **object**, `x` itself, if it is not an error value.
 --
 -- Comments:
 -- The program stops as it does for [`crash`], so `try` and `catch`
 -- can deal with it. The message has the code in it.
 --
--- Example 1:
+-- Example:
 -- ```
 -- atom db = sqlite_must(sqlite_open("friends.db"))
 -- sqlite_must(sqlite_exec(db, "delete from friend where age < 18"))
@@ -314,13 +314,16 @@ end function
 -- - `bytes`: a sequence of integers from 0 to 255
 --
 -- Returns:
--- A sequence, `{SQL_BLOB, bytes}`. A blob in a row has this form too: its
+-- A **sequence**, `{SQL_BLOB, bytes}`. A blob in a row has this form too: its
 -- bytes are `value[2]`.
 --
--- Example 1:
+-- Example:
 -- ```
--- sqlite_exec(db, "insert into picture values (?, ?)", {"cat.png", sqlite_blob(read_file("cat.png", BINARY_MODE))})
--- object cat = sqlite_value(db, "select data from picture where name = ?", {"cat.png"})
+-- include std/io.e
+--
+-- sequence bytes = read_file("cat.png", BINARY_MODE)
+-- sqlite_must(sqlite_exec(db, "insert into picture values (?, ?)", {"cat.png", sqlite_blob(bytes)}))
+-- object cat = sqlite_must(sqlite_value(db, "select data from picture where name = ?", {"cat.png"}))
 -- write_file("copy.png", cat[2], BINARY_MODE)
 -- ```
 
@@ -336,12 +339,12 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`sqlite_open`]
--- - `sql`: a sequence, the SQL. Without parameters it can have several
+-- - `sql`: the SQL. Without parameters it can have several
 --   statements, with a semicolon after each.
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, the number of rows that were inserted, updated or deleted, or an
+-- An **object**, the number of rows that were inserted, updated or deleted, or an
 -- error value.
 --
 -- Comments:
@@ -350,7 +353,7 @@ end function
 -- - Rows that triggers and foreign keys change are not counted.
 -- - If the SQL does return rows, they are ignored.
 --
--- Example 1:
+-- Example:
 -- ```
 -- integer n = sqlite_must(sqlite_exec(db, "update friend set age = age + 1 where name = ?", {"Ann"}))
 -- printf(1, "%d changed\n", n)
@@ -368,12 +371,12 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`sqlite_open`]
--- - `sql`: a sequence, one SQL statement
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `sql`: one SQL statement
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- A sequence of rows, which is empty if there are none, or an error value.
+-- A **sequence** of rows, which is empty if there are none, or an error value.
 -- A row is a sequence of values, or a map if `form` is `SQL_MAPS`.
 --
 -- Comments:
@@ -382,13 +385,13 @@ end function
 -- - In a map, if two columns have the same name, the last one counts. Name them with
 --   `as` in the SQL.
 --
--- Example 1:
+-- Example:
 -- ```
 -- ? sqlite_query(db, "select 1, 2.5 union select 3, 4.5")
 -- -- {{1, 2.5}, {3, 4.5}}
 -- ```
 --
--- Example 2:
+-- Example:
 -- ```
 -- sequence rows = sqlite_must(sqlite_query(db, "select * from friend", {}, SQL_MAPS))
 -- for i = 1 to length(rows) do
@@ -408,14 +411,14 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`sqlite_open`]
--- - `sql`: a sequence, one SQL statement
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `sql`: one SQL statement
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `default`: an object to return if there are no rows
 --
 -- Returns:
--- An object, the value, or `default`, or an error value.
+-- An **object**, the value, or `default`, or an error value.
 --
--- Example 1:
+-- Example:
 -- ```
 -- ? sqlite_value(db, "select count(*) from friend")
 -- object age = sqlite_value(db, "select age from friend where name = ?", {"Zoe"}, -1)
@@ -441,9 +444,10 @@ end function
 -- - `db`: a database from [`sqlite_open`]
 --
 -- Returns:
--- An atom. It is the value of the column that is the `integer primary key`, if the table has one, or 0 if nothing was inserted yet.
+-- An **atom**. It is the value of the column that is the `integer primary key`, if the
+-- table has one, or 0 if nothing was inserted yet.
 --
--- Example 1:
+-- Example:
 -- ```
 -- sqlite_must(sqlite_exec(db, "create table note (id integer primary key, body text)"))
 -- sqlite_must(sqlite_exec(db, "insert into note (body) values (?)", {"Buy milk"}))
@@ -462,7 +466,7 @@ end function
 -- - `db`: a database from [`sqlite_open`]
 --
 -- Returns:
--- An integer.
+-- An **integer**.
 --
 -- Comments:
 -- [`sqlite_exec`] and [`sqlite_run`] return this number themselves. This is for
@@ -496,7 +500,7 @@ end function
 -- - `db`: a database from [`sqlite_open`]
 --
 -- Returns:
--- An object, 0, or an error value: `SQLITE_BUSY` if another program
+-- An **object**, 0, or an error value: `SQLITE_BUSY` if another program
 -- is still changing the database after the time of [`sqlite_timeout`].
 --
 -- Comments:
@@ -519,7 +523,7 @@ end function
 -- - `db`: a database from [`sqlite_open`]
 --
 -- Returns:
--- An object, 0, or an error value. After an error the transaction may still
+-- An **object**, 0, or an error value. After an error the transaction may still
 -- be open: [`sqlite_in_transaction`] tells.
 --
 -- See Also:
@@ -536,7 +540,7 @@ end function
 -- - `db`: a database from [`sqlite_open`]
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
 -- See Also:
 -- [`sqlite_begin`], [`sqlite_commit`]
@@ -552,7 +556,7 @@ end function
 -- - `db`: a database from [`sqlite_open`]
 --
 -- Returns:
--- An integer, 1 or 0.
+-- An **integer**, 1 or 0.
 --
 -- Comments:
 -- A few errors, such as a full disk, make SQLite undo the transaction by itself.
@@ -562,7 +566,7 @@ public function sqlite_in_transaction(object db)
 end function
 
 --****
--- ## Prepared Statements
+-- ## Prepared statements
 --
 -- SQLite reads SQL and works out a plan before it runs it. A prepared statement
 -- does that once, however often it runs with other values. It is also the way to get
@@ -583,10 +587,10 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`sqlite_open`]
--- - `sql`: a sequence, one SQL statement
+-- - `sql`: one SQL statement
 --
 -- Returns:
--- An object, a number that stands for the statement, or an error value.
+-- An **object**, a number that stands for the statement, or an error value.
 --
 -- See Also:
 -- [`sqlite_run`], [`sqlite_all`], [`sqlite_bind`], [`sqlite_next`],
@@ -614,10 +618,10 @@ end procedure
 --
 -- Parameters:
 -- - `stmt`: a statement from [`sqlite_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, the number of rows that were inserted, updated or deleted, or an
+-- An **object**, the number of rows that were inserted, updated or deleted, or an
 -- error value.
 --
 -- See Also:
@@ -632,11 +636,11 @@ end function
 --
 -- Parameters:
 -- - `stmt`: a statement from [`sqlite_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- A sequence of rows, or an error value, as from [`sqlite_query`].
+-- A **sequence** of rows, or an error value, as from [`sqlite_query`].
 
 public function sqlite_all(object stmt, object params = {}, integer form = SQL_ROWS)
 	return machine_func(M_SQLITE, {DO_ALL, stmt, params, form, NO_LIMIT})
@@ -648,10 +652,10 @@ end function
 --
 -- Parameters:
 -- - `stmt`: a statement from [`sqlite_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
 -- Comments:
 -- A query without parameters does not need this, except to start again.
@@ -668,14 +672,14 @@ end function
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- An object: a row, as from [`sqlite_query`], or 0 after the last one, or
+-- An **object**: a row, as from [`sqlite_query`], or 0 after the last one, or
 -- an error value.
 --
 -- Comments:
 -- A query that is not at its end can keep other programs from changing the
 -- database. To stop early, call [`sqlite_bind`] or [`sqlite_finalize`].
 --
--- Example 1:
+-- Example:
 -- ```
 -- atom stmt = sqlite_must(sqlite_prepare(db, "select name, age from friend where age > ?"))
 -- sqlite_must(sqlite_bind(stmt, {30}))
@@ -700,9 +704,9 @@ end function
 -- - `stmt`: a statement from [`sqlite_prepare`]
 --
 -- Returns:
--- A sequence of names. It is empty if the statement returns no rows.
+-- A **sequence** of names. It is empty if the statement returns no rows.
 --
--- Example 1:
+-- Example:
 -- ```
 -- atom stmt = sqlite_must(sqlite_prepare(db, "select name, age * 2 as twice from friend"))
 -- ? sqlite_columns(stmt)  -- {"name", "twice"}

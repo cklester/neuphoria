@@ -143,4 +143,11 @@ test_equal( "deserialize file long double", 1.3, deserialize( fh ) )
 close( fh )
 
 delete_file("cust.dat")
+
+test_true("dump an atom and a map", dump(5, "any.dat") > 0)
+test_equal("load an atom", {1, 5}, load("any.dat"))
+test_true("dump a map", dump({"a" => 1}, "any.dat") > 0)
+test_equal("load a map", {1, {"a" => 1}}, load("any.dat"))
+delete_file("any.dat")
+
 test_report()

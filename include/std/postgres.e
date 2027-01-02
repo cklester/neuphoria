@@ -1260,13 +1260,13 @@ function run_sql(object db, sequence sql, object params, integer get, sequence w
 end function
 
 --****
--- ## Opening and Closing
+-- ## Opening and closing
 
 --**
 -- Tells whether libpq was found, so that databases can be opened.
 --
 -- Returns:
--- An integer, 1 if it was, else 0.
+-- An **integer**, 1 if it was, else 0.
 --
 -- See Also:
 -- [`pg_library`]
@@ -1282,10 +1282,10 @@ end function
 -- Tells where libpq is, if it is not in one of the usual places.
 --
 -- Parameters:
--- - `file`: a sequence, the name of the library, with its path
+-- - `file`: the name of the library, with its path
 --
 -- Returns:
--- An integer, 1 if it can be used, else 0.
+-- An **integer**, 1 if it can be used, else 0.
 --
 -- Comments:
 -- Call this before all else. Once libpq was found, it stays the same.
@@ -1307,10 +1307,10 @@ end function
 --   [libpq](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING):
 --   `"postgres://name:password@host:5432/database"` or
 --   `"host=localhost dbname=shop user=ann"`
--- - `timeout`: an atom, the most seconds to wait for the server, or 0 for no limit
+-- - `timeout`: the most seconds to wait for the server, or 0 for no limit
 --
 -- Returns:
--- An object, a number that stands for the database, or an error value.
+-- An **object**, a number that stands for the database, or an error value.
 --
 -- Comments:
 -- - What the address leaves out comes from the environment variables of PostgreSQL, such as
@@ -1324,7 +1324,7 @@ end function
 --   that it is the right server: add `?sslmode=verify-full` to the address.
 -- - Finding the address of a host by its name holds up other tasks.
 --
--- Example 1:
+-- Example:
 -- ```
 -- object db = pg_open("postgres://ann@localhost/shop")
 -- if pg_is_error(db) then
@@ -1436,10 +1436,10 @@ end procedure
 --
 -- Parameters:
 -- - `db`: a database from [`pg_open`]
--- - `seconds`: an atom, the longest time, or 0 for no limit, as it is at first
+-- - `seconds`: the longest time, or 0 for no limit, as it is at first
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
 -- Comments:
 -- A statement that takes longer is stopped, and returns an error value with the code
@@ -1460,7 +1460,7 @@ end function
 -- - `db`: a database from [`pg_open`]
 --
 -- Returns:
--- A sequence, such as `"17.2"`.
+-- A **sequence**, such as `"17.2"`.
 
 public function pg_version(object db)
 	check_open(db, 0, "pg_version")
@@ -1475,7 +1475,7 @@ end function
 -- Tells which version of libpq was found.
 --
 -- Returns:
--- A sequence, such as `"17.2"`, or `""` if there is none.
+-- A **sequence**, such as `"17.2"`, or `""` if there is none.
 
 public function pg_library_version()
 	if not pg_available() then
@@ -1485,7 +1485,7 @@ public function pg_library_version()
 end function
 
 --****
--- ## Errors and Special Values
+-- ## Errors and special values
 
 --**
 -- Tells whether a result is an error value.
@@ -1494,9 +1494,9 @@ end function
 -- - `x`: any object
 --
 -- Returns:
--- An integer, 1 if `x` is `{SQL_ERROR, code, message}`, else 0.
+-- An **integer**, 1 if `x` is `{SQL_ERROR, code, message}`, else 0.
 --
--- Example 1:
+-- Example:
 -- ```
 -- object n = pg_exec(db, "insert into friend (id, name) values (?, ?)", {7, "Ann"})
 -- if pg_is_error(n) then
@@ -1525,13 +1525,13 @@ end function
 -- - `x`: any object, the result of one of the other functions
 --
 -- Returns:
--- An object, `x` itself, if it is not an error value.
+-- An **object**, `x` itself, if it is not an error value.
 --
 -- Comments:
 -- The program stops as it does for [`crash`], so `try` and `catch`
 -- can deal with it. The message has the code in it.
 --
--- Example 1:
+-- Example:
 -- ```
 -- atom db = pg_must(pg_open("postgres://ann@localhost/shop"))
 -- pg_must(pg_exec(db, "delete from friend where age < 18"))
@@ -1554,7 +1554,7 @@ end function
 -- - `bytes`: a sequence of integers from 0 to 255
 --
 -- Returns:
--- A sequence, `{SQL_BLOB, bytes}`. A `bytea` value in a row has this form too: its
+-- A **sequence**, `{SQL_BLOB, bytes}`. A `bytea` value in a row has this form too: its
 -- bytes are `value[2]`.
 
 public function pg_blob(sequence bytes)
@@ -1568,10 +1568,10 @@ end function
 -- - `elements`: a sequence of numbers, texts and `SQL_NULL`
 --
 -- Returns:
--- A sequence, `{SQL_LIST, elements}`. In a row that you get, a list is just a
+-- A **sequence**, `{SQL_LIST, elements}`. In a row that you get, a list is just a
 -- sequence.
 --
--- Example 1:
+-- Example:
 -- ```
 -- sequence rows = pg_must(pg_query(db, "select * from friend where name = any(?)",
 --     {pg_list({"Ann", "Bo"})}))
@@ -1589,12 +1589,12 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`pg_open`]
--- - `sql`: a sequence, the SQL. Without parameters it can have several
+-- - `sql`: the SQL. Without parameters it can have several
 --   statements, with a semicolon after each.
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, the number of rows that were inserted, updated or deleted, or an
+-- An **object**, the number of rows that were inserted, updated or deleted, or an
 -- error value.
 --
 -- Comments:
@@ -1602,7 +1602,7 @@ end function
 --   their own.
 -- - If the SQL does return rows, they are ignored.
 --
--- Example 1:
+-- Example:
 -- ```
 -- integer n = pg_must(pg_exec(db, "update friend set age = age + 1 where name = ?", {"Ann"}))
 -- puts(1, $"{n} changed\n")
@@ -1620,12 +1620,12 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`pg_open`]
--- - `sql`: a sequence, one SQL statement
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `sql`: one SQL statement
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- A sequence of rows, which is empty if there are none, or an error value.
+-- A **sequence** of rows, which is empty if there are none, or an error value.
 -- A row is a sequence of values, or a map if `form` is `SQL_MAPS`.
 --
 -- Comments:
@@ -1634,7 +1634,7 @@ end function
 -- - In a map, if two columns have the same name, the last one counts. Name them with
 --   `as` in the SQL.
 --
--- Example 1:
+-- Example:
 -- ```
 -- for row in pg_must(pg_query(db, "select * from friend", {}, SQL_MAPS)) do
 --     puts(1, $"{row["name"]} is {row["age"]}\n")
@@ -1660,18 +1660,18 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`pg_open`]
--- - `sql`: a sequence, one SQL statement
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `sql`: one SQL statement
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `default`: an object to return if there are no rows
 --
 -- Returns:
--- An object, the value, or `default`, or an error value.
+-- An **object**, the value, or `default`, or an error value.
 --
 -- Comments:
 -- This is also how to learn the number that PostgreSQL gave to a new row: end the `insert`
 -- with `returning id`.
 --
--- Example 1:
+-- Example:
 -- ```
 -- pg_must(pg_exec(db, """
 --     create table note (id int generated always as identity primary key, body text)"""))
@@ -1719,7 +1719,7 @@ end function
 -- - `db`: a database from [`pg_open`]
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
 -- Comments:
 -- Transactions do not nest: this is an error value while one is open. SQL's `savepoint`
@@ -1744,7 +1744,7 @@ end function
 -- - `db`: a database from [`pg_open`]
 --
 -- Returns:
--- An object, 0, or an error value. If a statement in the transaction failed, nothing is
+-- An **object**, 0, or an error value. If a statement in the transaction failed, nothing is
 -- kept, and the error value has the code `PG_FAILED_TRANSACTION`.
 --
 -- Comments:
@@ -1764,7 +1764,7 @@ end function
 -- - `db`: a database from [`pg_open`]
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
 -- See Also:
 -- [`pg_begin`], [`pg_commit`]
@@ -1795,7 +1795,7 @@ end function
 -- - `db`: a database from [`pg_open`]
 --
 -- Returns:
--- An integer, 1 or 0. It is 1 for a transaction that has failed, too.
+-- An **integer**, 1 or 0. It is 1 for a transaction that has failed, too.
 
 public function pg_in_transaction(object db)
 	check_open(db, 0, "pg_in_transaction")
@@ -1808,7 +1808,7 @@ public function pg_in_transaction(object db)
 end function
 
 --****
--- ## Prepared Statements
+-- ## Prepared statements
 --
 -- PostgreSQL reads SQL and works out a plan before it runs it. A prepared statement
 -- does that once, however often it runs with other values. It is also the way to get
@@ -1829,10 +1829,10 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`pg_open`]
--- - `sql`: a sequence, one SQL statement
+-- - `sql`: one SQL statement
 --
 -- Returns:
--- An object, a number that stands for the statement, or an error value.
+-- An **object**, a number that stands for the statement, or an error value.
 --
 -- Comments:
 -- - The SQL has either names such as `:age`, or `?`, or `$1`.
@@ -1919,10 +1919,10 @@ end function
 --
 -- Parameters:
 -- - `stmt`: a statement from [`pg_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, the number of rows that were inserted, updated or deleted, or an
+-- An **object**, the number of rows that were inserted, updated or deleted, or an
 -- error value.
 --
 -- See Also:
@@ -1937,11 +1937,11 @@ end function
 --
 -- Parameters:
 -- - `stmt`: a statement from [`pg_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- A sequence of rows, or an error value, as from [`pg_query`].
+-- A **sequence** of rows, or an error value, as from [`pg_query`].
 
 public function pg_all(object stmt, object params = {}, integer form = SQL_ROWS)
 	return run_prepared(stmt, params, rows_or_maps(form), "pg_all")
@@ -1953,10 +1953,10 @@ end function
 --
 -- Parameters:
 -- - `stmt`: a statement from [`pg_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
 -- Comments:
 -- A query without parameters does not need this, except to start again.
@@ -1991,7 +1991,7 @@ end function
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- An object: a row, as from [`pg_query`], or 0 after the last one, or
+-- An **object**: a row, as from [`pg_query`], or 0 after the last one, or
 -- an error value.
 --
 -- Comments:
@@ -1999,7 +1999,7 @@ end function
 -- before the last one, the rest is fetched into memory first. So to change something for each
 -- of a great many rows, use a second connection.
 --
--- Example 1:
+-- Example:
 -- ```
 -- atom stmt = pg_must(pg_prepare(db, "select name, age from friend where age > ?"))
 -- pg_must(pg_bind(stmt, {30}))
@@ -2082,9 +2082,9 @@ end function
 -- - `stmt`: a statement from [`pg_prepare`]
 --
 -- Returns:
--- A sequence of names, which is empty if the statement returns no rows, or an error value.
+-- A **sequence** of names, which is empty if the statement returns no rows, or an error value.
 --
--- Example 1:
+-- Example:
 -- ```
 -- atom stmt = pg_must(pg_prepare(db, "select name, age * 2 as twice from friend"))
 -- ? pg_columns(stmt)  -- {"name", "twice"}

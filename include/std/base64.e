@@ -1,16 +1,24 @@
 --****
 -- # Base64: bytes as letters
 --
--- Base64 is used to encode binary data into an ASCII string; this allows
--- binary data to be transmitted using media designed to transmit text data only.
--- See [Base64](https://en.wikipedia.org/wiki/Base64) and the RFC 2045 standard for more
--- information.
+-- Writes any bytes with letters, digits, `+` and `/` only. That is how a picture gets into an
+-- email, or a key into a text file. Every three bytes become four characters.
+--
+-- ```
+-- include std/base64.e
+--
+-- ? base64:encode("Hello!")       -- "SGVsbG8h"
+-- ? base64:decode("SGVsbG8h")     -- "Hello!"
+-- ```
+--
+-- `std/net/url.e` has a `decode` and an `encode` as well. Write `base64:encode` and
+-- `base64:decode` if your program includes both. This is not a way to keep something secret:
+-- everybody can read it.
 
 namespace base64
 include std/seqops.e
 
 include std/sequence.e
-include std/search.e
 include std/error.e
 
 constant aleph = {
@@ -94,27 +102,40 @@ constant ldrop = { 2, 1, 1 }    --# to drop len by 4 every 3 output
 -- ## Routines
 
 --**
--- Encodes to base64.
+-- Writes bytes as base64.
 --
 -- Parameters:
--- - `in`: a sequence of bytes, integers from 0 to 255. Make bytes of text in
---   other languages than English with [`utf8_encode`] of `std/unicode.e` first.
--- - `wrap_column`: column to wrap the base64 encoded message to;
---   defaults to `0` which is do not wrap
+-- - `in`: the bytes, numbers from 0 to 255. For text in any language, use [`utf8_encode`] on it
+--   first.
+-- - `wrap_column`: how long a line can be. The default is 0: all in one line. Email wants lines of
+--   76 at most.
 --
 -- Returns:
--- A sequence, a base64 encoded sequence representing `in`.
+-- A **string**. Lines are separated by `"\r\n"`, and there is none after the last one.
 --
--- Example 1:
+-- Errors:
+-- Something else than bytes is an error.
+--
+-- Example:
 -- ```
--- puts(1, encode( "Hello Euphoria!") )
--- --> SGVsbG8gRXVwaG9yaWEh
+-- include std/unicode.e
+--
+-- ? base64:encode({0, 255, 16})                  -- "AP8Q"
+-- ? base64:encode(utf8_encode("Zoë"))            -- "Wm/Dqw=="
 -- ```
+--
+-- See Also:
+-- [`decode`]
 public function encode(sequence in, integer wrap_column = 0) 
 	integer len, oidx, prev, case4, tmp, inch
 	sequence result
 
 	len = length(in)
+	for i = 1 to len do
+		if not integer(in[i]) or in[i] < 0 or in[i] > 255 then
+			error:crash("base64:encode: element %d is %v, not a byte (0 to 255)", {i, in[i]})
+		end if
+	end for
 
 	--#
 	--# start with a full-length sequence of pads;
@@ -150,9 +171,6 @@ public function encode(sequence in, integer wrap_column = 0)
 		result[i] = aleph[tmp + 1] --# and encode it
 		if inch <= len then
 			prev = in[inch]
-			if prev > 255 or prev < 0 then
-				error:crash("base64:encode: element %d is %d, not a byte (0 to 255)", {inch, prev})
-			end if
 		end if
 		inch += next[case4]
 		case4 = nc4[case4]
@@ -169,26 +187,43 @@ public function encode(sequence in, integer wrap_column = 0)
 end function
 
 --**
--- Decodes from base64.
+-- Reads bytes that are written as base64. Ends of lines, spaces and tabs in it do not matter.
 --
 -- Parameters:
--- - `in`: must be a simple sequence of length `4` to `76` .
+-- - `in`: the text
 --
 -- Returns:
--- A sequence of bytes, base256 decode of passed sequence if the length of
--- the data to decode is a multiple of `4` and a valid Base64 code.
--- Otherwise, -1 is returned.
+-- A **sequence** of bytes, or -1 if the text is not base64. For text in any language, use
+-- [`utf8_decode`] on the bytes.
 --
 -- Comments:
--- The calling program is expected to strip newlines and so on before calling.
+-- Some web addresses have a form of base64 with `-` and `_`. Put `+` and `/` in their place first, and
+-- add `=` until the length can be divided by 4.
+--
+-- Example:
+-- ```
+-- ? base64:decode("AP8Q")         -- {0,255,16}
+-- ? base64:decode("not base64!")  -- -1
+-- ```
+--
+-- See Also:
+-- [`encode`]
 public function decode(sequence in) 
 	integer len, oidx, case3, tmp, index
 	sequence result
 
-	-- TODO: Surely this is not the most efficient way of doing this
-	in = search:match_replace("\r\n", in, "")
+	-- leave out the ends of lines and other white space
+	len = 0
+	for i = 1 to length(in) do
+		if not integer(in[i]) or in[i] < 0 or in[i] > 255 then
+			return -1
+		elsif not find(in[i], " \t\r\n") then
+			len += 1
+			in[len] = in[i]
+		end if
+	end for
+	in = in[1 .. len]
 
-	len = length(in)
 	if remainder(len, 4) != 0 then
 		return -1
 	end if

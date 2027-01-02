@@ -83,7 +83,7 @@ Some routines need no `include`: see [Built-in routines](../language/builtins.md
 | [`std/json.e`](json.md) | JSON |
 | [`std/store.e`](store.md) | Keeping values by name |
 | [`std/store_eds.e`](store_eds.md) | From EDS to a store |
-| [`std/eds.e`](eds.md) | Euphoria Database (EDS) |
+| [`std/eds.e`](eds.md) | The Euphoria database, EDS |
 | [`std/sql.e`](sql.md) | SQLite or PostgreSQL |
 | [`std/sqlcommon.e`](sqlcommon.md) | Values of SQL databases |
 | [`std/sqlite.e`](sqlite.md) | SQLite databases |

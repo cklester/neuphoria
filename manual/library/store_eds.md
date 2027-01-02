@@ -21,14 +21,14 @@ Copies all records of one table of an EDS database to a store.
 **Parameters:**
 
 - `s`: a store from [`store_open`]
-- `file`: a sequence, the name of the EDS database
-- `table`: a sequence, the name of a table in it
+- `file`: the name of the EDS database
+- `table`: the name of a table in it
 - `strings`: an integer. With 1, the default, a list that can be a text becomes
   a string: see below. With 0 every sequence stays a list.
 
-**Returns:** An integer, the number of records.
+**Returns:** An **integer**, the number of records.
 
-**Errors:** Stops the program if there is no such database or table.
+**Errors:** It is an error if there is no such database or table.
 
 - The EDS database is only read, and stays as it is.
 - A record takes the place of what the store has under the same key.
@@ -45,13 +45,14 @@ Copies all records of one table of an EDS database to a store.
 **Example:**
 
 ```euphoria
+include std/store.e
+
 atom s = store_open("friends.store")
 printf(1, "%d copied\n", store_from_eds(s, "friends.edb", "people"))
 ```
 
 **See also:** [`store_open`], [`db_table_list`]
 
-[Euphoria Database (EDS)]: eds.md#euphoria-database-eds
 [Keeping values by name]: store.md#keeping-values-by-name
 [`db_table_list`]: eds.md#db_table_list
 [`store_begin`]: store.md#store_begin

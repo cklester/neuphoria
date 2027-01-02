@@ -19,7 +19,8 @@ store_put(s, "window", {800, 600})
 
 puts(1, store_get(s, "name") & '\n')            -- Ann
 ? store_get(s, "window")                        -- {800,600}
-? store_get(s, "volume", 50)                    -- 50, for there is none yet
+? store_get(s, "volume", 50)                    -- 50
+-- there is no volume yet
 store_close(s)
 ```
 
@@ -39,10 +40,10 @@ so other programs that read SQLite can open it. Numbers and strings are stored a
 they are, and any other value as the bytes of [`serialize`].
 
 - [Errors](#errors)
-- [Good to Know](#good-to-know)
+- [Good to know](#good-to-know)
 - [Routines](#routines): [`store_open`](#store_open), [`store_close`](#store_close)
 - [Values](#values): [`store_put`](#store_put), [`store_get`](#store_get), [`store_has`](#store_has), [`store_delete`](#store_delete), [`store_clear`](#store_clear), [`store_size`](#store_size), [`store_keys`](#store_keys)
-- [Several Changes Together](#several-changes-together): [`store_begin`](#store_begin), [`store_commit`](#store_commit), [`store_rollback`](#store_rollback), [`store_in_group`](#store_in_group)
+- [Several changes together](#several-changes-together): [`store_begin`](#store_begin), [`store_commit`](#store_commit), [`store_rollback`](#store_rollback), [`store_in_group`](#store_in_group)
 
 ## Errors
 
@@ -53,13 +54,13 @@ on uses `try`:
 ```euphoria
 atom s = 0
 try
-    s = store_open(name)
+    s = store_open("settings.db")
 catch e
     puts(1, "Cannot open it: " & e["message"] & '\n')
 end try
 ```
 
-## Good to Know
+## Good to know
 
 - **Many changes** are several times as fast between [`store_begin`] and
   [`store_commit`], and then they are made all together or not at all.
@@ -83,13 +84,12 @@ Opens a store, and makes the file if there is none.
 
 **Parameters:**
 
-- `file`: a sequence, the name of the file, or `":memory:"` for a store
+- `file`: the name of the file, or `":memory:"` for a store
   that is in memory only and is gone when it is closed
 
-**Returns:** An atom, a number that stands for the store.
+**Returns:** An **atom**, a number that stands for the store.
 
-**Errors:** Stops the program if the file cannot be opened, or is something else than a
-store.
+**Errors:** It is an error if the file cannot be opened, or is something else than a store.
 
 **See also:** [`store_close`], [`store_get`], [`store_put`]
 
@@ -148,7 +148,7 @@ Returns the value under a key.
 - `key`: an object
 - `otherwise`: an object to return if there is no such key. The default is 0.
 
-**Returns:** An object, the value, or `otherwise`.
+**Returns:** An **object**, the value, or `otherwise`.
 
 **Example:**
 
@@ -173,7 +173,7 @@ Tells whether there is a value under a key.
 - `s`: a store from [`store_open`]
 - `key`: an object
 
-**Returns:** An integer, 1 or 0.
+**Returns:** An **integer**, 1 or 0.
 
 **See also:** [`store_get`], [`store_keys`]
 
@@ -190,7 +190,7 @@ Takes a key and its value out.
 - `s`: a store from [`store_open`]
 - `key`: an object
 
-**Returns:** An integer, 1, or 0 if there was no such key.
+**Returns:** An **integer**, 1, or 0 if there was no such key.
 
 **See also:** [`store_put`], [`store_clear`]
 
@@ -220,7 +220,7 @@ Returns the number of keys.
 
 - `s`: a store from [`store_open`]
 
-**Returns:** An integer.
+**Returns:** An **integer**.
 
 ### store_keys
 
@@ -236,7 +236,7 @@ Returns the keys.
 - `starts_with`: a sequence. If it is not empty, only the keys that are text
   and start with it are returned.
 
-**Returns:** A sequence: first the numbers, in order, then the text, in the order of
+**Returns:** A **sequence**: first the numbers, in order, then the text, in the order of
 `compare()`, and then other sequences, in no order that means something.
 
 **Example:**
@@ -251,7 +251,7 @@ store_put(s, "visits", 5)
 
 **See also:** [`store_has`], [`store_size`]
 
-## Several Changes Together
+## Several changes together
 
 The changes between [`store_begin`] and [`store_commit`] are made all together or
 not at all, even if the program stops in the middle:
@@ -277,7 +277,7 @@ Starts a group of changes.
 
 - `s`: a store from [`store_open`]
 
-**Errors:** Stops the program if a group was started already.
+**Errors:** It is an error if a group was started already.
 
 **See also:** [`store_commit`], [`store_rollback`]
 
@@ -321,7 +321,7 @@ Tells whether a group of changes was started and is not ended.
 
 - `s`: a store from [`store_open`]
 
-**Returns:** An integer, 1 or 0.
+**Returns:** An **integer**, 1 or 0.
 
 **See also:** [`store_begin`]
 

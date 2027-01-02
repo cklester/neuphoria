@@ -10,7 +10,7 @@
 -- player["hp"] -= 10
 -- player["level"] = 3
 -- ? player["hp"]       -- 90
--- ? before["hp"]       -- still 100
+-- ? before["hp"]       -- 100
 -- ? length(player)     -- 3
 -- player = remove(player, "level")
 -- map empty = {=>}
@@ -55,7 +55,7 @@ constant
 -- Tells whether a map has a key.
 --
 -- Returns:
--- An integer, 1 if `key` is in `m`, else 0.
+-- An **integer**, 1 if `key` is in `m`, else 0.
 --
 -- See Also:
 -- [`get`]
@@ -68,10 +68,10 @@ end function
 -- Reads a value that might not be there.
 --
 -- Returns:
--- An object, the value of `key` in `m`, or `otherwise` if `m` has no
+-- An **object**, the value of `key` in `m`, or `otherwise` if `m` has no
 -- such key.
 --
--- Example 1:
+-- Example:
 -- ```
 -- include std/data.e
 --
@@ -94,7 +94,7 @@ end function
 -- Lists the keys of a map.
 --
 -- Returns:
--- A sequence, the keys in the order in which they were added.
+-- A **sequence**, the keys in the order in which they were added.
 --
 -- See Also:
 -- [`values`], [`pairs`]
@@ -107,7 +107,7 @@ end function
 -- Lists the values of a map.
 --
 -- Returns:
--- A sequence, the values, each in the same place as its key in `keys(m)`.
+-- A **sequence**, the values, each in the same place as its key in `keys(m)`.
 --
 -- See Also:
 -- [`keys`], [`pairs`]
@@ -120,10 +120,10 @@ end function
 -- Lists the entries of a map.
 --
 -- Returns:
--- A sequence of `{key, value}` pairs, in the order in which the keys were
+-- A **sequence** of `{key, value}` pairs, in the order in which the keys were
 -- added.
 --
--- Example 1:
+-- Example:
 -- ```
 -- ? data:pairs({"x" => 1, "y" => 2}) -- {{"x", 1}, {"y", 2}}
 -- ```
@@ -143,7 +143,7 @@ end function
 --   later value counts.
 --
 -- Returns:
--- A map.
+-- A **map**.
 --
 -- See Also:
 -- [`pairs`]
@@ -159,13 +159,13 @@ end function
 -- - `size`: how many entries to make room for
 --
 -- Returns:
--- A map, equal to `{=>}`.
+-- A **map**, equal to `{=>}`.
 --
 -- Comments:
 -- A map grows by itself, so this is never needed. But filling a large map is about
 -- twice as fast if there is room for all of it from the start.
 --
--- Example 1:
+-- Example:
 -- ```
 -- map squares = data:with_room(100000)
 -- for i = 1 to 100000 do
@@ -178,7 +178,7 @@ public function with_room(integer size)
 end function
 
 --****
--- ## Nested Data
+-- ## Nested data
 --
 -- Programs often keep all they know in maps and sequences within one another:
 --
@@ -204,9 +204,9 @@ end function
 -- Tells whether there is anything at a path.
 --
 -- Returns:
--- An integer, 1 if there is, else 0.
+-- An **integer**, 1 if there is, else 0.
 --
--- Example 1:
+-- Example:
 -- ```
 -- ? data:has_in(game, {"players", 2}) -- 1
 -- ? data:has_in(game, {"players", 3}) -- 0
@@ -241,9 +241,9 @@ end function
 -- Reads what is at a path.
 --
 -- Returns:
--- An object, what is there, or `otherwise` if there is nothing.
+-- An **object**, what is there, or `otherwise` if there is nothing.
 --
--- Example 1:
+-- Example:
 -- ```
 -- ? data:get_in(game, {"options", "sound", "volume"}, 5) -- 7
 -- ? data:get_in(game, {"options", "music", "volume"}, 5) -- 5
@@ -290,13 +290,13 @@ end function
 -- Puts a value at a path.
 --
 -- Returns:
--- An object, the data with `value` at `path`.
+-- An **object**, the data with `value` at `path`.
 --
 -- Comments:
 -- Maps that are missing on the way are made. An index must be one that the sequence
 -- has already.
 --
--- Example 1:
+-- Example:
 -- ```
 -- game = data:set_in(game, {"players", 1, "hp"}, 95)
 -- game = data:set_in(game, {"options", "music", "volume"}, 3)
@@ -324,9 +324,9 @@ end function
 --   path. The default is 0.
 --
 -- Returns:
--- An object, the data with the change.
+-- An **object**, the data with the change.
 --
--- Example 1:
+-- Example:
 -- ```
 -- function heal(atom hp)
 --     return hp + 10
@@ -354,10 +354,10 @@ end function
 -- Removes what is at a path: an entry of a map, or an element of a sequence.
 --
 -- Returns:
--- An object, the data without it. If there is nothing at the path, that is the
+-- An **object**, the data without it. If there is nothing at the path, that is the
 -- data as it was.
 --
--- Example 1:
+-- Example:
 -- ```
 -- game = data:remove_in(game, {"players", 1}) -- Bob is now the first player
 -- ```
@@ -376,10 +376,10 @@ end function
 -- Puts the entries of two maps in one.
 --
 -- Returns:
--- A map, with the entries of `a` and `b`. If both have a key, the value is
+-- A **map**, with the entries of `a` and `b`. If both have a key, the value is
 -- from `b`.
 --
--- Example 1:
+-- Example:
 -- ```
 -- constant defaults = {"width" => 80, "color" => 1}
 -- map options = data:merge(defaults, {"color" => 0}) -- {"width" => 80, "color" => 0}
@@ -399,10 +399,10 @@ end function
 -- Puts the entries of two maps in one, and does the same with maps inside them.
 --
 -- Returns:
--- A map, as from [`merge`], but where both `a` and `b` have a map under a
+-- A **map**, as from [`merge`], but where both `a` and `b` have a map under a
 -- key, those two are merged as well.
 --
--- Example 1:
+-- Example:
 -- ```
 -- ? data:merge_deep({"sound" => {"on" => 1, "volume" => 7}}, {"sound" => {"volume" => 3}})
 -- -- {"sound" => {"on" => 1, "volume" => 3}}
@@ -424,10 +424,10 @@ end function
 -- Takes only some of the entries of a map.
 --
 -- Returns:
--- A map, with those of the keys in `wanted` that `m` has, in the order of
+-- A **map**, with those of the keys in `wanted` that `m` has, in the order of
 -- `wanted`.
 --
--- Example 1:
+-- Example:
 -- ```
 -- ? data:pick({"name" => "Ann", "hp" => 100, "level" => 3}, {"name", "level"})
 -- -- {"name" => "Ann", "level" => 3}
@@ -452,9 +452,9 @@ end function
 --   of its group
 --
 -- Returns:
--- A map, with a sequence of elements for each key.
+-- A **map**, with a sequence of elements for each key.
 --
--- Example 1:
+-- Example:
 -- ```
 -- function size(sequence word)
 --     return length(word)
@@ -532,7 +532,7 @@ end function
 -- Finds what is different between two versions of some data.
 --
 -- Returns:
--- A map, with an entry for each change. The key is the path to it. The value is a
+-- A **map**, with an entry for each change. The key is the path to it. The value is a
 -- map with what was there under `"from"` and what is there now under `"to"`. Only
 -- `"to"` is there if it was added, and only `"from"` if it was removed.
 --
@@ -540,14 +540,12 @@ end function
 -- A string or a list of numbers is one value: if it is different, all of it is one
 -- change. So is a sequence that has a different length now.
 --
--- Example 1:
+-- Example:
 -- ```
 -- map before = {"name" => "Ann", "at" => {"x" => 1, "y" => 2}}
 -- map now = {"name" => "Ann", "at" => {"x" => 5}, "hp" => 9}
 -- ? data:changes(before, now)
--- -- {{"at", "x"} => {"from" => 1, "to" => 5},
--- --  {"at", "y"} => {"from" => 2},
--- --  {"hp"}      => {"to" => 9}}
+-- -- {{"at", "x"} => {"from" => 1, "to" => 5}, {"at", "y"} => {"from" => 2}, {"hp"} => {"to" => 9}}
 -- ```
 --
 -- See Also:
@@ -608,17 +606,19 @@ end function
 -- Makes the changes that [`changes`] found.
 --
 -- Returns:
--- An object, the data with the changes.
+-- An **object**, the data with the changes.
 --
 -- Comments:
 -- `apply_changes(old, changes(old, new))` equals `new`. The data can be another
 -- version, too: that is a way to put together what two parts of a program did to the
 -- same data.
 --
--- Example 1:
+-- Example:
 -- ```
 -- -- mine and yours both began as start
--- object both = data:apply_changes(yours, data:changes(start, mine))
+-- map start = {"x" => 1, "y" => 1}
+-- map mine = {"x" => 5, "y" => 1}, yours = {"x" => 1, "y" => 8}
+-- ? data:apply_changes(yours, data:changes(start, mine))     -- {"x" => 5, "y" => 8}
 -- ```
 
 public function apply_changes(object x, neu:map found)

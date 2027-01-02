@@ -167,10 +167,6 @@ The system does not run machine code that is in ordinary memory, because that is
 attacks work. The program stops. So put machine code in memory from [`allocate_code`] or
 [`allocate_protect`].
 
-For an old program that puts machine code in memory from [`allocate`], define the word
-`DATA_EXECUTE`: `neu -D DATA_EXECUTE program.ex`. Then all memory from [`allocate`] may be
-executed. This also makes an attack easier, so it is better to change the program.
-
 ## Getting memory
 
 ### allocate
@@ -218,8 +214,7 @@ atom b = allocate(4 * sizeof(C_DOUBLE), 1)     -- freed automatically
 function allocate_data(memory:positive_int n, types:boolean cleanup = 0)
 ```
 
-The same as [`allocate`], but the memory can never be executed, also with the word
-`DATA_EXECUTE`.
+The same as [`allocate`]. Older programs use this name.
 
 ### allocate_pointer_array
 

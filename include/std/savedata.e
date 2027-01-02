@@ -13,14 +13,14 @@
 -- end if
 -- ```
 --
--- ## Two Kinds of Files
+-- ## Two kinds of files
 --
 -- | Files | Where they are | May the program change them? |
 -- | --- | --- | --- |
 -- | shipped with it, such as pictures | beside the program; in a page, `neuc -web -pack` puts them there | no: a user often may not write there |
 -- | saved by it | in its [`data_folder`] | yes |
 --
--- ## Where the Data Is
+-- ## Where the data is
 --
 -- | System | Folder |
 -- | --- | --- |
@@ -29,7 +29,7 @@
 -- | Linux, BSD | `$XDG_DATA_HOME/name`, or else `~/.local/share/name` |
 -- | a browser | `/saved/name`, which the page keeps in the browser's own database |
 --
--- ## In a Browser
+-- ## In a browser
 --
 -- - The data stays in one browser on one device, and belongs to the address of the page.
 --   A game that moves to another site starts without it.
@@ -130,11 +130,11 @@ end function
 -- Gives the folder where a program can keep its own files, and makes it if it is not there.
 --
 -- Parameters:
--- - `program`: a sequence, the name of the program. It becomes the name of the folder,
+-- - `program`: the name of the program. It becomes the name of the folder,
 --   so it should be one that no other program has.
 --
 -- Returns:
--- A sequence, the path of the folder, without a slash at the end; or `""` if there is
+-- A **sequence**, the path of the folder, without a slash at the end; or `""` if there is
 -- no such folder and it cannot be made.
 --
 -- Errors:
@@ -146,7 +146,7 @@ end function
 -- All file routines work there as anywhere else, in a browser too. A page stores a file when
 -- it is closed.
 --
--- Example 1:
+-- Example:
 -- ```
 -- sequence folder = data_folder("Paint")
 -- if length(folder) then
@@ -178,13 +178,13 @@ end function
 -- Saves a value, so that [`load_data`] can get it back when the program runs again.
 --
 -- Parameters:
--- - `program`: a sequence, the name of the program, as for [`data_folder`]
--- - `name`: a sequence, the name of the value. The rules are those for `program`.
+-- - `program`: the name of the program, as for [`data_folder`]
+-- - `name`: the name of the value. The rules are those for `program`.
 -- - `value`: any object. Maps such as `{"a" => 1}` are fine, but one of
 --   `std/map.e` is only a number that is good while the program runs: save its `pairs()`.
 --
 -- Returns:
--- An integer, 1 if it was saved, 0 if not: the disk is full, for example.
+-- An **integer**, 1 if it was saved, 0 if not: the disk is full, for example.
 --
 -- Comments:
 -- - An older value with this name is replaced, and stays whole if saving fails.
@@ -192,7 +192,7 @@ end function
 --   `"Best"` and `"best"` are the same name.
 -- - It writes a file every time, so call it when something changed, not for each picture.
 --
--- Example 1:
+-- Example:
 -- ```
 -- save_data("Paint", "window", {x, y, width, height})
 -- ```
@@ -230,18 +230,18 @@ end function
 -- Gets a value back that [`save_data`] saved.
 --
 -- Parameters:
--- - `program`: a sequence, the name of the program
--- - `name`: a sequence, the name of the value
--- - `otherwise`: an object, the result if nothing was saved. The default is 0.
+-- - `program`: the name of the program
+-- - `name`: the name of the value
+-- - `otherwise`: the result if nothing was saved. The default is 0.
 --
 -- Returns:
--- An object, the value; or `otherwise` if there is none, or if its file is damaged.
+-- An **object**, the value; or `otherwise` if there is none, or if its file is damaged.
 --
 -- Comments:
 -- A newer version of your program may find what an older one saved. If the form of a value
 -- changes, check it, or give it a new name.
 --
--- Example 1:
+-- Example:
 -- ```
 -- sequence place = load_data("Paint", "window", {100, 100, 800, 600})
 -- ```

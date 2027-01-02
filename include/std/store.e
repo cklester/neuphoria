@@ -13,7 +13,8 @@
 --
 -- puts(1, store_get(s, "name") & '\n')            -- Ann
 -- ? store_get(s, "window")                        -- {800,600}
--- ? store_get(s, "volume", 50)                    -- 50, for there is none yet
+-- ? store_get(s, "volume", 50)                    -- 50
+-- -- there is no volume yet
 -- store_close(s)
 -- ```
 --
@@ -41,13 +42,13 @@
 -- ```
 -- atom s = 0
 -- try
---     s = store_open(name)
+--     s = store_open("settings.db")
 -- catch e
 --     puts(1, "Cannot open it: " & e["message"] & '\n')
 -- end try
 -- ```
 --
--- ## Good to Know
+-- ## Good to know
 --
 -- - **Many changes** are several times as fast between [`store_begin`] and
 --   [`store_commit`], and then they are made all together or not at all.
@@ -169,15 +170,14 @@ end procedure
 -- Opens a store, and makes the file if there is none.
 --
 -- Parameters:
--- - `file`: a sequence, the name of the file, or `":memory:"` for a store
+-- - `file`: the name of the file, or `":memory:"` for a store
 --   that is in memory only and is gone when it is closed
 --
 -- Returns:
--- An atom, a number that stands for the store.
+-- An **atom**, a number that stands for the store.
 --
 -- Errors:
--- Stops the program if the file cannot be opened, or is something else than a
--- store.
+-- It is an error if the file cannot be opened, or is something else than a store.
 --
 -- See Also:
 -- [`store_close`], [`store_get`], [`store_put`]
@@ -245,7 +245,7 @@ end procedure
 -- - `key`: an object: a number, a string or a sequence, without maps in it
 -- - `value`: any object
 --
--- Example 1:
+-- Example:
 -- ```
 -- store_put(s, "colours", {"red", "blue"})
 -- store_put(s, {"user", 7}, {"name" => "Ann", "age" => 31})
@@ -282,9 +282,9 @@ end procedure
 -- - `otherwise`: an object to return if there is no such key. The default is 0.
 --
 -- Returns:
--- An object, the value, or `otherwise`.
+-- An **object**, the value, or `otherwise`.
 --
--- Example 1:
+-- Example:
 -- ```
 -- integer visits = store_get(s, "visits") + 1
 -- store_put(s, "visits", visits)
@@ -312,7 +312,7 @@ end function
 -- - `key`: an object
 --
 -- Returns:
--- An integer, 1 or 0.
+-- An **integer**, 1 or 0.
 --
 -- See Also:
 -- [`store_get`], [`store_keys`]
@@ -331,7 +331,7 @@ end function
 -- - `key`: an object
 --
 -- Returns:
--- An integer, 1, or 0 if there was no such key.
+-- An **integer**, 1, or 0 if there was no such key.
 --
 -- See Also:
 -- [`store_put`], [`store_clear`]
@@ -363,7 +363,7 @@ end procedure
 -- - `s`: a store from [`store_open`]
 --
 -- Returns:
--- An integer.
+-- An **integer**.
 
 public function store_size(atom s)
 	map parts = parts_of("store_size", s)
@@ -379,10 +379,10 @@ end function
 --   and start with it are returned.
 --
 -- Returns:
--- A sequence: first the numbers, in order, then the text, in the order of
+-- A **sequence**: first the numbers, in order, then the text, in the order of
 -- `compare()`, and then other sequences, in no order that means something.
 --
--- Example 1:
+-- Example:
 -- ```
 -- store_put(s, "user:bo", 27)
 -- store_put(s, "user:ann", 31)
@@ -430,7 +430,7 @@ public function store_keys(atom s, sequence starts_with = "")
 end function
 
 --****
--- ## Several Changes Together
+-- ## Several changes together
 --
 -- The changes between [`store_begin`] and [`store_commit`] are made all together or
 -- not at all, even if the program stops in the middle:
@@ -451,7 +451,7 @@ end function
 -- - `s`: a store from [`store_open`]
 --
 -- Errors:
--- Stops the program if a group was started already.
+-- It is an error if a group was started already.
 --
 -- See Also:
 -- [`store_commit`], [`store_rollback`]
@@ -496,7 +496,7 @@ end procedure
 -- - `s`: a store from [`store_open`]
 --
 -- Returns:
--- An integer, 1 or 0.
+-- An **integer**, 1 or 0.
 --
 -- See Also:
 -- [`store_begin`]

@@ -16,7 +16,7 @@ map before = player
 player["hp"] -= 10
 player["level"] = 3
 ? player["hp"]       -- 90
-? before["hp"]       -- still 100
+? before["hp"]       -- 100
 ? length(player)     -- 3
 player = remove(player, "level")
 map empty = {=>}
@@ -39,7 +39,7 @@ shared rather than copied. In a file that includes it, `map` means that one,
 and `neu:map` the one described here.
 
 - [Routines](#routines): [`has`](#has), [`get`](#get), [`keys`](#keys), [`values`](#values), [`pairs`](#pairs), [`from_pairs`](#from_pairs), [`with_room`](#with_room)
-- [Nested Data](#nested-data): [`has_in`](#has_in), [`get_in`](#get_in), [`set_in`](#set_in), [`update_in`](#update_in), [`remove_in`](#remove_in), [`merge`](#merge), [`merge_deep`](#merge_deep), [`pick`](#pick), [`group_by`](#group_by), [`changes`](#changes), [`apply_changes`](#apply_changes)
+- [Nested data](#nested-data): [`has_in`](#has_in), [`get_in`](#get_in), [`set_in`](#set_in), [`update_in`](#update_in), [`remove_in`](#remove_in), [`merge`](#merge), [`merge_deep`](#merge_deep), [`pick`](#pick), [`group_by`](#group_by), [`changes`](#changes), [`apply_changes`](#apply_changes)
 
 ## Routines
 
@@ -51,7 +51,7 @@ function has(neu:map m, object key)
 
 Tells whether a map has a key.
 
-**Returns:** An integer, 1 if `key` is in `m`, else 0.
+**Returns:** An **integer**, 1 if `key` is in `m`, else 0.
 
 **See also:** [`get`]
 
@@ -63,7 +63,7 @@ function get(neu:map m, object key, object otherwise)
 
 Reads a value that might not be there.
 
-**Returns:** An object, the value of `key` in `m`, or `otherwise` if `m` has no
+**Returns:** An **object**, the value of `key` in `m`, or `otherwise` if `m` has no
 such key.
 
 **Example:**
@@ -89,7 +89,7 @@ function keys(neu:map m)
 
 Lists the keys of a map.
 
-**Returns:** A sequence, the keys in the order in which they were added.
+**Returns:** A **sequence**, the keys in the order in which they were added.
 
 **See also:** [`values`], [`pairs`]
 
@@ -101,7 +101,7 @@ function values(neu:map m)
 
 Lists the values of a map.
 
-**Returns:** A sequence, the values, each in the same place as its key in `keys(m)`.
+**Returns:** A **sequence**, the values, each in the same place as its key in `keys(m)`.
 
 **See also:** [`keys`], [`pairs`]
 
@@ -113,7 +113,7 @@ function pairs(neu:map m)
 
 Lists the entries of a map.
 
-**Returns:** A sequence of `{key, value}` pairs, in the order in which the keys were
+**Returns:** A **sequence** of `{key, value}` pairs, in the order in which the keys were
 added.
 
 **Example:**
@@ -137,7 +137,7 @@ Makes a map from a list of its entries.
 - `entries`: a sequence of `{key, value}` pairs. If a key comes twice, the
   later value counts.
 
-**Returns:** A map.
+**Returns:** A **map**.
 
 **See also:** [`pairs`]
 
@@ -153,7 +153,7 @@ Makes an empty map that has room for some number of entries.
 
 - `size`: how many entries to make room for
 
-**Returns:** A map, equal to `{=>}`.
+**Returns:** A **map**, equal to `{=>}`.
 
 A map grows by itself, so this is never needed. But filling a large map is about
 twice as fast if there is room for all of it from the start.
@@ -167,7 +167,7 @@ for i = 1 to 100000 do
 end for
 ```
 
-## Nested Data
+## Nested data
 
 Programs often keep all they know in maps and sequences within one another:
 
@@ -197,7 +197,7 @@ function has_in(object x, sequence path)
 
 Tells whether there is anything at a path.
 
-**Returns:** An integer, 1 if there is, else 0.
+**Returns:** An **integer**, 1 if there is, else 0.
 
 **Example:**
 
@@ -216,7 +216,7 @@ function get_in(object x, sequence path, object otherwise)
 
 Reads what is at a path.
 
-**Returns:** An object, what is there, or `otherwise` if there is nothing.
+**Returns:** An **object**, what is there, or `otherwise` if there is nothing.
 
 **Example:**
 
@@ -235,7 +235,7 @@ function set_in(object x, sequence path, object value)
 
 Puts a value at a path.
 
-**Returns:** An object, the data with `value` at `path`.
+**Returns:** An **object**, the data with `value` at `path`.
 
 Maps that are missing on the way are made. An index must be one that the sequence
 has already.
@@ -269,7 +269,7 @@ Changes what is at a path with a function.
 - `otherwise`: the old value to give the function if there is nothing at the
   path. The default is 0.
 
-**Returns:** An object, the data with the change.
+**Returns:** An **object**, the data with the change.
 
 **Example:**
 
@@ -290,7 +290,7 @@ function remove_in(object x, sequence path)
 
 Removes what is at a path: an entry of a map, or an element of a sequence.
 
-**Returns:** An object, the data without it. If there is nothing at the path, that is the
+**Returns:** An **object**, the data without it. If there is nothing at the path, that is the
 data as it was.
 
 **Example:**
@@ -309,7 +309,7 @@ function merge(neu:map a, neu:map b)
 
 Puts the entries of two maps in one.
 
-**Returns:** A map, with the entries of `a` and `b`. If both have a key, the value is
+**Returns:** A **map**, with the entries of `a` and `b`. If both have a key, the value is
 from `b`.
 
 **Example:**
@@ -329,7 +329,7 @@ function merge_deep(neu:map a, neu:map b)
 
 Puts the entries of two maps in one, and does the same with maps inside them.
 
-**Returns:** A map, as from [`merge`], but where both `a` and `b` have a map under a
+**Returns:** A **map**, as from [`merge`], but where both `a` and `b` have a map under a
 key, those two are merged as well.
 
 **Example:**
@@ -347,7 +347,7 @@ function pick(neu:map m, sequence wanted)
 
 Takes only some of the entries of a map.
 
-**Returns:** A map, with those of the keys in `wanted` that `m` has, in the order of
+**Returns:** A **map**, with those of the keys in `wanted` that `m` has, in the order of
 `wanted`.
 
 **Example:**
@@ -371,7 +371,7 @@ Sorts the elements of a sequence into groups.
 - `fn`: a function that takes an element and returns the key
   of its group
 
-**Returns:** A map, with a sequence of elements for each key.
+**Returns:** A **map**, with a sequence of elements for each key.
 
 **Example:**
 
@@ -391,7 +391,7 @@ function changes(object old, object new)
 
 Finds what is different between two versions of some data.
 
-**Returns:** A map, with an entry for each change. The key is the path to it. The value is a
+**Returns:** A **map**, with an entry for each change. The key is the path to it. The value is a
 map with what was there under `"from"` and what is there now under `"to"`. Only
 `"to"` is there if it was added, and only `"from"` if it was removed.
 
@@ -404,9 +404,7 @@ change. So is a sequence that has a different length now.
 map before = {"name" => "Ann", "at" => {"x" => 1, "y" => 2}}
 map now = {"name" => "Ann", "at" => {"x" => 5}, "hp" => 9}
 ? data:changes(before, now)
--- {{"at", "x"} => {"from" => 1, "to" => 5},
---  {"at", "y"} => {"from" => 2},
---  {"hp"}      => {"to" => 9}}
+-- {{"at", "x"} => {"from" => 1, "to" => 5}, {"at", "y"} => {"from" => 2}, {"hp"} => {"to" => 9}}
 ```
 
 **See also:** [`apply_changes`]
@@ -419,7 +417,7 @@ function apply_changes(object x, neu:map found)
 
 Makes the changes that [`changes`] found.
 
-**Returns:** An object, the data with the changes.
+**Returns:** An **object**, the data with the changes.
 
 `apply_changes(old, changes(old, new))` equals `new`. The data can be another
 version, too: that is a way to put together what two parts of a program did to the
@@ -429,7 +427,9 @@ same data.
 
 ```euphoria
 -- mine and yours both began as start
-object both = data:apply_changes(yours, data:changes(start, mine))
+map start = {"x" => 1, "y" => 1}
+map mine = {"x" => 5, "y" => 1}, yours = {"x" => 1, "y" => 8}
+? data:apply_changes(yours, data:changes(start, mine))     -- {"x" => 5, "y" => 8}
 ```
 
 [`apply_changes`]: #apply_changes

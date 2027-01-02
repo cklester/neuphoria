@@ -32,15 +32,15 @@ and [PostgreSQL databases], which tell more. PostgreSQL needs its library libpq.
 A program made with `neuc` that uses this file has SQLite in it. One that only needs one
 of the two databases is better off with `std/sqlite.e` or `std/postgres.e`.
 
-- [What Differs](#what-differs)
+- [What differs](#what-differs)
 - [Constants](#constants)
-- [Opening and Closing](#opening-and-closing): [`sql_open`](#sql_open), [`sql_close`](#sql_close), [`sql_kind`](#sql_kind)
-- [Errors and Special Values](#errors-and-special-values): [`sql_is_error`](#sql_is_error), [`sql_must`](#sql_must), [`sql_problem`](#sql_problem), [`sql_blob`](#sql_blob)
+- [Opening and closing](#opening-and-closing): [`sql_open`](#sql_open), [`sql_close`](#sql_close), [`sql_kind`](#sql_kind)
+- [Errors and special values](#errors-and-special-values): [`sql_is_error`](#sql_is_error), [`sql_must`](#sql_must), [`sql_problem`](#sql_problem), [`sql_blob`](#sql_blob)
 - [Running SQL](#running-sql): [`sql_exec`](#sql_exec), [`sql_query`](#sql_query), [`sql_value`](#sql_value)
 - [Transactions](#transactions): [`sql_begin`](#sql_begin), [`sql_commit`](#sql_commit), [`sql_rollback`](#sql_rollback), [`sql_in_transaction`](#sql_in_transaction)
-- [Prepared Statements](#prepared-statements): [`sql_prepare`](#sql_prepare), [`sql_finalize`](#sql_finalize), [`sql_run`](#sql_run), [`sql_all`](#sql_all), [`sql_bind`](#sql_bind), [`sql_next`](#sql_next), [`sql_columns`](#sql_columns)
+- [Prepared statements](#prepared-statements): [`sql_prepare`](#sql_prepare), [`sql_finalize`](#sql_finalize), [`sql_run`](#sql_run), [`sql_all`](#sql_all), [`sql_bind`](#sql_bind), [`sql_next`](#sql_next), [`sql_columns`](#sql_columns)
 
-## What Differs
+## What differs
 
 The functions are the same for both databases, but their SQL is not in all things:
 
@@ -79,7 +79,7 @@ What went wrong, from [`sql_problem`]:
 | `SQL_TRY_AGAIN` | Another program is in the way: try the transaction again |
 | `SQL_CANNOT_CONNECT` | The database cannot be opened, or the connection to it is lost |
 
-## Opening and Closing
+## Opening and closing
 
 ### sql_open
 
@@ -95,7 +95,7 @@ Opens a database.
   address of a PostgreSQL database (see [`pg_open`]). Otherwise it is the name of the file of
   an SQLite database, which is made if there is none (see [`sqlite_open`]).
 
-**Returns:** An object that stands for the database, or an error value.
+**Returns:** An **object** that stands for the database, or an error value.
 
 **Example:**
 
@@ -134,7 +134,7 @@ Tells which database it is.
 
 - `db`: a database from [`sql_open`]
 
-**Returns:** An integer, `SQL_SQLITE` or `SQL_POSTGRES`.
+**Returns:** An **integer**, `SQL_SQLITE` or `SQL_POSTGRES`.
 
 **Example:**
 
@@ -146,7 +146,7 @@ end if
 sql_must(sql_exec(db, $"create table if not exists note (id {number}, body text)"))
 ```
 
-## Errors and Special Values
+## Errors and special values
 
 ### sql_is_error
 
@@ -160,7 +160,7 @@ Tells whether a result is an error value.
 
 - `x`: any object
 
-**Returns:** An integer, 1 if `x` is `{SQL_ERROR, code, message}`, else 0. The code is SQLite's or
+**Returns:** An **integer**, 1 if `x` is `{SQL_ERROR, code, message}`, else 0. The code is SQLite's or
 PostgreSQL's own. [`sql_problem`] is the same for both.
 
 **See also:** [`sql_must`], [`sql_problem`]
@@ -177,7 +177,7 @@ Stops the program if a result is an error value.
 
 - `x`: any object, the result of one of the other functions
 
-**Returns:** An object, `x` itself, if it is not an error value.
+**Returns:** An **object**, `x` itself, if it is not an error value.
 
 The program stops as it does for [`crash`], so `try` and `catch`
 can deal with it.
@@ -196,7 +196,7 @@ Tells what kind of error it is, in the same way for both databases.
 
 - `x`: an error value
 
-**Returns:** An integer, one of the constants above, such as `SQL_UNIQUE`. 0 if `x` is not an
+**Returns:** An **integer**, one of the constants above, such as `SQL_UNIQUE`. 0 if `x` is not an
 error value.
 
 **Example:**
@@ -222,7 +222,7 @@ Makes a blob, to store bytes that are not text.
 
 - `bytes`: a sequence of integers from 0 to 255
 
-**Returns:** A sequence, `{SQL_BLOB, bytes}`. A blob in a row has this form too: its
+**Returns:** A **sequence**, `{SQL_BLOB, bytes}`. A blob in a row has this form too: its
 bytes are `value[2]`.
 
 ## Running SQL
@@ -238,11 +238,11 @@ Runs SQL that returns no rows.
 **Parameters:**
 
 - `db`: a database from [`sql_open`]
-- `sql`: a sequence, the SQL. Without parameters it can have several
+- `sql`: the SQL. Without parameters it can have several
   statements, with a semicolon after each.
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, the number of rows that were inserted, updated or deleted, or an
+**Returns:** An **object**, the number of rows that were inserted, updated or deleted, or an
 error value.
 
 If one of several statements fails, SQLite keeps what those before it did, and PostgreSQL
@@ -261,11 +261,11 @@ Runs a query and returns all its rows.
 **Parameters:**
 
 - `db`: a database from [`sql_open`]
-- `sql`: a sequence, one SQL statement
-- `params`: an object, the values of the parameters: a sequence or a map
+- `sql`: one SQL statement
+- `params`: the values of the parameters: a sequence or a map
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** A sequence of rows, which is empty if there are none, or an error value.
+**Returns:** A **sequence** of rows, which is empty if there are none, or an error value.
 A row is a sequence of values, or a map if `form` is `SQL_MAPS`.
 
 **Example:**
@@ -289,11 +289,11 @@ Runs a query and returns one value: the first column of the first row.
 **Parameters:**
 
 - `db`: a database from [`sql_open`]
-- `sql`: a sequence, one SQL statement
-- `params`: an object, the values of the parameters: a sequence or a map
+- `sql`: one SQL statement
+- `params`: the values of the parameters: a sequence or a map
 - `default`: an object to return if there are no rows
 
-**Returns:** An object, the value, or `default`, or an error value.
+**Returns:** An **object**, the value, or `default`, or an error value.
 
 **Example:**
 
@@ -322,7 +322,7 @@ Starts a transaction.
 
 - `db`: a database from [`sql_open`]
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 **Example:**
 
@@ -351,7 +351,7 @@ Ends a transaction and keeps its changes.
 
 - `db`: a database from [`sql_open`]
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 **See also:** [`sql_begin`], [`sql_rollback`]
 
@@ -367,7 +367,7 @@ Ends a transaction and undoes its changes.
 
 - `db`: a database from [`sql_open`]
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 **See also:** [`sql_begin`], [`sql_commit`]
 
@@ -383,9 +383,9 @@ Tells whether a transaction is open.
 
 - `db`: a database from [`sql_open`]
 
-**Returns:** An integer, 1 or 0.
+**Returns:** An **integer**, 1 or 0.
 
-## Prepared Statements
+## Prepared statements
 
 A prepared statement is quicker if it runs many times with other values. It is also the way
 to get rows one at a time.
@@ -401,9 +401,9 @@ Prepares one SQL statement.
 **Parameters:**
 
 - `db`: a database from [`sql_open`]
-- `sql`: a sequence, one SQL statement
+- `sql`: one SQL statement
 
-**Returns:** An object that stands for the statement, or an error value.
+**Returns:** An **object** that stands for the statement, or an error value.
 
 **Example:**
 
@@ -442,9 +442,9 @@ Runs a prepared statement that returns no rows.
 **Parameters:**
 
 - `stmt`: a statement from [`sql_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, the number of rows that were changed, or an error value.
+**Returns:** An **object**, the number of rows that were changed, or an error value.
 
 **See also:** [`sql_exec`]
 
@@ -459,10 +459,10 @@ Runs a prepared query and returns all its rows.
 **Parameters:**
 
 - `stmt`: a statement from [`sql_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** A sequence of rows, or an error value, as from [`sql_query`].
+**Returns:** A **sequence** of rows, or an error value, as from [`sql_query`].
 
 ### sql_bind
 
@@ -476,9 +476,9 @@ row next.
 **Parameters:**
 
 - `stmt`: a statement from [`sql_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 ### sql_next
 
@@ -493,7 +493,7 @@ Returns the next row of a prepared query.
 - `stmt`: a statement from [`sql_prepare`]
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** An object: a row, as from [`sql_query`], or 0 after the last one, or
+**Returns:** An **object**: a row, as from [`sql_query`], or 0 after the last one, or
 an error value.
 
 **Example:**
@@ -523,7 +523,7 @@ Returns the names of the columns of a prepared query.
 
 - `stmt`: a statement from [`sql_prepare`]
 
-**Returns:** A sequence of names. It is empty if the statement returns no rows.
+**Returns:** A **sequence** of names. It is empty if the statement returns no rows.
 
 [PostgreSQL databases]: postgres.md#postgresql-databases
 [SQLite databases]: sqlite.md#sqlite-databases

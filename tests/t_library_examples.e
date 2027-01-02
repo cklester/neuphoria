@@ -7,6 +7,7 @@
 -- To check one file:  neu t_library_examples.e sequence
 
 include std/unittest.e
+include std/data.e as data
 include std/filesys.e
 include std/io.e
 include std/sequence.e
@@ -17,7 +18,20 @@ ifdef not EUC then
 
 -- those with texts that are written for this test
 constant FILES = {"sequence", "text", "io", "filesys", "math", "sort", "search", "types", "convert", "map", "console", "datetime", "stats", "regex",
-	"get", "pretty", "error", "utils", "cmdline", "os", "rand", "primes", "socket", "net/common", "net/url", "net/dns", "machine", "dll", "eumem"}
+	"get", "pretty", "error", "utils", "cmdline", "os", "rand", "primes", "socket", "net/common", "net/url", "net/dns", "machine", "dll", "eumem",
+	"eds", "serialize", "base64", "image", "hash", "json", "data", "store", "store_eds", "sqlite", "sql", "archive"}
+
+-- what the examples of a file take for granted: a variable, and how it is made
+constant GIVEN = {
+	"data" => {"game", `map game = {"players" => {{"name" => "Ann", "hp" => 100}, {"name" => "Bob", "hp" => 80}},
+		"options" => {"sound" => {"volume" => 7}}}`},
+	"store" => {"s", `atom s = store_open(":memory:")`},
+	"sqlite" => {"db", `object db = sqlite_open(":memory:")
+		sequence friends = {{"Ann", 31}, {"Bo", 27}}
+		sqlite_must(sqlite_exec(db, "create table friend (name text, age int)"))`},
+	"sql" => {"db", `object db = sql_open(":memory:")
+		sequence friends = {{"Ann", 31}, {"Bo", 27}}`}
+}
 
 constant INCLUDE = canonical_path("../include")
 integer failed = 0
@@ -36,7 +50,9 @@ function near(object a, object b)
 			end if
 		end if
 		return a = b or (a - b < size * 0.00001 and b - a < size * 0.00001)
-	elsif atom(a) or atom(b) or length(a) != length(b) then
+	elsif not sequence(a) or not sequence(b) then
+		return equal(a, b)
+	elsif length(a) != length(b) then
 		return 0
 	end if
 	for i = 1 to length(a) do
@@ -63,6 +79,18 @@ public procedure checks_end()
 	abort(bad > 0)
 end procedure
 `
+
+-- does the example make this variable itself?
+function declares(sequence code, sequence name)
+	for line in code do
+		for kind in {"atom ", "object ", "map "} do
+			if begins(kind & name & " = ", line) then
+				return 1
+			end if
+		end for
+	end for
+	return 0
+end function
 
 -- the value that the text gives after code such as  ? x   -- value
 function value_at(sequence line)
@@ -113,6 +141,9 @@ for name in wanted do
 				other = 0 -- the end of one that is not a program
 			elsif inside then
 				count += 1
+				if data:has(GIVEN, name) and not declares(code, GIVEN[name][1]) then
+					code = prepend(code, GIVEN[name][2])
+				end if
 				sequence file = sprintf("%s_%d.e", {flat, started})
 				write_file(WORK & "/" & file, "include checker.e\ninclude std/" & name & ".e\n"
 					& join(code, "\n") & "\n")

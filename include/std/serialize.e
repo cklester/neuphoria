@@ -1,5 +1,27 @@
 --****
 -- # Values as bytes
+--
+-- Turns any value into bytes and back, to keep it in a file or send it to another program.
+--
+-- ```
+-- include std/serialize.e
+--
+-- map game = {"player" => "Ann", "points" => {10, 25, 7}}
+-- if dump(game, "game.dat") = 0 then
+--     puts(2, "The game cannot be saved\n")
+-- end if
+--
+-- sequence saved = load("game.dat")
+-- if saved[1] then
+--     game = saved[2]
+-- end if
+-- ```
+--
+-- - Numbers, strings, sequences and maps come back as they were. A routine cannot be written.
+-- - Only Neuphoria reads these bytes. For other programs, or to read the file yourself, use
+--   [JSON].
+-- - For settings and scores, [Saved data] finds the right folder as well. To keep many values, use a
+--   store: see [Keeping values by name].
 namespace serialize
 include std/seqops.e
 
@@ -298,106 +320,44 @@ end function
 -- ## Routines
 
 --**
--- Converts a serialized object in to a standard Neuphoria object.
+-- Turns bytes back into a value.
 --
 -- Parameters:
--- - `sdata`: either a sequence containing one or more concatenated serialized objects or
---   an open file handle. If this is a file handle, the current position in the
---   file is assumed to be at a serialized object in the file.
--- - `pos`: optional index into `sdata`. If omitted 1 is assumed. The index must
---   point to the start of a serialized object.
+-- - `sdata`: the bytes from [`serialize`], or the number of a file that was opened with `"rb"`
+-- - `pos`: where the value starts in the bytes. The default is 1. For a file this is not used: the
+--   value is read from where the file is.
 --
 -- Returns:
--- The return **value**, depends on the input type.
---
--- - If `sdata` is a file handle then
---   this function returns a Neuphoria object that had been stored in the file, and
---   moves the current file to the first byte after the stored object.
--- - If `sdata` is a sequence then this returns a two-element sequence.
---   The *first* element is the Neuphoria object that corresponds to the serialized
---   object that begins at index `pos`, and the *second* element is the index
---   position in the input parameter just after the serialized object.
+-- - For a file, the **value**. The file is now just after it, ready for the next one.
+-- - For bytes, a **sequence**: `{value, next}`, where `next` is the place after the value.
 --
 -- Errors:
--- Stops with an error if the data is damaged, or ends too early, or if sequences in it are
--- more than 1024 deep in each other. For data from outside, use a `try` block.
+-- It is an error if the bytes are damaged or do not go on to the end, or if sequences are more than
+-- 1024 deep in each other. Use `try` for data from outside.
 --
--- Comments:
--- A serialized object is one that has been returned from the [`serialize`] function.
---
--- Example 1:
+-- Example:
 -- ```
--- sequence objcache
--- objcache = serialize(FirstName) &
---            serialize(LastName) &
---            serialize(PhoneNumber) &
---            serialize(Address)
---
--- sequence res
--- integer pos = 1
--- res = deserialize( objcache , pos)
--- FirstName = res[1] pos = res[2]
--- res = deserialize( objcache , pos)
--- LastName = res[1] pos = res[2]
--- res = deserialize( objcache , pos)
--- PhoneNumber = res[1] pos = res[2]
--- res = deserialize( objcache , pos)
--- Address = res[1] pos = res[2]
+-- sequence bytes = serialize("Ann") & serialize({31, 45})
+-- sequence first = deserialize(bytes)
+-- ? first[1]                          -- "Ann"
+-- ? deserialize(bytes, first[2])      -- {{31,45},15}
 -- ```
 --
--- Example 2:
+-- Example:
 -- ```
--- sequence objcache
--- objcache = serialize({FirstName,
---                      LastName,
---                      PhoneNumber,
---                      Address})
+-- integer fn = open("friends.dat", "wb")
+-- puts(fn, serialize("Ann"))
+-- puts(fn, serialize({31, 45}))
+-- close(fn)
 --
--- sequence res
--- res = deserialize( objcache )
--- FirstName = res[1][1]
--- LastName = res[1][2]
--- PhoneNumber = res[1][3]
--- Address = res[1][4]
+-- fn = open("friends.dat", "rb")
+-- ? deserialize(fn)     -- "Ann"
+-- ? deserialize(fn)     -- {31,45}
+-- close(fn)
 -- ```
 --
--- Example 3:
--- ```
--- integer fh
--- fh = open("cust.dat", "wb")
--- puts(fh, serialize(FirstName))
--- puts(fh, serialize(LastName))
--- puts(fh, serialize(PhoneNumber))
--- puts(fh, serialize(Address))
--- close(fh)
---
--- fh = open("cust.dat", "rb")
--- FirstName = deserialize(fh)
--- LastName = deserialize(fh)
--- PhoneNumber = deserialize(fh)
--- Address = deserialize(fh)
--- close(fh)
--- ```
---
--- Example 4:
--- ```
--- integer fh
--- fh = open("cust.dat", "wb")
--- puts(fh, serialize({FirstName,
---                     LastName,
---                     PhoneNumber,
---                     Address}))
--- close(fh)
---
--- sequence res
--- fh = open("cust.dat", "rb")
--- res = deserialize(fh)
--- close(fh)
--- FirstName = res[1]
--- LastName = res[2]
--- PhoneNumber = res[3]
--- Address = res[4]
--- ```
+-- See Also:
+-- [`load`]
 
 public function deserialize(object sdata, integer pos = 1)
 -- read a serialized Euphoria object
@@ -427,61 +387,25 @@ export function deserialize_quietly(integer fh)
 end function
 
 --**
--- Converts a standard Neuphoria object in to a serialized version of it.
+-- Turns a value into bytes.
 --
 -- Parameters:
--- - `euobj`: any Neuphoria object.
+-- - `x`: the value
 --
 -- Returns:
--- A sequence, this is the serialized version of the input object.
---
--- Comments:
--- A serialized object is one that has been converted to a set of byte values. This
--- can then by written directly out to a file for storage.
---
--- You can use the [`deserialize`] function to convert it back into a standard
--- Neuphoria object.
+-- A **sequence** of bytes, numbers from 0 to 255. Write them to a file that was opened with `"wb"`.
 --
 -- Errors:
--- Sequences and maps can be 1024 deep in each other. Deeper is an error.
+-- Sequences and maps can be 1024 deep in each other. Deeper is an error, and so is a routine.
 --
--- Example 1:
+-- Example:
 -- ```
--- integer fh
--- fh = open("cust.dat", "wb")
--- puts(fh, serialize(FirstName))
--- puts(fh, serialize(LastName))
--- puts(fh, serialize(PhoneNumber))
--- puts(fh, serialize(Address))
--- close(fh)
+-- ? serialize({1, 2, 3})                     -- {254,3,10,11,12}
 --
--- fh = open("cust.dat", "rb")
--- FirstName = deserialize(fh)
--- LastName = deserialize(fh)
--- PhoneNumber = deserialize(fh)
--- Address = deserialize(fh)
--- close(fh)
 -- ```
 --
--- Example 2:
--- ```
--- integer fh
--- fh = open("cust.dat", "wb")
--- puts(fh, serialize({FirstName,
---                     LastName,
---                     PhoneNumber,
---                     Address}))
--- close(fh)
---
--- sequence res
--- fh = open("cust.dat", "rb")
--- res = deserialize(fh)
--- close(fh)
--- FirstName = res[1]
--- LastName = res[2]
--- PhoneNumber = res[3]
--- Address = res[4]
--- ```
+-- See Also:
+-- [`deserialize`], [`dump`]
 public function serialize(object x)
 	return serialize_object(x, 1)
 end function
@@ -568,32 +492,18 @@ function serialize_object(object x, integer depth)
 end function
 
 --**
--- Saves a Neuphoria object to disk in a binary format.
+-- Writes a value to a file. If there is such a file, it is replaced.
 --
 -- Parameters:
--- - `data`: any Neuphoria object.
--- - `filename`: the name of the file to save it to.
+-- - `data`: the value
+-- - `filename`: the name of the file
 --
 -- Returns:
--- An integer, 0 if the file cannot be made or written, otherwise the number of bytes in the
--- created file.
+-- An **integer**: how many bytes the file has, or 0 if it cannot be written.
 --
--- Comments:
--- If the named file does not exist it is created, otherwise it is overwritten.
---
--- You can use the [`load`] function to recover the data from the file.
---
--- Example 1:
--- ```
--- include std/serialize.e
--- integer size = dump(myData, theFileName)
--- if size = 0 then
---     puts(1, "Failed to save data to file\n")
--- else
---     printf(1, "Saved file is %d bytes long\n", size)
--- end if
--- ```
-public function dump(sequence data, sequence filename)
+-- See Also:
+-- [`load`]
+public function dump(object data, sequence filename)
 	sequence sdata = serialize(data)
 	if io:write_file(filename, sdata, io:BINARY_MODE) = -1 then
 		return 0
@@ -602,30 +512,23 @@ public function dump(sequence data, sequence filename)
 end function
 
 --**
--- Restores a Neuphoria object that has been saved to disk by [`dump`].
+-- Reads a value from a file that [`dump`] wrote.
 --
 -- Parameters:
--- - `filename`: the name of the file to restore it from.
+-- - `filename`: the name of the file
 --
 -- Returns:
--- A sequence, the first element is the result code. If the result code is 0
--- then it means that the function failed: there is no such file, or it is damaged. Otherwise the restored data is in the
--- second element.
+-- A **sequence**: `{1, value}`, or `{0}` if there is no such file or it is damaged.
 --
--- Comments:
--- This is used to load back data from a file created by the [`dump`]
--- function.
+-- Example:
+-- ```
+-- dump({"Ann", 31}, "ann.dat")
+-- ? load("ann.dat")         -- {1,{"Ann",31}}
+-- ? load("nobody.dat")      -- {0}
+-- ```
 --
--- Example 1:
--- ```
--- include std/serialize.e
--- sequence mydata = load(theFileName)
--- if mydata[1] = 0 then
---     puts(1, "Failed to load data from file\n")
--- else
---     mydata = mydata[2] -- Restored data is in second element.
--- end if
--- ```
+-- See Also:
+-- [`dump`]
 public function load(sequence filename)
 	integer fh
 	sequence sdata

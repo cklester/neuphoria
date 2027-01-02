@@ -23,14 +23,14 @@ else
 end if
 ```
 
-- [How JSON Looks in Neuphoria](#how-json-looks-in-neuphoria)
+- [How JSON looks in Neuphoria](#how-json-looks-in-neuphoria)
 - [Constants](#constants)
-- [Reading and Writing](#reading-and-writing): [`json_parse`](#json_parse), [`json_is_error`](#json_is_error), [`json_text`](#json_text), [`json_valid`](#json_valid)
-- [Looking Inside](#looking-inside): [`json_get`](#json_get), [`json_type`](#json_type), [`json_keys`](#json_keys), [`json_values`](#json_values)
-- [Building Values](#building-values): [`json_object`](#json_object), [`json_array`](#json_array), [`json_bool`](#json_bool)
+- [Reading and writing](#reading-and-writing): [`json_parse`](#json_parse), [`json_is_error`](#json_is_error), [`json_text`](#json_text), [`json_valid`](#json_valid)
+- [Looking inside](#looking-inside): [`json_get`](#json_get), [`json_type`](#json_type), [`json_keys`](#json_keys), [`json_values`](#json_values)
+- [Building values](#building-values): [`json_object`](#json_object), [`json_array`](#json_array), [`json_bool`](#json_bool)
 - [Maps and JSON](#maps-and-json): [`json_to_data`](#json_to_data), [`json_from_data`](#json_from_data)
 
-## How JSON Looks in Neuphoria
+## How JSON looks in Neuphoria
 
 Arrays and objects carry a tag that says which they are:
 
@@ -67,7 +67,7 @@ Tags, the first element of an object, an array and an error:
 
 `JSON_NULL`, `JSON_TRUE`, `JSON_FALSE`
 
-## Reading and Writing
+## Reading and writing
 
 ### json_parse
 
@@ -81,7 +81,7 @@ Reads JSON text.
 
 - `text`: a sequence of characters, the JSON text
 
-**Returns:** An object, the value in the form described above, or if `text` is
+**Returns:** An **object**, the value in the form described above, or if `text` is
 not valid JSON, `{JSON_ERROR, position, message}`. `position` is the
 index in `text` where the problem is (one past the end if the text
 stops too soon), and `message` says what is wrong, with the line and
@@ -100,16 +100,12 @@ column. Test for this with [`json_is_error`].
 - If an object has the same key more than once, every one is kept.
 - Arrays and objects may nest 1024 deep; deeper is an error.
 
-**Example 1:**
+**Example:**
 
 ```euphoria
-object x = json_parse(`[1, 2.5, "three", null]`)
--- x is {JSON_ARRAY, {1, 2.5, "three", JSON_NULL}}
-```
+? json_parse(`[1, 2.5, "three", null]`)
+-- {JSON_ARRAY, {1, 2.5, "three", JSON_NULL}}
 
-**Example 2:**
-
-```euphoria
 object x = json_parse("[1, 2")
 if json_is_error(x) then
     printf(1, "position %d: %s\n", {x[2], x[3]})
@@ -130,7 +126,7 @@ Tells whether the result of [`json_parse`] is an error.
 
 - `x`: any object
 
-**Returns:** An integer, 1 if `x` is `{JSON_ERROR, position, message}`, else 0.
+**Returns:** An **integer**, 1 if `x` is `{JSON_ERROR, position, message}`, else 0.
 
 **See also:** [`json_parse`]
 
@@ -148,12 +144,13 @@ Writes a value as JSON text.
 - `pretty`: if not 0, put each item on its own line, indented by four
   spaces a level. The default is 0, the shortest text.
 
-**Returns:** A sequence of characters, the JSON text.
+**Returns:** A **sequence** of characters, the JSON text.
 
-**Errors:** Stops the program if `x` is not such a value, with a message that says
-what is wrong and where. That covers a sequence that is neither tagged
+**Errors:** It is an error if `x` is not such a value. The message says
+what is wrong and where. This is so for a sequence that is neither tagged
 nor a string of characters, keys and values of different lengths, an
-infinity or a NaN, and nesting deeper than 1024. Use [`json_valid`] first for data that may not be right.
+infinity or a NaN, and nesting deeper than 1024. Use [`json_valid`] first for data that may
+not be right.
 
 Numbers with a fraction are written with the fewest digits that read
 back as the same number. Characters outside ASCII are written as they
@@ -162,9 +159,8 @@ are, not as `\u` escapes.
 **Example:**
 
 ```euphoria
-sequence s = json_text(json_object({"name", "sizes"},
-                                   {"box", json_array({3, 4.5})}))
--- s is `{"name":"box","sizes":[3,4.5]}`
+? json_text(json_object({"name", "sizes"}, {"box", json_array({3, 4.5})}))
+-- `{"name":"box","sizes":[3,4.5]}`
 ```
 
 **See also:** [`json_parse`], [`json_valid`], [`json_object`], [`json_array`]
@@ -181,13 +177,13 @@ Tells whether [`json_text`] can write a value.
 
 - `x`: any object
 
-**Returns:** An integer, 1 if `x` is a value in the form described above, else 0.
+**Returns:** An **integer**, 1 if `x` is a value in the form described above, else 0.
 
 This does the work of `json_text`, so it takes as long.
 
 **See also:** [`json_text`]
 
-## Looking Inside
+## Looking inside
 
 ### json_get
 
@@ -207,7 +203,7 @@ Gets a value from inside an object or array.
     each looked up in what the one before it found
 - `default`: what to return if there is no such value. The default is 0.
 
-**Returns:** An object, the value found, or `default`.
+**Returns:** An **object**, the value found, or `default`.
 
 - A value that is there but is `null` is returned as `JSON_NULL`, not
   as `default`.
@@ -239,7 +235,7 @@ Names the type of a value.
 
 - `x`: any object
 
-**Returns:** A sequence, one of `"object"`, `"array"`, `"string"`,
+**Returns:** A **sequence**, one of `"object"`, `"array"`, `"string"`,
 `"number"`, `"boolean"`, `"null"` or `"error"`, or `""` if
 `x` is none of these.
 
@@ -249,12 +245,9 @@ first element; [`json_valid`] checks all of a value.
 **Example:**
 
 ```euphoria
-switch json_type(x) do
-    case "object" then
-        show_keys(json_keys(x))
-    case "string" then
-        puts(1, x)
-end switch
+? json_type(json_parse("[1, 2]"))     -- "array"
+? json_type(json_parse("true"))       -- "boolean"
+? json_type("text")                   -- "string"
 ```
 
 **See also:** [`json_valid`], [`json_is_error`]
@@ -271,16 +264,13 @@ Gets the keys of an object.
 
 - `x`: a value
 
-**Returns:** A sequence, the object's keys in order, or `{}` if `x` is not an
+**Returns:** A **sequence**, the object's keys in order, or `{}` if `x` is not an
 object.
 
 **Example:**
 
 ```euphoria
-sequence keys = json_keys(x), values = json_values(x)
-for i = 1 to length(keys) do
-    printf(1, "%s: %s\n", {keys[i], json_text(values[i])})
-end for
+? json_keys(json_parse(`{"x": 10, "y": 20}`))     -- {"x", "y"}
 ```
 
 **See also:** [`json_values`], [`json_get`]
@@ -297,21 +287,19 @@ Gets the values of an object, or the items of an array.
 
 - `x`: a value
 
-**Returns:** A sequence, the object's values in the order of [`json_keys`], or
+**Returns:** A **sequence**, the object's values in the order of [`json_keys`], or
 the array's items, or `{}` if `x` is neither.
 
 **Example:**
 
 ```euphoria
-sequence prices = json_values(json_get(x, "prices"))
-for i = 1 to length(prices) do
-    ? prices[i]
-end for
+? json_values(json_parse(`{"x": 10, "y": 20}`))     -- {10, 20}
+? json_values(json_parse("[7, 8, 9]"))             -- {7, 8, 9}
 ```
 
 **See also:** [`json_keys`], [`json_get`]
 
-## Building Values
+## Building values
 
 ### json_object
 
@@ -326,10 +314,10 @@ Makes an object.
 - `keys`: a sequence of strings
 - `values`: a sequence of as many values
 
-**Returns:** A sequence, `{JSON_OBJECT, keys, values}`. With no arguments it is
+**Returns:** A **sequence**, `{JSON_OBJECT, keys, values}`. With no arguments it is
 the empty object.
 
-**Errors:** Stops the program if `keys` and `values` have different lengths.
+**Errors:** It is an error if `keys` and `values` have different lengths.
 
 **Example:**
 
@@ -352,7 +340,7 @@ Makes an array.
 
 - `items`: a sequence of values
 
-**Returns:** A sequence, `{JSON_ARRAY, items}`. With no arguments it is the empty
+**Returns:** A **sequence**, `{JSON_ARRAY, items}`. With no arguments it is the empty
 array.
 
 **Example:**
@@ -375,12 +363,13 @@ Makes `JSON_TRUE` or `JSON_FALSE` from the result of a test.
 
 - `test`: an atom
 
-**Returns:** A sequence, `JSON_FALSE` if `test` is 0, else `JSON_TRUE`.
+**Returns:** A **sequence**, `JSON_FALSE` if `test` is 0, else `JSON_TRUE`.
 
 **Example:**
 
 ```euphoria
-sequence x = json_object({"in_stock"}, {json_bool(count > 0)})
+integer count = 3
+? json_text(json_object({"in_stock"}, {json_bool(count > 0)}))     -- `{"in_stock":true}`
 ```
 
 ## Maps and JSON
@@ -397,7 +386,7 @@ Turns a value from [`json_parse`] into maps and plain sequences.
 
 - `x`: a value in the form described at the top
 
-**Returns:** An object. An object becomes a map, an array a sequence, true 1 and
+**Returns:** An **object**. An object becomes a map, an array a sequence, true 1 and
 false 0. `JSON_NULL` stays as it is. If an object has the same key more
 than once, the last one counts.
 
@@ -429,7 +418,7 @@ Turns maps and plain sequences into the form that [`json_text`] writes.
   with more of these in it. Values in the form described at the top can be
   anywhere in it, and stay as they are.
 
-**Returns:** An object, for `json_text`.
+**Returns:** An **object**, for `json_text`.
 
 A [string](../language/types.md) becomes a JSON string, and any other sequence an array. So
 `"Hi"` is written as `"Hi"`, `{72, 105}` as `[72,105]`, `""` as `""`

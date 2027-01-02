@@ -174,6 +174,9 @@ Records keep their elements as they are. An old database has bytes where accente
 use `utf8_decode` on it once, and store the result. Keys of text that is not English
 must be converted too, for otherwise they are not found.
 
+Euphoria 4 cannot read whole numbers of more than 16 digits that Neuphoria has stored. All
+others it can.
+
 ## And and or
 
 The right side of `and` and `or` is not worked out if the left side settles the answer, in every place and not only in an `if`. So a function on the right side may not be called:

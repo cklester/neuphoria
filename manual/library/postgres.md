@@ -48,11 +48,11 @@ pg_close(db)
 - [Errors](#errors)
 - [Tasks](#tasks)
 - [Constants](#constants)
-- [Opening and Closing](#opening-and-closing): [`pg_available`](#pg_available), [`pg_library`](#pg_library), [`pg_open`](#pg_open), [`pg_close`](#pg_close), [`pg_timeout`](#pg_timeout), [`pg_version`](#pg_version), [`pg_library_version`](#pg_library_version)
-- [Errors and Special Values](#errors-and-special-values): [`pg_is_error`](#pg_is_error), [`pg_must`](#pg_must), [`pg_blob`](#pg_blob), [`pg_list`](#pg_list)
+- [Opening and closing](#opening-and-closing): [`pg_available`](#pg_available), [`pg_library`](#pg_library), [`pg_open`](#pg_open), [`pg_close`](#pg_close), [`pg_timeout`](#pg_timeout), [`pg_version`](#pg_version), [`pg_library_version`](#pg_library_version)
+- [Errors and special values](#errors-and-special-values): [`pg_is_error`](#pg_is_error), [`pg_must`](#pg_must), [`pg_blob`](#pg_blob), [`pg_list`](#pg_list)
 - [Running SQL](#running-sql): [`pg_exec`](#pg_exec), [`pg_query`](#pg_query), [`pg_value`](#pg_value)
 - [Transactions](#transactions): [`pg_begin`](#pg_begin), [`pg_commit`](#pg_commit), [`pg_rollback`](#pg_rollback), [`pg_in_transaction`](#pg_in_transaction)
-- [Prepared Statements](#prepared-statements): [`pg_prepare`](#pg_prepare), [`pg_finalize`](#pg_finalize), [`pg_run`](#pg_run), [`pg_all`](#pg_all), [`pg_bind`](#pg_bind), [`pg_next`](#pg_next), [`pg_columns`](#pg_columns)
+- [Prepared statements](#prepared-statements): [`pg_prepare`](#pg_prepare), [`pg_finalize`](#pg_finalize), [`pg_run`](#pg_run), [`pg_all`](#pg_all), [`pg_bind`](#pg_bind), [`pg_next`](#pg_next), [`pg_columns`](#pg_columns)
 
 ## Values
 
@@ -145,7 +145,7 @@ Some of the codes in an error value:
 | `PG_DEADLOCK` | Two transactions waited for each other: do this one again |
 | `PG_CANCELLED` | The statement was cancelled, or took longer than [`pg_timeout`] allows |
 
-## Opening and Closing
+## Opening and closing
 
 ### pg_available
 
@@ -155,7 +155,7 @@ function pg_available()
 
 Tells whether libpq was found, so that databases can be opened.
 
-**Returns:** An integer, 1 if it was, else 0.
+**Returns:** An **integer**, 1 if it was, else 0.
 
 **See also:** [`pg_library`]
 
@@ -169,9 +169,9 @@ Tells where libpq is, if it is not in one of the usual places.
 
 **Parameters:**
 
-- `file`: a sequence, the name of the library, with its path
+- `file`: the name of the library, with its path
 
-**Returns:** An integer, 1 if it can be used, else 0.
+**Returns:** An **integer**, 1 if it can be used, else 0.
 
 Call this before all else. Once libpq was found, it stays the same.
 
@@ -190,9 +190,9 @@ Connects to a database.
   [libpq](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING):
   `"postgres://name:password@host:5432/database"` or
   `"host=localhost dbname=shop user=ann"`
-- `timeout`: an atom, the most seconds to wait for the server, or 0 for no limit
+- `timeout`: the most seconds to wait for the server, or 0 for no limit
 
-**Returns:** An object, a number that stands for the database, or an error value.
+**Returns:** An **object**, a number that stands for the database, or an error value.
 
 - What the address leaves out comes from the environment variables of PostgreSQL, such as
   `PGHOST` and `PGUSER`. So does all of it if it is `""`.
@@ -244,9 +244,9 @@ Sets how long a statement may take.
 **Parameters:**
 
 - `db`: a database from [`pg_open`]
-- `seconds`: an atom, the longest time, or 0 for no limit, as it is at first
+- `seconds`: the longest time, or 0 for no limit, as it is at first
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 A statement that takes longer is stopped, and returns an error value with the code
 `PG_CANCELLED`.
@@ -263,7 +263,7 @@ Tells which version of PostgreSQL the server has.
 
 - `db`: a database from [`pg_open`]
 
-**Returns:** A sequence, such as `"17.2"`.
+**Returns:** A **sequence**, such as `"17.2"`.
 
 ### pg_library_version
 
@@ -273,9 +273,9 @@ function pg_library_version()
 
 Tells which version of libpq was found.
 
-**Returns:** A sequence, such as `"17.2"`, or `""` if there is none.
+**Returns:** A **sequence**, such as `"17.2"`, or `""` if there is none.
 
-## Errors and Special Values
+## Errors and special values
 
 ### pg_is_error
 
@@ -289,7 +289,7 @@ Tells whether a result is an error value.
 
 - `x`: any object
 
-**Returns:** An integer, 1 if `x` is `{SQL_ERROR, code, message}`, else 0.
+**Returns:** An **integer**, 1 if `x` is `{SQL_ERROR, code, message}`, else 0.
 
 **Example:**
 
@@ -318,7 +318,7 @@ Stops the program if a result is an error value.
 
 - `x`: any object, the result of one of the other functions
 
-**Returns:** An object, `x` itself, if it is not an error value.
+**Returns:** An **object**, `x` itself, if it is not an error value.
 
 The program stops as it does for [`crash`], so `try` and `catch`
 can deal with it. The message has the code in it.
@@ -344,7 +344,7 @@ Makes a blob, to store bytes that are not text.
 
 - `bytes`: a sequence of integers from 0 to 255
 
-**Returns:** A sequence, `{SQL_BLOB, bytes}`. A `bytea` value in a row has this form too: its
+**Returns:** A **sequence**, `{SQL_BLOB, bytes}`. A `bytea` value in a row has this form too: its
 bytes are `value[2]`.
 
 ### pg_list
@@ -359,7 +359,7 @@ Makes a list to give to a statement as one value.
 
 - `elements`: a sequence of numbers, texts and `SQL_NULL`
 
-**Returns:** A sequence, `{SQL_LIST, elements}`. In a row that you get, a list is just a
+**Returns:** A **sequence**, `{SQL_LIST, elements}`. In a row that you get, a list is just a
 sequence.
 
 **Example:**
@@ -382,11 +382,11 @@ Runs SQL that returns no rows.
 **Parameters:**
 
 - `db`: a database from [`pg_open`]
-- `sql`: a sequence, the SQL. Without parameters it can have several
+- `sql`: the SQL. Without parameters it can have several
   statements, with a semicolon after each.
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, the number of rows that were inserted, updated or deleted, or an
+**Returns:** An **object**, the number of rows that were inserted, updated or deleted, or an
 error value.
 
 - If one of several statements fails, none of them is done, unless they have transactions of
@@ -413,11 +413,11 @@ Runs a query and returns all its rows.
 **Parameters:**
 
 - `db`: a database from [`pg_open`]
-- `sql`: a sequence, one SQL statement
-- `params`: an object, the values of the parameters: a sequence or a map
+- `sql`: one SQL statement
+- `params`: the values of the parameters: a sequence or a map
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** A sequence of rows, which is empty if there are none, or an error value.
+**Returns:** A **sequence** of rows, which is empty if there are none, or an error value.
 A row is a sequence of values, or a map if `form` is `SQL_MAPS`.
 
 - To go through more rows than fit in memory, use [`pg_prepare`] and
@@ -446,11 +446,11 @@ Runs a query and returns one value: the first column of the first row.
 **Parameters:**
 
 - `db`: a database from [`pg_open`]
-- `sql`: a sequence, one SQL statement
-- `params`: an object, the values of the parameters: a sequence or a map
+- `sql`: one SQL statement
+- `params`: the values of the parameters: a sequence or a map
 - `default`: an object to return if there are no rows
 
-**Returns:** An object, the value, or `default`, or an error value.
+**Returns:** An **object**, the value, or `default`, or an error value.
 
 This is also how to learn the number that PostgreSQL gave to a new row: end the `insert`
 with `returning id`.
@@ -497,7 +497,7 @@ Starts a transaction.
 
 - `db`: a database from [`pg_open`]
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 Transactions do not nest: this is an error value while one is open. SQL's `savepoint`
 does.
@@ -516,7 +516,7 @@ Ends a transaction and keeps its changes.
 
 - `db`: a database from [`pg_open`]
 
-**Returns:** An object, 0, or an error value. If a statement in the transaction failed, nothing is
+**Returns:** An **object**, 0, or an error value. If a statement in the transaction failed, nothing is
 kept, and the error value has the code `PG_FAILED_TRANSACTION`.
 
 Either way the transaction is over.
@@ -535,7 +535,7 @@ Ends a transaction and undoes its changes.
 
 - `db`: a database from [`pg_open`]
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 **See also:** [`pg_begin`], [`pg_commit`]
 
@@ -551,9 +551,9 @@ Tells whether a transaction is open.
 
 - `db`: a database from [`pg_open`]
 
-**Returns:** An integer, 1 or 0. It is 1 for a transaction that has failed, too.
+**Returns:** An **integer**, 1 or 0. It is 1 for a transaction that has failed, too.
 
-## Prepared Statements
+## Prepared statements
 
 PostgreSQL reads SQL and works out a plan before it runs it. A prepared statement
 does that once, however often it runs with other values. It is also the way to get
@@ -580,9 +580,9 @@ Prepares one SQL statement.
 **Parameters:**
 
 - `db`: a database from [`pg_open`]
-- `sql`: a sequence, one SQL statement
+- `sql`: one SQL statement
 
-**Returns:** An object, a number that stands for the statement, or an error value.
+**Returns:** An **object**, a number that stands for the statement, or an error value.
 
 - The SQL has either names such as `:age`, or `?`, or `$1`.
 - PostgreSQL works out the types of the parameters now. If one stands for a whole number, a
@@ -616,9 +616,9 @@ Runs a prepared statement that returns no rows.
 **Parameters:**
 
 - `stmt`: a statement from [`pg_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, the number of rows that were inserted, updated or deleted, or an
+**Returns:** An **object**, the number of rows that were inserted, updated or deleted, or an
 error value.
 
 **See also:** [`pg_exec`]
@@ -634,10 +634,10 @@ Runs a prepared query and returns all its rows.
 **Parameters:**
 
 - `stmt`: a statement from [`pg_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** A sequence of rows, or an error value, as from [`pg_query`].
+**Returns:** A **sequence** of rows, or an error value, as from [`pg_query`].
 
 ### pg_bind
 
@@ -651,9 +651,9 @@ row next.
 **Parameters:**
 
 - `stmt`: a statement from [`pg_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 A query without parameters does not need this, except to start again.
 
@@ -670,7 +670,7 @@ Returns the next row of a prepared query.
 - `stmt`: a statement from [`pg_prepare`]
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** An object: a row, as from [`pg_query`], or 0 after the last one, or
+**Returns:** An **object**: a row, as from [`pg_query`], or 0 after the last one, or
 an error value.
 
 Rows come from the server as they are needed. If the connection is used for something else
@@ -704,7 +704,7 @@ Returns the names of the columns of a prepared query.
 
 - `stmt`: a statement from [`pg_prepare`]
 
-**Returns:** A sequence of names, which is empty if the statement returns no rows, or an error value.
+**Returns:** A **sequence** of names, which is empty if the statement returns no rows, or an error value.
 
 **Example:**
 

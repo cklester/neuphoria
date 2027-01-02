@@ -17,7 +17,7 @@
 -- end if
 -- ```
 --
--- ## How JSON Looks in Neuphoria
+-- ## How JSON looks in Neuphoria
 --
 -- Arrays and objects carry a tag that says which they are:
 --
@@ -74,7 +74,7 @@ public constant
 	JSON_FALSE = {-5}
 
 --****
--- ## Reading and Writing
+-- ## Reading and writing
 
 --**
 -- Reads JSON text.
@@ -83,7 +83,7 @@ public constant
 -- - `text`: a sequence of characters, the JSON text
 --
 -- Returns:
--- An object, the value in the form described above, or if `text` is
+-- An **object**, the value in the form described above, or if `text` is
 -- not valid JSON, `{JSON_ERROR, position, message}`. `position` is the
 -- index in `text` where the problem is (one past the end if the text
 -- stops too soon), and `message` says what is wrong, with the line and
@@ -103,14 +103,11 @@ public constant
 -- - If an object has the same key more than once, every one is kept.
 -- - Arrays and objects may nest 1024 deep; deeper is an error.
 --
--- Example 1:
+-- Example:
 -- ```
--- object x = json_parse(`[1, 2.5, "three", null]`)
--- -- x is {JSON_ARRAY, {1, 2.5, "three", JSON_NULL}}
--- ```
+-- ? json_parse(`[1, 2.5, "three", null]`)
+-- -- {JSON_ARRAY, {1, 2.5, "three", JSON_NULL}}
 --
--- Example 2:
--- ```
 -- object x = json_parse("[1, 2")
 -- if json_is_error(x) then
 --     printf(1, "position %d: %s\n", {x[2], x[3]})
@@ -131,7 +128,7 @@ end function
 -- - `x`: any object
 --
 -- Returns:
--- An integer, 1 if `x` is `{JSON_ERROR, position, message}`, else 0.
+-- An **integer**, 1 if `x` is `{JSON_ERROR, position, message}`, else 0.
 --
 -- See Also:
 -- [`json_parse`]
@@ -152,24 +149,24 @@ end function
 --   spaces a level. The default is 0, the shortest text.
 --
 -- Returns:
--- A sequence of characters, the JSON text.
+-- A **sequence** of characters, the JSON text.
 --
 -- Errors:
--- Stops the program if `x` is not such a value, with a message that says
--- what is wrong and where. That covers a sequence that is neither tagged
+-- It is an error if `x` is not such a value. The message says
+-- what is wrong and where. This is so for a sequence that is neither tagged
 -- nor a string of characters, keys and values of different lengths, an
--- infinity or a NaN, and nesting deeper than 1024. Use [`json_valid`] first for data that may not be right.
+-- infinity or a NaN, and nesting deeper than 1024. Use [`json_valid`] first for data that may
+-- not be right.
 --
 -- Comments:
 -- Numbers with a fraction are written with the fewest digits that read
 -- back as the same number. Characters outside ASCII are written as they
 -- are, not as `\u` escapes.
 --
--- Example 1:
+-- Example:
 -- ```
--- sequence s = json_text(json_object({"name", "sizes"},
---                                    {"box", json_array({3, 4.5})}))
--- -- s is `{"name":"box","sizes":[3,4.5]}`
+-- ? json_text(json_object({"name", "sizes"}, {"box", json_array({3, 4.5})}))
+-- -- `{"name":"box","sizes":[3,4.5]}`
 -- ```
 --
 -- See Also:
@@ -190,7 +187,7 @@ end function
 -- - `x`: any object
 --
 -- Returns:
--- An integer, 1 if `x` is a value in the form described above, else 0.
+-- An **integer**, 1 if `x` is a value in the form described above, else 0.
 --
 -- Comments:
 -- This does the work of `json_text`, so it takes as long.
@@ -203,7 +200,7 @@ public function json_valid(object x)
 end function
 
 --****
--- ## Looking Inside
+-- ## Looking inside
 
 --**
 -- Gets a value from inside an object or array.
@@ -218,7 +215,7 @@ end function
 -- - `default`: what to return if there is no such value. The default is 0.
 --
 -- Returns:
--- An object, the value found, or `default`.
+-- An **object**, the value found, or `default`.
 --
 -- Comments:
 -- - A value that is there but is `null` is returned as `JSON_NULL`, not
@@ -228,7 +225,7 @@ end function
 -- - An error from `json_parse` has nothing inside, so `default` is
 --   returned.
 --
--- Example 1:
+-- Example:
 -- ```
 -- object x = json_parse(`{"items": [{"id": 7, "price": 2.5}]}`)
 -- ? json_get(x, {"items", 1, "price"})     -- 2.5
@@ -293,7 +290,7 @@ end function
 -- - `x`: any object
 --
 -- Returns:
--- A sequence, one of `"object"`, `"array"`, `"string"`,
+-- A **sequence**, one of `"object"`, `"array"`, `"string"`,
 -- `"number"`, `"boolean"`, `"null"` or `"error"`, or `""` if
 -- `x` is none of these.
 --
@@ -301,14 +298,11 @@ end function
 -- Only the outside of `x` is looked at. For a string, that means its
 -- first element; [`json_valid`] checks all of a value.
 --
--- Example 1:
+-- Example:
 -- ```
--- switch json_type(x) do
---     case "object" then
---         show_keys(json_keys(x))
---     case "string" then
---         puts(1, x)
--- end switch
+-- ? json_type(json_parse("[1, 2]"))     -- "array"
+-- ? json_type(json_parse("true"))       -- "boolean"
+-- ? json_type("text")                   -- "string"
 -- ```
 --
 -- See Also:
@@ -344,15 +338,12 @@ end function
 -- - `x`: a value
 --
 -- Returns:
--- A sequence, the object's keys in order, or `{}` if `x` is not an
+-- A **sequence**, the object's keys in order, or `{}` if `x` is not an
 -- object.
 --
--- Example 1:
+-- Example:
 -- ```
--- sequence keys = json_keys(x), values = json_values(x)
--- for i = 1 to length(keys) do
---     printf(1, "%s: %s\n", {keys[i], json_text(values[i])})
--- end for
+-- ? json_keys(json_parse(`{"x": 10, "y": 20}`))     -- {"x", "y"}
 -- ```
 --
 -- See Also:
@@ -372,15 +363,13 @@ end function
 -- - `x`: a value
 --
 -- Returns:
--- A sequence, the object's values in the order of [`json_keys`], or
+-- A **sequence**, the object's values in the order of [`json_keys`], or
 -- the array's items, or `{}` if `x` is neither.
 --
--- Example 1:
+-- Example:
 -- ```
--- sequence prices = json_values(json_get(x, "prices"))
--- for i = 1 to length(prices) do
---     ? prices[i]
--- end for
+-- ? json_values(json_parse(`{"x": 10, "y": 20}`))     -- {10, 20}
+-- ? json_values(json_parse("[7, 8, 9]"))             -- {7, 8, 9}
 -- ```
 --
 -- See Also:
@@ -396,7 +385,7 @@ public function json_values(object x)
 end function
 
 --****
--- ## Building Values
+-- ## Building values
 
 --**
 -- Makes an object.
@@ -406,13 +395,13 @@ end function
 -- - `values`: a sequence of as many values
 --
 -- Returns:
--- A sequence, `{JSON_OBJECT, keys, values}`. With no arguments it is
+-- A **sequence**, `{JSON_OBJECT, keys, values}`. With no arguments it is
 -- the empty object.
 --
 -- Errors:
--- Stops the program if `keys` and `values` have different lengths.
+-- It is an error if `keys` and `values` have different lengths.
 --
--- Example 1:
+-- Example:
 -- ```
 -- sequence point = json_object({"x", "y"}, {10, 20})
 -- puts(1, json_text(point)) -- {"x":10,"y":20}
@@ -435,10 +424,10 @@ end function
 -- - `items`: a sequence of values
 --
 -- Returns:
--- A sequence, `{JSON_ARRAY, items}`. With no arguments it is the empty
+-- A **sequence**, `{JSON_ARRAY, items}`. With no arguments it is the empty
 -- array.
 --
--- Example 1:
+-- Example:
 -- ```
 -- puts(1, json_text(json_array({1, "two", JSON_NULL}))) -- [1,"two",null]
 -- ```
@@ -457,11 +446,12 @@ end function
 -- - `test`: an atom
 --
 -- Returns:
--- A sequence, `JSON_FALSE` if `test` is 0, else `JSON_TRUE`.
+-- A **sequence**, `JSON_FALSE` if `test` is 0, else `JSON_TRUE`.
 --
--- Example 1:
+-- Example:
 -- ```
--- sequence x = json_object({"in_stock"}, {json_bool(count > 0)})
+-- integer count = 3
+-- ? json_text(json_object({"in_stock"}, {json_bool(count > 0)}))     -- `{"in_stock":true}`
 -- ```
 
 public function json_bool(atom test)
@@ -481,7 +471,7 @@ end function
 -- - `x`: a value in the form described at the top
 --
 -- Returns:
--- An object. An object becomes a map, an array a sequence, true 1 and
+-- An **object**. An object becomes a map, an array a sequence, true 1 and
 -- false 0. `JSON_NULL` stays as it is. If an object has the same key more
 -- than once, the last one counts.
 --
@@ -490,7 +480,7 @@ end function
 -- matters, use the value as `json_parse` returned it. A string stays a
 -- [string](../language/types.md), and an array is an ordinary list.
 --
--- Example 1:
+-- Example:
 -- ```
 -- map user = json_to_data(json_parse(`{"name": "Ann", "langs": ["en", "fr"]}`))
 -- puts(1, user["name"])        -- Ann
@@ -534,7 +524,7 @@ end function
 --   anywhere in it, and stay as they are.
 --
 -- Returns:
--- An object, for `json_text`.
+-- An **object**, for `json_text`.
 --
 -- Comments:
 -- A [string](../language/types.md) becomes a JSON string, and any other sequence an array. So
@@ -553,7 +543,7 @@ end function
 -- The lists `{-3}`, `{-4}` and `{-5}` are `JSON_NULL`, `JSON_TRUE` and
 -- `JSON_FALSE`. Where a list can be one of these, use [`json_array`].
 --
--- Example 1:
+-- Example:
 -- ```
 -- map user = {"name" => "Ann", "langs" => {"en", "fr"}, "admin" => JSON_TRUE}
 -- puts(1, json_text(json_from_data(user)))

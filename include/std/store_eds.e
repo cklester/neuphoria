@@ -37,16 +37,16 @@ end function
 --
 -- Parameters:
 -- - `s`: a store from [`store_open`]
--- - `file`: a sequence, the name of the EDS database
--- - `table`: a sequence, the name of a table in it
+-- - `file`: the name of the EDS database
+-- - `table`: the name of a table in it
 -- - `strings`: an integer. With 1, the default, a list that can be a text becomes
 --   a string: see below. With 0 every sequence stays a list.
 --
 -- Returns:
--- An integer, the number of records.
+-- An **integer**, the number of records.
 --
 -- Errors:
--- Stops the program if there is no such database or table.
+-- It is an error if there is no such database or table.
 --
 -- Comments:
 -- - The EDS database is only read, and stays as it is.
@@ -61,8 +61,10 @@ end function
 -- - Text that Euphoria 4 stored with accents is in UTF-8 bytes. It is copied as it is:
 --   use [`utf8_decode`] on it.
 --
--- Example 1:
+-- Example:
 -- ```
+-- include std/store.e
+--
 -- atom s = store_open("friends.store")
 -- printf(1, "%d copied\n", store_from_eds(s, "friends.edb", "people"))
 -- ```

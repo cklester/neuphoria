@@ -438,4 +438,32 @@ procedure test_kept_keys()
 end procedure
 test_kept_keys()
 
+-- numbers that need more than 32 bits
+delete_file("eds-big.edb")
+test_equal("big numbers: create", {DB_OK, DB_OK}, {db_create("eds-big"), db_create_table("t")})
+constant BIG = {-4_611_686_018_427_387_904, -9_007_199_254_740_993, -9_007_199_254_740_992, -9_007_199_254_740_991, -5_000_000_000, -power(2, 31) - 1, -power(2, 31),
+	power(2, 31) - 1, power(2, 31), 5_000_000_000, 9_007_199_254_740_991, 9_007_199_254_740_992, 9_007_199_254_740_993, 4_611_686_018_427_387_903}
+for i = length(BIG) to 1 by -1 do
+	test_equal(sprintf("big number %d: insert", i), DB_OK, db_insert(BIG[i], {BIG[i]}))
+end for
+for i = 1 to length(BIG) do
+	test_equal(sprintf("big number %d: key", i), BIG[i], db_record_key(i))
+	test_equal(sprintf("big number %d: data", i), {BIG[i]}, db_record_data(i))
+	test_equal(sprintf("big number %d: find", i), i, db_find_key(BIG[i]))
+end for
+integer refused = 0
+try
+	if db_insert("a map", {"a" => 1}) then end if
+catch e
+	refused = match("cannot keep a map", e["message"]) > 0
+end try
+test_true("a map is an error that says so", refused)
+test_equal("and nothing was inserted", length(BIG), db_table_size())
+db_close()
+delete_file("eds-big.edb")
+
+test_equal("connect with room for free blocks", DB_OK, db_connect("roomy", "eds-big", {{INIT_TABLES, 3}, {INIT_FREE, 9}}))
+object roomy = db_connect("roomy", , CONNECTION)
+test_equal("INIT_FREE counts", {DB_LOCK_NO, 3, 9}, roomy[2])
+
 test_report()

@@ -27,8 +27,8 @@ end if
 ## Errors
 
 A function here that can fail returns an **error value** when it does:
-`{code, message}`, where `code` is one of `ARCHIVE_ERR_##, which are negative, and` message## says in English what is wrong. [`archive_is_error`] tells an error
-value from a result.
+`{code, message}`, where `code` is one of the [codes below](#constants), and `message` says in
+English what is wrong. [`archive_is_error`] tells an error value from a result.
 
 ## Security
 
@@ -51,10 +51,10 @@ What an entry has, as [`read_archive`] returns it:
 
 | Name | Meaning |
 | --- | --- |
-| `ENTRY_NAME` | with ##/## between folders, on every system |
-| `ENTRY_KIND` | one of the four below |
-| `ENTRY_DATA` | the bytes of a file, or what a link leads to |
-| `ENTRY_MODE` | its permissions on //Unix//, or 0 if the archive has none |
+| `ENTRY_NAME` | Its name, with `/` between folders on every system |
+| `ENTRY_KIND` | One of the four kinds below |
+| `ENTRY_DATA` | The bytes of a file, or what a link leads to |
+| `ENTRY_MODE` | Its permissions on Linux and macOS, or 0 if the archive has none |
 
 Kinds of entries:
 
@@ -64,11 +64,11 @@ Codes of errors:
 
 | Name | Meaning |
 | --- | --- |
-| `ARCHIVE_ERR_FILE` | a file cannot be read or written |
-| `ARCHIVE_ERR_FORMAT` | it is not an archive of these kinds |
-| `ARCHIVE_ERR_DAMAGED` | it is damaged, or not complete |
-| `ARCHIVE_ERR_SIZE` | there is more data in it than is allowed |
-| `ARCHIVE_ERR_UNSAFE` | unpacking it could do harm |
+| `ARCHIVE_ERR_FILE` | A file cannot be read or written |
+| `ARCHIVE_ERR_FORMAT` | It is not an archive of these kinds |
+| `ARCHIVE_ERR_DAMAGED` | It is damaged, or not complete |
+| `ARCHIVE_ERR_SIZE` | There is more data in it than is allowed |
+| `ARCHIVE_ERR_UNSAFE` | Unpacking it could do harm |
 
 ## Routines
 
@@ -82,9 +82,9 @@ Tells whether a value that a function of this file returned is an error value.
 
 **Parameters:**
 
-- `x`: an object, what the function returned
+- `x`: what the function returned
 
-**Returns:** An integer, 1 if it is an error value, else 0.
+**Returns:** An **integer**, 1 if it is an error value, else 0.
 
 **See also:** [`unpack_archive`], [`read_archive`]
 
@@ -100,7 +100,7 @@ Calculates the CRC-32 of some bytes, the check that zip and gzip files have.
 
 - `bytes`: a sequence of bytes, 0 to 255
 
-**Returns:** An atom, from 0 to #FFFFFFFF.
+**Returns:** An **atom**, from 0 to #FFFFFFFF.
 
 It finds damage that happens by chance. Somebody can easily make other data with
 the same CRC, so use [`sha256`] where that matters.
@@ -108,7 +108,7 @@ the same CRC, so use [`sha256`] where that matters.
 **Example:**
 
 ```euphoria
-printf(1, "%x\n", crc32("123456789"))  -- CBF43926
+? crc32("123456789")     -- #CBF43926
 ```
 
 **See also:** [`sha256`]
@@ -123,14 +123,17 @@ Decompresses the contents of a `.gz` file.
 
 **Parameters:**
 
-- `bytes`: a sequence, all bytes of the file
-- `most`: an atom, how many bytes the result may have, 1 GB if you do not say
+- `bytes`: all bytes of the file
+- `most`: how many bytes the result may have, 1 GB if you do not say
 
-**Returns:** A sequence, the bytes that were compressed, or an error value.
+**Returns:** A **sequence**, the bytes that were compressed, or an error value.
 
 **Example:**
 
 ```euphoria
+include std/io.e
+include std/unicode.e
+
 object text = gunzip(read_file("notes.txt.gz", BINARY_MODE))
 if not archive_is_error(text) then
     puts(1, utf8_decode(text))
@@ -149,11 +152,11 @@ Reads all that is in an archive.
 
 **Parameters:**
 
-- `bytes`: a sequence, all bytes of a `.zip`, `.tar.gz` or `.tar` file
-- `most`: an atom, how many bytes the unpacked data may have, 1 GB if you do not
+- `bytes`: all bytes of a `.zip`, `.tar.gz` or `.tar` file
+- `most`: how many bytes the unpacked data may have, 1 GB if you do not
   say
 
-**Returns:** A sequence, the entries in their order in the archive, or an error value. Each
+**Returns:** A **sequence**, the entries in their order in the archive, or an error value. Each
 has the elements `ENTRY_NAME`, `ENTRY_KIND`, `ENTRY_DATA` and `ENTRY_MODE`.
 
 - The data of a file is bytes. Use [`utf8_decode`] if it is text.
@@ -162,6 +165,8 @@ has the elements `ENTRY_NAME`, `ENTRY_KIND`, `ENTRY_DATA` and `ENTRY_MODE`.
 **Example:**
 
 ```euphoria
+include std/io.e
+
 object entries = read_archive(read_file("letters.zip", BINARY_MODE))
 if not archive_is_error(entries) then
     for e in entries do
@@ -183,9 +188,9 @@ system.
 
 **Parameters:**
 
-- `name`: a sequence, the name, with `/` between folders
+- `name`: the name, with `/` between folders
 
-**Returns:** An integer, 1 if the name is safe, or 0 if it leads out of the folder, or some
+**Returns:** An **integer**, 1 if the name is safe, or 0 if it leads out of the folder, or some
 system does not allow it or gives it another meaning.
 
 **Example:**
@@ -210,15 +215,15 @@ Writes the files of an archive to a folder.
 
 **Parameters:**
 
-- `archive`: a sequence, the name of a `.zip`, `.tar.gz` or `.tar` file
-- `folder`: a sequence, the folder for its files. It is made if it is not there.
+- `archive`: the name of a `.zip`, `.tar.gz` or `.tar` file
+- `folder`: the folder for its files. It is made if it is not there.
   Files that are there already are replaced if the archive has the same names.
-- `skip`: an integer, how many folders to leave out of the start of each name.
+- `skip`: how many folders to leave out of the start of each name.
   Source code often comes with all of it in one folder: 1 unpacks what is in that.
-- `most`: an atom, how many bytes the unpacked data may have, 1 GB if you do not
+- `most`: how many bytes the unpacked data may have, 1 GB if you do not
   say
 
-**Returns:** An object, the number of files written, or an error value.
+**Returns:** An **object**, the number of files written, or an error value.
 
 Nothing is written if the archive is damaged, or if unpacking it could do harm: see
 Security above. If the disk is full, some files may be there already.

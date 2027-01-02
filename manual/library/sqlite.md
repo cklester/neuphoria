@@ -37,13 +37,13 @@ sqlite_close(db)
 - [Values](#values)
 - [Parameters](#parameters)
 - [Errors](#errors)
-- [Good to Know](#good-to-know)
+- [Good to know](#good-to-know)
 - [Constants](#constants)
-- [Opening and Closing](#opening-and-closing): [`sqlite_open`](#sqlite_open), [`sqlite_close`](#sqlite_close), [`sqlite_timeout`](#sqlite_timeout), [`sqlite_version`](#sqlite_version)
-- [Errors and Special Values](#errors-and-special-values): [`sqlite_is_error`](#sqlite_is_error), [`sqlite_must`](#sqlite_must), [`sqlite_blob`](#sqlite_blob)
+- [Opening and closing](#opening-and-closing): [`sqlite_open`](#sqlite_open), [`sqlite_close`](#sqlite_close), [`sqlite_timeout`](#sqlite_timeout), [`sqlite_version`](#sqlite_version)
+- [Errors and special values](#errors-and-special-values): [`sqlite_is_error`](#sqlite_is_error), [`sqlite_must`](#sqlite_must), [`sqlite_blob`](#sqlite_blob)
 - [Running SQL](#running-sql): [`sqlite_exec`](#sqlite_exec), [`sqlite_query`](#sqlite_query), [`sqlite_value`](#sqlite_value), [`sqlite_last_id`](#sqlite_last_id), [`sqlite_changes`](#sqlite_changes)
 - [Transactions](#transactions): [`sqlite_begin`](#sqlite_begin), [`sqlite_commit`](#sqlite_commit), [`sqlite_rollback`](#sqlite_rollback), [`sqlite_in_transaction`](#sqlite_in_transaction)
-- [Prepared Statements](#prepared-statements): [`sqlite_prepare`](#sqlite_prepare), [`sqlite_finalize`](#sqlite_finalize), [`sqlite_run`](#sqlite_run), [`sqlite_all`](#sqlite_all), [`sqlite_bind`](#sqlite_bind), [`sqlite_next`](#sqlite_next), [`sqlite_columns`](#sqlite_columns)
+- [Prepared statements](#prepared-statements): [`sqlite_prepare`](#sqlite_prepare), [`sqlite_finalize`](#sqlite_finalize), [`sqlite_run`](#sqlite_run), [`sqlite_all`](#sqlite_all), [`sqlite_bind`](#sqlite_bind), [`sqlite_next`](#sqlite_next), [`sqlite_columns`](#sqlite_columns)
 
 ## Values
 
@@ -100,7 +100,7 @@ result. Use one or the other. A call whose result is ignored fails in silence.
 A mistake in the program itself, such as using a database after closing it,
 always stops the program.
 
-## Good to Know
+## Good to know
 
 - **Speed:** each change outside a transaction waits for the disk. To make
   many, put them between [`sqlite_begin`] and [`sqlite_commit`]: that is
@@ -148,7 +148,7 @@ of the `SQLITE_CONSTRAINT_...` codes.
 | `SQLITE_CONSTRAINT_PRIMARYKEY` | A primary key exists already |
 | `SQLITE_CONSTRAINT_UNIQUE` | A value of a `unique` column exists already |
 
-## Opening and Closing
+## Opening and closing
 
 ### sqlite_open
 
@@ -160,12 +160,12 @@ Opens a database.
 
 **Parameters:**
 
-- `file`: a sequence, the name of the file, or `":memory:"`
+- `file`: the name of the file, or `":memory:"`
   for a database that is in memory only and is gone when it is closed
 - `mode`: `SQL_CREATE` (the default), `SQL_EXISTING` or
   `SQL_READ_ONLY`
 
-**Returns:** An object, a number that stands for the database, or an error value.
+**Returns:** An **object**, a number that stands for the database, or an error value.
 
 If another program is changing the database, a statement waits up to 5
 seconds for it. See [`sqlite_timeout`].
@@ -209,7 +209,7 @@ Sets how long to wait for a database that another program is changing.
 **Parameters:**
 
 - `db`: a database from [`sqlite_open`]
-- `seconds`: an atom, the longest time to wait. It is 5 at first. With 0
+- `seconds`: the longest time to wait. It is 5 at first. With 0
   a statement fails at once, with `SQLITE_BUSY`.
 
 The whole program waits, not just one task. A server with many visitors is
@@ -223,9 +223,9 @@ function sqlite_version()
 
 Tells which version of SQLite this is.
 
-**Returns:** A sequence, such as `"3.55.0"`.
+**Returns:** A **sequence**, such as `"3.55.0"`.
 
-## Errors and Special Values
+## Errors and special values
 
 ### sqlite_is_error
 
@@ -239,7 +239,7 @@ Tells whether a result is an error value.
 
 - `x`: any object
 
-**Returns:** An integer, 1 if `x` is `{SQL_ERROR, code, message}`, else 0.
+**Returns:** An **integer**, 1 if `x` is `{SQL_ERROR, code, message}`, else 0.
 
 **Example:**
 
@@ -268,7 +268,7 @@ Stops the program if a result is an error value.
 
 - `x`: any object, the result of one of the other functions
 
-**Returns:** An object, `x` itself, if it is not an error value.
+**Returns:** An **object**, `x` itself, if it is not an error value.
 
 The program stops as it does for [`crash`], so `try` and `catch`
 can deal with it. The message has the code in it.
@@ -294,14 +294,17 @@ Makes a blob, to store bytes that are not text.
 
 - `bytes`: a sequence of integers from 0 to 255
 
-**Returns:** A sequence, `{SQL_BLOB, bytes}`. A blob in a row has this form too: its
+**Returns:** A **sequence**, `{SQL_BLOB, bytes}`. A blob in a row has this form too: its
 bytes are `value[2]`.
 
 **Example:**
 
 ```euphoria
-sqlite_exec(db, "insert into picture values (?, ?)", {"cat.png", sqlite_blob(read_file("cat.png", BINARY_MODE))})
-object cat = sqlite_value(db, "select data from picture where name = ?", {"cat.png"})
+include std/io.e
+
+sequence bytes = read_file("cat.png", BINARY_MODE)
+sqlite_must(sqlite_exec(db, "insert into picture values (?, ?)", {"cat.png", sqlite_blob(bytes)}))
+object cat = sqlite_must(sqlite_value(db, "select data from picture where name = ?", {"cat.png"}))
 write_file("copy.png", cat[2], BINARY_MODE)
 ```
 
@@ -318,11 +321,11 @@ Runs SQL that returns no rows.
 **Parameters:**
 
 - `db`: a database from [`sqlite_open`]
-- `sql`: a sequence, the SQL. Without parameters it can have several
+- `sql`: the SQL. Without parameters it can have several
   statements, with a semicolon after each.
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, the number of rows that were inserted, updated or deleted, or an
+**Returns:** An **object**, the number of rows that were inserted, updated or deleted, or an
 error value.
 
 - If one of several statements fails, those before it stay done, and those after
@@ -350,11 +353,11 @@ Runs a query and returns all its rows.
 **Parameters:**
 
 - `db`: a database from [`sqlite_open`]
-- `sql`: a sequence, one SQL statement
-- `params`: an object, the values of the parameters: a sequence or a map
+- `sql`: one SQL statement
+- `params`: the values of the parameters: a sequence or a map
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** A sequence of rows, which is empty if there are none, or an error value.
+**Returns:** A **sequence** of rows, which is empty if there are none, or an error value.
 A row is a sequence of values, or a map if `form` is `SQL_MAPS`.
 
 - To go through more rows than fit in memory, use [`sqlite_prepare`] and
@@ -362,14 +365,14 @@ A row is a sequence of values, or a map if `form` is `SQL_MAPS`.
 - In a map, if two columns have the same name, the last one counts. Name them with
   `as` in the SQL.
 
-**Example 1:**
+**Example:**
 
 ```euphoria
 ? sqlite_query(db, "select 1, 2.5 union select 3, 4.5")
 -- {{1, 2.5}, {3, 4.5}}
 ```
 
-**Example 2:**
+**Example:**
 
 ```euphoria
 sequence rows = sqlite_must(sqlite_query(db, "select * from friend", {}, SQL_MAPS))
@@ -391,11 +394,11 @@ Runs a query and returns one value: the first column of the first row.
 **Parameters:**
 
 - `db`: a database from [`sqlite_open`]
-- `sql`: a sequence, one SQL statement
-- `params`: an object, the values of the parameters: a sequence or a map
+- `sql`: one SQL statement
+- `params`: the values of the parameters: a sequence or a map
 - `default`: an object to return if there are no rows
 
-**Returns:** An object, the value, or `default`, or an error value.
+**Returns:** An **object**, the value, or `default`, or an error value.
 
 **Example:**
 
@@ -418,7 +421,8 @@ Returns the row id of the last row that was inserted.
 
 - `db`: a database from [`sqlite_open`]
 
-**Returns:** An atom. It is the value of the column that is the `integer primary key`, if the table has one, or 0 if nothing was inserted yet.
+**Returns:** An **atom**. It is the value of the column that is the `integer primary key`, if the
+table has one, or 0 if nothing was inserted yet.
 
 **Example:**
 
@@ -441,7 +445,7 @@ changed.
 
 - `db`: a database from [`sqlite_open`]
 
-**Returns:** An integer.
+**Returns:** An **integer**.
 
 [`sqlite_exec`] and [`sqlite_run`] return this number themselves. This is for
 changes made with [`sqlite_query`] or [`sqlite_next`].
@@ -474,7 +478,7 @@ Starts a transaction.
 
 - `db`: a database from [`sqlite_open`]
 
-**Returns:** An object, 0, or an error value: `SQLITE_BUSY` if another program
+**Returns:** An **object**, 0, or an error value: `SQLITE_BUSY` if another program
 is still changing the database after the time of [`sqlite_timeout`].
 
 - This is SQL's `begin immediate`: it makes sure at once that this program can
@@ -496,7 +500,7 @@ Ends a transaction and keeps its changes.
 
 - `db`: a database from [`sqlite_open`]
 
-**Returns:** An object, 0, or an error value. After an error the transaction may still
+**Returns:** An **object**, 0, or an error value. After an error the transaction may still
 be open: [`sqlite_in_transaction`] tells.
 
 **See also:** [`sqlite_begin`], [`sqlite_rollback`]
@@ -513,7 +517,7 @@ Ends a transaction and undoes its changes.
 
 - `db`: a database from [`sqlite_open`]
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 **See also:** [`sqlite_begin`], [`sqlite_commit`]
 
@@ -529,11 +533,11 @@ Tells whether a transaction is open.
 
 - `db`: a database from [`sqlite_open`]
 
-**Returns:** An integer, 1 or 0.
+**Returns:** An **integer**, 1 or 0.
 
 A few errors, such as a full disk, make SQLite undo the transaction by itself.
 
-## Prepared Statements
+## Prepared statements
 
 SQLite reads SQL and works out a plan before it runs it. A prepared statement
 does that once, however often it runs with other values. It is also the way to get
@@ -560,9 +564,9 @@ Prepares one SQL statement.
 **Parameters:**
 
 - `db`: a database from [`sqlite_open`]
-- `sql`: a sequence, one SQL statement
+- `sql`: one SQL statement
 
-**Returns:** An object, a number that stands for the statement, or an error value.
+**Returns:** An **object**, a number that stands for the statement, or an error value.
 
 **See also:** [`sqlite_run`], [`sqlite_all`], [`sqlite_bind`], [`sqlite_next`],
 [`sqlite_finalize`]
@@ -592,9 +596,9 @@ Runs a prepared statement that returns no rows.
 **Parameters:**
 
 - `stmt`: a statement from [`sqlite_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, the number of rows that were inserted, updated or deleted, or an
+**Returns:** An **object**, the number of rows that were inserted, updated or deleted, or an
 error value.
 
 **See also:** [`sqlite_exec`]
@@ -610,10 +614,10 @@ Runs a prepared query and returns all its rows.
 **Parameters:**
 
 - `stmt`: a statement from [`sqlite_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** A sequence of rows, or an error value, as from [`sqlite_query`].
+**Returns:** A **sequence** of rows, or an error value, as from [`sqlite_query`].
 
 ### sqlite_bind
 
@@ -627,9 +631,9 @@ row next.
 **Parameters:**
 
 - `stmt`: a statement from [`sqlite_prepare`]
-- `params`: an object, the values of the parameters: a sequence or a map
+- `params`: the values of the parameters: a sequence or a map
 
-**Returns:** An object, 0, or an error value.
+**Returns:** An **object**, 0, or an error value.
 
 A query without parameters does not need this, except to start again.
 
@@ -646,7 +650,7 @@ Returns the next row of a prepared query.
 - `stmt`: a statement from [`sqlite_prepare`]
 - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 
-**Returns:** An object: a row, as from [`sqlite_query`], or 0 after the last one, or
+**Returns:** An **object**: a row, as from [`sqlite_query`], or 0 after the last one, or
 an error value.
 
 A query that is not at its end can keep other programs from changing the
@@ -679,7 +683,7 @@ Returns the names of the columns of a prepared query.
 
 - `stmt`: a statement from [`sqlite_prepare`]
 
-**Returns:** A sequence of names. It is empty if the statement returns no rows.
+**Returns:** A **sequence** of names. It is empty if the statement returns no rows.
 
 **Example:**
 

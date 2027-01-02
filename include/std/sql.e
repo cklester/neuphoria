@@ -24,7 +24,7 @@
 -- A program made with `neuc` that uses this file has SQLite in it. One that only needs one
 -- of the two databases is better off with `std/sqlite.e` or `std/postgres.e`.
 --
--- ## What Differs
+-- ## What differs
 --
 -- The functions are the same for both databases, but their SQL is not in all things:
 --
@@ -94,7 +94,7 @@ function kind(object x, sequence who)
 end function
 
 --****
--- ## Opening and Closing
+-- ## Opening and closing
 
 --**
 -- Opens a database.
@@ -105,9 +105,9 @@ end function
 --   an SQLite database, which is made if there is none (see [`sqlite_open`]).
 --
 -- Returns:
--- An object that stands for the database, or an error value.
+-- An **object** that stands for the database, or an error value.
 --
--- Example 1:
+-- Example:
 -- ```
 -- object place = getenv("DATABASE_URL")
 -- if atom(place) then
@@ -156,9 +156,9 @@ end procedure
 -- - `db`: a database from [`sql_open`]
 --
 -- Returns:
--- An integer, `SQL_SQLITE` or `SQL_POSTGRES`.
+-- An **integer**, `SQL_SQLITE` or `SQL_POSTGRES`.
 --
--- Example 1:
+-- Example:
 -- ```
 -- sequence number = "integer primary key"
 -- if sql_kind(db) = SQL_POSTGRES then
@@ -172,7 +172,7 @@ public function sql_kind(object db)
 end function
 
 --****
--- ## Errors and Special Values
+-- ## Errors and special values
 
 --**
 -- Tells whether a result is an error value.
@@ -181,7 +181,7 @@ end function
 -- - `x`: any object
 --
 -- Returns:
--- An integer, 1 if `x` is `{SQL_ERROR, code, message}`, else 0. The code is SQLite's or
+-- An **integer**, 1 if `x` is `{SQL_ERROR, code, message}`, else 0. The code is SQLite's or
 -- PostgreSQL's own. [`sql_problem`] is the same for both.
 --
 -- See Also:
@@ -198,7 +198,7 @@ end function
 -- - `x`: any object, the result of one of the other functions
 --
 -- Returns:
--- An object, `x` itself, if it is not an error value.
+-- An **object**, `x` itself, if it is not an error value.
 --
 -- Comments:
 -- The program stops as it does for [`crash`], so `try` and `catch`
@@ -221,10 +221,10 @@ end function
 -- - `x`: an error value
 --
 -- Returns:
--- An integer, one of the constants above, such as `SQL_UNIQUE`. 0 if `x` is not an
+-- An **integer**, one of the constants above, such as `SQL_UNIQUE`. 0 if `x` is not an
 -- error value.
 --
--- Example 1:
+-- Example:
 -- ```
 -- object n = sql_exec(db, "insert into friend (id, name) values (?, ?)", {7, "Ann"})
 -- if sql_problem(n) = SQL_UNIQUE then
@@ -286,7 +286,7 @@ end function
 -- - `bytes`: a sequence of integers from 0 to 255
 --
 -- Returns:
--- A sequence, `{SQL_BLOB, bytes}`. A blob in a row has this form too: its
+-- A **sequence**, `{SQL_BLOB, bytes}`. A blob in a row has this form too: its
 -- bytes are `value[2]`.
 
 public function sql_blob(sequence bytes)
@@ -301,12 +301,12 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`sql_open`]
--- - `sql`: a sequence, the SQL. Without parameters it can have several
+-- - `sql`: the SQL. Without parameters it can have several
 --   statements, with a semicolon after each.
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, the number of rows that were inserted, updated or deleted, or an
+-- An **object**, the number of rows that were inserted, updated or deleted, or an
 -- error value.
 --
 -- Comments:
@@ -328,15 +328,15 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`sql_open`]
--- - `sql`: a sequence, one SQL statement
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `sql`: one SQL statement
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- A sequence of rows, which is empty if there are none, or an error value.
+-- A **sequence** of rows, which is empty if there are none, or an error value.
 -- A row is a sequence of values, or a map if `form` is `SQL_MAPS`.
 --
--- Example 1:
+-- Example:
 -- ```
 -- for row in sql_must(sql_query(db, "select * from friend", {}, SQL_MAPS)) do
 --     puts(1, $"{row["name"]} is {row["age"]}\n")
@@ -358,14 +358,14 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`sql_open`]
--- - `sql`: a sequence, one SQL statement
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `sql`: one SQL statement
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `default`: an object to return if there are no rows
 --
 -- Returns:
--- An object, the value, or `default`, or an error value.
+-- An **object**, the value, or `default`, or an error value.
 --
--- Example 1:
+-- Example:
 -- ```
 -- ? sql_value(db, "select count(*) from friend")
 -- object id = sql_must(sql_value(db, "insert into note (body) values (?) returning id", {"Buy milk"}))
@@ -395,9 +395,9 @@ end function
 -- - `db`: a database from [`sql_open`]
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
--- Example 1:
+-- Example:
 -- ```
 -- sql_must(sql_begin(db))
 -- object a = sql_exec(db, "update account set money = money - 50 where name = 'Ann'")
@@ -426,7 +426,7 @@ end function
 -- - `db`: a database from [`sql_open`]
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
 -- See Also:
 -- [`sql_begin`], [`sql_rollback`]
@@ -445,7 +445,7 @@ end function
 -- - `db`: a database from [`sql_open`]
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 --
 -- See Also:
 -- [`sql_begin`], [`sql_commit`]
@@ -464,7 +464,7 @@ end function
 -- - `db`: a database from [`sql_open`]
 --
 -- Returns:
--- An integer, 1 or 0.
+-- An **integer**, 1 or 0.
 
 public function sql_in_transaction(object db)
 	if kind(db, "sql_in_transaction") = SQL_SQLITE then
@@ -474,7 +474,7 @@ public function sql_in_transaction(object db)
 end function
 
 --****
--- ## Prepared Statements
+-- ## Prepared statements
 --
 -- A prepared statement is quicker if it runs many times with other values. It is also the way
 -- to get rows one at a time.
@@ -484,12 +484,12 @@ end function
 --
 -- Parameters:
 -- - `db`: a database from [`sql_open`]
--- - `sql`: a sequence, one SQL statement
+-- - `sql`: one SQL statement
 --
 -- Returns:
--- An object that stands for the statement, or an error value.
+-- An **object** that stands for the statement, or an error value.
 --
--- Example 1:
+-- Example:
 -- ```
 -- object add = sql_must(sql_prepare(db, "insert into friend values (?, ?)"))
 -- sql_must(sql_begin(db))
@@ -535,10 +535,10 @@ end procedure
 --
 -- Parameters:
 -- - `stmt`: a statement from [`sql_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, the number of rows that were changed, or an error value.
+-- An **object**, the number of rows that were changed, or an error value.
 --
 -- See Also:
 -- [`sql_exec`]
@@ -555,11 +555,11 @@ end function
 --
 -- Parameters:
 -- - `stmt`: a statement from [`sql_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- A sequence of rows, or an error value, as from [`sql_query`].
+-- A **sequence** of rows, or an error value, as from [`sql_query`].
 
 public function sql_all(object stmt, object params = {}, integer form = SQL_ROWS)
 	if kind(stmt, "sql_all") = SQL_SQLITE then
@@ -574,10 +574,10 @@ end function
 --
 -- Parameters:
 -- - `stmt`: a statement from [`sql_prepare`]
--- - `params`: an object, the values of the parameters: a sequence or a map
+-- - `params`: the values of the parameters: a sequence or a map
 --
 -- Returns:
--- An object, 0, or an error value.
+-- An **object**, 0, or an error value.
 
 public function sql_bind(object stmt, object params = {})
 	if kind(stmt, "sql_bind") = SQL_SQLITE then
@@ -594,10 +594,10 @@ end function
 -- - `form`: `SQL_ROWS` (the default) or `SQL_MAPS`
 --
 -- Returns:
--- An object: a row, as from [`sql_query`], or 0 after the last one, or
+-- An **object**: a row, as from [`sql_query`], or 0 after the last one, or
 -- an error value.
 --
--- Example 1:
+-- Example:
 -- ```
 -- object stmt = sql_must(sql_prepare(db, "select name, age from friend where age > ?"))
 -- sql_must(sql_bind(stmt, {30}))
@@ -625,7 +625,7 @@ end function
 -- - `stmt`: a statement from [`sql_prepare`]
 --
 -- Returns:
--- A sequence of names. It is empty if the statement returns no rows.
+-- A **sequence** of names. It is empty if the statement returns no rows.
 
 public function sql_columns(object stmt)
 	if kind(stmt, "sql_columns") = SQL_SQLITE then
