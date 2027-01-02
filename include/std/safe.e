@@ -256,17 +256,6 @@ end function
 
 procedure die(sequence msg)
 -- Terminate with a message.
--- makes warning beeps first so you can see what's happening on the screen
-	for i = 1 to 3 do
-		ifdef WINDOWS then
-			sound()
-		end ifdef
-		machine_func(M_SLEEP,0.1)
-		ifdef WINDOWS then
-			sound(0)
-		end ifdef
-		machine_func(M_SLEEP,0.1)
-	end for
 	error:crash(msg)
 end procedure
 

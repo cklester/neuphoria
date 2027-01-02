@@ -26,7 +26,7 @@ include std/seqops.e
 -- 4. Run your program. It might be 10x slower than normal but it's
 --    worth it to catch a nasty bug.
 
--- 5. If a bug is caught, you will hear some "beep" sounds.
+-- 5. If a bug is caught, the program stops with a message.
 --    Press Enter to clear the screen and see the error message. 
 --    There will be a "divide by zero" traceback in ex.err 
 --    so you can find the statement that is making the illegal memory access.
