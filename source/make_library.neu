@@ -42,8 +42,7 @@ constant GROUPS = {
 		"std/net/webclient.e", "std/net/server.e", "std/net/url.e", "std/net/dns.e",
 		"std/net/common.e", "std/socket.e"}),
 	group(title => "Windows, pictures and sound", files => {
-		"iup/gui.e", "std/graphics.e", "std/graphcst.e", "std/image.e", "std/win32/msgbox.e",
-		"std/win32/sounds.e"}),
+		"iup/gui.e", "std/graphics.e", "std/graphcst.e", "std/image.e"}),
 	group(title => "C libraries and memory", files => {
 		"std/dll.e", "std/machine.e", "std/memconst.e", "std/eumem.e"}),
 	group(title => "Tests, and programs about programs", files => {

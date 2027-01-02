@@ -51,4 +51,3 @@ include std/types.e
 --include std/unicode.e
 include std/unittest.e
 include std/wildcard.e
-include std/win32/msgbox.e

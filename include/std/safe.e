@@ -80,7 +80,7 @@ constant
 public include std/memconst.e
 include std/error.e
 ifdef WINDOWS then
-	include std/win32/sounds.e
+	include std/dll.e
 elsedef
 	include std/machine.e
 end ifdef

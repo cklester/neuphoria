@@ -109,8 +109,6 @@ Some routines need no `include`: see [Built-in routines](../language/builtins.md
 | [`std/graphics.e`](graphics.md) | Colors and the cursor |
 | [`std/graphcst.e`](graphcst.md) | Names of colors and screen settings |
 | [`std/image.e`](image.md) | Bitmap pictures |
-| [`std/win32/msgbox.e`](win32-msgbox.md) | Message boxes of Windows |
-| [`std/win32/sounds.e`](win32-sounds.md) | Sounds of Windows |
 
 ## C libraries and memory
 

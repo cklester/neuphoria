@@ -30,7 +30,6 @@ include std/os.e
 include std/sort.e
 include std/text.e
 include std/wildcard.e
-include std/win32/msgbox.e
 include std/text.e
 include std/search.e
 include std/sequence.e
@@ -1005,12 +1004,7 @@ global procedure sanity()
 -- main program
 	sequence s1, s2
 
-	ifdef WINDOWS and GUI then
-		if (IDCANCEL = message_box("Run the test?", "Euphoria WIN32 Sanity Test", 
-			{MB_OKCANCEL, MB_SYSTEMMODAL})) then
-			return
-		end if
-	elsedef
+	ifdef not GUI then
 		-- some text mode tests
 		clear_screen()
 		position(1,1)
@@ -1118,11 +1112,7 @@ global procedure sanity()
 	
 	delete_file("sanityio.tst")
 	
-	ifdef WINDOWS and GUI then
-		message_box("PASSED (100%)", "Euphoria WIN32 Sanity Test", MB_OK)
-	elsedef
-		puts(msg, "\nPASSED (100%)\n")
-	end ifdef
+	puts(msg, "\nPASSED (100%)\n")
 end procedure
 
 sanity()
