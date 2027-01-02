@@ -104,7 +104,6 @@ ifdef WINDOWS then
 		#0486,
 		#0487,
 		#0457,
-		#0812,
 		#0412,
 		#0440,
 		#0454,
@@ -123,6 +122,7 @@ ifdef WINDOWS then
 		#047C,
 		#0450,
 		#0850,
+		#0861,
 		#0461,
 		#0414,
 		#0814,
@@ -424,20 +424,24 @@ ifdef WINDOWS then
 	}
 
 	--**
-	-- Type for a locale context
-	--
-	-- Returns 1 if `x` is a locale context identifier
+	-- Tells whether a value is one of the numbers that [`get_lcid`] gives.
 
 	public type lcid( object x ) 
 		return find(x, lcid_hex) != 0
 	end type
 
 	--**
-	-- Returns:
-	-- the current locale context identifier.
+	-- Gives the number of a locale in Windows, its LCID. Only old routines of Windows need it: the
+	-- newer ones take a name such as `"de-DE"`. This file is for Windows only.
+	--
+	-- Parameters:
+	-- - `name`: the name, such as `"de_DE"`
 	--
 	-- Returns:
-	-- - The `lcid` which is of type LCID in C/C++.
+	-- The number, such as #0407, or #007F, which is no language, if the name is not known.
+	--
+	-- See Also:
+	-- [`canonical`]
 
 	public function get_lcid(sequence name)
 		integer i = find(name, lcid_string)

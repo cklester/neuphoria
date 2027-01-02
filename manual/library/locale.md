@@ -7,10 +7,45 @@ include std/locale.e
 
 Its namespace is `locale`.
 
-- [Message Translation Functions](#message-translation-functions): [`set_lang_path`](#set_lang_path), [`get_lang_path`](#get_lang_path), [`lang_load`](#lang_load), [`set_def_lang`](#set_def_lang), [`get_def_lang`](#get_def_lang), [`translate`](#translate), [`trsprintf`](#trsprintf)
-- [Time and Number Translation](#time-and-number-translation): [`set`](#set), [`get`](#get), [`money`](#money), [`number`](#number), [`datetime`](#datetime), [`get_text`](#get_text)
+Writes numbers, money and dates the way a country does, and shows the texts of a program in
+another language.
 
-## Message Translation Functions
+```euphoria
+include std/locale.e
+include std/datetime.e as dt
+
+if locale:set("de_DE") then
+    puts(1, number(1234.5) & "\n")      -- 1.234,50
+    puts(1, money(1234.5) & "\n")       -- 1.234,50 €
+    puts(1, locale:datetime("%A, %d. %B %Y", dt:new(2027, 3, 6)) & "\n")
+                                        -- Samstag, 06. März 2027
+end if
+```
+
+A **locale** is a language and a country. Its name is `de_DE` for German in Germany, and `de_AT`
+for German in Austria. [Names of languages and countries](localeconv.md) has a list.
+
+Windows knows all of them. On Linux, only those that are installed work: `locale -a` lists them.
+
+- [Texts in other languages](#texts-in-other-languages): [`set_lang_path`](#set_lang_path), [`get_lang_path`](#get_lang_path), [`lang_load`](#lang_load), [`set_def_lang`](#set_def_lang), [`get_def_lang`](#get_def_lang), [`translate`](#translate), [`trsprintf`](#trsprintf)
+- [Numbers, money and dates](#numbers-money-and-dates): [`set`](#set), [`get`](#get), [`money`](#money), [`number`](#number), [`datetime`](#datetime), [`get_text`](#get_text)
+
+## Texts in other languages
+
+Put the texts of each language in a file of its own, and ask for them with [`translate`]:
+
+```text
+# de.lng
+hello Hallo
+greeting = %s, %s!
+file not found = Die Datei gibt es nicht
+```
+
+```euphoria
+set_lang_path("languages")       -- the folder with the files
+locale:set("de_DE")              -- reads de_DE.lng, or else de.lng
+puts(1, translate("hello"))      -- Hallo
+```
 
 ### set_lang_path
 
@@ -18,15 +53,14 @@ Its namespace is `locale`.
 procedure set_lang_path(object pp)
 ```
 
-Sets the language path.
+Sets the folder in which [`set`] and [`lang_load`] look for language files.
 
 **Parameters:**
 
-- `pp`: an object, either an actual path or an atom.
+- `pp`: the folder, `""` for the usual places of [`locate_file`], or 0, as at the start. With 0,
+  [`set`] reads no language file.
 
-When the language path is not set, and it is unset by default, [`set`] does not load any language file.
-
-**See also:** [`set`]
+**See also:** [`get_lang_path`], [`set`]
 
 ### get_lang_path
 
@@ -34,11 +68,7 @@ When the language path is not set, and it is unset by default, [`set`] does not 
 function get_lang_path()
 ```
 
-Gets the language path.
-
-**Returns:** An object, the current language path.
-
-**See also:** [`get_lang_path`]
+Returns the folder that [`set_lang_path`] has set, or 0.
 
 ### lang_load
 
@@ -46,61 +76,36 @@ Gets the language path.
 function lang_load(sequence filename)
 ```
 
-Loads a language file.
+Reads a language file.
 
 **Parameters:**
 
-- `filename`: a sequence, the name of the file to load. If no file
-  extension is supplied, then `".lng"` is used.
+- `filename`: the file. Without an extension, it is `.lng`.
 
-**Returns:** A language map, if successful. This is to be used when calling [`translate`].
+**Returns:** The texts, for [`translate`] and [`set_def_lang`], or 0 if the file cannot be read.
 
-If the load fails it returns a zero.
+Each line of the file is one of these:
 
-The language file must be made of lines which are either comments, empty lines
-or translations. Note that leading whitespace is ignored on all lines except
-continuation lines.
+| Line | Meaning |
+| --- | --- |
+| `# anything` | a comment |
+| `hello Hallo` | the text for a word: it starts after the first space |
+| `not found = Nicht gefunden` | the text for anything up to the first `=` |
+| empty | nothing |
 
-- *Comments* are lines that begin with a `#` character and extend to the end of the line.
-- *Empty Lines* are ignored.
-- *Translations* have two forms.
+So a text that has a `=` in it always needs one before it too: `sum = a = b`.
 
-```text
-keyword translation_text
-```
-
-In which the 'keyword' is a word that must not have any spaces in it.
+A text that ends with `&` goes on in the next line:
 
 ```text
-keyphrase = translation_text
+help = &
+The first line &
+and the second
 ```
 
-In which the 'keyphrase' is anything up to the first `'='` symbol.
+The file is in UTF-8.
 
-It is possible to have the translation text span multiple lines. You do this by
-having `'&'` as the last character of the line. These are placed by newline characters
-when loading.
-
-**Example:**
-
-```text
-# Example translation file
-#
-
-
-hello Hola
-world Mundo
-greeting %s, %s!
-
-help text = &
-This is an example of some &
-translation text that spans &
-multiple lines.
-
-# End of example PO #2
-```
-
-**See also:** [`translate`]
+**See also:** [`translate`], [`set_lang_path`]
 
 ### set_def_lang
 
@@ -108,17 +113,19 @@ multiple lines.
 procedure set_def_lang(object langmap)
 ```
 
-Sets the default language (translation) map.
+Sets the texts that [`translate`] uses when you do not give it any.
 
 **Parameters:**
 
-- `langmap`: A value returned by [`lang_load`], or zero to remove any default map.
+- `langmap`: what [`lang_load`] has returned, or 0 for none
 
 **Example:**
 
 ```euphoria
-set_def_lang( lang_load("appmsgs") )
+set_def_lang(lang_load("german"))
 ```
+
+**See also:** [`get_def_lang`], [`set`]
 
 ### get_def_lang
 
@@ -126,17 +133,9 @@ set_def_lang( lang_load("appmsgs") )
 function get_def_lang()
 ```
 
-Gets the default language (translation) map.
+Returns the texts that [`translate`] uses when you do not give it any, or 0 if there are none.
 
-**Parameters:** none.
-
-**Returns:** An object, a language map, or zero if there is no default language map yet.
-
-**Example:**
-
-```euphoria
-object langmap = get_def_lang()
-```
+**See also:** [`set_def_lang`]
 
 ### translate
 
@@ -144,41 +143,33 @@ object langmap = get_def_lang()
 function translate(sequence word, object langmap = 0, object defval="", integer mode = 0)
 ```
 
-Translates a word, using the current language file.
+Gives the text for a word in another language.
 
 **Parameters:**
 
-- `word`: a sequence, the word to translate.
-- `langmap`: Either a value returned by [`lang_load`] or zero to use the default language map
-- `defval`: a object. The value to return if the word cannot be translated.
-  Default is "". If `defval` is `PINF` then the `word` is returned
-  if it can not be translated.
-- `mode`: an integer. If zero (the default) it uses `word` as the keyword and returns
-  the translation text. If not zero it uses `word`
-  as the translation and returns the keyword.
+- `word`: the word, as it is in the language file
+- `langmap`: what [`lang_load`] has returned, or 0, the default, for the texts of [`set`] or
+  [`set_def_lang`]
+- `defval`: what to return if there is no text for it. The default is `""`. `PINF`, from
+  `std/mathcons.e`, is for the word itself.
+- `mode`: 1 to go the other way: from the text to the word
 
-**Returns:** A sequence, the value associated with `word`, or `defval` if there
-is no association.
+**Returns:** The text, or `defval`.
 
-**Example 1:**
+**Example:**
 
 ```euphoria
-sequence newword
-newword = translate(msgtext)
-if length(msgtext) = 0 then
-   error_message(msgtext)
-else
-   error_message(newword)
-end if
+include std/io.e
+write_file("german.lng", "hello Hallo\nnot found = Nicht gefunden\n")
+object german = lang_load("german")
+? translate("hello", german)                 -- "Hallo"
+? translate("not found", german)             -- "Nicht gefunden"
+? translate("bye", german)                   -- ""
+? translate("bye", german, "bye")            -- "bye"
+? translate("Hallo", german, "", 1)          -- "hello"
 ```
 
-**Example 2:**
-
-```euphoria
-error_message(translate(msgtext, , PINF))
-```
-
-**See also:** [`set`], [`lang_load`]
+**See also:** [`trsprintf`], [`lang_load`]
 
 ### trsprintf
 
@@ -186,39 +177,33 @@ error_message(translate(msgtext, , PINF))
 function trsprintf(sequence fmt, sequence data, object langmap = 0)
 ```
 
-Returns a formatted string with automatic translation performed on the parameters.
+Works as [`sprintf`], but translates the format first, and each text that goes into it.
 
 **Parameters:**
 
-- `fmt`: A sequence. Contains the formatting string. See [`printf`] for details.
-- `data`: A sequence. Contains the data that goes into the formatted result. see [`printf`] for details.
-- `langmap`: An object. Either 0 (the default) to use the default language maps, or
-  the result returned from [`lang_load`] to specify a particular
-  language map.
+- `fmt`: the format, or a word for it in the language file
+- `data`: the values
+- `langmap`: what [`lang_load`] has returned, or 0, the default, for the texts of [`set`] or
+  [`set_def_lang`]
 
-**Returns:** A sequence, the formatted result.
+**Returns:** The text. What is not in the language file stays as it is.
 
-This works very much like the [`sprintf`] function. The difference is that the `fmt` sequence
-and sequences contained in the `data` parameter are [`translated`][`translate`] before
-passing them to [`sprintf`]. If an item has no translation, it remains unchanged.
-
-Further more, after the translation pass, if the result text begins with `"__"`,
-the `"__"` is removed.
-This function can be used when you do not want an item to be translated.
+Put `__` before something that should not be translated, such as a name that is also a word. The two
+signs are left out.
 
 **Example:**
 
 ```euphoria
--- Assuming a language has been loaded and
---   "greeting" translates as '%s %s, %s'
---   "hello"  translates as "G'day"
---   "how are you today" translates as "How's the family?"
-sequence UserName = "Bob"
-sequence result = trsprintf( "greeting", {"hello", "__" & UserName, "how are you today"})
-   --> "G'day Bob, How's the family?"
+include std/io.e
+write_file("spanish.lng", "hello Hola\nRose Rosa\ngreeting = %s, %s!\n")
+object spanish = lang_load("spanish")
+? trsprintf("greeting", {"hello", "Rose"}, spanish)        -- "Hola, Rosa!"
+? trsprintf("greeting", {"hello", "__Rose"}, spanish)      -- "Hola, Rose!"
 ```
 
-## Time and Number Translation
+**See also:** [`translate`]
+
+## Numbers, money and dates
 
 ### set
 
@@ -226,24 +211,30 @@ sequence result = trsprintf( "greeting", {"hello", "__" & UserName, "how are you
 function set(sequence new_locale)
 ```
 
-Sets the computer locale, and possibly loads an appropriate translation file.
+Chooses the locale for [`number`], [`money`] and [`datetime`](#datetime), and the language file.
 
 **Parameters:**
 
-- `new_locale`: a sequence representing a new locale.
+- `new_locale`: a name, such as `"fr_FR"`. `""` is the one that the user has chosen for the
+  computer, and `"C"`, as at the start, is none.
 
-**Returns:** An integer, either 0 on failure or 1 on success.
+**Returns:** 1, or 0 if the system does not have this locale. Then the one before stays.
 
-Locale strings have the following format: `xx_YY` or `xx_YY.xyz` .
-The `xx` part refers to a culture, or main language or script. For instance, `"en"` refers to
-English, `"de"` refers to German, and so on. For some languages, a script may be specified,
-like `"mn_Cyrl_MN"` (Mongolian in cyrillic transcription).
+- If [`set_lang_path`] has set a folder, this also reads the language file of the locale: for
+  `fr_BE` it is `fr_BE.lng`, or else `fr.lng`. It does so even if it returns 0. If there is no such
+  file, [`translate`] has no texts.
+- `"fr-FR"` works as well. On Linux and macOS, `fr_FR` stands for `fr_FR.UTF-8`.
+- [`printf`], [`sprintf`] and `?` do not change: they always write `1.5`.
 
-The `YY` part refers to a subculture, or variant, of the main language. For instance, `"fr_FR"`
-refers to metropolitan France, while `"fr_BE"` refers to the variant spoken in Wallonie, the
-French speaking region of Belgium.
+**Example:**
 
-The optional `.xyz` part specifies an encoding, like `.utf8` or `.1252` . This is required in some cases.
+```euphoria
+if not locale:set("") then
+    puts(2, "The locale of this computer is not installed\n")
+end if
+```
+
+**See also:** [`get`], [`set_lang_path`]
 
 ### get
 
@@ -251,9 +242,8 @@ The optional `.xyz` part specifies an encoding, like `.utf8` or `.1252` . This i
 function get()
 ```
 
-Gets the current locale string.
-
-**Returns:** A sequence, a locale string.
+Returns the name of the locale, as it was given to [`set`]. At the start it is `"C"`. After
+`set("")` it is the one of the user.
 
 **See also:** [`set`]
 
@@ -263,22 +253,26 @@ Gets the current locale string.
 function money(object amount)
 ```
 
-Converts an amount of currency into a string representing that amount.
+Writes an amount of money.
 
 **Parameters:**
 
-- `amount`: an atom, the value to write out.
+- `amount`: a number
 
-**Returns:** A sequence, a string that writes out `amount` of current currency.
+**Returns:** The text, with the sign of the money and as many decimals as it has in that country.
+
+This does not convert money: 5 is `$5.00` in one country and `5,00 €` in another.
+
+At the start, without a locale, there is no money of a country: use [`set`] first.
 
 **Example:**
 
 ```euphoria
--- Assuming an en_US locale
-money(1020.5) -- returns"$1,020.50"
+locale:set("en_US")
+puts(1, money(1020.5))      -- $1,020.50
 ```
 
-**See also:** [`set`], [`number`]
+**See also:** [`number`], [`set`]
 
 ### number
 
@@ -286,22 +280,26 @@ money(1020.5) -- returns"$1,020.50"
 function number(object num)
 ```
 
-Converts a number into a string representing that number.
+Writes a number, with a sign between the thousands.
 
 **Parameters:**
 
-- `num`: an atom, the value to write out.
+- `num`: a number
 
-**Returns:** A sequence, a string that writes out `num`.
+**Returns:** The text. A whole number has no decimals, and any other number has two.
+
+At the start, without a locale, Windows writes `1,020.50`, and Linux and macOS write `1020.50`.
+For a number that looks the same everywhere, use [`format`](text.md#format) or [`sprintf`].
 
 **Example:**
 
 ```euphoria
--- Assuming an en_US locale
-number(1020.5) -- returns "1,020.50"
+locale:set("en_US")
+puts(1, number(1020.5))      -- 1,020.50
+puts(1, number(1020))        -- 1,020
 ```
 
-**See also:** [`set`], [`money`]
+**See also:** [`money`], [`set`]
 
 ### datetime
 
@@ -309,24 +307,35 @@ number(1020.5) -- returns "1,020.50"
 function datetime(sequence fmt, datetime:datetime dtm)
 ```
 
-Formats a date according to current locale.
+Writes a date, with the names of days and months in the language of the locale.
 
 **Parameters:**
 
-- `fmt`: A format string, as described in datetime:[`format`]
-- `dtm`: the datetime to write out.
+- `fmt`: a text with codes in it
+- `dtm`: a date of [`std/datetime.e`](datetime.md)
 
-**Returns:** A sequence, representing the formatted date.
+**Returns:** The text.
+
+These are the codes that one needs most:
+
+| Code | Gives | Code | Gives |
+| --- | --- | --- | --- |
+| `%A`, `%a` | the day, whole and short | `%H`, `%M`, `%S` | hour, minute, second |
+| `%B`, `%b` | the month, whole and short | `%I`, `%p` | hour from 1 to 12, AM or PM |
+| `%d`, `%m`, `%Y` | day, month, year | `%x`, `%X` | the date and the time, as the country writes them |
+| `%j` | the day of the year | `%%` | a `%` |
+
+They are those of `strftime` in C, and not all the same as those of
+[`format`](datetime.md#format) in `std/datetime.e`.
 
 **Example:**
 
 ```euphoria
-include std/datetime.e
-
-datetime("Today is a %A", datetime:now())
+include std/datetime.e as dt
+? locale:datetime("%A, %B %d, %Y", dt:new(2027, 3, 6))      -- "Saturday, March 06, 2027"
 ```
 
-**See also:** [`datetime:format`]
+**See also:** [`set`], [`std/datetime.e`](datetime.md)
 
 ### get_text
 
@@ -334,37 +343,37 @@ datetime("Today is a %A", datetime:now())
 function get_text(integer MsgNum, sequence LocalQuals = {}, sequence DBBase = "teksto")
 ```
 
-Gets the text associated with the message number in the requested locale.
+Gets a text by its number from a database. The messages of Neuphoria itself can be translated this
+way: see `-l` and `-ldb` in [Command line switches](../using/command-line.md). For your own program,
+[`translate`] is easier.
 
 **Parameters:**
 
-- `MsgNum`: An integer. The message number whose text you are trying to get.
-- `LocalQuals`: A sequence. Zero or more locale codes. Default is `{}`.
-- `DBBase`: A sequence. The base name for the database files containing the
-  locale text strings. The default is `"teksto"`.
+- `MsgNum`: the number of the text
+- `LocalQuals`: the languages to look for, in this order, such as `{"de_AT", "de"}`, or one of them
+- `DBBase`: the start of the name of the databases
 
-**Returns:** A string sequence, the text associated with the message number and locale.
-The integer zero, if associated text can not be found for any reason.
+**Returns:** The text, or 0 if there is none.
 
-- This first scans the database or databases linked to the locale codes supplied.
-- The database name for each locale takes the format of `"<DBBase>_<Locale>.edb"`
-  so if the default `DBBase` is used, and the locales supplied are `{"enus", "enau"}`
-  the databases scanned are `"teksto_enus.edb"` and `"teksto_enau.edb"`.
-  The database table name searched is `"1"` with the key being the message number,
-  and the text is the record data.
-- If the message is not found in these databases (or the databases do not exist)
-  a database called `"<DBBase>.edb"` is searched. Again the table name is `"1"` but
-  it first looks for keys with the format `{<locale>,msgnum}` and failing that it
-  looks for keys in the format `{"", msgnum}`, and if that fails it looks for a
-  key of just the `msgnum`.
+The databases are those of [`std/eds.e`](eds.md), and the texts are in their table `"1"`. With
+`"de"` and `"texts"`, this looks for the number 42 in these places:
 
-[`datetime:format`]: datetime.md#format
-[`format`]: datetime.md#format
+1. the key `42` in `texts_de.edb`
+2. the keys `{"de", 42}`, `{"", 42}` and `42` in `texts.edb`
+
+**See also:** [`translate`], [`locate_file`]
+
+[`get_def_lang`]: #get_def_lang
 [`get_lang_path`]: #get_lang_path
+[`get`]: #get
 [`lang_load`]: #lang_load
+[`locate_file`]: filesys.md#locate_file
 [`money`]: #money
 [`number`]: #number
 [`printf`]: io.md#printf
+[`set_def_lang`]: #set_def_lang
+[`set_lang_path`]: #set_lang_path
 [`set`]: #set
 [`sprintf`]: text.md#sprintf
 [`translate`]: #translate
+[`trsprintf`]: #trsprintf

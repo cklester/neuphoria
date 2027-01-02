@@ -8,12 +8,13 @@
 -- include std/unicode.e
 --
 -- puts(1, upper_case("Straße"))              -- STRASSE
--- ? length(characters("e\u0301"))            -- 1: a letter and its accent
+-- -- a letter and its accent are one character
+-- ? length(characters("e\u0301"))            -- 1
 -- sequence bytes = utf8_encode("é€")         -- {#C3, #A9, #E2, #82, #AC}
 -- puts(1, utf8_decode(bytes))                -- é€
 -- ```
 --
--- ## Bytes and Code Points
+-- ## Bytes and code points
 --
 -- Unicode gives every character a number, its **code point**, from 0 to
 -- #10FFFF. A text in Neuphoria is a sequence of them. A file, a web page or a
@@ -28,7 +29,7 @@
 --   that comes from there
 -- - the size of a text in bytes: `length(utf8_encode(text))`
 --
--- ## Bad Input
+-- ## Bad input
 --
 -- There are two kinds, with one rule for each:
 --
@@ -76,8 +77,8 @@ public constant
 -- Normal forms, for [`normalize`]:
 
 public constant
-	NFD  = 0, -- decomposed: ##é## is ##e## and an accent
-	NFC  = 1, -- composed: ##é## is one code point
+	NFD  = 0, -- decomposed: `é` is `e` and an accent
+	NFC  = 1, -- composed: `é` is one code point
 	NFKD = 2, -- decomposed, and look-alikes replaced
 	NFKC = 3  -- composed, and look-alikes replaced
 
@@ -137,14 +138,15 @@ end function
 --
 -- Example 1:
 -- ```
--- ? utf8_decode({'h', #C3, #A9, #E2, #82, #AC}) -- {104,233,8364}, "hé€"
--- ? utf8_decode({'h', #E9, '!'})                -- {104,65533,33}
--- ? utf8_decode({'h', #E9, '!'}, KEEP_BAD)      -- {104,233,33}, "hé!"
+-- ? utf8_decode({'h', #C3, #A9, #E2, #82, #AC})      -- "hé€"
+-- ? utf8_decode({'h', #E9, '!'})                     -- {'h', REPLACEMENT_CHARACTER, '!'}
+-- ? utf8_decode({'h', #E9, '!'}, KEEP_BAD)           -- "hé!"
 -- ```
 --
 -- Example 2:
 -- ```
--- sequence text = utf8_decode(read_file("letter.txt"))
+-- include std/io.e
+-- sequence text = utf8_decode(read_file("letter.txt", BINARY_MODE))
 -- printf(1, "%d code points\n", length(text))
 -- ```
 --
@@ -178,7 +180,7 @@ end function
 --
 -- Example 1:
 -- ```
--- puts(1, utf8_encode({#20AC, '5'})) -- €5
+-- ? utf8_encode("€5")      -- {#E2, #82, #AC, '5'}
 -- ```
 --
 -- See Also:
@@ -200,6 +202,8 @@ end function
 --
 -- Example 1:
 -- ```
+-- include std/io.e
+-- sequence bytes = read_file("letter.txt", BINARY_MODE)
 -- if not utf8_valid(bytes) then
 --     puts(2, "This file is not UTF-8.\n")
 -- end if
@@ -224,7 +228,8 @@ end function
 --
 -- Example 1:
 -- ```
--- ? utf8_error({'a', #C3, #A9, #C3}) -- 4, a character that stops too soon
+-- -- the last character stops too soon
+-- ? utf8_error({'a', #C3, #A9, #C3})      -- 4
 -- ```
 --
 -- See Also:
@@ -246,6 +251,12 @@ end function
 --
 -- Comments:
 -- The number may still be one that Unicode has given to no character yet.
+--
+-- Example 1:
+-- ```
+-- ? is_code_point('é')        -- 1
+-- ? is_code_point(#110000)    -- 0
+-- ```
 
 public function is_code_point(object x)
 	if not integer(x) then
@@ -277,6 +288,11 @@ end function
 -- Comments:
 -- A surrogate without its other half becomes [`REPLACEMENT_CHARACTER`].
 --
+-- Example 1:
+-- ```
+-- ? utf16_decode({'a', #D83D, #DE00})      -- {'a', #1F600}
+-- ```
+--
 -- See Also:
 -- [`utf16_encode`]
 
@@ -302,11 +318,13 @@ end function
 --
 -- Example 1:
 -- ```
+-- include std/dll.e
+-- include std/machine.e
 -- -- the W version of a Windows routine takes any text
 -- atom user32 = open_dll("user32.dll")
 -- integer MessageBoxW = define_c_func(user32, "MessageBoxW",
 --     {C_POINTER, C_POINTER, C_POINTER, C_UINT}, C_INT)
--- atom message = allocate_wstring(utf16_encode(utf8_decode("Zażółć 😀")), 1)
+-- atom message = allocate_wstring("Zażółć 😀", 1)
 -- c_func(MessageBoxW, {0, message, 0, 0})
 -- ```
 --
@@ -318,11 +336,10 @@ public function utf16_encode(sequence text)
 end function
 
 --****
--- ## Upper and Lower Case
+-- ## Upper and lower case
 --
--- These know every alphabet that has two cases. [`upper`] and [`lower`] in
--- `std/text.e` are for ASCII: on Windows they also change some bytes above
--- 127, by the computer's code page, which **damages UTF-8 text**.
+-- These know every alphabet that has two cases. So do [`upper`] and [`lower`] in
+-- `std/text.e`, but those keep the length, and take a single character too.
 --
 -- The result can be longer than the text, for the upper case of `ß` is
 -- `SS`. What is right for one language only is left out: the `i` without a
@@ -343,8 +360,7 @@ end function
 --
 -- Example 1:
 -- ```
--- sequence s = upper_case(utf8_decode("Straße, Łódź, Ωμέγα"))
--- puts(1, utf8_encode(s)) -- STRASSE, ŁÓDŹ, ΩΜΈΓΑ
+-- ? upper_case("Straße, Łódź, Ωμέγα")      -- "STRASSE, ŁÓDŹ, ΩΜΈΓΑ"
 -- ```
 --
 -- See Also:
@@ -372,8 +388,7 @@ end function
 --
 -- Example 1:
 -- ```
--- sequence s = lower_case(utf8_decode("ŁÓDŹ, ΟΔΟΣ"))
--- puts(1, utf8_encode(s)) -- łódź, οδος
+-- ? lower_case("ŁÓDŹ, ΟΔΟΣ")      -- "łódź, οδος"
 -- ```
 --
 -- See Also:
@@ -408,7 +423,7 @@ end function
 --                  normalize(fold_case(normalize(b, NFD)), NFC))
 -- end function
 --
--- ? same_text(utf8_decode("STRASSE"), utf8_decode("Straße")) -- 1
+-- ? same_text("STRASSE", "Straße")      -- 1
 -- ```
 --
 -- See Also:
@@ -419,7 +434,7 @@ public function fold_case(sequence text)
 end function
 
 --****
--- ## Normal Forms
+-- ## Normal forms
 --
 -- Some characters can be written in more than one way: `é` is #E9, or
 -- `'e'` and then #301, an accent. They look the same but are not `equal`.
@@ -452,7 +467,7 @@ end function
 -- ```
 -- ? normalize({'e', #301})       -- {233}
 -- ? normalize({#E9}, NFD)        -- {101,769}
--- puts(1, normalize({#FB01}, NFKC)) -- fi
+-- ? normalize("ﬁ", NFKC)       -- "fi"
 -- ```
 --
 -- See Also:
@@ -492,7 +507,7 @@ end function
 --
 -- Example 1:
 -- ```
--- sequence text = utf8_decode("🇳🇱 ok") -- a flag is two code points
+-- sequence text = "🇳🇱 ok"            -- a flag is two code points
 -- ? length(text)                      -- 5
 -- ? length(characters(text))          -- 4
 -- ```
@@ -500,6 +515,8 @@ end function
 -- Example 2:
 -- ```
 -- -- the first ten characters
+-- include std/sequence.e
+-- sequence text = "Some longer text"
 -- sequence c = characters(text)
 -- if length(c) > 10 then
 --     text = join(c[1..10], "")

@@ -7,43 +7,22 @@ include std/localeconv.e
 
 Its namespace is `localconv`.
 
-- [Constants](#constants): [`w32_name_canonical`](#w32_name_canonical), [`posix_names`](#posix_names)
-- [Locale Name Translation](#locale-name-translation): [`canonical`](#canonical), [`decanonical`](#decanonical), [`canon2win`](#canon2win)
+The names of locales, for [`std/locale.e`](locale.md): a language and a country, such as `pt_BR`
+for Portuguese in Brazil. Some also say in which letters the language is written: `sr_Latn_BA`.
+Programs seldom need this file: [`set`] knows the names.
 
-## Constants
+- [Names](#names): [`w32_names`](#w32_names), [`w32_name_canonical`](#w32_name_canonical), [`posix_names`](#posix_names), [`locale_canonical`](#locale_canonical), [`platform_locale`](#platform_locale)
+- [From one name to another](#from-one-name-to-another): [`canonical`](#canonical), [`decanonical`](#decanonical), [`canon2win`](#canon2win)
 
-Windows locale names:
+## Names
 
-|   |   |   |   |   |   |   |   |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| af-ZA | sq-AL | gsw-FR | am-ET | ar-DZ | ar-BH | ar-EG | ar-IQ |
-| ar-JO | ar-KW | ar-LB | ar-LY | ar-MA | ar-OM | ar-QA | ar-SA |
-| ar-SY | ar-TN | ar-AE | ar-YE | hy-AM | as-IN | az-Cyrl-AZ | az-Latn-AZ |
-| ba-RU | eu-ES | be-BY | bn-IN | bs-Cyrl-BA | bs-Latn-BA | br-FR | bg-BG |
-| ca-ES | zh-HK | zh-MO | zh-CN | zh-SG | zh-TW | co-FR | hr-BA |
-| hr-HR | cs-CZ | da-DK | prs-AF | dv-MV | nl-BE | nl-NL | en-AU |
-| en-BZ | en-CA | en-029 | en-IN | en-IE | en-JM | en-MY | en-NZ |
-| en-PH | en-SG | en-ZA | en-TT | en-GB | en-US | en-ZW | et-EE |
-| fo-FO | fil-PH | fi-FI | fr-BE | fr-CA | fr-FR | fr-LU | fr-MC |
-| fr-CH | fy-NL | gl-ES | ka-GE | de-AT | de-DE | de-LI | de-LU |
-| de-CH | el-GR | kl-GL | gu-IN | ha-Latn-NG | he-IL | hi-IN | hu-HU |
-| is-IS | ig-NG | id-ID | iu-Latn-CA | iu-Cans-CA | ga-IE | it-IT | it-CH |
-| ja-JP | kn-IN | kk-KZ | kh-KH | qut-GT | rw-RW | kok-IN | ko-KR |
-| ky-KG | lo-LA | lv-LV | lt-LT | dsb-DE | lb-LU | mk-MK | ms-BN |
-| ms-MY | ml-IN | mt-MT | mi-NZ | arn-CL | mr-IN | moh-CA | mn-Cyrl-MN |
-| mn-Mong-CN | ne-IN | ne-NP | nb-NO | nn-NO | oc-FR | or-IN | ps-AF |
-| fa-IR | pl-PL | pt-BR | pt-PT | pa-IN | quz-BO | quz-EC | quz-PE |
-| ro-RO | rm-CH | ru-RU | smn-FI | smj-NO | smj-SE | se-FI | se-NO |
-| se-SE | sms-FI | sma-NO | sma-SE | sa-IN | sr-Cyrl-BA | sr-Latn-BA | sr-Cyrl-CS |
-| sr-Latn-CS | ns-ZA | tn-ZA | si-LK | sk-SK | sl-SI | es-AR | es-BO |
-| es-CL | es-CO | es-CR | es-DO | es-EC | es-SV | es-GT | es-HN |
-| es-MX | es-NI | es-PA | es-PY | es-PE | es-PR | es-ES | es-ES_tradnl |
-| es-US | es-UY | es-VE | sw-KE | sv-FI | sv-SE | syr-SY | tg-Cyrl-TJ |
-| tmz-Latn-DZ | ta-IN | tt-RU | te-IN | th-TH | bo-BT | bo-CN | tr-TR |
-| tk-TM | ug-CN | uk-UA | wen-DE | tr-IN | ur-PK | uz-Cyrl-UZ | uz-Latn-UZ |
-| vi-VN | cy-GB | wo-SN | xh-ZA | sah-RU | ii-CN | yo-NG | zu-ZA |
+### w32_names
 
-`w32_names`
+```euphoria
+constant w32_names
+```
+
+The names as Windows writes them: `"pt-BR"`. They are in the order of [`posix_names`].
 
 ### w32_name_canonical
 
@@ -51,80 +30,8 @@ Windows locale names:
 constant w32_name_canonical
 ```
 
-Canonical locale names for Windows:
-
-|   |   |   |
-| --- | --- | --- |
-| Afrikaans_South Africa | Afrikaans_South Africa | Afrikaans_South Africa |
-| Afrikaans_South Africa | Afrikaans_South Africa | Afrikaans_South Africa |
-| Afrikaans_South Africa | Afrikaans_South Africa | Afrikaans_South Africa |
-| Afrikaans_South Africa | Afrikaans_South Africa | Afrikaans_South Africa |
-| Afrikaans_South Africa | Afrikaans_South Africa | Afrikaans_South Africa |
-| Afrikaans_South Africa | Afrikaans_South Africa | Afrikaans_South Africa |
-| Afrikaans_South Africa | Afrikaans_South Africa | Afrikaans_South Africa |
-| Afrikaans_South Africa | Afrikaans_South Africa | Afrikaans_South Africa |
-| Basque_Spain | Basque_Spain | Belarusian_Belarus |
-| Belarusian_Belarus | Belarusian_Belarus | Belarusian_Belarus |
-| Belarusian_Belarus | Belarusian_Belarus | Catalan_Spain |
-| Catalan_Spain | Catalan_Spain | Catalan_Spain |
-| Catalan_Spain | Catalan_Spain | Catalan_Spain |
-| Catalan_Spain | Catalan_Spain | Catalan_Spain |
-| Danish_Denmark | Danish_Denmark | Danish_Denmark |
-| Danish_Denmark | Danish_Denmark | English_Australia |
-| English_United States | English_United States | English_United States |
-| English_United States | English_United States | English_United States |
-| English_United States | English_United States | English_United States |
-| English_United States | English_United States | English_United States |
-| English_United States | English_United States | English_United States |
-| English_United States | English_United States | English_United States |
-| Finnish_Finland | French_France | French_France |
-| French_France | French_France | French_France |
-| French_France | French_France | French_France |
-| French_France | French_France | French_France |
-| French_France | French_France | French_France |
-| French_France | French_France | French_France |
-| French_France | French_France | French_France |
-| Hungarian_Hungary | Hungarian_Hungary | Hungarian_Hungary |
-| Hungarian_Hungary | Hungarian_Hungary | Hungarian_Hungary |
-| Hungarian_Hungary | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Italian_Italy | Italian_Italy |
-| Italian_Italy | Romanian_Romania | Romanian_Romania |
-| Russian_Russia | Russian_Russia | Russian_Russia |
-| Russian_Russia | Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia |
-| Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia |
-| Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia |
-| Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia |
-| Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia | Serbian (Cyrillic)_Serbia |
-| Serbian (Cyrillic)_Serbia | Slovak_Slovakia | Estonian_Estonia |
-| Estonian_Estonia | Estonian_Estonia | Estonian_Estonia |
-| Estonian_Estonia | Estonian_Estonia | Estonian_Estonia |
-| Estonian_Estonia | Estonian_Estonia | Estonian_Estonia |
-| Estonian_Estonia | Estonian_Estonia | Estonian_Estonia |
-| Estonian_Estonia | Estonian_Estonia | Estonian_Estonia |
-| Estonian_Estonia | Estonian_Estonia | Estonian_Estonia |
-| Estonian_Estonia | Estonian_Estonia | Swedish_Sweden |
-| Swedish_Sweden | Swedish_Sweden | Swedish_Sweden |
-| Swedish_Sweden | Swedish_Sweden | Swedish_Sweden |
-| Swedish_Sweden | Swedish_Sweden | Swedish_Sweden |
-| Swedish_Sweden | Swedish_Sweden | Swedish_Sweden |
-| Swedish_Sweden | Swedish_Sweden | Ukrainian_Ukraine |
-| Ukrainian_Ukraine | Ukrainian_Ukraine | Ukrainian_Ukraine |
-| Ukrainian_Ukraine | Ukrainian_Ukraine | Ukrainian_Ukraine |
-| Ukrainian_Ukraine | Ukrainian_Ukraine | Ukrainian_Ukraine |
-| Ukrainian_Ukraine | Ukrainian_Ukraine | Ukrainian_Ukraine |
-| Ukrainian_Ukraine |  |  |
+The older names of Windows, in the order of [`posix_names`]: `"Portuguese_Brazil"`. Where there is
+none, it is the name of [`w32_names`].
 
 ### posix_names
 
@@ -132,9 +39,9 @@ Canonical locale names for Windows:
 constant posix_names
 ```
 
-POSIX locale names:
+The names that are used everywhere else:
 
-|   |   |   |   |   |   |   |   |
+| Names |  |  |  |  |  |  |  |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | af_ZA | sq_AL | gsw_FR | am_ET | ar_DZ | ar_BH | ar_EG | ar_IQ |
 | ar_JO | ar_KW | ar_LB | ar_LY | ar_MA | ar_OM | ar_QA | ar_SA |
@@ -163,11 +70,23 @@ POSIX locale names:
 | tk_TM | ug_CN | uk_UA | wen_DE | tr_IN | ur_PK | uz_Cyrl_UZ | uz_Latn_UZ |
 | vi_VN | cy_GB | wo_SN | xh_ZA | sah_RU | ii_CN | yo_NG | zu_ZA |
 
-`locale_canonical`
+### locale_canonical
 
-`platform_locale`
+```euphoria
+constant locale_canonical
+```
 
-## Locale Name Translation
+The same as [`posix_names`]
+
+### platform_locale
+
+```euphoria
+constant platform_locale
+```
+
+[`w32_name_canonical`] on Windows, and [`posix_names`] on Linux and macOS
+
+## From one name to another
 
 ### canonical
 
@@ -175,15 +94,23 @@ POSIX locale names:
 function canonical(sequence new_locale)
 ```
 
-Get canonical name for a locale.
+Gives the usual name of a locale: `"pt_BR"`.
 
 **Parameters:**
 
-- `new_locale`: a sequence, the string for the locale.
+- `new_locale`: the name in any of the three forms
 
-**Returns:** A sequence, either the translated locale on success or `new_locale` on failure.
+**Returns:** The name from [`posix_names`], or `new_locale` if it is not in the lists. On Windows, what comes
+after a dot is left out.
 
-**See also:** [`get`], [`set`], [`decanonical`]
+**Example:**
+
+```euphoria
+? canonical("pt-BR")                 -- "pt_BR"
+? canonical("Portuguese_Brazil")     -- "pt_BR"
+```
+
+**See also:** [`decanonical`], [`canon2win`]
 
 ### decanonical
 
@@ -191,15 +118,16 @@ Get canonical name for a locale.
 function decanonical(sequence new_locale)
 ```
 
-Gets the translation of a locale string for current platform.
+Gives the name of a locale from [`platform_locale`]: `"Portuguese_Brazil"` on Windows, and `"pt_BR"`
+on Linux and macOS.
 
 **Parameters:**
 
-- `new_locale`: a sequence, the string for the locale.
+- `new_locale`: the name in any of the three forms
 
-**Returns:** A sequence, either the translated locale on success or `new_locale` on failure.
+**Returns:** The name, or `new_locale` if it is not in the lists.
 
-**See also:** [`get`], [`set`], [`canonical`]
+**See also:** [`canonical`]
 
 ### canon2win
 
@@ -207,17 +135,27 @@ Gets the translation of a locale string for current platform.
 function canon2win(sequence new_locale)
 ```
 
-Gets the translation of a canoncial locale string for the Windows platform.
+Gives the name of a locale as Windows writes it.
 
 **Parameters:**
 
-- `new_locale`: a sequence, the string for the locale.
+- `new_locale`: a name from [`posix_names`]
 
-**Returns:** A sequence, either the Windows native locale name on success or "C" on failure.
+**Returns:** The name from [`w32_names`], or `"C"` if `new_locale` is not in the list.
 
-**See also:** [`get`], [`set`], [`canonical`], [`decanonical`]
+**Example:**
 
+```euphoria
+? canon2win("pt_BR")      -- "pt-BR"
+```
+
+**See also:** [`canonical`]
+
+[`canon2win`]: #canon2win
 [`canonical`]: #canonical
 [`decanonical`]: #decanonical
-[`get`]: get.md#get
+[`platform_locale`]: #platform_locale
+[`posix_names`]: #posix_names
 [`set`]: locale.md#set
+[`w32_name_canonical`]: #w32_name_canonical
+[`w32_names`]: #w32_names

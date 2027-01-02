@@ -237,6 +237,15 @@ jobs:
           "$B/neu" -batch use.ex | tee out.txt
           grep -q "addone(41) = 42" out.txt
 
+      - name: Install some languages
+        # for t_locale.e: an Ubuntu runner has only English, and then it skips them
+        if: runner.os == 'Linux'
+        run: |
+          if command -v localedef > /dev/null; then
+            for l in de_DE pl_PL ja_JP; do sudo localedef -i $l -f UTF-8 $l.UTF-8 || true; done
+            locale -a
+          fi
+
       - name: Test (interpreted)
         if: matrix.part == 'all' || matrix.part == 'main' || matrix.part == 'quick'
         timeout-minutes: 30

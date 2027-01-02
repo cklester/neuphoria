@@ -1,12 +1,31 @@
 --****
 -- # Languages and countries
+--
+-- Writes numbers, money and dates the way a country does, and shows the texts of a program in
+-- another language.
+--
+-- ```
+-- include std/locale.e
+-- include std/datetime.e as dt
+--
+-- if locale:set("de_DE") then
+--     puts(1, number(1234.5) & "\n")      -- 1.234,50
+--     puts(1, money(1234.5) & "\n")       -- 1.234,50 €
+--     puts(1, locale:datetime("%A, %d. %B %Y", dt:new(2027, 3, 6)) & "\n")
+--                                         -- Samstag, 06. März 2027
+-- end if
+-- ```
+--
+-- A **locale** is a language and a country. Its name is `de_DE` for German in Germany, and `de_AT`
+-- for German in Austria. [Names of languages and countries](localeconv.md) has a list.
+--
+-- Windows knows all of them. On Linux, only those that are installed work: `locale -a` lists them.
 namespace locale
 
 include std/datetime.e as dt
 include std/dll.e
 include std/filesys.e
 include std/io.e
-include std/lcid.e as lcid
 include std/localeconv.e as lcc
 include std/machine.e
 include std/map.e
@@ -35,94 +54,77 @@ object def_lang = 0
 object lang_path = 0
 
 --****
--- ## Message Translation Functions
+-- ## Texts in other languages
+--
+-- Put the texts of each language in a file of its own, and ask for them with [`translate`]:
+--
+-- ```text
+-- # de.lng
+-- hello Hallo
+-- greeting = %s, %s!
+-- file not found = Die Datei gibt es nicht
+-- ```
+--
+-- ```
+-- set_lang_path("languages")       -- the folder with the files
+-- locale:set("de_DE")              -- reads de_DE.lng, or else de.lng
+-- puts(1, translate("hello"))      -- Hallo
+-- ```
 
 --**
--- Sets the language path.
+-- Sets the folder in which [`set`] and [`lang_load`] look for language files.
 --
 -- Parameters:
--- - `pp`: an object, either an actual path or an atom.
---
--- Comments:
--- When the language path is not set, and it is unset by default, [`set`] does not load any language file.
+-- - `pp`: the folder, `""` for the usual places of [`locate_file`], or 0, as at the start. With 0,
+--   [`set`] reads no language file.
 --
 -- See Also:
--- [`set`]
+-- [`get_lang_path`], [`set`]
 
 public procedure set_lang_path(object pp)
 	lang_path = pp
 end procedure
 
 --**
--- Gets the language path.
---
--- Returns:
--- An object, the current language path.
---
--- See Also:
--- [`get_lang_path`]
+-- Returns the folder that [`set_lang_path`] has set, or 0.
 
 public function get_lang_path()
 	return lang_path
 end function
 
 --**
--- Loads a language file.
+-- Reads a language file.
 --
 -- Parameters:
--- - `filename`: a sequence, the name of the file to load. If no file
---   extension is supplied, then `".lng"` is used.
+-- - `filename`: the file. Without an extension, it is `.lng`.
 --
 -- Returns:
--- A language map, if successful. This is to be used when calling [`translate`].
---
--- If the load fails it returns a zero.
+-- The texts, for [`translate`] and [`set_def_lang`], or 0 if the file cannot be read.
 --
 -- Comments:
--- The language file must be made of lines which are either comments, empty lines
--- or translations. Note that leading whitespace is ignored on all lines except
--- continuation lines.
+-- Each line of the file is one of these:
 --
--- - *Comments* are lines that begin with a `#` character and extend to the end of the line.
--- - *Empty Lines* are ignored.
--- - *Translations* have two forms.
+-- | Line | Meaning |
+-- | --- | --- |
+-- | `# anything` | a comment |
+-- | `hello Hallo` | the text for a word: it starts after the first space |
+-- | `not found = Nicht gefunden` | the text for anything up to the first `=` |
+-- | empty | nothing |
+--
+-- So a text that has a `=` in it always needs one before it too: `sum = a = b`.
+--
+-- A text that ends with `&` goes on in the next line:
 --
 -- ```text
--- keyword translation_text
+-- help = &
+-- The first line &
+-- and the second
 -- ```
 --
--- In which the 'keyword' is a word that must not have any spaces in it.
---
--- ```text
--- keyphrase = translation_text
--- ```
---
--- In which the 'keyphrase' is anything up to the first `'='` symbol.
---
--- It is possible to have the translation text span multiple lines. You do this by
--- having `'&'` as the last character of the line. These are placed by newline characters
--- when loading.
---
--- Example 1:
--- ```text
--- # Example translation file
--- #
---
---
--- hello Hola
--- world Mundo
--- greeting %s, %s!
---
--- help text = &
--- This is an example of some &
--- translation text that spans &
--- multiple lines.
---
--- # End of example PO #2
--- ```
+-- The file is in UTF-8.
 --
 -- See Also:
--- [`translate`]
+-- [`translate`], [`set_lang_path`]
 
 public function lang_load(sequence filename)
 	object lines
@@ -159,7 +161,7 @@ public function lang_load(sequence filename)
 		if cont then
 
 			line = text:trim_tail(lines[i])
-			if line[$] = '&' then
+			if length(line) and line[$] = '&' then
 				msg &= line[1..$-1] & '\n'
 			else
 				msg &= line
@@ -179,6 +181,10 @@ public function lang_load(sequence filename)
 			delim = find('=', line)
 			if delim = 0 then
 				delim = find(' ', line)
+				integer tab = find('\t', line)
+				if tab and (delim = 0 or tab < delim) then
+					delim = tab
+				end if
 			end if
 			
 			if delim = 0 then
@@ -200,20 +206,29 @@ public function lang_load(sequence filename)
 			end if
 		end if
 	end for
+	if cont then
+		-- the file ends with a line that should go on
+		msg = text:trim_tail(msg)
+		map:put(keylang, key, msg)
+		map:put(altlang, msg, key)
+	end if
 
 	return {keylang, altlang}
 end function
 
 --**
--- Sets the default language (translation) map.
+-- Sets the texts that [`translate`] uses when you do not give it any.
 --
 -- Parameters:
--- - `langmap`: A value returned by [`lang_load`], or zero to remove any default map.
+-- - `langmap`: what [`lang_load`] has returned, or 0 for none
 --
 -- Example 1:
 -- ```
--- set_def_lang( lang_load("appmsgs") )
+-- set_def_lang(lang_load("german"))
 -- ```
+--
+-- See Also:
+-- [`get_def_lang`], [`set`]
 
 public procedure set_def_lang( object langmap )
 	if atom(langmap) and langmap = 0 then
@@ -224,58 +239,43 @@ public procedure set_def_lang( object langmap )
 end procedure
 
 --**
--- Gets the default language (translation) map.
+-- Returns the texts that [`translate`] uses when you do not give it any, or 0 if there are none.
 --
--- Parameters:
--- none.
---
--- Returns:
--- An object, a language map, or zero if there is no default language map yet.
---
--- Example 1:
--- ```
--- object langmap = get_def_lang()
--- ```
+-- See Also:
+-- [`set_def_lang`]
 
 public function get_def_lang( )
 	return def_lang
 end function
 
 --**
--- Translates a word, using the current language file.
+-- Gives the text for a word in another language.
 --
 -- Parameters:
--- - `word`: a sequence, the word to translate.
--- - `langmap`: Either a value returned by [`lang_load`] or zero to use the default language map
--- - `defval`: a object. The value to return if the word cannot be translated.
---   Default is "". If `defval` is `PINF` then the `word` is returned
---   if it can not be translated.
--- - `mode`: an integer. If zero (the default) it uses `word` as the keyword and returns
---   the translation text. If not zero it uses `word`
---   as the translation and returns the keyword.
+-- - `word`: the word, as it is in the language file
+-- - `langmap`: what [`lang_load`] has returned, or 0, the default, for the texts of [`set`] or
+--   [`set_def_lang`]
+-- - `defval`: what to return if there is no text for it. The default is `""`. `PINF`, from
+--   `std/mathcons.e`, is for the word itself.
+-- - `mode`: 1 to go the other way: from the text to the word
 --
 -- Returns:
--- A sequence, the value associated with `word`, or `defval` if there
--- is no association.
+-- The text, or `defval`.
 --
 -- Example 1:
 -- ```
--- sequence newword
--- newword = translate(msgtext)
--- if length(msgtext) = 0 then
---    error_message(msgtext)
--- else
---    error_message(newword)
--- end if
--- ```
---
--- Example 2:
--- ```
--- error_message(translate(msgtext, , PINF))
+-- include std/io.e
+-- write_file("german.lng", "hello Hallo\nnot found = Nicht gefunden\n")
+-- object german = lang_load("german")
+-- ? translate("hello", german)                 -- "Hallo"
+-- ? translate("not found", german)             -- "Nicht gefunden"
+-- ? translate("bye", german)                   -- ""
+-- ? translate("bye", german, "bye")            -- "bye"
+-- ? translate("Hallo", german, "", 1)          -- "hello"
 -- ```
 --
 -- See Also:
--- [`set`], [`lang_load`]
+-- [`trsprintf`], [`lang_load`]
 
 public function translate(sequence word, object langmap = 0, object defval="", integer mode = 0)
 	if equal(defval, mathcons:PINF) then
@@ -304,37 +304,32 @@ public function translate(sequence word, object langmap = 0, object defval="", i
 end function
 
 --**
--- Returns a formatted string with automatic translation performed on the parameters.
+-- Works as [`sprintf`], but translates the format first, and each text that goes into it.
 --
 -- Parameters:
--- - `fmt`: A sequence. Contains the formatting string. See [`printf`] for details.
--- - `data`: A sequence. Contains the data that goes into the formatted result. see [`printf`] for details.
--- - `langmap`: An object. Either 0 (the default) to use the default language maps, or
---   the result returned from [`lang_load`] to specify a particular
---   language map.
+-- - `fmt`: the format, or a word for it in the language file
+-- - `data`: the values
+-- - `langmap`: what [`lang_load`] has returned, or 0, the default, for the texts of [`set`] or
+--   [`set_def_lang`]
 --
 -- Returns:
--- A sequence, the formatted result.
+-- The text. What is not in the language file stays as it is.
 --
 -- Comments:
--- This works very much like the [`sprintf`] function. The difference is that the `fmt` sequence
--- and sequences contained in the `data` parameter are [`translated`][`translate`] before
--- passing them to [`sprintf`]. If an item has no translation, it remains unchanged.
---
--- Further more, after the translation pass, if the result text begins with `"__"`,
--- the `"__"` is removed.
--- This function can be used when you do not want an item to be translated.
+-- Put `__` before something that should not be translated, such as a name that is also a word. The two
+-- signs are left out.
 --
 -- Example 1:
 -- ```
--- -- Assuming a language has been loaded and
--- --   "greeting" translates as '%s %s, %s'
--- --   "hello"  translates as "G'day"
--- --   "how are you today" translates as "How's the family?"
--- sequence UserName = "Bob"
--- sequence result = trsprintf( "greeting", {"hello", "__" & UserName, "how are you today"})
---    --> "G'day Bob, How's the family?"
+-- include std/io.e
+-- write_file("spanish.lng", "hello Hola\nRose Rosa\ngreeting = %s, %s!\n")
+-- object spanish = lang_load("spanish")
+-- ? trsprintf("greeting", {"hello", "Rose"}, spanish)        -- "Hola, Rosa!"
+-- ? trsprintf("greeting", {"hello", "__Rose"}, spanish)      -- "Hola, Rose!"
 -- ```
+--
+-- See Also:
+-- [`translate`]
 
 public function trsprintf(sequence fmt, sequence data, object langmap = 0)
 	for i = 1 to length(data) do
@@ -362,428 +357,464 @@ end function
 --
 ------------------------------------------------------------------------------------------
 
+sequence current_locale = "C"
+
 ifdef WINDOWS then
 	constant
-		lib = open_dll("MSVCRT.DLL"),
-		lib2 = open_dll("KERNEL32.DLL"),
-		f_strfmon = define_c_func(lib2, "GetCurrencyFormatA", {I, I, P, P, P, I}, I),
-		f_strfnum = define_c_func(lib2, "GetNumberFormatA", {I, I, P, P, P, I}, I),
-		f_setlocale = define_c_func(lib, "+setlocale", {I, P}, P),
-		f_strftime = define_c_func(lib, "+strftime", {P, I, P, P}, I),
-		LC_ALL         = 0,
-	--	LC_COLLATE     = 1,
-	--	LC_CTYPE       = 2,
-		LC_MONETARY    = 3,
-		LC_NUMERIC     = 4,
-	--	LC_TIME        = 5,
-	--	LC_MESSAGES    = 6,
-		$
+		kernel = open_dll("kernel32.dll"),
+		c_library = open_dll("ucrtbase.dll"),
+		f_info = define_c_func(kernel, "GetLocaleInfoEx", {P, C_UINT, P, I}, I),
+		f_user_name = define_c_func(kernel, "GetUserDefaultLocaleName", {P, I}, I),
+		f_money = define_c_func(kernel, "GetCurrencyFormatEx", {P, C_UINT, P, P, P, I}, I),
+		f_number = define_c_func(kernel, "GetNumberFormatEx", {P, C_UINT, P, P, P, I}, I),
+		f_setlocale = define_c_func(c_library, "+_wsetlocale", {I, P}, P),
+		f_strftime = define_c_func(c_library, "+wcsftime", {P, C_SIZE_T, P, P}, C_SIZE_T),
+		LC_TIME = 5,
+		LOCALE_SDECIMAL = #0E, LOCALE_ICONSTRUCTEDLOCALE = #7D,
+		RESULT_SIZE = 640
 
-	/* constant
-		FORMAT_SIZE    = 6 * 4,
-		NUM_DIGITS     = 0,
-		LEADING_ZERO   = 4,
-		GROUPING       = 8,
-		DECIMAL_SEP    = 12,
-		THOUSANDS_SEP  = 16,
-		NEGATIVE_ORDER = 20
-	*/
-		sequence current_locale = ""
+	-- the name as Windows wants it, such as "de-DE". "" has no language.
+	sequence windows_name = ""
 
-elsifdef LINUX then
-	constant
-		lib = dll:open_dll(""),
-		f_setlocale = dll:define_c_func(lib, "setlocale", {I, P}, P),
-		f_strftime = dll:define_c_func(lib, "strftime", {P, L, P, P}, L),
-		f_strfnum = -1,
-		LC_ALL      = 6,
-	--	LC_CTYPE    = 0,
-		LC_NUMERIC  = 1,
-	--	LC_TIME     = 2,
-	--	LC_COLLATE  = 3,
-		LC_MONETARY = 4,
-	--	LC_MESSAGES = 5,
-		$
-	ifdef ARM then
-		include std/convert.e
-		-- ugly hack..this is a variadic function, and we pass a double,
-		-- which doesn't work with the ARM C calling implementation
-		constant
-			f_strfmon = dll:define_c_func(lib, "strfmon", {P, L, P, L, C_ULONG, C_ULONG}, L),
-			$
-	elsedef
-		constant
-			f_strfmon = dll:define_c_func(lib, "strfmon", {P, L, P, dll:C_VARARGS, dll:C_DOUBLE}, L),
-			$
-	end ifdef
-	
-elsifdef OSX then
-	constant
-		lib = dll:open_dll("libc.dylib"),
-		f_strfmon = dll:define_c_func(lib, "strfmon", {P, I, P, dll:C_VARARGS, dll:C_DOUBLE}, I),
-		f_strfnum = -1,
-		f_setlocale = dll:define_c_func(lib, "setlocale", {I, P}, P),
-		f_strftime = dll:define_c_func(lib, "strftime", {P, I, P, P}, I),
-		LC_ALL      = 0,
-	--	LC_COLLATE  = 1,
-	-- 	LC_CTYPE    = 2,
-		LC_MONETARY = 3,
-		LC_NUMERIC  = 4,
-	--	LC_TIME     = 5,
-	--	LC_MESSAGES = 6,
-		$
+	-- a setting of a locale, or 0 if there is no such locale
+	function locale_info(sequence name, integer what)
+		atom name_w = machine:allocate_wstring(name), place = machine:allocate(2 * RESULT_SIZE)
+		object result = 0
+		if c_func(f_info, {name_w, what, place, RESULT_SIZE}) then
+			result = peek_wstring(place)
+		end if
+		machine:free(name_w)
+		machine:free(place)
+		return result
+	end function
 
-elsifdef BSD then
-	constant
-		lib = STDLIB,
-		f_strfmon = dll:define_c_func(lib, "strfmon", {P, I, P, dll:C_VARARGS, dll:C_DOUBLE}, I),
-		f_strfnum = -1,
-		f_setlocale = dll:define_c_func(lib, "setlocale", {I, P}, P),
-		f_strftime = dll:define_c_func(lib, "strftime", {P, I, P, P}, I),
-		LC_ALL      = 0,
-	--	LC_COLLATE  = 1,
-	--	LC_CTYPE    = 2,
-		LC_MONETARY = 3,
-		LC_NUMERIC  = 4,
-	--	LC_TIME     = 5,
-	--	LC_MESSAGES = 6,
-		$
+	-- "de-DE" from "de_DE", "de_DE.UTF-8" or "German_Germany.1252", or 0 if there is none
+	function name_for_windows(sequence name)
+		integer dot = find('.', name)
+		if dot then
+			name = name[1 .. dot - 1]
+		end if
+		name = lcc:canonical(name)
+		name = search:match_replace("_", name, "-")
+		name = search:match_replace("ES-tradnl", name, "ES_tradnl")
+		-- Windows makes one for a language that does not exist
+		if length(name) and equal(locale_info(name, LOCALE_ICONSTRUCTEDLOCALE), "0") then
+			return name
+		end if
+		return 0
+	end function
+
+	-- sets the language of dates, and returns its name for the C library, or 0
+	function set_time_locale(sequence name)
+		atom name_w = machine:allocate_wstring(name)
+		atom result = c_func(f_setlocale, {LC_TIME, name_w})
+		machine:free(name_w)
+		if result = dll:NULL then
+			return 0
+		end if
+		return peek_wstring(result)
+	end function
+
+	-- f_money or f_number, or 0 if Windows cannot do it
+	function formatted(integer f, sequence amount)
+		atom name_w = machine:allocate_wstring(windows_name),
+			amount_w = machine:allocate_wstring(amount),
+			place = machine:allocate(2 * RESULT_SIZE)
+		object result = 0
+		if c_func(f, {name_w, 0, amount_w, dll:NULL, place, RESULT_SIZE}) then
+			result = peek_wstring(place)
+		end if
+		machine:free(name_w)
+		machine:free(amount_w)
+		machine:free(place)
+		return result
+	end function
 
 elsedef
+	ifdef OSX then
+		constant
+			c_library = dll:open_dll("libc.dylib"),
+			LC_ALL = 0, LC_NUMERIC = 4
+	elsifdef LINUX then
+		constant
+			c_library = dll:open_dll(""),
+			LC_ALL = 6, LC_NUMERIC = 1
+	elsedef
+		constant
+			c_library = STDLIB,
+			LC_ALL = 0, LC_NUMERIC = 4
+	end ifdef
 	constant
-		lib = -1,
-		lib2 = -1,
-		f_strfmon = -1,
-		f_strfnum = -1,
-		f_setlocale = -1,
-		f_strftime = -1,
-		LC_ALL         = -1,
-	--	LC_COLLATE     = -1,
-	--	LC_CTYPE       = -1,
-		LC_MONETARY    = -1,
-		LC_NUMERIC     = -1,
-	--	LC_TIME        = -1,
-	--	LC_MESSAGES    = -1,
-		$
+		f_strfmon = dll:define_c_func(c_library, "strfmon", {P, C_SIZE_T, P, dll:C_VARARGS, dll:C_DOUBLE}, C_LONG),
+		f_setlocale = dll:define_c_func(c_library, "setlocale", {I, P}, P),
+		f_strftime = dll:define_c_func(c_library, "strftime", {P, C_SIZE_T, P, P}, C_SIZE_T),
+		RESULT_SIZE = 1280
 
+	-- returns its name for the C library, or 0
+	function set_c_locale(integer category, sequence name)
+		atom place = machine:allocate_string(name)
+		atom result = c_func(f_setlocale, {category, place})
+		machine:free(place)
+		if result = dll:NULL then
+			return 0
+		end if
+		return peek_string(result)
+	end function
+
+	-- or 0 if the C library cannot do it
+	function formatted(sequence fmt, atom amount)
+		atom place = machine:allocate(RESULT_SIZE), fmt_place = machine:allocate_string(fmt)
+		object result = 0
+		if c_func(f_strfmon, {place, RESULT_SIZE, fmt_place, amount}) >= 0 then
+			result = peek_string(place)
+		end if
+		machine:free(place)
+		machine:free(fmt_place)
+		return result
+	end function
 end ifdef
 
+-- the language file of a locale: that of the country, or of the language
+procedure load_texts(sequence name)
+	if atom(lang_path) then
+		return
+	end if
+	name = lcc:canonical(name)
+	integer last = find('.', name)
+	if last then
+		name = name[1 .. last - 1]
+	end if
+	if length(name) = 0 then
+		def_lang = 0
+		return
+	end if
+	def_lang = lang_load(name)
+	last = find('_', name)
+	if atom(def_lang) and last then
+		def_lang = lang_load(name[1 .. last - 1])
+	end if
+end procedure
 
 --****
--- ## Time and Number Translation
+-- ## Numbers, money and dates
 
 --**
--- Sets the computer locale, and possibly loads an appropriate translation file.
+-- Chooses the locale for [`number`], [`money`] and [`datetime`](#datetime), and the language file.
 --
 -- Parameters:
--- - `new_locale`: a sequence representing a new locale.
+-- - `new_locale`: a name, such as `"fr_FR"`. `""` is the one that the user has chosen for the
+--   computer, and `"C"`, as at the start, is none.
 --
 -- Returns:
--- An integer, either 0 on failure or 1 on success.
+-- 1, or 0 if the system does not have this locale. Then the one before stays.
 --
 -- Comments:
--- Locale strings have the following format: `xx_YY` or `xx_YY.xyz` .
--- The `xx` part refers to a culture, or main language or script. For instance, `"en"` refers to
--- English, `"de"` refers to German, and so on. For some languages, a script may be specified,
--- like `"mn_Cyrl_MN"` (Mongolian in cyrillic transcription).
+-- - If [`set_lang_path`] has set a folder, this also reads the language file of the locale: for
+--   `fr_BE` it is `fr_BE.lng`, or else `fr.lng`. It does so even if it returns 0. If there is no such
+--   file, [`translate`] has no texts.
+-- - `"fr-FR"` works as well. On Linux and macOS, `fr_FR` stands for `fr_FR.UTF-8`.
+-- - [`printf`], [`sprintf`] and `?` do not change: they always write `1.5`.
 --
--- The `YY` part refers to a subculture, or variant, of the main language. For instance, `"fr_FR"`
--- refers to metropolitan France, while `"fr_BE"` refers to the variant spoken in Wallonie, the
--- French speaking region of Belgium.
+-- Example 1:
+-- ```
+-- if not locale:set("") then
+--     puts(2, "The locale of this computer is not installed\n")
+-- end if
+-- ```
 --
--- The optional `.xyz` part specifies an encoding, like `.utf8` or `.1252` . This is required in some cases.
+-- See Also:
+-- [`get`], [`set_lang_path`]
 
 public function set(sequence new_locale)
-	atom lAddr_localename
-	atom ign
-	sequence nlocale
-	
-	nlocale = lcc:decanonical(new_locale)
-	lAddr_localename = machine:allocate_string(nlocale)
-	ign = c_func(f_setlocale, {LC_MONETARY, lAddr_localename})
-	ign = c_func(f_setlocale, {LC_NUMERIC, lAddr_localename})
-	ign = c_func(f_setlocale, {LC_ALL, lAddr_localename})
-	machine:free(lAddr_localename)
-	
-	if sequence(lang_path) then
-		-- Note: Failure to update language map does not fail this function.
-		def_lang = lang_load(nlocale)
-	end if
-
-	ign = (ign != dll:NULL)
+	object found = 0
 	ifdef WINDOWS then
-		if ign then
-			current_locale = new_locale
+		object name = ""
+		if equal(new_locale, "C") then
+			found = set_time_locale("C")
+		else
+			if length(new_locale) then
+				name = name_for_windows(new_locale)
+				if atom(name) then
+					-- an older name, such as "German": the C library knows "German_Germany"
+					object whole = set_time_locale(new_locale)
+					if sequence(whole) then
+						name = name_for_windows(whole)
+					end if
+				end if
+			else
+				atom place = machine:allocate(2 * RESULT_SIZE)
+				if c_func(f_user_name, {place, RESULT_SIZE}) then
+					name = peek_wstring(place)
+				end if
+				machine:free(place)
+			end if
+			if sequence(name) then
+				found = set_time_locale(name)
+			end if
+		end if
+		if atom(found) then
+			if length(windows_name) then
+				set_time_locale(windows_name)
+			else
+				set_time_locale("C")
+			end if
+			load_texts(new_locale) -- the program may know a language that the system does not
+			return 0
+		end if
+		windows_name = name
+		if length(new_locale) = 0 then
+			new_locale = lcc:canonical(name)
+		end if
+	elsedef
+		sequence name = lcc:canonical(new_locale)
+		if length(name) and not find('.', name) and not equal(name, "C") then
+			-- most systems have them only in UTF-8, and only under the whole name
+			found = set_c_locale(LC_ALL, name & ".UTF-8")
+		end if
+		if atom(found) then
+			found = set_c_locale(LC_ALL, name)
+		end if
+		if atom(found) then
+			load_texts(new_locale)
+			return 0
+		end if
+		-- or printf and sprintf would write 1,5 for 1.5
+		set_c_locale(LC_NUMERIC, "C")
+		if length(new_locale) = 0 then
+			new_locale = found
+			if find(';', found) or find('/', found) then
+				new_locale = "" -- not the same for everything
+			end if
 		end if
 	end ifdef
-	return ign
+	current_locale = new_locale
+	load_texts(new_locale)
+	return 1
 end function
 
 --**
--- Gets the current locale string.
---
--- Returns:
--- A sequence, a locale string.
+-- Returns the name of the locale, as it was given to [`set`]. At the start it is `"C"`. After
+-- `set("")` it is the one of the user.
 --
 -- See Also:
 -- [`set`]
 
 public function get()
-	sequence r
-	atom p
-
-	p = c_func(f_setlocale, {LC_ALL, dll:NULL})
-	if p = dll:NULL then
-		return ""
-	end if
-
-	r = peek_string(p)
-	ifdef WINDOWS then
-		if equal(lcc:decanonical(r), lcc:decanonical(current_locale)) then
-			return current_locale
-		end if
-	end ifdef
-	r = lcc:canonical(r)
-
-	return r
+	return current_locale
 end function
 
 --**
--- Converts an amount of currency into a string representing that amount.
+-- Writes an amount of money.
 --
 -- Parameters:
--- - `amount`: an atom, the value to write out.
+-- - `amount`: a number
 --
 -- Returns:
--- A sequence, a string that writes out `amount` of current currency.
+-- The text, with the sign of the money and as many decimals as it has in that country.
+--
+-- Comments:
+-- This does not convert money: 5 is `$5.00` in one country and `5,00 €` in another.
+--
+-- At the start, without a locale, there is no money of a country: use [`set`] first.
 --
 -- Example 1:
 -- ```
--- -- Assuming an en_US locale
--- money(1020.5) -- returns"$1,020.50"
+-- locale:set("en_US")
+-- puts(1, money(1020.5))      -- $1,020.50
 -- ```
 --
 -- See Also:
--- [`set`], [`number`]
+-- [`number`], [`set`]
 
 public function money(object amount)
-	sequence result
-	atom pResult, pTmp
-
-	if f_strfmon != -1 then
-		ifdef UNIX then
-			pResult = machine:allocate(4 * 160, 1)
-			pTmp = machine:allocate_string("%n", 1)
-			ifdef ARM then
-				sequence f = atom_to_float64( amount )
-				c_func(f_strfmon, {pResult, 4 * 160, pTmp, 0,bytes_to_int( f[1..4] ),  bytes_to_int( f[5..8] ) })
-			elsedef
-				c_func(f_strfmon, {pResult, 4 * 160, pTmp, amount})
-			end ifdef
-			
-		elsifdef WINDOWS then
-			pResult = machine:allocate(4 * 160, 1)
-			pTmp = machine:allocate_string(sprintf("%.8f", {amount}), 1)
-			c_func(f_strfmon, {lcid:get_lcid(get()), 0, pTmp, NULL, pResult, 4 * 160})
-		end ifdef
-	
-		result = peek_string(pResult)
-		
-		return result
-	else
-		return text:format("$[,,.2]", amount)
+	object result
+	ifdef WINDOWS then
+		result = formatted(f_money, sprintf("%.8f", {amount}))
+	elsedef
+		result = formatted("%n", amount)
+	end ifdef
+	if atom(result) then
+		return sprintf("%.2f", {amount})
 	end if
+	return result
 end function
 
 --**
--- Converts a number into a string representing that number.
+-- Writes a number, with a sign between the thousands.
 --
 -- Parameters:
--- - `num`: an atom, the value to write out.
+-- - `num`: a number
 --
 -- Returns:
--- A sequence, a string that writes out `num`.
+-- The text. A whole number has no decimals, and any other number has two.
+--
+-- Comments:
+-- At the start, without a locale, Windows writes `1,020.50`, and Linux and macOS write `1020.50`.
+-- For a number that looks the same everywhere, use [`format`](text.md#format) or [`sprintf`].
 --
 -- Example 1:
 -- ```
--- -- Assuming an en_US locale
--- number(1020.5) -- returns "1,020.50"
+-- locale:set("en_US")
+-- puts(1, number(1020.5))      -- 1,020.50
+-- puts(1, number(1020))        -- 1,020
 -- ```
 --
 -- See Also:
--- [`set`], [`money`]
+-- [`money`], [`set`]
 
 public function number(object num)
-	sequence result
-	atom pResult, pTmp
-
-	ifdef UNIX then
-		if f_strfmon != -1 then
-			pResult = machine:allocate(4 * 160)
-			if integer(num) then
-				pTmp = machine:allocate_string("%!.0n")
-			else
-				pTmp = machine:allocate_string("%!n")
+	object result
+	integer is_whole = equal(num, floor(num))
+	ifdef WINDOWS then
+		result = formatted(f_number, sprintf("%.15f", {num}))
+		if is_whole and sequence(result) then
+			object point = locale_info(windows_name, LOCALE_SDECIMAL)
+			integer from = 0
+			if sequence(point) and length(point) then
+				from = search:rmatch(point, result)
 			end if
-			ifdef ARM then
-				sequence f = atom_to_float64( num )
-				c_func(f_strfmon, {pResult, 4 * 160, pTmp, 0,  bytes_to_int( f[1..4] ), bytes_to_int( f[5..8] ) })
-			elsedef
-				c_func(f_strfmon, {pResult, 4 * 160, pTmp, num})
-			end ifdef
-		else
-			return text:format("[,,]", num)
-		end if
-		
-	elsifdef WINDOWS then
-		atom lpFormat
-		if f_strfnum != -1 then
-			pResult = machine:allocate(4 * 160)
-			if integer(num) then
-				pTmp = machine:allocate_string(sprintf("%d", {num}))
-				-- lpFormat must not only be machine:allocated but completely populated
-				-- with values from the current locale.
-				lpFormat = NULL
-			else
-				lpFormat = NULL
-				pTmp = machine:allocate_string(sprintf("%.15f", {num}))
+			if from then
+				integer upto = from + length(point)
+				while upto <= length(result) and result[upto] = '0' do
+					upto += 1
+				end while
+				result = eu:remove(result, from, upto - 1)
 			end if
-			c_func(f_strfnum, {lcid:get_lcid(get()), 0, pTmp, lpFormat, pResult, 4 * 160})
-		else
-			return text:format("[,,]", num)
 		end if
-
 	elsedef
-		return text:format("[,,]", num)
-	end ifdef
-
-	result = peek_string(pResult)
-	machine:free(pResult)
-	machine:free(pTmp)
-
-	-- Assumption: All locales remove trailing zeros and decimal point from integers
-	integer is_int = integer(num)
-	if is_int = 0 then
-		sequence float = sprintf("%.15f", num)
-		is_int = find('.', float)
-		if is_int then
-			for i = length(float) to is_int+1 by -1 do
-				if float[i] != '0' then
-					is_int = 0
-					exit
-				end if
-			end for
+		if is_whole then
+			result = formatted("%!.0n", num)
+		else
+			result = formatted("%!.2n", num)
 		end if
+	end ifdef
+	if atom(result) then
+		if is_whole then
+			return sprintf("%.0f", {num})
+		end if
+		return sprintf("%.2f", {num})
 	end if
-	if is_int != 0 then -- The input was an integer
-		-- remove all trailing zeros and decimal point, but not any trailing symbols --
-		-- Step 1. Locate rightmost digit.
-		is_int = 0
-		for i = length(result) to 1 by -1 do
-			if find(result[i], "1234567890") then
-				is_int = i + 1
-				exit
-			end if
-		end for
-		-- Step 2. From rightmost digit, stop when we get to a non-zero
-		for i = is_int - 1 to 1 by -1 do
-			if result[i] != '0' then
-				if not find(result[i], "1234567890") then
-					-- Step 3. Remove decimal point and all zeros, preserving any trailing symbols.
-					result = eu:remove(result, i, is_int - 1)
-				end if
-				exit
-			end if
-		end for
-	end if
-	
 	return result
 end function
 
 function mk_tm_struct(datetime:datetime dtm)
-	atom pDtm
-
-	pDtm = machine:allocate(36)
-	poke4(pDtm,    dtm[SECOND])        -- int tm_sec
-	poke4(pDtm+4,  dtm[MINUTE])        -- int tm_min
-	poke4(pDtm+8,  dtm[HOUR])          -- int tm_hour
-	poke4(pDtm+12, dtm[DAY])           -- int tm_mday
-	poke4(pDtm+16, dtm[MONTH] - 1)     -- int tm_mon
-	poke4(pDtm+20, dtm[YEAR] - 1900)   -- int tm_year
-	poke4(pDtm+24, datetime:weeks_day(dtm) - 1)    -- int tm_wday
-	poke4(pDtm+28, datetime:years_day(dtm))        -- int tm_yday
-	poke4(pDtm+32, 0)                  -- int tm_isdst
-
+	atom pDtm = machine:allocate(64) -- on Unix it has more than the nine numbers
+	mem_set(pDtm, 0, 64)
+	poke4(pDtm, {
+		floor(dtm[SECOND]), dtm[MINUTE], dtm[HOUR],
+		dtm[DAY], dtm[MONTH] - 1, dtm[YEAR] - 1900,
+		datetime:weeks_day(dtm) - 1, datetime:years_day(dtm) - 1})
 	return pDtm
 end function
 
+ifdef WINDOWS then
+	-- Windows stops the program at a letter that it does not know: show that as it is
+	function known_codes(sequence fmt)
+		sequence result = ""
+		integer i = 1
+		while i <= length(fmt) do
+			if fmt[i] = '%' then
+				integer last = i + 1
+				if last <= length(fmt) and find(fmt[last], "E#O") then
+					last += 1
+				end if
+				if last > length(fmt) then
+					last = length(fmt)
+				end if
+				if last = i or not find(fmt[last], "aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ%") then
+					result &= '%' -- %% is a %
+					last = i
+				end if
+				result &= fmt[i .. last]
+				i = last + 1
+			else
+				result &= fmt[i]
+				i += 1
+			end if
+		end while
+		return result
+	end function
+end ifdef
+
 --**
--- Formats a date according to current locale.
+-- Writes a date, with the names of days and months in the language of the locale.
 --
 -- Parameters:
--- - `fmt`: A format string, as described in datetime:[`format`]
--- - `dtm`: the datetime to write out.
+-- - `fmt`: a text with codes in it
+-- - `dtm`: a date of [`std/datetime.e`](datetime.md)
 --
 -- Returns:
--- A sequence, representing the formatted date.
+-- The text.
+--
+-- Comments:
+-- These are the codes that one needs most:
+--
+-- | Code | Gives | Code | Gives |
+-- | --- | --- | --- | --- |
+-- | `%A`, `%a` | the day, whole and short | `%H`, `%M`, `%S` | hour, minute, second |
+-- | `%B`, `%b` | the month, whole and short | `%I`, `%p` | hour from 1 to 12, AM or PM |
+-- | `%d`, `%m`, `%Y` | day, month, year | `%x`, `%X` | the date and the time, as the country writes them |
+-- | `%j` | the day of the year | `%%` | a `%` |
+--
+-- They are those of `strftime` in C, and not all the same as those of
+-- [`format`](datetime.md#format) in `std/datetime.e`.
 --
 -- Example 1:
 -- ```
--- include std/datetime.e
---
--- datetime("Today is a %A", datetime:now())
+-- include std/datetime.e as dt
+-- ? locale:datetime("%A, %B %d, %Y", dt:new(2027, 3, 6))      -- "Saturday, March 06, 2027"
 -- ```
 --
 -- See Also:
--- [`datetime:format`]
+-- [`set`], [`std/datetime.e`](datetime.md)
 
 public function datetime(sequence fmt, datetime:datetime dtm)
-	atom pFmt, pRes, pDtm
-	sequence res
-
-	if f_strftime != -1 then
-		pDtm = mk_tm_struct(dtm)
-		pFmt = machine:allocate_string(fmt)
-		pRes = machine:allocate(1024)
-		c_func(f_strftime, {pRes, 256, pFmt, pDtm})
-		res = peek_string(pRes)
-		machine:free(pRes)
-		machine:free(pFmt)
-		machine:free(pDtm)
-	else
-		res = date()
-		res[1] += 1900
-		res = datetime:format(res[1..6], fmt)
+	if length(fmt) = 0 then
+		return ""
 	end if
-	
+	atom pDtm = mk_tm_struct(dtm), pFmt, pRes
+	sequence res = ""
+	integer size = 256 + 64 * length(fmt)
+	pRes = machine:allocate(2 * size)
+	ifdef WINDOWS then
+		pFmt = machine:allocate_wstring(known_codes(fmt))
+		if c_func(f_strftime, {pRes, size, pFmt, pDtm}) then
+			res = peek_wstring(pRes)
+		end if
+	elsedef
+		pFmt = machine:allocate_string(fmt)
+		if c_func(f_strftime, {pRes, size, pFmt, pDtm}) then
+			res = peek_string(pRes)
+		end if
+	end ifdef
+	machine:free(pRes)
+	machine:free(pFmt)
+	machine:free(pDtm)
 	return res
 end function
 
 --**
--- Gets the text associated with the message number in the requested locale.
+-- Gets a text by its number from a database. The messages of Neuphoria itself can be translated this
+-- way: see `-l` and `-ldb` in [Command line switches](../using/command-line.md). For your own program,
+-- [`translate`] is easier.
 --
 -- Parameters:
--- - `MsgNum`: An integer. The message number whose text you are trying to get.
--- - `LocalQuals`: A sequence. Zero or more locale codes. Default is `{}`.
--- - `DBBase`: A sequence. The base name for the database files containing the
---   locale text strings. The default is `"teksto"`.
+-- - `MsgNum`: the number of the text
+-- - `LocalQuals`: the languages to look for, in this order, such as `{"de_AT", "de"}`, or one of them
+-- - `DBBase`: the start of the name of the databases
 --
 -- Returns:
--- A string sequence, the text associated with the message number and locale.
--- The integer zero, if associated text can not be found for any reason.
+-- The text, or 0 if there is none.
 --
 -- Comments:
--- - This first scans the database or databases linked to the locale codes supplied.
--- - The database name for each locale takes the format of `"<DBBase>_<Locale>.edb"`
---   so if the default `DBBase` is used, and the locales supplied are `{"enus", "enau"}`
---   the databases scanned are `"teksto_enus.edb"` and `"teksto_enau.edb"`.
---   The database table name searched is `"1"` with the key being the message number,
---   and the text is the record data.
--- - If the message is not found in these databases (or the databases do not exist)
---   a database called `"<DBBase>.edb"` is searched. Again the table name is `"1"` but
---   it first looks for keys with the format `{<locale>,msgnum}` and failing that it
---   looks for keys in the format `{"", msgnum}`, and if that fails it looks for a
---   key of just the `msgnum`.
+-- The databases are those of [`std/eds.e`](eds.md), and the texts are in their table `"1"`. With
+-- `"de"` and `"texts"`, this looks for the number 42 in these places:
+--
+-- 1. the key `42` in `texts_de.edb`
+-- 2. the keys `{"de", 42}`, `{"", 42}` and `42` in `texts.edb`
+--
+-- See Also:
+-- [`translate`], [`locate_file`]
 
 public function get_text(integer MsgNum, sequence LocalQuals = {}, sequence DBBase = "teksto")
 	integer db_res
