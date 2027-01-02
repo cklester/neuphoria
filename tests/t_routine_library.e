@@ -161,7 +161,7 @@ function message_of_async(object f, sequence args)
 	return ""
 end function
 test_equal("async(), no function", "async: tell is not a function or a procedure", message_of_async("tell", {}))
-test_equal("async(), too few", "async: tell() takes 1 arguments, but 0 were given", message_of_async(tell, {}))
+test_equal("async(), too few", "async: tell() takes 1 arguments, not 0", message_of_async(tell, {}))
 integer ran = 0
 procedure task(integer n)
 	ran = n
