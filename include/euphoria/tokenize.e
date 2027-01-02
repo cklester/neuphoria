@@ -1,5 +1,26 @@
+
+
+
 --****
 -- # Taking source code apart
+--
+-- This splits Neuphoria source code into tokens: words, numbers, texts and signs.
+--
+-- ```
+-- include euphoria/tokenize.e
+--
+-- sequence result = tokenize_string("count += 10 -- more")
+-- for token in result[ET_TOKENS] do
+--     ? {token_names[token[TTYPE]], token[TDATA]}
+-- end for
+-- -- {"T_IDENTIFIER","count"}
+-- -- {"T_PLUSEQ","+="}
+-- -- {"T_NUMBER",10}
+-- ```
+--
+-- Comments, blanks and line ends are left out unless you ask for them: see [Choices](#choices). The code is not
+-- checked, so you get tokens for a program with mistakes too.
+
 namespace tokenize
 
 include std/convert.e
@@ -13,93 +34,180 @@ constant
 	TRUE = 1,
 	FALSE = 0
 
+
 --****
--- ## tokenize return sequence key
+-- ## What you get
+--
+-- `result[ET_TOKENS]` has the tokens. The others tell about an error:
 
 public enum
+	--** the tokens, a sequence
 	ET_TOKENS,
+	--** 0, or one of the [errors](#errors)
 	ET_ERROR,
+	--** the line of the error
 	ET_ERR_LINE,
+	--** the column of the error
 	ET_ERR_COLUMN
 
+
 --****
--- ## Tokens
+-- ## Kinds of tokens
+--
+-- `token[TTYPE]` is one of these:
 
 public enum
+
+
+	--** the end. It is not in the list of tokens
 	T_EOF,
+	--** not used
 	T_NULL,
+	--** a first line that starts with `#!`
 	T_SHBANG,
+	--** the end of a line
 	T_NEWLINE,
+	--** a comment
 	T_COMMENT,
+	--** a number
 	T_NUMBER,
-	--**
-	-- Quoted character
+	--** a character between `'`
 	T_CHAR,
-	--**
-	-- String
+	--** a text
 	T_STRING,
+	--** a name
 	T_IDENTIFIER,
+	--** a word of the language
 	T_KEYWORD,
+	--** the first of the signs of two characters
 	T_DOUBLE_OPS,
+	--** `+=`
 	T_PLUSEQ = T_DOUBLE_OPS,
+	--** `-=`
 	T_MINUSEQ,
+	--** `*=`
 	T_MULTIPLYEQ,
+	--** `/=`
 	T_DIVIDEEQ,
+	--** `%=`
 	T_REMAINDEREQ,
+	--** `<=`
 	T_LTEQ,
+	--** `>=`
 	T_GTEQ,
+	--** `!=`
 	T_NOTEQ,
+	--** `&=`
 	T_CONCATEQ,
+	--** the first of the signs of one character
 	T_DELIMITER,
+	--** `+`
 	T_PLUS = T_DELIMITER,
+	--** `-`
 	T_MINUS,
+	--** `*`
 	T_MULTIPLY,
+	--** `/`
 	T_DIVIDE,
+	--** `%`
 	T_REMAINDER,
+	--** `<`
 	T_LT,
+	--** `>`
 	T_GT,
+	--** `!`
 	T_NOT,
+	--** `&`
 	T_CONCAT,
+	--** the first of the signs that no `=` can follow
 	T_SINGLE_OPS,
+	--** `=`
 	T_EQ = T_SINGLE_OPS,
+	--** `(`
 	T_LPAREN,
+	--** `)`
 	T_RPAREN,
+	--** `{`
 	T_LBRACE,
+	--** `}`
 	T_RBRACE,
+	--** `[`
 	T_LBRACKET,
+	--** `]`
 	T_RBRACKET,
+	--** `?`
 	T_QPRINT,
+	--** `,`
 	T_COMMA,
+	--** `.`
 	T_PERIOD,
+	--** `:`
 	T_COLON,
+	--** `$`
 	T_DOLLAR,
+	--** `..`
 	T_SLICE,
+	--** blanks and tabs
 	T_WHITE,
+	--** the name of a built-in routine or type
 	T_BUILTIN,
+	--** a sign or letter that the language does not have
 	T_TEXT,
-	--****
-	-- ## T_NUMBER formats and T_types
+	--** `=>`
+	T_ARROW,
+	--** `==`
+	T_SAME,
+	$
+
+
+--****
+-- ## Forms of tokens
+--
+-- `token[TFORM]` is one of these for a number, a text or a comment, and otherwise -1:
+
+public enum
+	--** a number such as `#FF` or `0xFF`
 	TF_HEX = 1,
+	--** a number without a point
 	TF_INT,
+	--** a number with a point or an exponent
 	TF_ATOM,
+	--** a text between `"`
 	TF_STRING_SINGLE,
+	--** a text between `"""`
 	TF_STRING_TRIPLE,
+	--** a text between backquotes
 	TF_STRING_BACKTICK,
+	--** a text such as `x"41 42"` or `b"1 10"`
 	TF_STRING_HEX,
+	--** a comment after `--`
 	TF_COMMENT_SINGLE,
+	--** a comment between `/*` and `*/`
 	TF_COMMENT_MULTIPLE,
+	--** a text with values, such as `$"{name}"`. All of it is one token
+	TF_STRING_VALUES,
 	$
 
 -- this list of delimiters must match the order of the corresponding T_ codes above
 constant Delimiters = "+-*/%<>!&" & "=(){}[]?,.:$" -- double & single ops
 
 --****
--- ## Token accessors
+-- ## A token
+--
+-- Each token is a sequence. `token[TTYPE]` tells what it is, and so on:
+
 public enum
+
+
+	--** the [kind](#kinds-of-tokens)
 	TTYPE,
+	--** the text or the value
 	TDATA,
+	--** the line, from 1
 	TLNUM,
+	--** the column, from 1
 	TLPOS,
+	--** the [form](#forms-of-tokens)
 	TFORM,
 	$
 
@@ -115,21 +223,38 @@ integer ERR		  = 0
 integer ERR_LNUM  = 0
 integer ERR_LPOS  = 0
 
+
 --****
--- ## ET error codes
+-- ## Errors
+--
+-- `result[ET_ERROR]` is one of these:
 
 public enum
+
+
+	--** no error
 	ERR_NONE = 0,
+	--** the file could not be read
 	ERR_OPEN,
+	--** no such sign can follow a `\`
 	ERR_ESCAPE,
+	--** the line ends after a `'`
 	ERR_EOL_CHAR,
+	--** the second `'` is missing
 	ERR_CLOSE_CHAR,
+	--** the second `"` is missing
 	ERR_EOL_STRING,
+	--** not used
 	ERR_HEX,
+	--** a point has no digit after it
 	ERR_DECIMAL,
+	--** something unknown
 	ERR_UNKNOWN,
+	--** not used
 	ERR_EOF,
+	--** a text such as `x"41` has no end
 	ERR_EOF_STRING,
+	--** a text such as `x"41"` has something that is not a digit
 	ERR_HEX_STRING,
 	$
 
@@ -159,11 +284,17 @@ procedure report_error(integer err)
 	end if
 end procedure
 
---**
--- Get an error message string for a given error code.
 
+--**
+-- Gives the words for an error.
+--
+-- Parameters:
+-- - `err`: one of the [errors](#errors).
+--
+-- Returns:
+-- A text. It is empty if there is no such error.
 public function error_string(integer err)
-	if err >= ERR_OPEN and err <= ERR_EOF then
+	if err >= ERR_OPEN and err <= length(ERROR_STRING) then
 		return ERROR_STRING[err]
 	else
 		return ""
@@ -186,12 +317,15 @@ end function
 atom g_state = eumem:malloc()
 eumem:ram_space[g_state] = default_state()
 
---**
--- Create a new tokenizer state
---
--- See Also:
--- [`reset`], [`tokenize_string`], [`tokenize_file`]
 
+--****
+-- ## States
+
+--**
+-- Makes a state, which remembers the choices. You need one only to split code in two ways in the same program.
+--
+-- Returns:
+-- An atom, to give to the other routines.
 public function new()
 	atom state = eumem:malloc()
 	
@@ -200,19 +334,16 @@ public function new()
 	return state
 end function
 
---**
--- Reset the state to begin parsing a new file
---
--- See Also:
--- [`new`], [`tokenize_string`], [`tokenize_file`]
 
+--**
+-- Makes all choices as they were at the start.
+--
+-- Parameters:
+-- - `state`: a state made with [`new`]. By default the shared one.
 public procedure reset(atom state = g_state)
 	eumem:ram_space[state] = default_state()
 end procedure
 
-
---****
--- ## get/set options
 
 enum
 IGNORE_NEWLINES,
@@ -224,83 +355,75 @@ ID_KEYWORD,
 LITERAL_STRING,
 STRING_KEEP_QUOTES
 
---**
--- Specify whether to identify builtins specially or not
---
--- default is FALSE
 
+--****
+-- ## Choices
+--
+-- Each of these changes what you get from then on. `val` is 1 for yes, which is the default, or 0 for no.
+-- `state` is a state made with [`new`], by default the one that all calls share.
+
+--**
+-- Gives the names of built-in routines as `T_BUILTIN`. At the start they are `T_IDENTIFIER`, like other names.
 public procedure keep_builtins(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][ID_BUILTIN] = val
 end procedure
 
---**
--- Specify whether to identify keywords specially or not
---
--- default is TRUE
 
+--**
+-- Gives the words of the language as `T_KEYWORD`. That is so from the start: with 0 they are
+-- `T_IDENTIFIER`.
 public procedure keep_keywords(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][ID_KEYWORD] = val
 end procedure
 
---**
--- Return white space (other than newlines) as tokens.
---
--- default is FALSE
 
+--**
+-- Gives the blanks and tabs too, as `T_WHITE`. At the start they are left out.
 public procedure keep_whitespace(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][DELETE_WHITE] = not val
 end procedure
 
---**
--- Return new lines as tokens.
---
--- default is FALSE
 
+--**
+-- Gives the line ends too, as `T_NEWLINE`. At the start they are left out.
 public procedure keep_newlines(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][IGNORE_NEWLINES] = not val
 end procedure
 
---**
--- Return comments as tokens
---
--- default is FALSE
 
+--**
+-- Gives the comments too, as `T_COMMENT`. At the start they are left out.
 public procedure keep_comments(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][IGNORE_COMMENTS] = not val
 end procedure
 
---**
--- When returning string tokens, we have the option to process them and
--- return their value, or to return the literal text that made up the
--- original string.
---
--- Right now, this option only affects the processing of hex strings.
---
--- default is FALSE - process the string and return its value
 
+--**
+-- Gives a text such as `x"41 42"` as it is in the code. At the start you get its value, here `"AB"`.
+--
+-- Comments:
+-- Other texts always come as they are in the code, so with `\n` as two characters.
 public procedure return_literal_string(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][LITERAL_STRING] = val
 end procedure
 
---**
--- When returning string tokens, we have the option to strip the quotes.
---
--- default is TRUE
 
+--**
+-- Leaves out the quotes around texts and characters. That is so from the start: with 0 you get them too.
 public procedure string_strip_quotes(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][STRING_KEEP_QUOTES] = not val
 end procedure
 
---**
--- Return TDATA for all T_NUMBER tokens in "string" format.
---
--- Defaults:
---
--- - T_NUMBER tokens return atoms
--- - T_CHAR tokens return single integer chars
--- - T_EOF tokens return undefined data
--- - Other tokens return strings
 
+--**
+-- Gives numbers as the text that is in the code. At the start you get their value.
+--
+-- Example:
+-- ```
+-- string_numbers()
+-- sequence result = tokenize_string("#FF")
+-- ? result[ET_TOKENS][1][TDATA]      -- "#FF"
+-- ```
 public procedure string_numbers(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][STRING_NUMBERS] = val
 end procedure
@@ -418,7 +541,7 @@ function scankeep_white(atom state = g_state)
 end function
 
 -- Block comments nest, as they do in the interpreter: each /* inside a
--- comment must be matched by its own */ (ticket 902). ##depth## is the
+-- comment must be matched by its own */ (ticket 902). depth is the
 -- nesting level already open when resuming a comment from a previous line.
 function scan_multicomment(atom state = g_state, multiline_token multi = 0, integer depth = 1)
 	Token[TTYPE] = T_COMMENT
@@ -462,7 +585,8 @@ function scan_multicomment(atom state = g_state, multiline_token multi = 0, inte
 	return TRUE
 end function
 
-constant QFLAGS = "t\\r\'n\""
+-- what can follow a \ in a text
+constant QFLAGS = "t\\r\'n\"0eExuUb"
 
 procedure scan_escaped_char(atom state = g_state)
 	integer f
@@ -522,6 +646,12 @@ function lookahead_for( object needle, integer look_at =  1 )
 	return TRUE
 end function
 
+
+--****
+-- ## Line by line
+
+--**
+-- True for 0 and for what [`last_multiline_token`] can give.
 public type multiline_token( object mlt )
 	if not atom( mlt ) then
 		return 0
@@ -529,6 +659,7 @@ public type multiline_token( object mlt )
 	if mlt = 0
 	or mlt = TF_STRING_BACKTICK
 	or mlt = TF_STRING_TRIPLE
+	or mlt = TF_STRING_VALUES
 	or mlt = TF_COMMENT_MULTIPLE then
 		return 1
 	end if
@@ -537,33 +668,38 @@ end type
 
 multiline_token last_multi = 0
 
+
 --**
+-- Tells if the last code ended in the middle of something that can have several lines.
+--
 -- Returns:
--- One of 0, TF_COMMENT_MULTIPLE, TF_STRING_BACKTICK, TF_STRING_TRIPLE.
+-- 0, or what it was: `TF_COMMENT_MULTIPLE`, `TF_STRING_BACKTICK`, `TF_STRING_TRIPLE` or `TF_STRING_VALUES`.
 --
 -- Comments:
--- After calling [`tokenize_string`], this function will return a value of 0
--- if the line did not end in the middle of a multiline construct, or the value
--- for the respective token. This is meant to facilitate proper tokenizing of
--- individual lines of code.
-
+-- For texts this only works after [`string_strip_quotes`]`(0)`, because without the quotes you could not see that
+-- the end is missing.
+--
+-- Example:
+-- ```
+-- tokenize_string("x = 1 /* start")
+-- ? last_multiline_token() = TF_COMMENT_MULTIPLE      -- 1
+-- ```
+--
+-- See Also:
+-- [`last_multiline_depth`]
 public function last_multiline_token()
 	return last_multi
 end function
 
 integer last_multi_depth = 0
 
---**
--- Returns:
--- An integer, the number of block comments still open at the end of the
--- last call to [`tokenize_string`], or 0 if it did not end inside one.
---
--- Comments:
--- Block comments nest, so when [`last_multiline_token`] returns
--- `TF_COMMENT_MULTIPLE` this tells how many `*/` are still needed to close
--- it. Pass it as the `multi_depth` parameter of [`tokenize_string`]
--- when tokenizing the following line.
 
+--**
+-- Tells how many comments were still open at the end of the last code. Comments between `/*` and `*/` can be in
+-- each other.
+--
+-- Returns:
+-- An integer: how many `*/` are missing.
 public function last_multiline_depth()
 	return last_multi_depth
 end function
@@ -607,7 +743,91 @@ function raw_string( sequence delimiter, atom state, multiline_token multi = 0 )
 	return TRUE
 end function
 
+-- $"{name} is {age}": all of it is one token. Between the braces can be other texts.
+function values_string(atom state, multiline_token multi = 0)
+	integer long = (multi != 0), depth = 0, closed = FALSE
+	sequence quotes = `"`, text = ""
+	Token[TTYPE] = T_STRING
+	Token[TFORM] = TF_STRING_VALUES
+	scan_char(state)
+	if not multi then
+		scan_char(state) -- over the $ and the "
+		if Look = '"' and lookahead(1) = '"' then
+			long = TRUE
+			scan_char(state)
+			scan_char(state)
+		end if
+	end if
+	if long then
+		quotes = `"""`
+	end if
+
+	while Look != io:EOF and (long or Look != EOL) do
+		integer more = 0 -- how many characters go together with this one
+		if depth = 0 then
+			if Look = '"' and (not long or lookahead_for(`""`)) then
+				for i = 1 to length(quotes) do
+					scan_char(state)
+				end for
+				closed = TRUE
+				exit
+			elsif Look = '\\' then
+				more = 1
+			elsif Look = '{' then
+				if lookahead(1) = '{' then
+					more = 1
+				else
+					depth = 1
+				end if
+			end if
+		elsif Look = '{' then
+			depth += 1
+		elsif Look = '}' then
+			depth -= 1
+		elsif find(Look, "\"'`") then
+			-- a text in a value
+			integer quote = Look
+			while find(lookahead(more + 1), {quote, EOL, io:EOF}) = 0 do
+				if lookahead(more + 1) = '\\' and quote != '`' then
+					more += 1
+				end if
+				more += 1
+			end while
+			if lookahead(more + 1) = quote then
+				more += 1
+			end if
+		end if
+		for i = 0 to more do
+			if Look != io:EOF then
+				text &= Look
+				scan_char(state)
+			end if
+		end for
+	end while
+
+	if not closed then
+		if long then
+			last_multi = TF_STRING_VALUES
+		else
+			report_error(ERR_EOL_STRING)
+		end if
+	end if
+	if eumem:ram_space[state][STRING_KEEP_QUOTES] then
+		if not multi then
+			text = '$' & quotes & text
+		end if
+		if closed then
+			text &= quotes
+		end if
+	end if
+	Token[TDATA] = text
+	return TRUE
+end function
+
 function scan_string(atom state = g_state)
+	if Look = '$' and lookahead(1) = '"' then
+		return values_string(state)
+	end if
 	if (Look = '`') then
 		return raw_string( "`", state )
 	end if
@@ -665,202 +885,124 @@ function hex_val(integer h)
 	end if
 end function
 
-function start_hex()
-	if Look = '#' and Hex_Char( lookahead( 1 ) ) then
-		return TRUE
-	elsif Look = '0' and lookahead( 1 ) = 'x' and Hex_Char( lookahead( 2 ) ) then
-		sti += 1
-		return TRUE
-	else
-		return FALSE
-	end if
-end function
+-- what the letter after a 0 means: 0b101, 0t17, 0d99, 0xFF
+constant BASE_LETTERS = "bBtTdDxX", BASES = {2, 2, 8, 8, 10, 10, 16, 16}
 
-function scan_hex(atom state = g_state)
-	if not start_hex() then
-		return FALSE
-	end if
-
-	integer startSti = sti
-	
-	scan_char(state)
-
-	if not Hex_Char(Look) then
-		report_error(ERR_HEX) return FALSE
-	end if
-
-	Token[TTYPE] = T_NUMBER
-	Token[TFORM] = TF_HEX
-
-	if eumem:ram_space[state][STRING_NUMBERS] then
-		while Hex_Char(Look) do
-			scan_char(state)
-		end while
-		
-		Token[TDATA] = source_text[startSti .. sti - 1]
-	else
-		Token[TDATA] = hex_val(Look)
-		scan_char(state)
-
-		while Hex_Char(Look) do
-			if Look != '_' then
-				Token[TDATA] = Token[TDATA] * 16 + hex_val(Look)
-			end if
-			scan_char(state)
-		end while
-	end if
-
-	return TRUE
-end function
-
-integer SUBSCRIPT = 0
-function scan_integer(atom state = g_state)
-	atom i = 0
-
-	while Digit_Char(Look) do
-		if (Look != '_') then
-			i = (i * 10) + (Look - '0')
+-- the value of digits, with any _ between them
+function based_value(sequence digits, integer base)
+	object v = 0
+	for i = 1 to length(digits) do
+		if digits[i] != '_' then
+			v = v * base + hex_val(digits[i])
 		end if
-
-		scan_char(state)
-	end while
-
-	return i
-end function
-
-function scan_fraction(atom v, atom state = g_state)
-	if not Digit_Char(Look) then report_error(ERR_DECIMAL) return 0 end if
-
-	atom d = 10
-	while Digit_Char(Look) do
-		if Look != '_' then
-			v += (Look - '0') / d
-			d *= 10
-		end if
-		scan_char(state)
-	end while
-	return v
-end function
-
-function scan_exponent(atom v, atom state = g_state)
-	atom e
-
-	if ((Look != 'e') and (Look != 'E')) then return v end if
-	scan_char(state)
-
-	if (Look = '-') then
-		scan_char(state)
-		e = -scan_integer(state)
-	else
-		if (Look = '+') then scan_char(state) end if
-		e = scan_integer(state)
-	end if
-
-	if e > 308 then
-		v *= power(10, 308)
-		if e > 1000 then e = 1000 end if
-		for i = 1 to e - 308 do
-			v *= 10
-		end for
-	else
-		v *= power(10, e)
-	end if
+	end for
 	return v
 end function
 
 function scan_number(atom state = g_state)
-	if not Digit_Char(Look) then
+	integer start = sti, digits_start = sti, base = 10, form = TF_INT
+	if Look = '#' and Hex_Char(lookahead(1)) then
+		base = 16
+		scan_char(state)
+	elsif not Digit_Char(Look) then
 		return FALSE
+	elsif Look = '0' and find(lookahead(1), BASE_LETTERS) and Hex_Char(lookahead(2)) then
+		base = BASES[find(lookahead(1), BASE_LETTERS)]
+		scan_char(state)
+		scan_char(state)
 	end if
-	
-	Token[TTYPE] = T_NUMBER
-	Token[TFORM] = TF_INT
 
-	if eumem:ram_space[state][STRING_NUMBERS] then
-		integer startSti = sti
-
+	if base != 10 or sti != start then
+		digits_start = sti
+		while Hex_Char(Look) do
+			scan_char(state)
+		end while
+		if base = 16 then
+			form = TF_HEX
+		end if
+	else
 		while Digit_Char(Look) do
 			scan_char(state)
 		end while
-		
-		if Look = '.' and lookahead(1, state) != '.' then
-			Token[TFORM] = TF_ATOM
+		-- not in a slice, such as 1..3
+		if Look = '.' and lookahead(1) != '.' then
+			form = TF_ATOM
 			scan_char(state)
-			
+			if not Digit_Char(Look) then
+				report_error(ERR_DECIMAL)
+			end if
 			while Digit_Char(Look) do
 				scan_char(state)
 			end while
 		end if
-		
-		Token[TDATA] = source_text[startSti .. sti - 1]
-	else
-		atom v
-
-		Token[TDATA] = scan_integer(state)
-
-		if not SUBSCRIPT then
-			v = Token[TDATA]
-			if Look = '.' then
-				if lookahead() = '.' then
-					-- We have a slice, put the token back and return our number.
-					return TRUE
-				end if
-	
-				scan_char()
-				Token[TDATA] = scan_fraction(Token[TDATA], state)
-
-				if ERR then return TRUE end if
-			end if
-
-			Token[TDATA] = scan_exponent(Token[TDATA], state)
-			if v != Token[TDATA] then
-				Token[TFORM] = TF_ATOM
-			end if
+		if scan_exponent(state) then
+			form = TF_ATOM
 		end if
 	end if
 
+	Token[TTYPE] = T_NUMBER
+	Token[TFORM] = form
+	Token[TDATA] = source_text[start .. sti - 1]
+	if not eumem:ram_space[state][STRING_NUMBERS] then
+		if base = 10 and sti > start and digits_start = start then
+			Token[TDATA] = decimal_value(Token[TDATA])
+		else
+			Token[TDATA] = based_value(source_text[digits_start .. sti - 1], base)
+		end if
+	end if
 	return TRUE
 end function
 
-function scan_prefixed_number(atom state = g_state)
-	if not (Look = '0') then
+-- goes over an exponent, such as e-3, if there is one
+function scan_exponent(atom state)
+	integer sign = 0
+	if Look != 'e' and Look != 'E' then
 		return FALSE
 	end if
-
-	integer pfxCh = lookahead(1, state)
-	if find(pfxCh, "btdx") = 0 then
+	if find(lookahead(1), "+-") then
+		sign = 1
+	end if
+	if not Digit_Char(lookahead(1 + sign)) then
 		return FALSE
 	end if
+	for i = 1 to 1 + sign do
+		scan_char(state)
+	end for
+	while Digit_Char(Look) do
+		scan_char(state)
+	end while
+	return TRUE
+end function
 
-	integer firstCh = lookahead(2, state)
-	if Digit_Char(firstCh) or Hex_Char(firstCh) then
-		integer startSti = sti
-
-		scan_char(state) -- skip the leading zero
-		scan_char(state) -- skip prefix character
-
-		Token[TTYPE] = T_NUMBER
-
-		if pfxCh = 'x' then
-			Token[TFORM] = TF_HEX
-		else
-			Token[TFORM] = TF_INT
+function decimal_value(sequence text)
+	sequence plain = ""
+	for i = 1 to length(text) do
+		if text[i] != '_' then
+			plain &= text[i]
 		end if
+	end for
+	return convert:to_number(plain)
+end function
 
-		while Hex_Char(Look) or Digit_Char(Look) do
-			scan_char(state)
-		end while
-
-		if eumem:ram_space[state][STRING_NUMBERS] then
-			Token[TDATA] = source_text[startSti .. sti - 1]
-		else
-			Token[TDATA] = convert:to_number(source_text[startSti + 2 .. sti - 1])
+-- b"1 10 11_0100": a number for each group
+function binary_string(sequence textdata)
+	sequence string_text = ""
+	integer inside = FALSE
+	for i = 1 to length(textdata) do
+		integer ch = textdata[i]
+		if ch = '0' or ch = '1' then
+			if not inside then
+				string_text &= 0
+				inside = TRUE
+			end if
+			string_text[$] = string_text[$] * 2 + ch - '0'
+		elsif find(ch, " \t\n\r") then
+			inside = FALSE
+		elsif ch != '_' then
+			return 0
 		end if
-
-		return TRUE
-	end if
-
-	return FALSE
+	end for
+	return string_text
 end function
 
 function hex_string(sequence textdata, integer string_type)
@@ -938,7 +1080,7 @@ function scan_identifier(atom state = g_state)
 		return FALSE
 	end if
 
-	if find(Look, "xuU") then
+	if find(Look, "xuUb") then
 		nextch = lookahead( 1, state)
 		if nextch = '"' then
 			-- A special string token
@@ -961,8 +1103,13 @@ function scan_identifier(atom state = g_state)
 				return TRUE
 			end if
 
+			textdata = source_text[startpos .. sti-1]
 			if not eumem:ram_space[state][LITERAL_STRING] then
-				textdata = hex_string(source_text[startpos .. sti-1], source_text[startpos - 2])
+				if whichhex = 'b' then
+					textdata = binary_string(textdata)
+				else
+					textdata = hex_string(textdata, whichhex)
+				end if
 			end if
 			if atom(textdata) then
 				-- Invalid hex string
@@ -1061,25 +1208,31 @@ procedure next_token(atom state = g_state)
 		return
 	end if
 
+	if Look = '$' and lookahead(1) = '"' then
+		scan_string(state)
+		return
+	elsif Look = '=' and find(lookahead(1), "=>") then
+		if lookahead(1) = '>' then
+			Token[TTYPE] = T_ARROW
+		else
+			Token[TTYPE] = T_SAME
+		end if
+		Token[TDATA] = "" & Look & lookahead(1)
+		scan_char(state)
+		scan_char(state)
+		return
+	end if
+
 	Token[TTYPE] = find(Look, Delimiters)
 
 	if Token[TTYPE] then
 		-- handle delimiters and special cases
 		Token[TTYPE] += T_DELIMITER - 1
-		Token[TDATA] = { Look }
+		Token[TDATA] = "" & Look
 
 		scan_char(state)
 
-		if (Token[TTYPE] = T_LBRACKET) then
-			-- must check before T_PERIOD
-			SUBSCRIPT += 1 -- push subscript stack counter
-
-		elsif (Token[TTYPE] = T_RBRACKET) then
-			-- must check before T_PERIOD
-			SUBSCRIPT -= 1 -- pop subscript stack counter
-
-		elsif (Look = '=') and (Token[TTYPE] <= T_SINGLE_OPS) then
-			-- is a valid double op
+		if (Look = '=') and (Token[TTYPE] < T_SINGLE_OPS) then
 			-- double operators: += -= *= /= etc..
 			Token[TTYPE] -= T_DELIMITER - T_DOUBLE_OPS
 			Token[TDATA] &= Look
@@ -1094,17 +1247,18 @@ procedure next_token(atom state = g_state)
 				Token[TDATA] &= Look
 
 				scan_char(state)
-			else
-				-- .number
+			elsif Look >= '0' and Look <= '9' then
+				-- .5, but not .name
 				integer start_char = sti - 1
+				while Digit_Char(Look) do
+					scan_char(state)
+				end while
+				scan_exponent(state)
 				Token[TTYPE] = T_NUMBER
-				Token[TDATA] = scan_fraction(0, state)
 				Token[TFORM] = TF_ATOM
-
-				Token[TDATA] = scan_exponent(Token[TDATA], state)
-
-				if eumem:ram_space[state][STRING_NUMBERS] then
-					Token[TDATA] = source_text[start_char..sti-1]
+				Token[TDATA] = source_text[start_char..sti-1]
+				if not eumem:ram_space[state][STRING_NUMBERS] then
+					Token[TDATA] = decimal_value(Token[TDATA])
 				end if
 			end if
 
@@ -1136,14 +1290,13 @@ procedure next_token(atom state = g_state)
 
 	elsif scan_string(state) then
 
-	elsif scan_prefixed_number(state) then
-
-	elsif scan_hex(state) then
-
 	elsif scan_number(state) then
 
 	elsif Look != io:EOF and not White_Char( Look ) then
-		while Look != io:EOF and not White_Char( Look ) do
+		-- signs that the language does not have, and letters such as é
+		Token[TDATA] = "" & Look
+		scan_char(state)
+		while Look > 126 do
 			Token[TDATA] &= Look
 			scan_char(state)
 		end while
@@ -1162,23 +1315,34 @@ end procedure
 
 
 --****
--- ## Routines
+-- ## Splitting
 
 --**
--- Tokenize euphoria source code
+-- Splits source code into tokens.
 --
 -- Parameters:
--- - `code` The code to be tokenized
--- - `state` (default g_state) the tokenizer returned by [`new`]
--- - `stop_on_error` (default TRUE)
--- - `multi` one of 0, TF_COMMENT_MULTIPLE, TF_STRING_BACKTICK, TF_STRING_TRIPLE
--- - `multi_depth` (default 1) when `multi` is `TF_COMMENT_MULTIPLE`, the
---   number of nested block comments open at the start of `code`, as returned
---   by [`last_multiline_depth`]
+-- - `code`: the source code.
+-- - `state`: a state made with [`new`]. By default all calls share one.
+-- - `stop_on_error`: 1 to stop at an error, 0 to go on. The default is 1.
+-- - `multi`: what the code starts in the middle of: what [`last_multiline_token`] gave after the code before
+--   it. The default is 0, for nothing.
+-- - `multi_depth`: what [`last_multiline_depth`] gave after the code before it. The default is 1.
 --
 -- Returns:
--- Sequence of tokens
-
+-- `{tokens, error, line, column}`. See [What you get](#what-you-get).
+--
+-- Comments:
+-- To go through a file line by line, as an editor does, give each call what the one before it left open.
+--
+-- Example:
+-- ```
+-- sequence result = tokenize_string("x = 'ab")
+-- ? length(result[ET_TOKENS])              -- 2
+-- ? error_string(result[ET_ERROR])         -- "Expected a closing ' char"
+-- ```
+--
+-- See Also:
+-- [`tokenize_file`]
 public function tokenize_string(sequence code, atom state = g_state, integer stop_on_error = TRUE, multiline_token multi = 0, integer multi_depth = 1)
 	sequence tokens
 	report_and_stop_on_error = stop_on_error
@@ -1188,6 +1352,8 @@ public function tokenize_string(sequence code, atom state = g_state, integer sto
 	last_multi = 0
 	last_multi_depth = 0
 	
+	INCLUDE_NEXT = FALSE
+
 	tokens = {}
 
 	source_text = code
@@ -1212,6 +1378,8 @@ public function tokenize_string(sequence code, atom state = g_state, integer sto
 				
 			case TF_STRING_TRIPLE then
 				raw_string( `"""`, state, multi )
+			case TF_STRING_VALUES then
+				values_string( state, multi )
 			case TF_COMMENT_MULTIPLE then
 				scan_char( state )
 				if multi_depth < 1 then
@@ -1234,7 +1402,6 @@ public function tokenize_string(sequence code, atom state = g_state, integer sto
 			Token[TDATA] &= Look
 			scan_char(state)
 		end while
-		scan_char(state)
 		tokens &= { Token }
 	end if
 
@@ -1253,17 +1420,15 @@ public function tokenize_string(sequence code, atom state = g_state, integer sto
 end function
 
 --**
--- Tokenize euphoria source code
+-- Splits the source code in a file into tokens.
 --
 -- Parameters:
--- - `fname` the file to be read and tokenized
--- - `state` (default g_state) the tokenizer returned by [`new`]
--- - `mode` the mode in which to open the file. One of: [`io:PLAIN_TEXT`] (default) or [`io:TEXT_MODE`].
---   Note that for large files with Windows line endings, text mode may be much slower.
---   See [`io:read_file`] for more information.
+-- - `fname`: the path of the file.
+-- - `state`: a state made with [`new`]. By default all calls share one.
+-- - `mode`: how to read the file, [`io:PLAIN_TEXT`] or [`io:TEXT_MODE`]. The default is [`io:PLAIN_TEXT`].
 --
 -- Returns:
--- Sequence of tokens
+-- What [`tokenize_string`] does. If the file cannot be read, the error is `ERR_OPEN`.
 public function tokenize_file(sequence fname, atom state = g_state, integer mode = io:PLAIN_TEXT )
 	object txt = io:read_file(fname, mode )
 	if atom(txt) and txt = -1 then
@@ -1273,39 +1438,35 @@ public function tokenize_file(sequence fname, atom state = g_state, integer mode
 	return tokenize_string(txt, state)
 end function
 
+
 --****
--- ## Debugging
+-- ## Showing tokens
 
 --**
--- Sequence containing token names for debugging
-
+-- The names of the kinds of tokens: `token_names[T_NUMBER]` is `"T_NUMBER"`.
 public constant token_names = {
 	"T_EOF", "T_NULL", "T_SHBANG", "T_NEWLINE", "T_COMMENT", "T_NUMBER", "T_CHAR", "T_STRING",
 	"T_IDENTIFIER", "T_KEYWORD", "T_PLUSEQ", "T_MINUSEQ", "T_MULTIPLYEQ", "T_DIVIDEEQ", "T_REMAINDEREQ", "T_LTEQ", 
 	"T_GTEQ", "T_NOTEQ", "T_CONCATEQ", "T_PLUS", "T_MINUS", "T_MULTIPLY", "T_DIVIDE", "T_REMAINDER", "T_LT", "T_GT", 
 	"T_NOT", "T_CONCAT", "T_EQ", "T_LPAREN", "T_RPAREN", "T_LBRACE", "T_RBRACE", "T_LBRACKET",
-	"T_RBRACKET", "T_QPRINT", "T_COMMA", "T_PERIOD", "T_COLON", "T_DOLLAR", "T_SLICE", "T_WHITE", "T_BUILTIN"
-}
-
-public constant token_forms = {
-	"TF_HEX", "TF_INT", "TF_ATOM", "TF_STRING_SINGLE", "TF_STRING_TRIPLE",
-	"TF_STRING_BACKTICK", "TF_STRING_HEX", "TF_COMMENT_SINGLE", "TF_COMMENT_MULTIPLE"
+	"T_RBRACKET", "T_QPRINT", "T_COMMA", "T_PERIOD", "T_COLON", "T_DOLLAR", "T_SLICE", "T_WHITE", "T_BUILTIN",
+	"T_TEXT", "T_ARROW", "T_SAME"
 }
 
 --**
--- Print token names and data for each token in `tokens` to the file handle `fh`
+-- The names of the forms of tokens: `token_forms[TF_HEX]` is `"TF_HEX"`.
+public constant token_forms = {
+	"TF_HEX", "TF_INT", "TF_ATOM", "TF_STRING_SINGLE", "TF_STRING_TRIPLE",
+	"TF_STRING_BACKTICK", "TF_STRING_HEX", "TF_COMMENT_SINGLE", "TF_COMMENT_MULTIPLE", "TF_STRING_VALUES"
+}
+
+
+--**
+-- Writes a list of tokens, one on each line.
 --
 -- Parameters:
--- - `fh`: file handle to print information to
--- - `tokens`: token sequence to print
---
--- Comments:
--- This does not take direct output from [`tokenize_string`] or [`tokenize_file`]. Instead
--- they take the first element of their return value, the token stream only.
---
--- See Also:
--- [`tokenize_string`], [`tokenize_file`]
-
+-- - `fh`: the file to write to, such as 1 for the screen.
+-- - `tokens`: the tokens: what [`tokenize_string`] gives at `ET_TOKENS`.
 public procedure show_tokens(integer fh, sequence tokens)
 	for i = 1 to length(tokens) do
 		switch tokens[i][TTYPE] do
@@ -1340,4 +1501,3 @@ public procedure show_tokens(integer fh, sequence tokens)
 		end switch
 	end for
 end procedure
-

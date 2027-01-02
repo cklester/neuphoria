@@ -334,7 +334,7 @@ puts(1, s[3])
 		if file_exists(debugger) then
 			sequence keys = "print s\nprint s\nprint f\nbt\nbt\nprint s\nc\n"
 			write_file("keys.txt", keys)
-			write_file("traced.ex", "include " & filename(debugger) & "\nwith trace\n" & program)
+			write_file("traced.ex", "with trace\ninclude " & filename(debugger) & "\n" & program)
 			copy_file(debugger, filename(debugger))
 			write_file("plain.ex", "with trace\n" & program)
 			r = translate("-dll -con -o sdb." & SHARED_LIB_EXT & " " & filename(debugger))

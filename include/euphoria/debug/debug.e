@@ -1,3 +1,12 @@
+
+
+
+--****
+-- # Debugging tools
+--
+-- [`call_stack`] tells a program where it is. The rest is for writing a debugger that takes the place of the one
+-- in Neuphoria. To look for a mistake in a program, see [Debugging](../guides/debugging.md).
+
 namespace debug
 
 include std/dll.e
@@ -6,73 +15,93 @@ include euphoria/symstruct.e
 
 without trace
 
---****
--- # Debugging tools
 
 constant M_CALL_STACK = 103
 
+
 --****
--- ## Call Stack Constants
+-- ## What a level has
+--
+-- The values for each routine that [`call_stack`] gives:
 
 public enum
---** Index of the routine name in the sequence returned by [`call_stack`]
+
+
+	--** the name of the routine
 	CS_ROUTINE_NAME,
---** Index of the file name in the sequence returned by [`call_stack`]
+	--** the path of the file
 	CS_FILE_NAME,
---** Index of the line number in the sequence returned by [`call_stack`]
+	--** the line in the file. It is -1 for C
 	CS_LINE_NO,
---** CS_ROUTINE_SYM: (debugger only) Pointer to the routine symbol
+	--** the symbol of the routine. Only from [`debugger_call_stack`], like the next two
 	CS_ROUTINE_SYM,
---** CS_PC: (debugger only) The program counter pointer for this routine
+	--** the place in the program, as an address
 	CS_PC,
---** CS_GLINE: (debugger only) The index into the global line array
+	--** the line in the list of all lines
 	CS_GLINE,
 	$
 
---****
--- ## DEBUG_ROUTINE Enum Type
---
--- These constants are used to register euphoria routines that handle various debugger
--- tasks, displaying information or waiting for user input.
-
-public enum type DEBUG_ROUTINE
---**
--- A procedure that takes an integer parameter that represents the current line in the global line table
-	SHOW_DEBUG,
---**
--- A procedure that takes a pointer to the variable in the symbol table, and a flag to indicate whether the user requested this variable or not.  Neuphoria generally
--- calls this when a variable is assigned to.
-	DISPLAY_VAR,
---**
--- A procedure called when the debug screen should update the display of any non-private
--- variables
-	UPDATE_GLOBALS,
---** Called when the debugger should finish displaying and wait for user input before continuing
-	DEBUG_SCREEN,
---** A procedure that takes a pointer to the routine  that has gone out of scope, and whose symbols should be removed from the display.
-	ERASE_PRIVATES,
---** A procedure that takes a pointer to the symbol that should be removed from the display
-	ERASE_SYMBOL
-end type
 
 --****
--- ## Debugging Routines
+-- ## Where the program is
 
 --**
--- Returns information about the call stack of the code currently running.
+-- Gives the routines that are running: this one, then the one that called it, and so on.
 --
 -- Returns:
--- A sequence where each element represents one level in the call stack.  See the
--- [Call Stack Constants] for constants that can be used to access the call stack
--- information.
+-- A sequence with `{routine, file, line}` for each. The first is `call_stack` itself, and the last is
+-- `"<TopLevel>"`, the code outside of routines. In a program made with `neuc` it is empty.
 --
--- - routine name
--- - file name
--- - line number
+-- Example:
+-- ```
+-- include euphoria/debug/debug.e
+--
+-- procedure where()
+--     for level in call_stack() do
+--         printf(1, "%s, line %d\n", {level[CS_ROUTINE_NAME], level[CS_LINE_NO]})
+--     end for
+-- end procedure
+-- where()
+-- ```
 public function call_stack()
 	return machine_func( M_CALL_STACK, {} )
 end function
 
+
+--****
+-- ## Writing a debugger
+--
+-- A debugger is a file with routines of yours, which Neuphoria calls while it traces a program. `demo/simple_debug.e`
+-- is a small one. To use it, include it in a program that has `with trace` and `trace(1)`. Or make a library of it
+-- with `neuc -dll`, and name that with `neu --debugger`.
+--
+-- It does these things:
+--
+-- 1. It gives its routines to [`set_debug_rid`].
+-- 2. It calls [`initialize_debugger`].
+-- 3. It has `without trace` at its start, so that it does not trace itself.
+-- 4. When Neuphoria calls its `DEBUG_SCREEN` routine, it waits for the user. When that routine returns,
+--    the program goes on to the next line.
+--
+-- In the routines below, a symbol is the address of what Neuphoria knows about a name, and a line is the number of a
+-- line in the list of all lines of the program, in all its files.
+
+--**
+-- The routines that a debugger can have. They are all procedures.
+public enum type DEBUG_ROUTINE
+	--** gets a line: show it, the program is there now
+	SHOW_DEBUG,
+	--** gets a symbol, and 1 if the user asked for it: show the variable
+	DISPLAY_VAR,
+	--** gets nothing: show again the variables that are not private
+	UPDATE_GLOBALS,
+	--** gets nothing: wait for the user
+	DEBUG_SCREEN,
+	--** gets the symbol of a routine that has ended: take its variables off the screen
+	ERASE_PRIVATES,
+	--** gets a symbol: take it off the screen
+	ERASE_SYMBOL
+end type
 
 atom
 	symbol_table    = 0,
@@ -151,6 +180,8 @@ function erase_symbol( atom sym )
 	return 0
 end function
 
+--**
+-- What to give to [`machine_func`] for [`initialize_debugger`].
 public constant M_INIT_DEBUGGER  = 104
 constant M_OBJECT_AT = 117
 
@@ -184,11 +215,14 @@ enum type INIT_PARAMS
 end type
 
 --**
--- Initializes an external debugger.  It can also be called
--- from a debugger compiled into a DLL / SO.
+-- Starts the debugger.
 --
 -- Parameters:
--- - `init_ptr`: The result of [`machine_func`]`( M_INIT_DEBUGGER, {} )`.
+-- - `init_ptr`: what `machine_func(M_INIT_DEBUGGER, {})` gives.
+--
+-- Comments:
+-- In a library, give this procedure to Neuphoria instead of calling it: Neuphoria calls it with the right
+-- address.
 public procedure initialize_debugger( atom init_ptr )
 	-- let the interpreter know that we're using an external debugger
 	data_buffer = allocate( 2 * sizeof( C_POINTER ) )
@@ -227,12 +261,11 @@ end procedure
 
 
 --**
--- Used to initialize the external debuggers handlers.
--- 
+-- Gives Neuphoria a routine of the debugger.
+--
 -- Parameters:
--- - `rtn`: A DEBUG_ROUTINE Enum Type enum that signifies which routine
--- - `rid`: The routine that will be called when a specified debugging routine is called
-
+-- - `rtn`: which one, from the list above.
+-- - `rid`: the routine, or its [`routine_id`].
 public procedure set_debug_rid( DEBUG_ROUTINE rtn, object rid )
 	switch rtn do
 		case SHOW_DEBUG then
@@ -250,45 +283,81 @@ public procedure set_debug_rid( DEBUG_ROUTINE rtn, object rid )
 	end switch
 end procedure
 
-public function read_object( atom sym )
-	return machine_func( M_OBJECT_AT, sym )
-end function
 
+--****
+-- ## Going on
+
+--**
+-- Lets the program run until the next `trace(1)` or the next routine with a break point.
 public procedure trace_off()
 	c_proc( trace_off_cid, {} )
 end procedure
 
+--**
+-- Lets the program run, and ignores each later `trace(1)`.
 public procedure disable_trace()
 	c_proc( disable_trace_cid, {} )
 end procedure
 
+--**
+-- Lets the program run until it comes to the next line of this routine, and not into the routines that it
+-- calls.
 public procedure step_over()
 	c_proc( step_over_cid, {} )
 end procedure
 
+--**
+-- Stops the program.
 public procedure abort_program()
 	c_proc( abort_program_cid, {} )
 end procedure
 
+--**
+-- Puts a break point in a routine, or takes it away. The program stops there when the routine is called.
+--
+-- Parameters:
+-- - `routine_sym`: the symbol of the routine.
+-- - `enable`: 1 to put it, 0 to take it away.
+public function break_routine( atom routine_sym, integer enable )
+	return c_func( break_routine_cid, { routine_sym, enable } )
+end function
+
+
+--****
+-- ## Lines
+
+--**
+-- Gives the line that the program is at.
 public function get_current_line()
 	return showing_line
 end function
 
-public function symbol_lookup( sequence name, integer line = get_current_line(), atom pc = get_pc() )
-	atom name_ptr = allocate_string( name, 1 )
-	
--- 	symtab_ptr RTLookup(char *name, int file, intptr_t *pc, symtab_ptr routine, int stlen, unsigned long current_line )
-	return c_func( RTLookup_cid, { name_ptr, get_file_no( line ), pc, 0, peek_pointer( symbol_table) , line } )
+--**
+-- Gives the text of a line.
+public function get_source( integer line )
+	return peek_string( peek_pointer( slist + SL_SIZE * line + SL_SRC ) )
 end function
 
-public function get_pc()
-	return c_func( get_pc_cid, {} )
+--**
+-- Gives the number of a line in its own file.
+public function get_file_line( integer line )
+	return peek4u( slist + line * SL_SIZE + SL_LINE )
 end function
 
-public function is_novalue( atom sym_ptr )
-	return c_func( is_novalue_cid, { sym_ptr } )
+--**
+-- Gives the number of the file that a line is in.
+public function get_file_no( integer line )
+	return peek2u( slist + line * SL_SIZE + SL_FILE_NO )
 end function
 
+--**
+-- Gives the name of a file from its number.
+public function get_file_name( integer file_no )
+	return peek_string( peek_pointer( file_name_ptr + sizeof( C_POINTER ) * file_no ) )
+end function
+
+--**
+-- Gives the same as [`call_stack`], with all six values for each level, and without the routines of the debugger.
 public function debugger_call_stack()
 	sequence stack = read_object( c_func( call_stack_cid, { 1 } ) )
 	ifdef EUI then
@@ -304,34 +373,50 @@ public function debugger_call_stack()
 	return stack
 end function
 
-public function break_routine( atom routine_sym, integer enable )
-	return c_func( break_routine_cid, { routine_sym, enable } )
+--**
+-- Gives the place in the program, as an address. [`symbol_lookup`] needs it.
+public function get_pc()
+	return c_func( get_pc_cid, {} )
 end function
 
-public function get_name( atom sym )
-	return peek_string( peek_pointer( sym + ST_NAME ) )
+
+--****
+-- ## Names and values
+
+--**
+-- Looks for a name, as the program sees it at some place.
+--
+-- Parameters:
+-- - `name`: the name.
+-- - `line`: the line. The default is where the program is.
+-- - `pc`: the address of the place. The default is where the program is.
+--
+-- Returns:
+-- The symbol, or 0 if there is none.
+public function symbol_lookup( sequence name, integer line = get_current_line(), atom pc = get_pc() )
+	atom name_ptr = allocate_string( name, 1 )
+	
+-- 	symtab_ptr RTLookup(char *name, int file, intptr_t *pc, symtab_ptr routine, int stlen, unsigned long current_line )
+	return c_func( RTLookup_cid, { name_ptr, get_file_no( line ), pc, 0, peek_pointer( symbol_table) , line } )
 end function
 
-public function get_source( integer line )
-	return peek_string( peek_pointer( slist + SL_SIZE * line + SL_SRC ) )
+--**
+-- Gives the value of a variable from its symbol.
+--
+-- See Also:
+-- [`is_novalue`]
+public function read_object( atom sym )
+	return machine_func( M_OBJECT_AT, sym )
 end function
 
-public function get_file_no( integer line )
-	return peek2u( slist + line * SL_SIZE + SL_FILE_NO )
+--**
+-- Tells if a variable has no value yet: 1 or 0. Check this before [`read_object`].
+public function is_novalue( atom sym_ptr )
+	return c_func( is_novalue_cid, { sym_ptr } )
 end function
 
-public function get_file_name( integer file_no )
-	return peek_string( peek_pointer( file_name_ptr + sizeof( C_POINTER ) * file_no ) )
-end function
-
-public function get_file_line( integer line )
-	return peek4u( slist + line * SL_SIZE + SL_LINE )
-end function
-
-public function get_next( atom sym )
-	return peek_pointer( sym + ST_NEXT )
-end function
-
+--**
+-- Tells if a symbol is that of a variable: 1 or 0.
 public function is_variable( atom sym_ptr )
 	if sym_ptr = 0 then
 		return 0
@@ -340,6 +425,14 @@ public function is_variable( atom sym_ptr )
 	return -100 = peek4s( sym_ptr + ST_TOKEN )
 end function
 
+--**
+-- Gives the name of a symbol.
+public function get_name( atom sym )
+	return peek_string( peek_pointer( sym + ST_NAME ) )
+end function
+
+--**
+-- Gives the symbols of the parameters of a routine.
 public function get_parameter_syms( atom rtn_sym )
 	integer param_count = peek4u( rtn_sym + ST_NUM_ARGS )
 	sequence syms = repeat( 0, param_count )
@@ -353,6 +446,14 @@ public function get_parameter_syms( atom rtn_sym )
 	return syms
 end function
 
+--**
+-- Gives the symbol after this one in the list of all symbols, or 0 at the end.
+public function get_next( atom sym )
+	return peek_pointer( sym + ST_NEXT )
+end function
+
+--**
+-- Gives the address of the list of all symbols.
 public function get_symbol_table()
 	return symbol_table
 end function

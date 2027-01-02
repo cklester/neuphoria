@@ -7,9 +7,16 @@ include euphoria/keywords.e
 
 Its namespace is `keywords`.
 
-Keywords and routines built in to Neuphoria.
+Two lists of words, for programs that read source code, such as an editor.
 
-## Constants
+```euphoria
+include euphoria/keywords.e
+
+? find("while", keywords) > 0      -- 1
+? find("length", builtins) > 0     -- 1
+```
+
+## Lists
 
 ### keywords
 
@@ -17,7 +24,8 @@ Keywords and routines built in to Neuphoria.
 constant keywords
 ```
 
-Sequence of Neuphoria keywords
+The words that belong to the language, in the order of the alphabet. Some of them, such as `record`,
+only mean something in one place and can be names elsewhere: see [Keywords](../language/keywords.md).
 
 ### builtins
 
@@ -25,5 +33,5 @@ Sequence of Neuphoria keywords
 constant builtins
 ```
 
-Sequence of Neuphoria's built-in function names
+The names of the [built-in routines and types](../language/builtins.md), and `?`.
 

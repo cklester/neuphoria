@@ -17,8 +17,6 @@ include std/text.e
 
 constant REPOSITORY = "https://github.com/cklester/neuphoria"
 
--- Words that the program colors. They are not in euphoria/keywords.e.
-constant MORE_KEYWORDS = {"catch", "finally", "in", "of", "record", "try"}
 constant TYPES = {"atom", "integer", "map", "object", "sequence", "string"}
 
 record heading
@@ -254,7 +252,7 @@ function colored(string code)
 			string word = code[i .. last]
 			if find(word, TYPES) then
 				result &= span("t", word)
-			elsif find(word, keywords) or find(word, MORE_KEYWORDS) then
+			elsif find(word, keywords) then
 				result &= span("k", word)
 			elsif is_digit(c) then
 				result &= span("n", word)

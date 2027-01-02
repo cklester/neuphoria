@@ -1,4 +1,9 @@
 
+-- A small debugger: see manual/library/euphoria-debug-debug.md
+
+-- it must not trace itself
+without trace
+
 public include euphoria/debug/debug.e
 
 include std/console.e

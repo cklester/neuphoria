@@ -1,21 +1,24 @@
+
+
 --****
 -- # Coloring source code
 --
--- Syntax Color
--- Break Neuphoria statements into words with multiple colors.
--- The editor and pretty printer (eprint.ex) both use this file.
-
--- The user can define the following identifiers to be colors for the
--- various syntax classes:
---		 NORMAL_COLOR
---		COMMENT_COLOR
---		KEYWORD_COLOR
---		BUILTIN_COLOR
---		 STRING_COLOR
---		BRACKET_COLOR  (a sequence of colors)
+-- This splits a line of Neuphoria into pieces that each have one color. Showing them is up to you. The
+-- [trace screen](../guides/debugging.md#step-by-step-trace) uses it.
 --
--- 
+-- ```
+-- include euphoria/syncolor.e
 --
+-- set_colors({{"NORMAL", 7}, {"COMMENT", 2}, {"KEYWORD", 11}})
+-- for piece in SyntaxColor("return x -- done") do
+--     ? piece
+-- end for
+-- -- {11,"return "}
+-- -- {7,"x "}
+-- -- {2,"-- done"}
+-- ```
+--
+-- To know only what the words are, use [tokenize.e](euphoria-tokenize.md).
 
 namespace syncolor
 
@@ -37,9 +40,32 @@ enum
 	S_BRACKET_LEVEL,
 	S_KEEP_NEWLINES
 
---****
--- ## Routines
 
+--****
+-- ## Colors
+
+--**
+-- Chooses the colors.
+--
+-- Parameters:
+-- - `pColorList`: a sequence of pairs, `{name, color}`. What is not in it stays as it is.
+--
+-- Comments:
+-- A color can be any number: you get it back from [`SyntaxColor`]. The names are:
+--
+-- | Name | Is for |
+-- | --- | --- |
+-- | `"NORMAL"` | names, numbers and signs |
+-- | `"COMMENT"` | comments |
+-- | `"KEYWORD"` | words of the language, such as `while` |
+-- | `"BUILTIN"` | built-in routines and types, such as `length` |
+-- | `"STRING"` | texts and characters |
+-- | `"BRACKET"` | brackets: a sequence of colors, the first for the outer ones |
+--
+-- Brackets that are deeper than the sequence is long get the color `"NORMAL"`.
+--
+-- See Also:
+-- [`init_class`]
 public procedure set_colors(sequence pColorList)
 	sequence lColorName
 	for i = 1 to length(pColorList) do
@@ -63,6 +89,8 @@ public procedure set_colors(sequence pColorList)
 	end for
 end procedure
 
+--**
+-- Sets all colors back to those at the start, which are numbers such as `#FF0055`: red, green and blue.
 public procedure init_class()
 -- set default color scheme
 	NORMAL_COLOR  = #330033
@@ -110,12 +138,16 @@ end function
 atom g_state = eumem:malloc()
 eumem:ram_space[g_state] = default_state()
 
+
 --**
--- Create a new colorizer state
+-- Makes a state, which remembers how many brackets are open and what [`keep_newlines`] chose. You need one
+-- only to color two files at the same time.
+--
+-- Returns:
+-- An atom, to give to the other routines.
 --
 -- See Also:
--- [`reset`], [`SyntaxColor`]
-
+-- [`reset`]
 public function new()
 	atom state = eumem:malloc()
 	
@@ -125,56 +157,70 @@ public function new()
 end function
 
 --
--- Reset the state to begin parsing a new file
---
--- See Also:
---   [`new`], [`SyntaxColor`]
---
+-- the tokenizer of a state, as it was at the start
 procedure tokenize_reset(atom token)
 	if token then
 		tokenize:reset(token)
 	end if
 end procedure
 
+--**
+-- Makes a state as it was at the start. Do this before you color another file.
+--
+-- Parameters:
+-- - `state`: a state made with [`new`]. By default the shared one.
 public procedure reset(atom state = g_state)
 	atom token = eumem:ram_space[state][S_TOKENIZER]
 	tokenize_reset(token)
 	eumem:ram_space[state] = default_state(token)
-	eumem:ram_space[state] = default_state()
 end procedure
 
+--**
+-- Chooses if [`SyntaxColor`] gives the end of the line too. At the start it does not.
+--
+-- Parameters:
+-- - `val`: 1 to have it, 0 to leave it out. The default is 1.
+-- - `state`: a state made with [`new`]. By default the shared one.
 public procedure keep_newlines(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][S_KEEP_NEWLINES] = val
 end procedure
 
 
-
-
+--****
+-- ## Coloring
 
 --**
--- Parse Neuphoria code into tokens of like colors.
+-- Splits a line into pieces of one color.
 --
 -- Parameters:
--- - `pline` the source code to color
--- - `state` (default g_state) the tokenizer to use
--- - `multi` the multiline token from the previous line
---
--- Break up a new-line terminated line into colored text segments identifying the
--- various parts of the Neuphoria language. They are broken into separate tokens.
+-- - `pline`: the line.
+-- - `state`: a state made with [`new`]. By default all calls share one.
+-- - `multi`: what the line starts in the middle of: what [`last_multiline_token`] gave after the line before
+--   it. The default is 0, for nothing.
+-- - `multi_depth`: what [`last_multiline_depth`] gave after the line before it. The default is 1.
 --
 -- Returns:
--- A sequence that looks like:
---
--- ```
--- {{color1, "text1"}, {color2, "text2"}, ... }
--- ```
+-- A sequence of pairs, `{color, text}`. Blanks belong to the piece before them.
 --
 -- Comments:
--- In order to properly color multiline syntax (strings and comments), you should pass
--- a value for `multi`. This value can be attained by calling [`last_multiline_token`]
--- after coloring the previous line.
-
-public function SyntaxColor(sequence pline, atom state=g_state, multiline_token multi = 0)
+-- A comment or a text can go on for several lines. So to color a file, go through it from the start, and
+-- give each line what the line before it left open:
+--
+-- ```
+-- include euphoria/syncolor.e
+-- include std/io.e
+--
+-- integer multi = 0, depth = 1
+-- for line in read_lines("hello.neu") do
+--     sequence pieces = SyntaxColor(line, , multi, depth)
+--     multi = last_multiline_token()
+--     depth = last_multiline_depth()
+-- end for
+-- ```
+--
+-- See Also:
+-- [`set_colors`], [`tokenize_string`]
+public function SyntaxColor(sequence pline, atom state=g_state, multiline_token multi = 0, integer multi_depth = 1)
 	integer class, last, i
 	sequence word, c
 	atom token = eumem:ram_space[state][S_TOKENIZER]
@@ -188,7 +234,7 @@ public function SyntaxColor(sequence pline, atom state=g_state, multiline_token 
 	tokenize:return_literal_string(,token)
 	tokenize:string_strip_quotes(0,token)
 
-	line = tokenize:tokenize_string(pline, token, 0, multi)
+	line = tokenize:tokenize_string(pline, token, 0, multi, multi_depth)
 	-- TODO error checking?
 	line = line[1]
 	current_color = DONT_CARE
@@ -209,7 +255,7 @@ public function SyntaxColor(sequence pline, atom state=g_state, multiline_token 
 			seg_flush(KEYWORD_COLOR)
 
 		elsif class = tokenize:T_BUILTIN then
-			seg_flush(KEYWORD_COLOR)
+			seg_flush(BUILTIN_COLOR)
 
 		elsif class = tokenize:T_IDENTIFIER then
 			seg_flush(NORMAL_COLOR)
@@ -267,9 +313,11 @@ public function SyntaxColor(sequence pline, atom state=g_state, multiline_token 
 	end if
 
 	sequence ret = linebuf
+	if not eumem:ram_space[state][S_KEEP_NEWLINES] and length(ret) and ret[$] = '\n' then
+		ret = remove(ret, length(ret)) -- in the middle of a comment or a text
+	end if
 	linebuf = ""
 	return append(color_segments, {current_color, ret})
 end function
 
-new()
 init_class()

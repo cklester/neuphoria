@@ -1,5 +1,18 @@
+
 --****
 -- # Version and build of Neuphoria
+--
+-- The version here is that of the language, which is 4.2.0. Neuphoria itself has its own version, such as
+-- 1.0.0-alpha.8: `neu -version` shows it.
+--
+-- ```
+-- include euphoria/info.e
+--
+-- ? version()                              -- 40200
+-- puts(1, version_string_long() & "\n")
+-- -- such as 4.2.0 development (8c454fd3a1b2, 2027-01-02 03:04:12) for Windows 64-bit
+-- ```
+
 namespace info
 
 constant M_EU_INFO=75
@@ -11,31 +24,185 @@ include std/machine.e
 
 constant version_info = machine_func(M_EU_INFO, {})
 
+
 --****
--- ## Build Type Constants
+-- ## The version
 
 --**
--- Is this build a developmental build?
-
+-- 1 if this is a development version, otherwise 0. So far all versions are.
 public constant is_developmental = equal(version_info[VER_TYPE], "development")
 
---**
--- Is this build a release build?
 
+--**
+-- 1 if this is not a development version, otherwise 0.
 public constant is_release = (is_developmental = 0)
 
---****
--- ## Numeric Version Information
-
---****
--- ## Compiled Platform Information
 
 --**
--- Get the platform name
+-- Gives the version of the language as one number, which is easy to compare.
 --
 -- Returns:
--- A sequence, containing the platform name, i.e. Windows, Linux, FreeBSD or OS X.
+-- An integer: 10000 times the first part, plus 100 times the second, plus the third. So 4.2.0 is 40200.
+--
+-- Example:
+-- ```
+-- if version() < 40200 then
+--     puts(2, "This program needs a newer Neuphoria.\n")
+--     abort(1)
+-- end if
+-- ```
+--
+-- See Also:
+-- [`version_string_short`]
+public function version()
+	return (version_info[MAJ_VER] * 10000) +
+		(version_info[MIN_VER] * 100) + 
+		version_info[PAT_VER]
+end function
 
+
+--**
+-- Gives the first part of the version: 4 for 4.2.0.
+public function version_major()
+	return version_info[MAJ_VER]
+end function
+
+
+--**
+-- Gives the second part of the version: 2 for 4.2.0.
+public function version_minor()
+	return version_info[MIN_VER]
+end function
+
+
+--**
+-- Gives the third part of the version: 0 for 4.2.0.
+public function version_patch()
+	return version_info[PAT_VER]
+end function
+
+
+--**
+-- Gives the commit that this Neuphoria was built from.
+--
+-- Parameters:
+-- - `full`: 1 to have the whole id. The default is 0.
+-- - `n`: how many characters to give otherwise. The default is 12.
+--
+-- Returns:
+-- A text: the start of the commit's id, or all 40 characters of it.
+public function version_node(integer full = 0, integer n = 12)
+	if full or length(version_info[NODE]) < n then
+		return version_info[NODE]
+	end if
+
+	return version_info[NODE][1..n]
+end function
+
+
+--**
+-- Gives the number of the revision. It is always -1, because git has no such numbers: use
+-- [`version_node`].
+public function version_revision()
+	return version_info[REVISION]
+end function
+
+
+--**
+-- Gives the date of the commit that this Neuphoria was built from, in UTC.
+--
+-- Parameters:
+-- - `full`: 1 to have the time too. A development version always gives it. The default is 0.
+--
+-- Returns:
+-- A text, such as `"2027-01-02"` or `"2027-01-02 03:04:12"`.
+public function version_date(integer full = 0)
+	--
+	-- Date could be "unknown" if the version could not be determined in a very
+	-- rare case. Thus, we also check for length here.
+	--
+
+	if full or is_developmental or length(version_info[REVISION_DATE]) < 10 then
+		return version_info[REVISION_DATE]
+	end if
+
+	return version_info[REVISION_DATE][1..10]
+end function
+
+
+--**
+-- Gives the kind of version.
+--
+-- Returns:
+-- A text: `"development"`, or another word in a version that is not one.
+public function version_type()
+	return version_info[VER_TYPE]
+end function
+
+
+--**
+-- Gives the version with the commit it was built from.
+--
+-- Parameters:
+-- - `full`: 1 to have the time of the commit too. A development version always shows it. The default is 0.
+--
+-- Returns:
+-- A text, such as `"4.2.0 development (8c454fd3a1b2, 2027-01-02 03:04:12)"`.
+--
+-- See Also:
+-- [`version_string_long`], [`version_string_short`]
+public function version_string(integer full = 0)
+	return sprintf("%d.%d.%d %s (%s, %s)", {
+		version_info[MAJ_VER],
+		version_info[MIN_VER],
+		version_info[PAT_VER],
+		version_info[VER_TYPE],
+		version_node(),
+		version_date(full)
+	})
+end function
+
+
+--**
+-- Gives the version as a text.
+--
+-- Example:
+-- ```
+-- puts(1, version_string_short() & "\n")
+-- -- such as 4.2.0
+-- ```
+--
+-- See Also:
+-- [`version`], [`version_string`]
+public function version_string_short()
+	return sprintf("%d.%d.%d", version_info[MAJ_VER..PAT_VER])
+end function
+
+
+--**
+-- Gives what [`version_string`] does, with the system and the number of bits.
+--
+-- Parameters:
+-- - `full`: as for [`version_string`].
+--
+-- Returns:
+-- A text, such as `"4.2.0 development (8c454fd3a1b2, 2027-01-02 03:04:12) for Windows 64-bit"`.
+public function version_string_long(integer full = 0)
+	return version_string(full) & " for " & platform_name() & " " & arch_bits()
+end function
+
+
+--****
+-- ## The system
+
+--**
+-- Gives the name of the system that the program runs on.
+--
+-- Returns:
+-- A text: `"Windows"`, `"Linux"`, `"OS X"` (which is macOS), `"FreeBSD"`, `"OpenBSD"` or `"NetBSD"`.
+--
+-- See Also:
+-- [`platform`]
 public function platform_name()
 	ifdef WINDOWS then
 		return "Windows"
@@ -55,228 +222,23 @@ public function platform_name()
 end function
 
 --**
--- Get the native architecture word size.
+-- Gives how many bits an address has in this Neuphoria.
 --
 -- Returns:
--- A sequence in the form of "%d-bit", where %d is the word size for the
--- architecture for which this version of euphoria was built.
+-- A text: `"64-bit"` or `"32-bit"`.
 public function arch_bits()
 	return sprintf( "%d-bit", 8 * sizeof( C_POINTER ) )
 end function
 
 
---**
--- Get the version, as an integer, of the host Neuphoria
---
--- Returns:
--- An integer, representing Major, Minor and Patch versions. Version
--- 4.0.0 will return 40000, 4.0.1 will return 40001,
--- 5.6.2 will return 50602, 5.12.24 will return 512624, etc...
-
-public function version()
-	return (version_info[MAJ_VER] * 10000) +
-		(version_info[MIN_VER] * 100) + 
-		version_info[PAT_VER]
-end function
-
---**
--- Get the major version of the host Neuphoria
---
--- Returns:
--- An integer, representing the Major version number. Version 4.0.0 will
--- return 4, version 5.6.2 will return 5, etc...
-
-public function version_major()
-	return version_info[MAJ_VER]
-end function
-
---**
--- Get the minor version of the hosting Neuphoria
---
--- Returns:
--- An integer, representing the Minor version number. Version 4.0.0
--- will return 0, 4.1.0 will return 1, 5.6.2 will return 6, etc...
-
-public function version_minor()
-	return version_info[MIN_VER]
-end function
-
---**
--- Get the patch version of the hosting Neuphoria
---
--- Returns:
--- An integer, representing the Path version number. Version 4.0.0
--- will return 0, 4.0.1 will return 1, 5.6.2 will return 2, etc...
-
-public function version_patch()
-	return version_info[PAT_VER]
-end function
-
---**
--- Get the source code node id of the hosting Neuphoria
---
--- Parameters:
--- - `full`: If TRUE, the full node id is returned. If FALSE
---   only the first `n` characters of the node id is returned.
---   Typically the short node id is considered unique.
--- - `n`: Maximum number of characters to return.
---
--- Returns:
--- A text sequence, containing the source code management systems
--- node id that globally identifies the executing Neuphoria.
-
-public function version_node(integer full = 0, integer n = 12)
-	if full or length(version_info[NODE]) < n then
-		return version_info[NODE]
-	end if
-
-	return version_info[NODE][1..n]
-end function
-
---**
--- Get the source code revision of the hosting Neuphoria
---
--- Returns:
--- A text sequence, containing the source code management systems
--- revision number that the executing Neuphoria was built from.
-
-public function version_revision()
-	return version_info[REVISION]
-end function
-
---**
--- Get the compilation date of the hosting Neuphoria
---
--- Parameters:
--- - `full`: Standard return value is a string formatted as `CCYY-MM-DD`. However,
---   if this is a development build or the `full` parameter is TRUE (1), then
---   the result will be formatted as `CCYY-MM-DD HH:MM:SS`.
---
--- Returns:
--- A text sequence containing the commit date of the
--- the associated SCM revision.
---
--- The date/time is UTC.
-
-public function version_date(integer full = 0)
-	--
-	-- Date could be "unknown" if the version could not be determined in a very
-	-- rare case. Thus, we also check for length here.
-	--
-
-	if full or is_developmental or length(version_info[REVISION_DATE]) < 10 then
-		return version_info[REVISION_DATE]
-	end if
-
-	return version_info[REVISION_DATE][1..10]
-end function
-
 --****
--- ## String Version Information
-
---**
--- Get the type version of the hosting Neuphoria
---
--- Returns:
--- A sequence, representing the Type version string. Version 4.0.0 alpha 1
--- will return `alpha 1`. 4.0.0 beta 2 will return `beta 2`. 4.0.0 final,
--- or release, will return `release`.
-
-public function version_type()
-	return version_info[VER_TYPE]
-end function
-
---**
--- Get a normal version string
---
--- Parameters:
--- - `full`: Return full version information regardless of
---   developmental/production status.
---
--- Returns:
--- A **#sequence**, representing the entire version information in one string.
--- The amount of detail you get depends on if this version of Neuphoria has
--- been compiled as a developmental version (more detailed version information)
--- or if you have indicated TRUE for the `full` argument.
---
--- Example return values
---
--- - "4.0.0 alpha 3 (ab8e98ab3ce4,2010-11-18)"
--- - "4.0.0 release (8d8874dc9e0a, 2010-12-22)"
--- - "4.1.5 development (12332:e8d8787af7de, 2011-07-18 12:55:03)"
-
-public function version_string(integer full = 0)
-	if full or is_developmental then
-		return sprintf("%d.%d.%d %s (%d:%s, %s)", {
-			version_info[MAJ_VER],
-			version_info[MIN_VER],
-			version_info[PAT_VER],
-			version_info[VER_TYPE],
-			version_revision(),
-			version_node(),
-			version_date(full)
-		})
-	else
-		return sprintf("%d.%d.%d %s (%s, %s)", {
-			version_info[MAJ_VER],
-			version_info[MIN_VER],
-			version_info[PAT_VER],
-			version_info[VER_TYPE],
-			version_node(),
-			version_date(full)
-		})
-	end if
-end function
-
---**
--- Get a short version string
---
--- Returns:
--- A sequence, representing the Major, Minor and Patch all in
--- one string.
---
--- Example return values:
---
--- - "4.0.0"
--- - "4.0.2"
--- - "5.6.2"
-
-public function version_string_short()
-	return sprintf("%d.%d.%d", version_info[MAJ_VER..PAT_VER])
-end function
-
---**
--- Get a long version string
---
--- Parameters:
--- - `full`: Return full version information regardless of
---   developmental/production status.
---
--- Returns:
--- A **#sequence**, representing the entire version information in one string.
--- The amount of detail you get depends on if this version of Neuphoria has
--- been compiled as a developmental version (more detailed version information)
--- or if you have indicated TRUE for the `full` argument.
---
--- Example return values
---
--- - "4.0.0 alpha 3 (ab8e98ab3ce4,2010-11-18) for Windows 32-bit"
--- - "4.0.0 release (8d8874dc9e0a, 2010-12-22) for Linux 32-bit"
--- - "4.1.5 development (12332:e8d8787af7de, 2011-07-18 12:55:03) for OS X 64-bit"
-
-public function version_string_long(integer full = 0)
-	return version_string(full) & " for " & platform_name() & " " & arch_bits()
-end function
-
---****
--- ## Copyright Information
+-- ## Copyrights
 
 --**
 -- Gives the copyright of Neuphoria itself.
 --
 -- Returns:
 -- `{name and version, copyright}`: two texts.
-
 public function euphoria_copyright()
 	return {
 		"Neuphoria, language version " & version_string_short(),
@@ -285,15 +247,16 @@ public function euphoria_copyright()
 	}
 end function
 
+
 --**
 -- Gives the copyright of PCRE, which does the regular expressions.
 --
 -- Returns:
 -- `{name and version, copyright}`: two texts.
-
 public function pcre_copyright()
 	return {"PCRE 8.45", "Copyright (c) 1997-2021 University of Cambridge"}
 end function
+
 
 --**
 -- Gives the copyrights of Neuphoria and of what it has inside. `neu -copyright` shows them. The
@@ -301,7 +264,6 @@ end function
 --
 -- Returns:
 -- A sequence of pairs: `{name, copyright}`.
-
 public function all_copyrights()
 	return {
 		euphoria_copyright(),
@@ -318,61 +280,49 @@ public function all_copyrights()
 	}
 end function
 
+
 --****
--- ## Timing Information
+-- ## The start
 
 --**
--- Neuphoria start time.
---
--- This time represents the time Neuphoria itself started. This
--- time is recorded before any of the users code is opened, parsed
--- or executed. It can provide accurate timing information as to
--- how long it takes for your application to go from start time
--- to usable time.
+-- Gives when Neuphoria started, before it read the program.
 --
 -- Returns:
--- An atom representing the start time of Neuphoria itself
-
+-- An atom, to compare with [`time`].
+--
+-- Example:
+-- ```
+-- printf(1, "Ready after %.2f seconds\n", time() - start_time())
+-- -- such as Ready after 0.05 seconds
+-- ```
 public function start_time()
 	return version_info[START_TIME]
 end function
 
+
 --****
--- ## Configure Information
+-- ## Folders of libraries
 
 --****
 -- Built-in: function include_paths(integer convert)
 --
--- Returns the list of include paths, in the order in which they are searched
+-- Gives the folders in which Neuphoria looks for the files of an `include`.
 --
 -- Parameters:
--- - `convert`: an integer, which has no effect. It is there for older programs.
+-- - `convert`: has no effect. It is there for older programs.
 --
 -- Returns:
--- A sequence, of strings, each holding a fully qualified include path.
+-- A sequence of paths, in the order in which they are searched.
 --
 -- Comments:
--- The paths are ordered in the order they are searched:
+-- In a program made with `neuc` the list is empty. The folders would be those of the computer that made the
+-- program, and it does not tell others about them.
 --
--- 1. current directory
--- 2. configuration file,
--- 3. command line switches,
--- 4. EUINC
--- 5. a default based on EUDIR.
---
--- In a program made with `neuc` the list is empty: the folders are those of the computer
--- that made the program, and it does not tell others about them.
---
--- Example 1:
+-- Example:
 -- ```
--- sequence s = include_paths(0)
--- -- s might contain
--- {
---   "/usr/euphoria/tests",
---   "/usr/euphoria/include",
---   "./include",
---   "../include"
--- }
+-- for folder in include_paths(0) do
+--     puts(1, folder & "\n")
+-- end for
 -- ```
 --
 -- See Also:

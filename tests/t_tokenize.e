@@ -120,5 +120,70 @@ test_equal( "% and %=", { "T_IDENTIFIER", "T_REMAINDER", "T_IDENTIFIER", "T_RPAR
 	"T_IDENTIFIER", "T_NOTEQ", "T_NUMBER", "T_IDENTIFIER", "T_CONCATEQ", "T_IDENTIFIER",
 	"T_DIVIDE", "T_NUMBER" }, kinds )
 
+-- kinds and values of the newer parts of the language
+atom fresh = tokenize:new()
+function short(string code, atom state = fresh)
+	sequence result = {}
+	for t in tokenize_string(code, state)[ET_TOKENS] do
+		result = append(result, {t[TTYPE], t[TDATA]})
+	end for
+	return result
+end function
+
+test_equal("== and =>", {{T_IDENTIFIER, "a"}, {T_SAME, "=="}, {T_IDENTIFIER, "b"}, {T_ARROW, "=>"}, {T_NUMBER, 1}},
+	short("a == b => 1"))
+test_equal("names of the kinds", {"T_TEXT", "T_ARROW", "T_SAME"},
+	{token_names[T_TEXT], token_names[T_ARROW], token_names[T_SAME]})
+test_equal("fields", {{T_IDENTIFIER, "a"}, {T_PERIOD, "."}, {T_IDENTIFIER, "b"}}, short("a.b"))
+test_equal("numbers with a base", {{T_NUMBER, 5}, {T_NUMBER, 15}, {T_NUMBER, 99}, {T_NUMBER, 255}, {T_NUMBER, 255}, {T_NUMBER, 255}},
+	short("0b101 0t17 0d99 0xFF 0XF_F #ff"))
+test_equal("numbers", {{T_NUMBER, 1000}, {T_NUMBER, 3.14159}, {T_NUMBER, 0.0015}, {T_NUMBER, 0.5}, {T_NUMBER, 1000}},
+	short("1_000 3.14159 1.5e-3 .5 1e+3"))
+test_equal("a number with a point between brackets", {{T_LBRACKET, "["}, {T_NUMBER, 1.5}, {T_RBRACKET, "]"}}, short("[1.5]"))
+test_equal("escapes", {{T_STRING, `a\x41\u00e9\U0001F600\e\0`}}, short(`"a\x41\u00e9\U0001F600\e\0"`))
+test_equal("a wrong escape", ERR_ESCAPE, tokenize_string(`"a\q"`, fresh)[ET_ERROR])
+test_equal("words for each error", 1, length(error_string(ERR_EOF_STRING)) > 0 and length(error_string(ERR_HEX_STRING)) > 0)
+test_equal("x and b texts", {{T_STRING, "AB"}, {T_STRING, {1, 2, 52}}}, short(`x"41 42" b"1 10 11_0100"`))
+test_equal("values in a text", {{T_STRING, `{name} is {ages["a}"]} {{`}, {T_CONCAT, "&"}, {T_IDENTIFIER, "b"}},
+	short(`$"{name} is {ages["a}"]} {{" & b`))
+test_equal("signs that are not in the language", {{T_IDENTIFIER, "x"}, {T_TEXT, "@"}, {T_IDENTIFIER, "y"}}, short("x@y"))
+test_equal("a word of its own after an include without a file", {{T_IDENTIFIER, "x"}, {T_EQ, "="}},
+	(short("include") & short("x ="))[3 .. 4])
+
+-- with all choices, the tokens together are the source
+atom all = tokenize:new()
+keep_builtins(1, all)
+keep_whitespace(1, all)
+keep_newlines(1, all)
+keep_comments(1, all)
+string_numbers(1, all)
+return_literal_string(1, all)
+string_strip_quotes(0, all)
+function together(sequence code)
+	sequence result = ""
+	for t in short(code, all) do
+		if t[1] = T_NEWLINE then
+			result &= '\n'
+		else
+			result &= t[2]
+		end if
+	end for
+	return result
+end function
+constant SOURCE = """
+#!/usr/bin/neu
+include std/io.e as io -- one
+x = {1.5e-3, 0XfF, #ff, x"41", b"10 1", 'a', '\'', "a\"b"} /* two /* */ */
+puts(1, $"{a["b"]} {x %-5s}\n") y.z == 3 => `raw \`
+"""
+test_equal("the tokens together", SOURCE & "\n", together(SOURCE))
+
+-- a text with values that goes on in the next line
+tokenize_string(`x = $""` & `"a {b`, all)
+test_equal("open text with values", TF_STRING_VALUES, last_multiline_token())
+{ tokens } = tokenize_string(`c} d""` & `" & e`, all, 0, TF_STRING_VALUES)
+test_equal("the rest of it", `c} d""` & `"`, tokens[1][TDATA])
+test_equal("no longer open", {0, "e"}, {last_multiline_token(), tokens[$ - 1][TDATA]})
+
 test_report()
 

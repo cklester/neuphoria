@@ -1,25 +1,36 @@
+
+
 --****
 -- # Keywords and built-in names
 --
--- Keywords and routines built in to Neuphoria.
+-- Two lists of words, for programs that read source code, such as an editor.
+--
+-- ```
+-- include euphoria/keywords.e
+--
+-- ? find("while", keywords) > 0      -- 1
+-- ? find("length", builtins) > 0     -- 1
+-- ```
 
 namespace keywords
 
+
 --****
--- ## Constants
+-- ## Lists
 
 --**
--- Sequence of Neuphoria keywords
-
+-- The words that belong to the language, in the order of the alphabet. Some of them, such as `record`,
+-- only mean something in one place and can be names elsewhere: see [Keywords](../language/keywords.md).
 public constant keywords = {
 	"and",
 	"as",
 	"break",
 	"by",
 	"case",
+	"catch",
 	"constant",
 	"continue",
-    "deprecate",
+	"deprecate",
 	"do",
 	"else",
 	"elsedef",
@@ -31,26 +42,31 @@ public constant keywords = {
 	"exit",
 	"export",
 	"fallthru",
+	"finally",
 	"for",
 	"function",
 	"global",
 	"goto",
 	"if",
 	"ifdef",
+	"in",
 	"include",
 	"label",
 	"loop",
 	"namespace",
 	"not",
+	"of",
 	"or",
 	"override",
 	"procedure",
 	"public",
+	"record",
 	"retry",
 	"return",
 	"switch",
 	"then",
 	"to",
+	"try",
 	"type",
 	"until",
 	"while",
@@ -59,13 +75,12 @@ public constant keywords = {
 	"xor"
 }
 
---**
--- Sequence of Neuphoria's built-in function names
 
+--**
+-- The names of the [built-in routines and types](../language/builtins.md), and `?`.
 public constant builtins = {
 	"?",
 	"abort",
-	"throw",
 	"and_bits",
 	"append",
 	"arctan",
@@ -99,6 +114,7 @@ public constant builtins = {
 	"log",
 	"machine_func",
 	"machine_proc",
+	"map",
 	"match",
 	"mem_copy",
 	"mem_set",
@@ -119,7 +135,6 @@ public constant builtins = {
 	"peek_pointer",
 	"peeks",
 	"peek_string",
-	"pixel",
 	"platform",
 	"poke",
 	"poke2",
@@ -160,7 +175,9 @@ public constant builtins = {
 	"task_status",
 	"task_suspend",
 	"task_yield",
+	"throw",
 	"time",
 	"trace",
+	"warning",
 	"xor_bits"
 }
