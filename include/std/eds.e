@@ -177,6 +177,8 @@ public enum
 	LAST_ERROR_CODE,
 	--** The file cannot be written
 	BAD_FILE,
+	--** The name of a table is not a text
+	BAD_TABLE_NAME,
 	$
 
 constant DB_MAGIC = 77
@@ -1248,7 +1250,8 @@ end function
 -- Comments:
 -- - If several programs use the database, let all of them use `DB_LOCK_EXCLUSIVE`. Without locks they
 --   damage it. Keep it open only as long as you need it.
--- - Do not open a database twice in one program. Use [`db_select`] to come back to it.
+-- - A database that this program has open already becomes the current one again, as with [`db_select`]. One
+--   [`db_close`] closes it. With another `lock_method` than the first time you get `DB_LOCK_FAIL`.
 -- - To change a database that was opened only to read stops the program with an error.
 --
 -- Example:
@@ -1282,6 +1285,21 @@ public function db_open(sequence path, integer lock_method = DB_LOCK_NO)
 		lock_method = Alias_Details[db][2][CONNECT_LOCK]
 	else		
 		path = filesys:canonical_path( filesys:defaultext(path, "edb") )
+	end if
+
+	integer index = eu:find(path, db_names)
+	if index then
+		-- opened twice, each would know nothing of what the other changes
+		ifdef WINDOWS then
+			if lock_method = DB_LOCK_SHARED then
+				lock_method = DB_LOCK_EXCLUSIVE
+			end if
+		end ifdef
+		if db_lock_methods[index] != lock_method then
+			return DB_LOCK_FAIL
+		end if
+		make_current(index)
+		return DB_OK
 	end if
 
 	if lock_method = DB_LOCK_NO or
@@ -1366,14 +1384,19 @@ public function db_select(sequence path, integer lock_method = -1)
 		end if
 		index = eu:find(path, db_names)
 	end if
+	make_current(index)
+	return DB_OK
+end function
+
+-- makes this one of the open databases the current one
+procedure make_current(integer index)
 	save_keys()
 	current_db = db_file_nums[index]
 	current_lock = db_lock_methods[index]
 	current_table_pos = -1
 	current_table_name = ""
 	key_pointers = {}
-	return DB_OK
-end function
+end procedure
 
 --**
 -- Tells which database is the current one.
@@ -1802,7 +1825,8 @@ end procedure
 -- - `new_name`: the new name
 --
 -- Errors:
--- Nothing changes if there is no such table, or if there is one with the new name already:
+-- Nothing changes if there is no such table, if there is one with the new name already, or if the new name
+-- is not a text:
 -- [`db_get_errors`] tells.
 
 public procedure db_rename_table(sequence name, sequence new_name)
@@ -1812,6 +1836,11 @@ public procedure db_rename_table(sequence name, sequence new_name)
 	table = table_find(name)
 	if table = -1 then
 		fatal(NO_TABLE, "source table doesn't exist", "db_rename_table", {name, new_name})
+		return
+	end if
+
+	if not types:cstring(new_name) then
+		fatal(BAD_TABLE_NAME, "target table name is not a text", "db_rename_table", {name, new_name})
 		return
 	end if
 

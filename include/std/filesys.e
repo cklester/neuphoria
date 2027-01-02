@@ -70,6 +70,7 @@ ifdef UNIX then
 	constant xDeleteFile      = dll:define_c_func(lib, "unlink", {dll:C_POINTER}, dll:C_INT)
 	constant xCreateDirectory = dll:define_c_func(lib, "mkdir", {dll:C_POINTER, dll:C_INT}, dll:C_INT)
 	constant xRemoveDirectory = dll:define_c_func(lib, "rmdir", {dll:C_POINTER}, dll:C_INT)
+	constant xReadLink        = dll:define_c_func(lib, "readlink", {dll:C_POINTER, dll:C_POINTER, dll:C_SIZE_T}, dll:C_LONG)
 	constant xGetFileAttributes = dll:define_c_func(lib, "access", {dll:C_POINTER, dll:C_INT}, dll:C_INT)
 elsifdef WINDOWS then
 	constant xCopyFile         = dll:define_c_func(lib, "CopyFileA",   {dll:C_POINTER, dll:C_POINTER, dll:C_BOOL},
@@ -695,14 +696,12 @@ end function
 --
 -- Parameters:
 -- - `path`: the folder
--- - `recurse`: with 1, the files in the folders inside it are deleted too, also if such a folder is
---   a link to another place
+-- - `recurse`: with 1, which is the default, the files in the folders inside it are deleted too. A link
+--   to another folder stays, and so do the files there
 --
 -- Returns:
 -- 0 if something could not be deleted, or if there is no such folder. If all went well it is a
 -- number above 0: how many files were deleted, plus how many folders it was in.
---
--- On Linux and macOS, what has a name that starts with a dot stays.
 --
 -- Example:
 -- ```
@@ -761,50 +760,43 @@ public function clear_directory(sequence path, integer recurse = 1)
 	
 	ret = 1
 	path &= SLASH
-	
-	ifdef WINDOWS then
-		for i = 3 to length(files) do
-			if eu:find('d', files[i][D_ATTRIBUTES]) then
-				if recurse then
-					integer cnt = clear_directory(path & files[i][D_NAME], recurse)
-					if cnt = 0 then
-						return 0
-					end if
-					ret += cnt
-				else
-					continue
-				end if
-			else
-				if delete_file(path & files[i][D_NAME]) = 0 then
+
+	for i = 1 to length(files) do
+		sequence name = files[i][D_NAME]
+		if find(name, {".", ".."}) then
+			continue
+		end if
+		if eu:find('d', files[i][D_ATTRIBUTES]) then
+			if recurse and not is_link(path & name, files[i][D_ATTRIBUTES]) then
+				integer cnt = clear_directory(path & name, recurse)
+				if cnt = 0 then
 					return 0
 				end if
-				ret += 1
+				ret += cnt
 			end if
-		end for
-	elsedef
-		for i = 1 to length(files) do
-			if files[i][D_NAME][1] = '.' then
-				continue
+		else
+			if delete_file(path & name) = 0 then
+				return 0
 			end if
-			if eu:find('d', files[i][D_ATTRIBUTES]) then
-				if recurse then
-					integer cnt = clear_directory(path & files[i][D_NAME], recurse)
-					if cnt = 0 then
-						return 0
-					end if
-					ret += cnt
-				else
-					continue
-				end if
-			else
-				if delete_file(path & files[i][D_NAME]) = 0 then
-					return 0
-				end if
-				ret += 1
-			end if
-		end for
-	end ifdef
+			ret += 1
+		end if
+	end for
 	return ret
+end function
+
+-- Is this folder a link to another one?
+function is_link(sequence name, sequence attributes)
+	ifdef UNIX then
+		attributes = attributes
+		atom pname = machine:allocate_string(name), buffer = machine:allocate(16)
+		atom size = c_func(xReadLink, {pname, buffer, 16})
+		machine:free(pname)
+		machine:free(buffer)
+		return size != -1
+	elsedef
+		name = name
+		return eu:find('R', attributes) != 0
+	end ifdef
 end function
 
 -- Removes a link to a folder, and not what is in that folder. An empty folder goes too. It is 0
@@ -1650,7 +1642,7 @@ end function
 -- Makes a path from its parts, with the slash of this system before each of them.
 --
 -- Parameters:
--- - `path_elements`: the parts. None of them can be empty
+-- - `path_elements`: the parts. An empty one is left out
 --
 -- The path starts with a slash too, so this is for a complete path. On Windows the first part can be
 -- a drive. For a path that starts from where you are, use [`join`] with [`SLASH`].
@@ -1670,7 +1662,7 @@ public function join_path(sequence path_elements)
 	for i = 1 to length(path_elements) do
 		sequence elem = path_elements[i]
 
-		if elem[$] = SLASH then
+		if length(elem) and elem[$] = SLASH then
 			elem = elem[1..$ - 1]
 		end if
 

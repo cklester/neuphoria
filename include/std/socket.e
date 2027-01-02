@@ -485,9 +485,8 @@ public constant
 --
 -- For [`send`], [`receive`], [`send_to`] and [`receive_from`]. Add several together.
 --
--- They have the numbers of Linux. Only `MSG_OOB`, `MSG_PEEK` and `MSG_DONTROUTE` are the same
--- everywhere. Do not use the others on Windows or macOS, where the number can mean something else
--- or is an error.
+-- They work on every system that can do it. `MSG_NOSIGNAL`, `MSG_MORE` and `MSG_CONFIRM` have no effect outside
+-- of Linux. With any other that the system does not have, you get [`ERR_OPNOTSUPP`].
 
 public constant
 	--** Sends or gets urgent data
@@ -504,7 +503,7 @@ public constant
 	MSG_PROXY = #10,
 	--** Says that a packet was cut
 	MSG_TRUNC = #20,
-	--** Does not wait: returns [`ERR_AGAIN`] or [`ERR_WOULDBLOCK`] instead. [`set_blocking`] works everywhere
+	--** Does not wait: returns [`ERR_AGAIN`] or [`ERR_WOULDBLOCK`] instead. On Windows, a large text can still wait: use [`set_blocking`] there
 	MSG_DONTWAIT = #40,
 	--** Ends a record, with `SOCK_SEQPACKET`
 	MSG_EOR = #80,

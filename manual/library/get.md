@@ -21,7 +21,7 @@ The text can have:
 
 | | For example |
 |---|---|
-| numbers | `12`, `-3.5`, `1e6`, `#FF` |
+| numbers | `12`, `-3.5`, `1e6`, `1_000`, `#FF`, `0xFF`, `0b101` |
 | characters | `'A'`, `'\n'` |
 | texts | `"John"`, `` `C:\new` ``, and texts between `"""` |
 | sequences | `{1, {2, 3}, "four"}` |

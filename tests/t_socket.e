@@ -137,6 +137,16 @@ procedure not_waiting()
 	test_equal("set_blocking, the other end", sock:OK, sock:set_blocking(b, 0))
 	test_true("nothing to receive", find(sock:receive(b), {sock:ERR_WOULDBLOCK, sock:ERR_AGAIN}))
 
+	-- flags mean the same everywhere. a waits, unless it is told not to
+	test_true("MSG_DONTWAIT", find(sock:receive(a, sock:MSG_DONTWAIT), {sock:ERR_WOULDBLOCK, sock:ERR_AGAIN}))
+	test_equal("flags that are only hints", 2, sock:send(b, "xy", sock:MSG_NOSIGNAL + sock:MSG_MORE))
+	test_equal("the rest of it", 2, sock:send(b, "z!"))
+	test_equal("MSG_PEEK", "xy", sock:receive(a, sock:MSG_PEEK, 2))
+	test_equal("MSG_WAITALL", "xyz!", sock:receive(a, sock:MSG_WAITALL, 4))
+	ifdef not LINUX then
+		test_equal("a flag that the system does not have", sock:ERR_OPNOTSUPP, sock:receive(a, sock:MSG_ERRQUEUE))
+	end ifdef
+
 	test_equal("send from an index", 3, sock:send(a, "abcde", 0, 3))
 	test_equal("poll: something to receive", {1, POLL_READ}, sock:poll({b}, {POLL_READ}, 5))
 	test_equal("receive a part", "cd", sock:receive(b, 0, 2))

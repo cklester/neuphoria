@@ -119,5 +119,13 @@ delete_file( "get.txt" )
 
 test_equal("a hexadecimal number with small letters", {{GET_SUCCESS, 255}, {GET_SUCCESS, -10}}, {value("#ff"), value("-#a")})
 
+for pair in {{"0xFF", 255}, {"0Xff", 255}, {"-0x10", -16}, {"0b101", 5}, {"0t17", 15}, {"0d99", 99}, {"0", 0}, {"007", 7},
+		{"1_000", 1000}, {"#FF_FF", 65535}, {"0xFF_FF", 65535}, {"1_0.2_5", 10.25}, {"0.5", 0.5}, {"0e5", 0}} do
+	test_equal("the number " & pair[1], {GET_SUCCESS, pair[2]}, value(pair[1]))
+end for
+test_equal("numbers with a base in a sequence", {GET_SUCCESS, {255, {5}, 1000}}, value("{0xFF,{0b101}, 1_000}"))
+test_equal("no digits after 0x", GET_FAIL, value("0x")[1])
+test_equal("a digit too high", {GET_SUCCESS, 1, 3, 0}, value("0b12", 1, GET_LONG_ANSWER))
+
 test_report()
 

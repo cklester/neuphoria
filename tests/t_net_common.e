@@ -59,4 +59,7 @@ test_equal("parse_url, other text before it", -1, parse_url("see http://john.com
 test_equal("parse_url, mail without a query", {"mailto:a@b.c", "mailto", "a@b.c", "a", "b.c", ""},
 	parse_url("mailto:a@b.c"))
 
+test_true("is_inetaddr, the highest port", is_inetaddr("127.0.0.1:65535"))
+test_false("is_inetaddr, a port too high", is_inetaddr("127.0.0.1:65536"))
+
 test_report()

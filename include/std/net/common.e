@@ -30,7 +30,7 @@ constant
 -- 1 if it is one, or 0.
 --
 -- `0.0.0.0` counts too. A server takes it to mean every address that the computer has. The
--- size of the port is not looked at.
+-- port can be at most 65535.
 --
 -- Example:
 -- ```
@@ -44,7 +44,11 @@ constant
 -- [`host_by_name`]
 
 public function is_inetaddr(sequence address)
-	return regex:is_match(re_ip, address)
+	if not regex:is_match(re_ip, address) then
+		return 0
+	end if
+	integer colon = eu:find(':', address)
+	return colon = 0 or stdget:value(address[colon + 1 .. $])[2] <= 65_535
 end function
 
 --**

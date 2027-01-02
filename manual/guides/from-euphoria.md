@@ -168,6 +168,11 @@ The same happened with `1`, `on`, `y`, `true`, `ok` and `+`, and with `0`, `off`
 - In [safe mode](../library/machine.md#safe-mode), freeing memory twice is an error, and so is
   freeing an address that did not come from `allocate` or its relatives.
 
+## Emptying a folder
+
+`clear_directory` on *Linux* and *macOS* deletes files with a dot at the start of their name too, such as `.settings`. It used to leave
+them. On all systems, it leaves a link to another folder alone, and does not delete the files there any more.
+
 ## EDS databases
 
 Records keep their elements as they are. An old database has bytes where accented text was:

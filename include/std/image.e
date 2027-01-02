@@ -1,7 +1,7 @@
 --****
 -- # Bitmap pictures
 --
--- Reads and writes simple `.bmp` files: pictures with up to 256 colors, without compression. For
+-- Reads and writes `.bmp` files without compression. For
 -- other pictures, such as `.png` and `.jpg`, use [raylib](../guides/c-libraries.md).
 --
 -- In your program, a picture is `{colors, rows}`:
@@ -28,13 +28,15 @@
 namespace image
 
 include std/convert.e
+include std/data.e
 include std/io.e
+include std/sequence.e
 include std/written.e
 
 public include std/graphcst.e
 
 constant BMPFILEHDRSIZE = 14
-constant OLDHDRSIZE = 12, NEWHDRSIZE = 40
+constant OLDHDRSIZE = 12, NEWHDRSIZE = 40, MOSTHDRSIZE = 124
 constant EOF = -1
 
 integer fn, error_code
@@ -177,6 +179,36 @@ function unpack(sequence image, integer BitCount, integer Width, integer Height)
 	return pic_2d
 end function
 
+-- Points that each have a color of their own, as blue, green, red. The result is the list of colors, and
+-- rows with their numbers in it.
+function unpack_colors(sequence image, integer BitCount, integer Width, integer Height)
+	sequence colors = {}, rows = repeat(0, Height)
+	map numbers = {=>}
+	integer size = BitCount / 8, bytes = row_bytes(BitCount, Width)
+	integer last = -1, number = 0
+	for i = 1 to Height do
+		sequence row = repeat(0, Width)
+		integer at = (i - 1) * bytes + 1
+		for j = 1 to Width do
+			integer color = image[at] + image[at + 1] * #100 + image[at + 2] * #10000
+			if color != last then
+				if data:has(numbers, color) then
+					number = numbers[color]
+				else
+					number = length(colors)
+					numbers[color] = number
+					colors = append(colors, {image[at + 2], image[at + 1], image[at]})
+				end if
+				last = color
+			end if
+			row[j] = number
+			at += size
+		end for
+		rows[Height + 1 - i] = row
+	end for
+	return {colors, rows}
+end function
+
 --****
 -- ## Files
 
@@ -193,11 +225,11 @@ end function
 -- | --- | --- |
 -- | `BMP_OPEN_FAILED` | the file cannot be opened |
 -- | `BMP_UNEXPECTED_EOF` | the end of the file is missing |
--- | `BMP_UNSUPPORTED_FORMAT` | it is not a bitmap, or one that this routine cannot read: with more than 256 colors, or compressed |
+-- | `BMP_UNSUPPORTED_FORMAT` | it is not a bitmap, or one that this routine cannot read, such as a compressed one |
 --
 -- Comments:
--- Most programs save a `.bmp` with 24 bits for a point, which this routine cannot read. Save it
--- with 256 colors or fewer.
+-- Most programs save a `.bmp` with 24 bits for a point, and no list of colors. Then `colors` has the colors
+-- that are in the picture, each once, and there can be more than 256.
 --
 -- Example:
 -- ```
@@ -215,7 +247,7 @@ end function
 public function read_bitmap(sequence file_name)
 	integer Planes, BitCount
 	atom Width, Height, Compression, OffBits, SizeHeader, 
-		 NumColors
+		 NumColors, ColorSize
 	sequence Palette, Bits, two_d_bits
 
 	error_code = 0
@@ -231,7 +263,7 @@ public function read_bitmap(sequence file_name)
 	OffBits = get_dword()
 	SizeHeader = get_dword()
 
-	if SizeHeader = NEWHDRSIZE then
+	if SizeHeader >= NEWHDRSIZE and SizeHeader <= MOSTHDRSIZE then
 		Width = get_dword()
 		Height = get_dword()
 		Planes = get_word()
@@ -246,40 +278,54 @@ public function read_bitmap(sequence file_name)
 		get_dword() -- Y Pels/Meter
 		get_dword() -- Color Used
 		get_dword() -- Color Important
-		NumColors = floor((OffBits - SizeHeader - BMPFILEHDRSIZE) / 4)
-		if NumColors < 2 or NumColors > 256 then
-			close(fn)
-			return BMP_UNSUPPORTED_FORMAT
-		end if
-		Palette = get_rgb_block(NumColors, 4) 
-	
-	elsif SizeHeader = OLDHDRSIZE then 
+		for i = NEWHDRSIZE + 1 to SizeHeader do
+			getc(fn) -- what newer headers have more
+		end for
+		ColorSize = 4
+	elsif SizeHeader = OLDHDRSIZE then
 		Width = get_word()
 		Height = get_word()
 		Planes = get_word()
 		BitCount = get_word()
-		NumColors = floor((OffBits - SizeHeader - BMPFILEHDRSIZE) / 3)
-		if NumColors < 2 or NumColors > 256 then
-			close(fn)
-			return BMP_UNSUPPORTED_FORMAT
-		end if
-		Palette = get_rgb_block(NumColors, 3) 
+		ColorSize = 3
 	else
 		close(fn)
 		return BMP_UNSUPPORTED_FORMAT
 	end if
-	-- (a Height of 2^31 or more is a negative one: the first row is at the top)
-	if Planes != 1 or Height <= 0 or Width <= 0 or Height >= #80000000 or Width >= #80000000
-			or not find(BitCount, {1, 2, 4, 8}) then
+	-- a Height of 2^31 or more is a negative one: the first row is at the top
+	integer from_top = Height >= #80000000
+	if from_top then
+		Height = #100000000 - Height
+	end if
+	if Planes != 1 or Height <= 0 or Width <= 0 or Width >= #80000000
+			or not find(BitCount, {1, 2, 4, 8, 24, 32}) then
 		close(fn)
 		return BMP_UNSUPPORTED_FORMAT
+	end if
+	if BitCount <= 8 then
+		NumColors = floor((OffBits - SizeHeader - BMPFILEHDRSIZE) / ColorSize)
+		if NumColors < 2 or NumColors > 256 then
+			close(fn)
+			return BMP_UNSUPPORTED_FORMAT
+		end if
+		Palette = get_rgb_block(NumColors, ColorSize)
+	elsif io:seek(fn, OffBits) then
+		close(fn)
+		return BMP_UNEXPECTED_EOF
 	end if
 	Bits = get_c_block(row_bytes(BitCount, Width) * Height)
 	close(fn)
 	if error_code then
-		return error_code 
+		return error_code
 	end if
-	two_d_bits = unpack(Bits, BitCount, Width, Height)
+	if BitCount <= 8 then
+		two_d_bits = unpack(Bits, BitCount, Width, Height)
+	else
+		{Palette, two_d_bits} = unpack_colors(Bits, BitCount, Width, Height)
+	end if
+	if from_top then
+		two_d_bits = reverse(two_d_bits)
+	end if
 	return {Palette, two_d_bits}
 end function
 
@@ -327,7 +373,7 @@ function are_numbers(object s, integer n, integer most)
 end function
 
 function is_picture(sequence color, sequence image)
-	if not find(length(color), {2, 4, 16, 256}) or length(image) = 0 or atom(image[1])
+	if length(color) = 0 or length(image) = 0 or atom(image[1])
 			or length(image[1]) = 0 then
 		return 0
 	end if
@@ -348,7 +394,10 @@ procedure putBmpFileHeader(integer numColors)
 	integer offBytes
 	
 	-- calculate bitCount, ie, color bits per pixel, (1, 2, 4, 8, or error) 
-	if numColors = 256 then
+	if numColors > 256 then
+		bitCount = 24           -- each pixel has its color
+		numColors = 0
+	elsif numColors = 256 then
 		bitCount = 8            -- 8 bits per pixel
 	elsif numColors = 16 then
 		bitCount = 4            -- 4 bits per pixel
@@ -423,6 +472,21 @@ procedure putColorTable(integer numColors, sequence pal)
 	end for
 end procedure
 
+procedure putColors(sequence image, sequence colors)
+-- Write an image with more than 256 colors: three bytes for each pixel.
+	sequence codes = repeat(0, length(colors))
+	for i = 1 to length(colors) do
+		codes[i] = reverse(colors[i]) -- blue first
+	end for
+	sequence filling = repeat(0, numRowBytes - 3 * numXPixels)
+	for i = numYPixels to 1 by -1 do
+		for j = 1 to numXPixels do
+			puts(fn, codes[image[i][j] + 1])
+		end for
+		puts(fn, filling)
+	end for
+end procedure
+
 procedure putImage1(sequence image)
 -- Write image data packed according to the bitCount information, in the order
 -- last row ... first row. Data for each row is padded to a 4-byte boundary.
@@ -449,8 +513,8 @@ end procedure
 -- Writes a picture to a `.bmp` file. If there is such a file, it is replaced.
 --
 -- Parameters:
--- - `palette_n_image`: `{colors, rows}`. There must be 2, 4, 16 or 256 colors: add black ones until
---   there are. All rows have the same length.
+-- - `palette_n_image`: `{colors, rows}`. All rows have the same length. If there are not 2, 4, 16
+--   or 256 colors, or more, black ones are added in the file.
 -- - `file_name`: the name of the file
 --
 -- Returns:
@@ -487,14 +551,25 @@ public function save_bitmap(two_seq palette_n_image, sequence file_name)
 
 	numYPixels = length(image)
 	numXPixels = length(image[1])
+	-- a file has room for 2, 4, 16 or 256 colors, or a color for each point
+	for size in {2, 4, 16, 256} do
+		if length(color) <= size then
+			color &= repeat({0, 0, 0}, size - length(color))
+			exit
+		end if
+	end for
 	numColors = length(color)
 
 	integer ok = written(fn) -- a failure to write is no error now
 	putBmpFileHeader(numColors)
 
 	if error_code = BMP_SUCCESS then
-		putColorTable(numColors, color)
-		putImage1(image)
+		if numColors > 256 then
+			putColors(image, color)
+		else
+			putColorTable(numColors, color)
+			putImage1(image)
+		end if
 	end if
 	if written(fn) != 1 then
 		error_code = BMP_WRITE_FAILED

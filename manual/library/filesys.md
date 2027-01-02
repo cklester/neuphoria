@@ -357,13 +357,11 @@ Deletes the files in a folder. The folders stay.
 **Parameters:**
 
 - `path`: the folder
-- `recurse`: with 1, the files in the folders inside it are deleted too, also if such a folder is
-  a link to another place
+- `recurse`: with 1, which is the default, the files in the folders inside it are deleted too. A link
+  to another folder stays, and so do the files there
 
 **Returns:** 0 if something could not be deleted, or if there is no such folder. If all went well it is a
 number above 0: how many files were deleted, plus how many folders it was in.
-
-On Linux and macOS, what has a name that starts with a dot stays.
 
 **Example:**
 
@@ -709,7 +707,7 @@ Makes a path from its parts, with the slash of this system before each of them.
 
 **Parameters:**
 
-- `path_elements`: the parts. None of them can be empty
+- `path_elements`: the parts. An empty one is left out
 
 The path starts with a slash too, so this is for a complete path. On Windows the first part can be
 a drive. For a path that starts from where you are, use [`join`] with [`SLASH`].

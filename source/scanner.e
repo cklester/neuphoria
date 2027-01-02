@@ -37,10 +37,6 @@ include preproc.e
 include coverage.e
 include block.e
 
-ifdef EU4_0 then
-	with define BITS32
-end ifdef
-
 
 constant INCLUDE_LIMIT = 30   -- maximum depth of nested includes
 constant MAX_FILE = 5000      -- maximum number of source files (the back end can have 65535)

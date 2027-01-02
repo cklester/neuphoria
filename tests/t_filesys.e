@@ -443,5 +443,30 @@ test_false("it is gone", file_exists("filesys_full"))
 test_true("what the link was to is not", file_exists("filesys_else/keep.txt"))
 remove_directory("filesys_else", 1)
 
+test_equal("join_path with empty parts", join_path({"a", "b"}), join_path({"", "a", "", "b", ""}))
+
+-- clear_directory: what starts with a dot goes too, and a link is left alone
+create_directory("filesys_clear/deep")
+create_directory("filesys_outside")
+write_file("filesys_outside/keep.txt", "x")
+write_file("filesys_clear/.dot", "x")
+write_file("filesys_clear/..dots", "x")
+write_file("filesys_clear/deep/a.txt", "x")
+ifdef WINDOWS then
+	system("mklink /J filesys_clear\\link filesys_outside > NUL", 2)
+elsedef
+	system("ln -s ../filesys_outside filesys_clear/link", 2)
+end ifdef
+test_true("the link works", file_exists("filesys_clear/link/keep.txt"))
+test_equal("clear_directory counts", 5, clear_directory("filesys_clear"))
+test_true("what a link leads to is still there", file_exists("filesys_outside/keep.txt"))
+test_false("a dot file is gone", file_exists("filesys_clear/.dot"))
+test_false("another one too", file_exists("filesys_clear/..dots"))
+test_false("a deeper file is gone", file_exists("filesys_clear/deep/a.txt"))
+test_true("the folders stay", file_exists("filesys_clear/deep"))
+remove_directory("filesys_clear", 1)
+test_true("remove_directory leaves it too", file_exists("filesys_outside/keep.txt"))
+remove_directory("filesys_outside", 1)
+
 test_report()
 

@@ -271,6 +271,15 @@ function is_word( token tok, sequence word )
 		DIVIDE_EQUALS, REMAINDER_EQUALS, CONCAT_EQUALS, LEFT_SQUARE, LEFT_ROUND, COMMA, FIELD } )
 end function
 
+function what_it_is( token tok )
+-- for an error message, when there should have been a name
+	sequence category = find_category( tok[T_ID] )
+	if equal( category, "reserved word" ) then
+		return sprintf( "the reserved word '%s'", {find_token_text( tok[T_ID] )} )
+	end if
+	return category
+end function
+
 function starts_record( token tok )
 -- Is this the word record, before the name of one? It is not reserved either.
 	if tok[T_ID] != VARIABLE or not equal( SymTab[tok[T_SYM]][S_NAME], "record" ) then
@@ -278,6 +287,9 @@ function starts_record( token tok )
 	end if
 	token after = next_token()
 	putback( after )
+	if equal( find_category( after[T_ID] ), "reserved word" ) and SymTab[tok[T_SYM]][S_SCOPE] = SC_UNDEFINED then
+		CompileErr( FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, {what_it_is( after )} )
+	end if
 	return find( after[T_ID], ADDR_TOKS ) != 0
 end function
 
@@ -4959,7 +4971,7 @@ function Global_declaration(integer type_ptr, integer scope)
 		end if
 
 		if not find(tok[T_ID], ADDR_TOKS) then
-			CompileErr(FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, {find_category(tok[T_ID])} )
+			CompileErr(FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, {what_it_is(tok)} )
 		end if
 		sym = tok[T_SYM]
 		DefinedYet(sym)
@@ -5808,7 +5820,7 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 	end if
 	
 	if not find(prog_name[T_ID], ADDR_TOKS) then
-		CompileErr(FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, {find_category(prog_name[T_ID])} )
+		CompileErr(FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, {what_it_is(prog_name)} )
 	end if
 	DefinedYet(p)
 	if prog_type = PROCEDURE then
@@ -5827,7 +5839,7 @@ procedure SubProg(integer prog_type, integer scope, integer deprecated)
 			type_enum_gline = gline_number
 			sequence seq_symbol
 			if not find(prog_name[T_ID], ADDR_TOKS) then
-				CompileErr(FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, {find_category(prog_name[T_ID])} )
+				CompileErr(FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, {what_it_is(prog_name)} )
 			end if
 			-- Add the hash of the type to buckets, so an enum constant with the name of the type
 			-- wont be allowed.  See ticket 948.

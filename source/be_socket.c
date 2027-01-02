@@ -1780,6 +1780,64 @@ static char piece[PIECE];
 #define MSG_NOSIGNAL 0  /* macOS has an option for the socket: see eusock_blocking() */
 #endif
 
+#if defined(_WIN32) && !defined(MSG_WAITALL)
+#define MSG_WAITALL 0x8  /* windows.h brings the first winsock.h, which has not got it */
+#endif
+
+/* The flags in std/socket.e have the numbers of Linux. Each system gets its own
+   numbers for them. What is only a hint, or only for the answer, can be left out
+   where there is no such flag. Returns -1 for what the system cannot do. */
+static int native_flags(int flags)
+{
+#ifdef __linux__
+	return flags;
+#else
+	int result = flags & 7;  /* MSG_OOB, MSG_PEEK, MSG_DONTROUTE */
+	flags &= ~(7 | 0x4000 | 0x8000 | 0x800);  /* MSG_NOSIGNAL, MSG_MORE, MSG_CONFIRM */
+	if (flags & 0x100) {
+#ifdef MSG_WAITALL
+		result |= MSG_WAITALL;
+		flags &= ~0x100;
+#endif
+	}
+	if (flags & 0x40) {
+#ifdef MSG_DONTWAIT
+		result |= MSG_DONTWAIT;
+#endif
+		flags &= ~0x40;  /* Windows has no such flag: see must_wait() */
+	}
+#ifdef MSG_EOR
+	if (flags & 0x80) {
+		result |= MSG_EOR;
+		flags &= ~0x80;
+	}
+#endif
+	return flags ? -1 : result;
+#endif
+}
+
+/* With MSG_DONTWAIT on Windows: would the call have to wait? */
+static int must_wait(SOCKET s, int flags, int writing)
+{
+#ifdef _WIN32
+	if (flags & 0x40) {
+		fd_set set;
+		struct timeval no_time = {0, 0};
+		FD_ZERO(&set);
+		FD_SET(s, &set);
+		return select(0, writing ? NULL : &set, writing ? &set : NULL, NULL, &no_time) == 0;
+	}
+#endif
+	return 0;
+}
+
+#define PREPARE_FLAGS(s, flags, writing) \
+	if (must_wait(s, flags, writing)) \
+		return ERR_WOULDBLOCK; \
+	flags = native_flags(flags); \
+	if (flags == -1) \
+		return ERR_OPNOTSUPP;
+
 /* no error: the socket would only have made the program wait */
 static int would_wait(int code)
 {
@@ -1834,7 +1892,7 @@ object eusock_send(object x)
 {
 	SOCKET s;
 	object flags;
-	int result;
+	int result, native;
 	char *buf;
 
 	s1_ptr buf_s, args = SEQ_PTR_U(x);
@@ -1850,16 +1908,18 @@ object eusock_send(object x)
 	buf_s = SEQ_PTR_U(args->base[2]);
 
 	eusock_ensure_init();
+	native = INT_VAL(flags);
+	PREPARE_FLAGS(s, native, 1)
 	if (args->length > 3) {
 		intptr_t from = (intptr_t)get_pos_int("the first element to send", args->base[4]);
 		if (from < 1)
 			RTFatal("the first element to send must be 1 or more");
-		return send_from(s, buf_s, INT_VAL(flags), from);
+		return send_from(s, buf_s, native, from);
 	}
 
 	buf   = EMalloc(buf_s->length+1);
 	MakeCBytes(buf, args->base[2], buf_s->length + 1);
-	result = send(s, buf, buf_s->length, INT_VAL(flags));
+	result = send(s, buf, buf_s->length, native);
 
 	EFree(buf);
 
@@ -1879,7 +1939,7 @@ object eusock_recv(object x)
 {
 	SOCKET s;
 	object flags, base1;
-	int result, most = BUFF_SIZE - 1;
+	int result, native, most = BUFF_SIZE - 1;
 	s1_ptr args = SEQ_PTR_U(x);
 
 	if (!IS_SOCKET(base1 = args->base[1]))
@@ -1896,7 +1956,11 @@ object eusock_recv(object x)
 	s     = ATOM_INT_VAL(SEQ_PTR_U(base1)->base[SOCK_SOCKET]);
 	
 	eusock_ensure_init();
-	result = recv(s, piece, most, INT_VAL(flags));
+	native = INT_VAL(flags);
+	PREPARE_FLAGS(s, native, 0)
+	result = recv(s, piece, most, native);
+	if (result > most)
+		result = most;  /* with MSG_TRUNC, Linux gives the size of the whole packet */
 
 	if (result > 0) {
 		return NewSequence(piece, result);
@@ -2113,6 +2177,8 @@ object eusock_sendto(object x)
     ip_s  = SEQ_PTR_U(SEQ_PTR_U(x)->base[4]);
     port  = INT_VAL(xport);
 
+	eusock_ensure_init();
+	PREPARE_FLAGS(s, flags, 1)
 	buf_s = SEQ_PTR_U(SEQ_PTR_U(x)->base[2]);
 	buf   = EMalloc(buf_s->length+1);
 	MakeCBytes(buf, SEQ_PTR_U(x)->base[2], buf_s->length+1);
@@ -2130,7 +2196,6 @@ object eusock_sendto(object x)
 		return ERR_FAULT;
 	}
 
-	eusock_ensure_init();
 	result = sendto(s, buf, buf_s->length, flags, (struct sockaddr*) &addr, sizeof(addr));
 
 	EFree(buf);
@@ -2149,6 +2214,7 @@ object eusock_recvfrom(object x)
 	SOCKET s;
 	struct sockaddr_in addr;
 	intptr_t flags, result;
+	int native;
 	socklen_t addr_size;
 
 	if (!IS_SOCKET(SEQ_PTR_U(x)->base[1]))
@@ -2162,7 +2228,9 @@ object eusock_recvfrom(object x)
 
 	eusock_ensure_init();
 	/* no packet is larger than PIECE, and an empty one is a packet too */
-	result = recvfrom(s, piece, PIECE, flags, (struct sockaddr *) &addr, &addr_size);
+	native = flags;
+	PREPARE_FLAGS(s, native, 0)
+	result = recvfrom(s, piece, PIECE, native, (struct sockaddr *) &addr, &addr_size);
 
 	if (result >= 0) {
         s1_ptr r;

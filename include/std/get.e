@@ -15,7 +15,7 @@
 --
 -- | | For example |
 -- |---|---|
--- | numbers | `12`, `-3.5`, `1e6`, `#FF` |
+-- | numbers | `12`, `-3.5`, `1e6`, `1_000`, `#FF`, `0xFF`, `0b101` |
 -- | characters | `'A'`, `'\n'` |
 -- | texts | `"John"`, `` `C:\new` ``, and texts between `"""` |
 -- | sequences | `{1, {2, 3}, "four"}` |
@@ -44,6 +44,8 @@ constant DIGITS = "0123456789",
 		 HEX_DIGITS = DIGITS & "ABCDEFabcdef",
 		 START_NUMERIC = DIGITS & "-+.#"
 
+constant DIGITS_AND_LINE = DIGITS & "_"
+constant BASES = {2, 2, 8, 8, 10, 10, 16, 16} -- of bBtTdDxX
 constant TRUE = 1
 
 type natural(integer x)
@@ -224,6 +226,17 @@ function read_comment()
 	end if
 end function
 
+-- the lines in 1_000_000 are only there for the eye
+function without_lines(sequence text)
+	sequence result = ""
+	for i = 1 to length(text) do
+		if text[i] != '_' then
+			result &= text[i]
+		end if
+	end for
+	return result
+end function
+
 function get_number()
 -- read a number or a comment
 -- ch is "live" at entry and exit
@@ -250,34 +263,46 @@ function get_number()
 		number_string &= ch
 	end if
 
-	-- get mantissa
+	-- #FF, or 0xFF, 0b101, 0t17 and 0d99
+	integer base = 0
 	if ch = '#' then
-		-- process hex integer and return
+		base = 16
 		get_ch()
-		number_string &= ch
+	elsif ch = '0' then
+		ndigits = 1
+		get_ch()
+		base = find(ch, "bBtTdDxX")
+		if base then
+			base = BASES[base]
+			ndigits = 0
+			get_ch()
+		else
+			number_string &= ch
+		end if
+	end if
+	if base then
 		while TRUE do
 			hex_digit = find(ch, HEX_DIGITS)-1
-			if hex_digit >= 0 then
-				if hex_digit > 15 then
-					hex_digit -= 6 -- a small letter
-				end if
-				ndigits += 1
-				mantissa = mantissa * 16 + hex_digit
-				get_ch()
-				number_string &= ch
-			else
-				if ndigits > 0 then
-					return {GET_SUCCESS, sign * mantissa}
-				else
-					return {GET_FAIL, 0}
-				end if
+			if hex_digit > 15 then
+				hex_digit -= 6 -- a small letter
 			end if
+			if hex_digit >= 0 and hex_digit < base then
+				ndigits += 1
+				mantissa = mantissa * base + hex_digit
+			elsif ch != '_' or ndigits = 0 then
+				exit
+			end if
+			get_ch()
 		end while
+		if ndigits > 0 then
+			return {GET_SUCCESS, sign * mantissa}
+		end if
+		return {GET_FAIL, 0}
 	end if
 
 	-- decimal integer or floating point
-	while ch >= '0' and ch <= '9' do
-		ndigits += 1
+	while find(ch, DIGITS_AND_LINE) do
+		ndigits += ch != '_'
 		get_ch()
 		number_string &= ch
 	end while
@@ -286,8 +311,8 @@ function get_number()
 		-- get fraction
 		get_ch()
 		number_string &= ch
-		while ch >= '0' and ch <= '9' do
-			ndigits += 1
+		while find(ch, DIGITS_AND_LINE) do
+			ndigits += ch != '_'
 			get_ch()
 			number_string &= ch
 		end while
@@ -313,7 +338,7 @@ function get_number()
 		-- get exponent magnitude
 		if ch >= '0' and ch <= '9' then
 			
-			while ch >= '0' and ch <= '9' do
+			while find(ch, DIGITS_AND_LINE) do
 				get_ch()
 				number_string &= ch
 			end while
@@ -323,7 +348,7 @@ function get_number()
 	end if
 
 	-- the last character is the one after the number
-	return {GET_SUCCESS, seqops:plain_number( number_string[1 .. $ - 1], '.' )}
+	return {GET_SUCCESS, seqops:plain_number( without_lines( number_string[1 .. $ - 1] ), '.' )}
 end function
 
 constant MAX_DEPTH = 1024 -- how deep sequences can be in each other: a task has a small stack

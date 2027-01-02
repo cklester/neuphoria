@@ -545,7 +545,7 @@ constant StdErrMsgs = {
     { FOUND_1_2_BUT_WAS_EXPECTING_A_PARAMETER_NAME_INSTEAD, "found [1] '[2]' but was expecting a parameter name instead." },
     { FOUND_1_BUT_EXPECTED_ELSE_AN_ATOM_STRING_CONSTANT_OR_ENUM, "found [1] but expected 'else', an atom, string, constant or enum" },
     { FOUND_1_BUT_WAS_EXPECTING_A_PARAMETER_NAME_INSTEAD, "found [1] but was expecting a parameter name instead." },
-    { FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, "found ... [1] ... but was expecting an identifier name" },
+    { FOUND__1__BUT_WAS_EXPECTING_AN_IDENTIFIER_NAME, "found [1] but was expecting a name" },
     { FRACTIONAL_PART_OF_NUMBER_IS_MISSING         , "fractional part of number is missing" },
     { GENERATECOMPILE_ALL_FILES_IN_DIR             , "Generate/compile all files in 'dir'" },
     { GENERATE_A_FULL_MAKEFILE                     , "Generate a full Makefile" },

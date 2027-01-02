@@ -1262,7 +1262,7 @@ end function
 -- Between quotes a backslash is only special before a quote, for Windows programs and Unix
 -- shells alike: there, and at the end, it has to be doubled.
 function quote_argument(sequence arg)
-	if not find(' ', arg) then
+	if length(arg) and not find(' ', arg) then
 		return arg
 	end if
 	sequence quoted = "\""
@@ -1288,10 +1288,9 @@ end function
 -- - `cmds`: the words
 --
 -- Returns:
--- The words with spaces between them. A word with a space in it gets quotes.
+-- The words with spaces between them. A word with a space in it gets quotes, and so does an empty one.
 --
--- It does nothing about characters with a meaning for the shell, such as `*`, `&` and `>`, and an
--- empty word is lost.
+-- It does nothing about characters with a meaning for the shell, such as `*`, `&` and `>`.
 --
 -- Example:
 -- ```

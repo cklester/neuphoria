@@ -326,10 +326,9 @@ Makes one text of several words, for [`system`] or [`system_exec`].
 
 - `cmds`: the words
 
-**Returns:** The words with spaces between them. A word with a space in it gets quotes.
+**Returns:** The words with spaces between them. A word with a space in it gets quotes, and so does an empty one.
 
-It does nothing about characters with a meaning for the shell, such as `*`, `&` and `>`, and an
-empty word is lost.
+It does nothing about characters with a meaning for the shell, such as `*`, `&` and `>`.
 
 **Example:**
 

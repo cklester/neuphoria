@@ -251,9 +251,8 @@ The first three do nothing.
 
 For [`send`], [`receive`], [`send_to`] and [`receive_from`]. Add several together.
 
-They have the numbers of Linux. Only `MSG_OOB`, `MSG_PEEK` and `MSG_DONTROUTE` are the same
-everywhere. Do not use the others on Windows or macOS, where the number can mean something else
-or is an error.
+They work on every system that can do it. `MSG_NOSIGNAL`, `MSG_MORE` and `MSG_CONFIRM` have no effect outside
+of Linux. With any other that the system does not have, you get [`ERR_OPNOTSUPP`].
 
 | Name | Meaning |
 | --- | --- |
@@ -264,7 +263,7 @@ or is an error.
 | `MSG_CTRUNC` | Says that control data was cut |
 | `MSG_PROXY` | Is for the system's own use |
 | `MSG_TRUNC` | Says that a packet was cut |
-| `MSG_DONTWAIT` | Does not wait: returns [`ERR_AGAIN`] or [`ERR_WOULDBLOCK`] instead. [`set_blocking`] works everywhere |
+| `MSG_DONTWAIT` | Does not wait: returns [`ERR_AGAIN`] or [`ERR_WOULDBLOCK`] instead. On Windows, a large text can still wait: use [`set_blocking`] there |
 | `MSG_EOR` | Ends a record, with `SOCK_SEQPACKET` |
 | `MSG_WAITALL` | Waits until as much has arrived as was asked for |
 | `MSG_FIN` | Is for the system's own use |
@@ -976,6 +975,7 @@ file have them already.
 [`ERR_MSGSIZE`]: #the-errors
 [`ERR_NOTCONN`]: #the-errors
 [`ERR_NOT_BYTES`]: #the-errors
+[`ERR_OPNOTSUPP`]: #the-errors
 [`ERR_TIMEDOUT`]: #the-errors
 [`ERR_WOULDBLOCK`]: #the-errors
 [`ESOCK_TYPE_AF`]: #numbers-of-the-system

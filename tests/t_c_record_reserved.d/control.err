@@ -1,0 +1,4 @@
+t_c_record_reserved.e:2
+<0025>:: found the reserved word 'entry' but was expecting a name
+record entry
+           ^

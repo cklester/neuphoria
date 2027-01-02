@@ -29,7 +29,7 @@ between them, and perhaps a colon and a port.
 **Returns:** 1 if it is one, or 0.
 
 `0.0.0.0` counts too. A server takes it to mean every address that the computer has. The
-size of the port is not looked at.
+port can be at most 65535.
 
 **Example:**
 

@@ -9,7 +9,7 @@ Its namespace is `image`.
 
 With it you also have [`std/graphcst.e`].
 
-Reads and writes simple `.bmp` files: pictures with up to 256 colors, without compression. For
+Reads and writes `.bmp` files without compression. For
 other pictures, such as `.png` and `.jpg`, use [raylib](../guides/c-libraries.md).
 
 In your program, a picture is `{colors, rows}`:
@@ -62,10 +62,10 @@ Reads a picture from a `.bmp` file.
 | --- | --- |
 | `BMP_OPEN_FAILED` | the file cannot be opened |
 | `BMP_UNEXPECTED_EOF` | the end of the file is missing |
-| `BMP_UNSUPPORTED_FORMAT` | it is not a bitmap, or one that this routine cannot read: with more than 256 colors, or compressed |
+| `BMP_UNSUPPORTED_FORMAT` | it is not a bitmap, or one that this routine cannot read, such as a compressed one |
 
-Most programs save a `.bmp` with 24 bits for a point, which this routine cannot read. Save it
-with 256 colors or fewer.
+Most programs save a `.bmp` with 24 bits for a point, and no list of colors. Then `colors` has the colors
+that are in the picture, each once, and there can be more than 256.
 
 **Example:**
 
@@ -90,8 +90,8 @@ Writes a picture to a `.bmp` file. If there is such a file, it is replaced.
 
 **Parameters:**
 
-- `palette_n_image`: `{colors, rows}`. There must be 2, 4, 16 or 256 colors: add black ones until
-  there are. All rows have the same length.
+- `palette_n_image`: `{colors, rows}`. All rows have the same length. If there are not 2, 4, 16
+  or 256 colors, or more, black ones are added in the file.
 - `file_name`: the name of the file
 
 **Returns:** An **integer**:

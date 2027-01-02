@@ -181,4 +181,7 @@ map = cmd_parse({{0, 0, 0, 0, routine_id("other_word")}}, NO_VALIDATION_AFTER_FI
 test_equal("the same after the first word", {{1, "skip"}, {2, "-x"}, {3, "skip"}}, heard)
 test_equal("and what is left then", {"-x"}, map:get(map, EXTRAS))
 
+test_equal("build_commandline, an empty word", `abc "" def`, build_commandline({"abc", "", "def"}))
+test_equal("there and back", {"abc", "", "d e"}, parse_commandline(build_commandline({"abc", "", "d e"})))
+
 test_report()

@@ -90,6 +90,7 @@ The numbers that [`db_get_errors`] gives:
 | `INSERT_FAILED` | A record cannot be added |
 | `LAST_ERROR_CODE` | Not used |
 | `BAD_FILE` | The file cannot be written |
+| `BAD_TABLE_NAME` | The name of a table is not a text |
 
 ## The parts of a connection
 
@@ -271,7 +272,8 @@ program has locked it. Then try again a little later.
 
 - If several programs use the database, let all of them use `DB_LOCK_EXCLUSIVE`. Without locks they
   damage it. Keep it open only as long as you need it.
-- Do not open a database twice in one program. Use [`db_select`] to come back to it.
+- A database that this program has open already becomes the current one again, as with [`db_select`]. One
+  [`db_close`] closes it. With another `lock_method` than the first time you get `DB_LOCK_FAIL`.
 - To change a database that was opened only to read stops the program with an error.
 
 **Example:**
@@ -423,7 +425,8 @@ Gives a table of the current database another name.
 - `name`: the name that it has
 - `new_name`: the new name
 
-**Errors:** Nothing changes if there is no such table, or if there is one with the new name already:
+**Errors:** Nothing changes if there is no such table, if there is one with the new name already, or if the new name
+is not a text:
 [`db_get_errors`] tells.
 
 ### db_table_list
